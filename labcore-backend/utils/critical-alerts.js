@@ -1,0 +1,251 @@
+// labcore-backend/utils/critical-alerts.js
+// Called from routes/encounters.js and routes/patients.js whenever an order is validated.
+// Keeps ONE open alert per order + parameter and refreshes it when a value changes.
+// This is essential because patients.js calls this on
+// EVERY patient save, and without deduplication a single click would create dozens of alerts.
+'use strict';
+
+const { v4: uuid } = require('uuid');
+const db = require('../db');
+const { writeAudit } = require('./audit');
+
+function isCriticalFlag(flag) {
+  return flag === 'LL' || flag === 'HH';
+}
+
+async function findActiveDoctor(staffId) {
+  if (!staffId) return null;
+  return db.prepare(
+    "SELECT id, name FROM staff WHERE id = ? AND role = 'doctor' AND status = 'active'"
+  ).get(staffId);
+}
+
+async function findAvailableDoctor() {
+  return db.prepare(`
+    SELECT s.id, s.name
+    FROM staff s
+    LEFT JOIN critical_alerts ca
+      ON ca.requesting_staff_id = s.id
+      AND ca.is_active = 1
+      AND ca.status != 'acknowledged'
+    WHERE s.role = 'doctor' AND s.status = 'active'
+    GROUP BY s.id, s.name
+    ORDER BY COUNT(ca.id), LOWER(s.name), s.id
+    LIMIT 1
+  `).get();
+}
+
+/**
+ * createCriticalAlert(req, {
+ *   id,                // order id
+ *   patientId,
+ *   encounterId,       // visit id
+ *   specimenId,
+ *   item,              // panel/test name
+ *   results,           // { paramName: { value, flag, unit, manualCritical } }
+ *   resultStatus,
+ *   status,
+ *   requestedByStaffId // the doctor who ordered
+ * })
+ *
+ * Returns { created, updated, superseded, skipped, assignedTo, manualDeferred }
+ */
+async function createCriticalAlert(req, opts) {
+  const result = { created: 0, updated: 0, superseded: 0, skipped: 0, assignedTo: null, manualDeferred: 0 };
+  if (!opts || !opts.id || !opts.patientId || !opts.encounterId || !opts.results) {
+    return result;
+  }
+
+  // Look up the patient name once (used in the alert row + audit).
+  const patient = await db.prepare('SELECT full_name FROM patients WHERE id = ?').get(opts.patientId);
+  const patientName = patient ? patient.full_name : '';
+
+  // Resolve the requesting doctor — must be an ACTIVE doctor.
+  const requestedDoctor = await findActiveDoctor(opts.requestedByStaffId);
+
+  // Walk each parameter and decide whether it deserves an alert.
+  for (const [test, data] of Object.entries(opts.results)) {
+    const resultData = data || {};
+    const flag = String(resultData.flag || '').toUpperCase();
+    const manual = !!resultData.manualCritical;
+    const hasValue = resultData.value != null && String(resultData.value).trim() !== '';
+    const isCritical = hasValue && (isCriticalFlag(flag) || manual);
+    const resultValue = hasValue ? String(resultData.value) : '';
+    const resultUnit = String(resultData.unit || '');
+    const resultFlag = manual ? 'HH' : flag;
+    const criticalReason = manual ? String(resultData.manualCriticalReason || '').trim().slice(0, 1000) : '';
+
+    const existing = await db.prepare(`
+      SELECT * FROM critical_alerts
+      WHERE order_id = ? AND test = ? AND status != 'acknowledged' AND is_active = 1
+      ORDER BY created_at DESC LIMIT 1
+    `).get(opts.id, test);
+    if (!isCritical) {
+      if (existing) {
+        const supersededAt = new Date().toISOString();
+        const reason = 'Current result is no longer critical' +
+          (hasValue ? ' (' + resultValue + (resultUnit ? ' ' + resultUnit : '') + ', flag ' + flag + ')' : '');
+        await db.prepare(`
+          UPDATE critical_alerts
+          SET is_active=0, superseded_at=?, superseded_by=?, superseded_reason=?,
+              escalation_notified_at=NULL
+          WHERE id=?
+        `).run(
+          supersededAt,
+          (req && req.user && req.user.name) || 'System',
+          reason,
+          existing.id
+        );
+        result.superseded++;
+        try {
+          await writeAudit(req, 'critical.alert.superseded', {
+            entity: 'critical_alert',
+            entityId: existing.id,
+            patientId: opts.patientId,
+            patientName,
+            visitId: opts.encounterId,
+            specimenId: opts.specimenId,
+            panel: opts.item,
+            test,
+            before: { value: existing.result_value, flag: existing.result_flag },
+            after: { value: resultValue || null, flag: flag || null },
+            note: reason
+          });
+        } catch (error) {
+          console.warn('[critical-alerts] supersede audit failed:', error.message);
+        }
+      }
+      continue;
+    }
+
+    // Keep an open alert current when a critical result is amended.
+    if (existing) {
+      const currentDoctor = await findActiveDoctor(existing.requesting_staff_id);
+      const assignedDoctor = requestedDoctor || currentDoctor || await findAvailableDoctor();
+      const requestingStaffId = assignedDoctor ? assignedDoctor.id : null;
+      const requestingName = assignedDoctor ? assignedDoctor.name : null;
+      if (existing.result_value === resultValue &&
+          (existing.result_unit || '') === resultUnit &&
+          existing.result_flag === resultFlag &&
+          (existing.critical_reason || '') === criticalReason &&
+          (existing.requesting_staff_id || null) === requestingStaffId) {
+        result.skipped++;
+        continue;
+      }
+      const status = requestingStaffId ? 'pending' : 'unassigned';
+      const updatedAt = new Date().toISOString();
+      await db.prepare(`
+        UPDATE critical_alerts
+        SET patient_name = ?, specimen_id = ?, panel = ?, result_value = ?,
+            result_unit = ?, result_flag = ?, critical_reason = ?, requesting_staff_id = ?,
+            requesting_name = ?, created_at = ?, status = ?,
+            is_active = 1, superseded_at = NULL, superseded_by = NULL,
+            superseded_reason = NULL,
+            acknowledged_at = NULL, acknowledged_by = NULL,
+            acknowledgement_note = NULL, escalation_notified_at = NULL,
+            contacted_at = NULL, contacted_by = NULL, contact_method = NULL,
+            contact_note = NULL
+        WHERE id = ?
+      `).run(
+        patientName || 'Patient', opts.specimenId || null, opts.item || 'Laboratory',
+        resultValue, resultUnit, resultFlag, criticalReason, requestingStaffId, requestingName,
+        updatedAt, status, existing.id
+      );
+      result.updated++;
+      if (requestingStaffId) result.assignedTo = requestingStaffId;
+      try {
+        await writeAudit(req, 'critical.alert.updated', {
+          entity: 'critical_alert',
+          entityId: existing.id,
+          patientId: opts.patientId,
+          patientName,
+          visitId: opts.encounterId,
+          specimenId: opts.specimenId,
+          panel: opts.item,
+          test,
+          before: { value: existing.result_value, flag: existing.result_flag },
+          after: { value: resultValue, flag: resultFlag, status },
+          note: 'Critical result changed; acknowledgement and escalation timers reset'
+        });
+      } catch (error) {
+        console.warn('[critical-alerts] update audit failed:', error.message);
+      }
+      continue;
+    }
+
+    // Re-saving an acknowledged result must be idempotent, but a different
+    // critical value is a new clinical event and needs a fresh alert.
+    const acked = await db.prepare(`
+      SELECT id FROM critical_alerts
+      WHERE order_id = ? AND test = ? AND status = 'acknowledged'
+        AND result_value = ? AND COALESCE(result_unit, '') = ?
+        AND result_flag = ?
+      ORDER BY created_at DESC LIMIT 1
+    `).get(opts.id, test, resultValue, resultUnit, resultFlag);
+    if (acked) { result.skipped++; continue; }
+
+    const alertId = 'CRIT-' + uuid();
+    const assignedDoctor = requestedDoctor || await findAvailableDoctor();
+    const requestingStaffId = assignedDoctor ? assignedDoctor.id : null;
+    const requestingName = assignedDoctor ? assignedDoctor.name : null;
+    const status = requestingStaffId ? 'pending' : 'unassigned';
+    const createdAt = new Date().toISOString();
+
+    try {
+      await db.prepare(`
+        INSERT INTO critical_alerts
+          (id, order_id, patient_id, patient_name, visit_id, specimen_id,
+            panel, test, result_value, result_unit, result_flag, critical_reason,
+           requesting_staff_id, requesting_name, created_at, status)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run(
+        alertId,
+        opts.id,
+        opts.patientId,
+        patientName || 'Patient',
+        opts.encounterId,
+        opts.specimenId || null,
+        opts.item || 'Laboratory',
+        test,
+        resultValue,
+        resultUnit,
+        resultFlag,
+        criticalReason,
+        requestingStaffId,
+        requestingName,
+        createdAt,
+        status
+      );
+      result.created++;
+      if (requestingStaffId) result.assignedTo = requestingStaffId;
+    } catch (error) {
+      // Duplicate insertion (unique constraint race) is fine — just skip.
+      if (error.code !== '23505' && !String(error.code || '').includes('SQLITE_CONSTRAINT')) {
+        throw error;
+      }
+      console.warn('[critical-alerts] insert failed:', error.message);
+      result.skipped++;
+    }
+  }
+
+  if (result.created > 0) {
+    try {
+      await writeAudit(req, 'critical.alert.created', {
+        entity: 'order',
+        entityId: opts.id,
+        patientId: opts.patientId,
+        patientName,
+        visitId: opts.encounterId,
+        specimenId: opts.specimenId,
+        panel: opts.item,
+        note: result.created + ' critical alert(s) created'
+      });
+    } catch (error) {
+      console.warn('[critical-alerts] creation audit failed:', error.message);
+    }
+  }
+
+  return result;
+}
+
+module.exports = { createCriticalAlert };
