@@ -1,0 +1,666 @@
+// shared/labcore-receipts.js
+// LabCore Receipt Engine — save, lookup, print, reprint
+(function () {
+  'use strict';
+
+  if (window.__lcReceiptsLoaded) return;
+  window.__lcReceiptsLoaded = true;
+
+  var STORAGE_KEY = 'labcore_receipts';
+  var MAX_ENTRIES = 5000;
+
+  /* =========================================================
+     FACILITY — always read live from lcSettings
+     Receipts reflect the CURRENT facility configuration.
+     For reprints of historical receipts, the receipt record's
+     `.facility` snapshot (if present) takes precedence so old
+     receipts keep showing what the facility was at issue time.
+     ========================================================= */
+  function buildAddressString(s) {
+    if (!s) return '';
+    var parts = [];
+    if (s.addressLine1) parts.push(s.addressLine1);
+    if (s.addressLine2) parts.push(s.addressLine2);
+    var loc = [s.city, s.region, s.country].filter(Boolean).join(', ');
+    if (loc) parts.push(loc);
+    return parts.join(', ');
+  }
+
+  function buildFacilityForReceipt(receiptRecord) {
+    // 1. Prefer snapshot on the receipt record (historical accuracy)
+    if (receiptRecord && receiptRecord.facility && receiptRecord.facility.name) {
+      var snap = receiptRecord.facility;
+      return {
+        name:    snap.name || '',
+        tagline: 'Laboratory Information System',
+        address: snap.address || '',
+        phone:   snap.phone || '',
+        email:   snap.email || '',
+        logoDataUrl: snap.logoDataUrl || '',
+        directorName: snap.directorName || '',
+        signatureDataUrl: snap.signatureDataUrl || '',
+        footer:  snap.footer || 'Thank you for choosing our laboratory.',
+        taxId:   ''
+      };
+    }
+
+    // 2. Otherwise read live from lcSettings
+    var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+
+    return {
+      name:    s.facilityName || '⚠ Facility name not configured',
+      tagline: 'Laboratory Information System',
+      address: buildAddressString(s),
+      phone:   [s.phonePrimary, s.phoneSecondary].filter(Boolean).join(' / '),
+      email:   s.email || '',
+      logoDataUrl: s.logoDataUrl || '',
+      directorName: s.directorName || '',
+      signatureDataUrl: s.signatureDataUrl || '',
+      footer:  s.reportFooter || 'Thank you for choosing our laboratory.',
+      taxId:   ''
+    };
+  }
+
+  // Backwards-compatible API — returns the live facility object
+  window.lcReceiptFacility = function (receiptRecord) {
+    return buildFacilityForReceipt(receiptRecord);
+  };
+
+  // Kept for backward compat — writes into lcSettings instead of a local override
+  window.lcReceiptSetFacility = function (opts) {
+    if (!opts || typeof opts !== 'object') return;
+    if (!window.lcSettings || !window.lcSettings.setAll) {
+      console.warn('lcReceiptSetFacility: lcSettings not loaded');
+      return;
+    }
+    var patch = {};
+    if (opts.name)    patch.facilityName = opts.name;
+    if (opts.address) patch.addressLine1 = opts.address;
+    if (opts.phone)   patch.phonePrimary = opts.phone;
+    if (opts.email)   patch.email = opts.email;
+    if (opts.footer)  patch.reportFooter = opts.footer;
+    window.lcSettings.setAll(patch);
+  };
+
+  /* =========================================================
+     STORAGE
+  ========================================================= */
+  function loadAll() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch (e) { return []; }
+  }
+  function saveAll(list) {
+    if (list.length > MAX_ENTRIES) list = list.slice(list.length - MAX_ENTRIES);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+  function actor() {
+    var u = (window.lcGetUser && window.lcGetUser()) || null;
+    return { name: (u && u.name) || 'Cashier' };
+  }
+
+  /* =========================================================
+     RECEIPT NUMBER
+     Format: LABCORE-YYYYMMDD-<encounterNumber>-<sequence>
+  ========================================================= */
+  function shortVisitCode(visitId) {
+    if (!visitId) return '0000';
+    var parts = String(visitId).split('-');
+    var last = parts[parts.length - 1] || '0000';
+    last = last.replace(/\D/g, '').slice(-4);
+    while (last.length < 4) last = '0' + last;
+    return last;
+  }
+
+  function nextSeqForDay(dateKey) {
+    var list = loadAll();
+    var max = 0;
+    list.forEach(function (r) {
+      if (r.dateKey === dateKey) {
+        var n = parseInt(r.sequence, 10);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    });
+    return max + 1;
+  }
+
+  function buildReceiptNumber(dateKey, visitId) {
+    var seq = nextSeqForDay(dateKey);
+    var seqStr = String(seq);
+    while (seqStr.length < 3) seqStr = '0' + seqStr;
+    var prefix = 'LC';
+    try {
+      var raw = localStorage.getItem('labcore_settings');
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s.facilityShort) prefix = String(s.facilityShort).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LC';
+      }
+    } catch (e) {}
+    return {
+      number: prefix + '-' + dateKey + '-' + shortVisitCode(visitId) + '-' + seqStr,
+      sequence: seq
+    };
+  }
+
+  /* =========================================================
+     SAVE
+  ========================================================= */
+  window.lcSaveReceipt = function (opts) {
+    opts = opts || {};
+    var now = new Date();
+    var dateKey = now.toISOString().slice(0, 10).replace(/-/g, '');
+
+    var built = buildReceiptNumber(dateKey, opts.visitId);
+
+    // Snapshot the facility at issue time so reprints stay accurate
+    var facilitySnapshot = (function () {
+      var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+      return {
+        name:    s.facilityName || '',
+        address: buildAddressString(s),
+        phone:   [s.phonePrimary, s.phoneSecondary].filter(Boolean).join(' / '),
+        email:   s.email || '',
+        logoDataUrl: s.logoDataUrl || '',
+        directorName: s.directorName || '',
+        signatureDataUrl: s.signatureDataUrl || '',
+        footer:  s.reportFooter || ''
+      };
+    })();
+
+    var rec = {
+      id: built.number,
+      receiptNumber: built.number,
+      sequence: built.sequence,
+      dateKey: dateKey,
+      printedAt: now.toISOString(),
+      printedBy: actor().name,
+
+      // Facility snapshot at issue time
+      facility: facilitySnapshot,
+
+      // Patient
+      patientId: opts.patientId || '',
+      patientName: opts.patientName || '',
+      patientMobile: opts.patientMobile || '',
+      patientSex: opts.patientSex || '',
+      patientDob: opts.patientDob || '',
+
+      // Encounter
+      visitId: opts.visitId || '',
+      service: opts.service || '',
+      encounterDate: opts.encounterDate || '',
+
+      // Billing
+      items: Array.isArray(opts.items) ? opts.items.slice() : [],
+      totalCharged: Number(opts.totalCharged) || 0,
+      previousPaid: Number(opts.previousPaid) || 0,
+      amountPaid: Number(opts.amountPaid) || 0,
+      balanceRemaining: Number(opts.balanceRemaining) || 0,
+
+      // Payment
+      paymentMethod: opts.paymentMethod || 'Cash',
+      paymentNote: opts.paymentNote || '',
+
+      // Meta
+      isReprint: false,
+      reprintLog: []
+    };
+
+    var list = loadAll();
+    list.push(rec);
+    saveAll(list);
+
+    if (window.lcAudit) {
+      window.lcAudit('receipt.printed', {
+        entity: 'receipt',
+        entityId: rec.receiptNumber,
+        patientId: rec.patientId,
+        patientName: rec.patientName,
+        visitId: rec.visitId,
+        after: { amountPaid: rec.amountPaid, method: rec.paymentMethod },
+        note: 'Receipt ' + rec.receiptNumber + ' · GHS ' + rec.amountPaid.toFixed(2)
+      });
+    }
+
+    return rec;
+  };
+
+  window.lcCacheReceipt = function (receipt) {
+    if (!receipt || !receipt.receiptNumber) throw new Error('receiptNumber is required');
+    var list = loadAll();
+    var index = list.findIndex(function (item) { return item.receiptNumber === receipt.receiptNumber; });
+    if (index >= 0) list[index] = receipt;
+    else list.push(receipt);
+    saveAll(list);
+    return receipt;
+  };
+
+  window.lcGetReceipt = function (receiptNumber) {
+    return loadAll().find(function (r) { return r.receiptNumber === receiptNumber; }) || null;
+  };
+
+  window.lcListReceipts = function (filter) {
+    filter = filter || {};
+    var list = loadAll();
+
+    if (filter.dateFrom) {
+      list = list.filter(function (r) { return r.printedAt >= filter.dateFrom; });
+    }
+    if (filter.dateTo) {
+      list = list.filter(function (r) { return r.printedAt <= filter.dateTo; });
+    }
+    if (filter.patientId) {
+      list = list.filter(function (r) { return r.patientId === filter.patientId; });
+    }
+    if (filter.visitId) {
+      list = list.filter(function (r) { return r.visitId === filter.visitId; });
+    }
+    if (filter.search) {
+      var q = String(filter.search).toLowerCase();
+      list = list.filter(function (r) {
+        return (r.receiptNumber || '').toLowerCase().indexOf(q) >= 0 ||
+               (r.patientName || '').toLowerCase().indexOf(q) >= 0 ||
+               (r.patientId || '').toLowerCase().indexOf(q) >= 0 ||
+               (r.visitId || '').toLowerCase().indexOf(q) >= 0;
+      });
+    }
+
+    list.sort(function (a, b) { return String(b.printedAt).localeCompare(String(a.printedAt)); });
+    return list;
+  };
+
+  window.lcRecordReceiptReprint = function (receiptNumber) {
+    var list = loadAll();
+    var i = list.findIndex(function (r) { return r.receiptNumber === receiptNumber; });
+    if (i < 0) return false;
+    list[i].reprintLog = list[i].reprintLog || [];
+    list[i].reprintLog.push({
+      at: new Date().toISOString(),
+      by: actor().name
+    });
+    saveAll(list);
+
+    if (window.lcAudit) {
+      window.lcAudit('receipt.reprinted', {
+        entity: 'receipt',
+        entityId: receiptNumber,
+        patientId: list[i].patientId,
+        patientName: list[i].patientName,
+        note: 'Reprinted by ' + actor().name
+      });
+    }
+    return true;
+  };
+
+  /* =========================================================
+     DAILY SUMMARY
+  ========================================================= */
+  window.lcTodayReceiptsSummary = function () {
+    var today = new Date().toISOString().slice(0, 10);
+    var list = loadAll().filter(function (r) {
+      return (r.printedAt || '').slice(0, 10) === today;
+    });
+
+    var byMethod = {};
+    var total = 0;
+    list.forEach(function (r) {
+      byMethod[r.paymentMethod] = (byMethod[r.paymentMethod] || 0) + Number(r.amountPaid || 0);
+      total += Number(r.amountPaid || 0);
+    });
+
+    return {
+      date: today,
+      count: list.length,
+      total: total,
+      byMethod: byMethod,
+      receipts: list
+    };
+  };
+
+  /* =========================================================
+     RENDER — RECEIPT HTML
+  ========================================================= */
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function money(n) {
+    n = Number(n) || 0;
+    return 'GHS ' + n.toFixed(2);
+  }
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  window.lcBuildReceiptHTML = function (receipt, size) {
+    size = size || 'a4';
+    var r = receipt;
+    var f = buildFacilityForReceipt(r);
+
+    if (size === '58mm' || size === '80mm') {
+      return buildThermalReceipt(r, size, f);
+    }
+    return buildA4Receipt(r, f);
+  };
+
+  /* ---------------------------------------------------------
+     A4 LAYOUT
+  --------------------------------------------------------- */
+  function buildA4Receipt(r, f) {
+    f = f || buildFacilityForReceipt(r);
+    var itemRows = (r.items || []).map(function (it, i) {
+      return '<tr>' +
+        '<td style="text-align:center;width:30px;">' + (i + 1) + '</td>' +
+        '<td>' + esc(it.item || it.name || '') + '</td>' +
+        '<td style="text-align:right;white-space:nowrap;">' + money(it.amount || 0) + '</td>' +
+      '</tr>';
+    }).join('');
+
+    if (!itemRows) {
+      itemRows = '<tr><td colspan="3" style="text-align:center;color:#888;font-style:italic;">No charge lines</td></tr>';
+    }
+
+    // Logo block — use uploaded logo, or fall back to 2-letter initials
+    var logoSnippet = f.logoDataUrl
+      ? '<div class="lc-rcpt-logo" style="background:#fff;padding:2px"><img src="' + esc(f.logoDataUrl) + '" alt="logo" style="max-width:100%;max-height:100%;object-fit:contain"></div>'
+      : '<div class="lc-rcpt-logo">' + esc((f.name || 'LC').slice(0, 2).toUpperCase()) + '</div>';
+
+    // Contact line for header
+    var contactBits = [];
+    if (f.address) contactBits.push(esc(f.address));
+    if (f.phone)   contactBits.push(esc(f.phone));
+    if (f.email)   contactBits.push(esc(f.email));
+    var contactLine = contactBits.join(' · ');
+
+    return '' +
+    '<div class="lc-receipt lc-receipt-a4">' +
+      // Header
+      '<div class="lc-rcpt-header">' +
+        '<div class="lc-rcpt-brand">' +
+          logoSnippet +
+          '<div>' +
+            '<div class="lc-rcpt-facility">' + esc(f.name) + '</div>' +
+            '<div class="lc-rcpt-tagline">' + esc(f.tagline) + '</div>' +
+            (contactLine ? '<div class="lc-rcpt-addr">' + contactLine + '</div>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="lc-rcpt-meta">' +
+          '<div class="lc-rcpt-title">PAYMENT RECEIPT</div>' +
+          (r.isReprint ? '<div class="lc-rcpt-reprint">REPRINT</div>' : '') +
+          '<div class="lc-rcpt-num">' + esc(r.receiptNumber) + '</div>' +
+          '<div class="lc-rcpt-date">' + fmtDate(r.printedAt) + ' · ' + fmtTime(r.printedAt) + '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="lc-rcpt-rule"></div>' +
+
+      // Patient info grid
+      '<div class="lc-rcpt-patient">' +
+        '<div><span>Patient</span>' + esc(r.patientName) + '</div>' +
+        '<div><span>Patient ID</span>' + esc(r.patientId) + '</div>' +
+        '<div><span>Encounter</span>' + esc(r.visitId) + '</div>' +
+        '<div><span>Sex</span>' + esc(r.patientSex) + '</div>' +
+        '<div><span>Mobile</span>' + esc(r.patientMobile) + '</div>' +
+        '<div><span>Service</span>' + esc(r.service) + '</div>' +
+      '</div>' +
+
+      // Line items
+      '<table class="lc-rcpt-items">' +
+        '<thead>' +
+          '<tr>' +
+            '<th style="text-align:center;width:30px;">#</th>' +
+            '<th>Item</th>' +
+            '<th style="text-align:right;">Amount</th>' +
+          '</tr>' +
+        '</thead>' +
+        '<tbody>' + itemRows + '</tbody>' +
+      '</table>' +
+
+      // Totals
+      '<div class="lc-rcpt-totals">' +
+        '<div class="lc-rcpt-row"><span>Total Charged</span><strong>' + money(r.totalCharged) + '</strong></div>' +
+        '<div class="lc-rcpt-row"><span>Previously Paid</span><strong>' + money(r.previousPaid) + '</strong></div>' +
+        '<div class="lc-rcpt-row lc-rcpt-highlight"><span>Amount Paid Now</span><strong>' + money(r.amountPaid) + '</strong></div>' +
+        '<div class="lc-rcpt-row lc-rcpt-balance"><span>Balance Remaining</span><strong>' + money(r.balanceRemaining) + '</strong></div>' +
+      '</div>' +
+
+      // Payment method
+      '<div class="lc-rcpt-paymethod">' +
+        '<span>Payment Method</span>' +
+        '<strong>' + esc(r.paymentMethod) + '</strong>' +
+        (r.paymentNote ? '<em> · ' + esc(r.paymentNote) + '</em>' : '') +
+      '</div>' +
+
+      // Signatures
+      '<div class="lc-rcpt-signatures">' +
+        '<div class="lc-rcpt-sign-block">' +
+          '<div class="lc-rcpt-sign-line"></div>' +
+          '<div>Received by: ' + esc(r.printedBy || '—') + '</div>' +
+        '</div>' +
+        '<div class="lc-rcpt-sign-block">' +
+          '<div class="lc-rcpt-sign-line"></div>' +
+          '<div>Patient / Guardian signature</div>' +
+        '</div>' +
+      '</div>' +
+
+      // Footer
+      '<div class="lc-rcpt-footer">' +
+        '<div>' + esc(f.footer) + '</div>' +
+        '<div class="lc-rcpt-printed">Printed: ' + fmtDate(r.printedAt) + ' · ' + fmtTime(r.printedAt) + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------------------------------------------------------
+     THERMAL LAYOUT (58mm / 80mm)
+  --------------------------------------------------------- */
+  function buildThermalReceipt(r, size, f) {
+    f = f || buildFacilityForReceipt(r);
+    var wide = size === '80mm';
+
+    var itemRows = (r.items || []).map(function (it) {
+      var name = it.item || it.name || '';
+      return '<div class="lc-th-line">' +
+        '<div class="lc-th-name">' + esc(name) + '</div>' +
+        '<div class="lc-th-amount">' + money(it.amount || 0) + '</div>' +
+      '</div>';
+    }).join('');
+
+    if (!itemRows) {
+      itemRows = '<div class="lc-th-line"><div class="lc-th-name" style="color:#666;">No charge lines</div><div></div></div>';
+    }
+
+    // Logo above facility name on thermal
+    var logoSnippet = f.logoDataUrl
+      ? '<div class="lc-th-center" style="margin-bottom:3px">' +
+          '<img src="' + esc(f.logoDataUrl) + '" alt="logo" style="max-height:' +
+            (wide ? '22mm' : '14mm') + ';max-width:' + (wide ? '68mm' : '48mm') +
+            ';object-fit:contain">' +
+        '</div>'
+      : '';
+
+    return '' +
+    '<div class="lc-receipt lc-receipt-thermal ' + (wide ? 'lc-receipt-80mm' : 'lc-receipt-58mm') + '">' +
+      logoSnippet +
+      '<div class="lc-th-center lc-th-facility">' + esc(f.name) + '</div>' +
+      (f.address ? '<div class="lc-th-center lc-th-addr">' + esc(f.address) + '</div>' : '') +
+      (f.phone   ? '<div class="lc-th-center lc-th-addr">Tel: ' + esc(f.phone) + '</div>' : '') +
+      (f.email   ? '<div class="lc-th-center lc-th-addr">' + esc(f.email) + '</div>' : '') +
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-center lc-th-title">PAYMENT RECEIPT</div>' +
+      (r.isReprint ? '<div class="lc-th-center lc-th-reprint">*** REPRINT ***</div>' : '') +
+      '<div class="lc-th-center lc-th-num">' + esc(r.receiptNumber) + '</div>' +
+      '<div class="lc-th-center lc-th-date">' + fmtDate(r.printedAt) + ' ' + fmtTime(r.printedAt) + '</div>' +
+
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-row"><span>Patient:</span><strong>' + esc(r.patientName) + '</strong></div>' +
+      '<div class="lc-th-row"><span>Patient ID:</span><strong>' + esc(r.patientId) + '</strong></div>' +
+      '<div class="lc-th-row"><span>Encounter:</span><strong>' + esc(r.visitId) + '</strong></div>' +
+      (r.patientSex ? '<div class="lc-th-row"><span>Sex:</span><strong>' + esc(r.patientSex) + '</strong></div>' : '') +
+
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-items">' + itemRows + '</div>' +
+
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-total"><span>Total Charged</span><strong>' + money(r.totalCharged) + '</strong></div>' +
+      '<div class="lc-th-total"><span>Prev. Paid</span><strong>' + money(r.previousPaid) + '</strong></div>' +
+      '<div class="lc-th-total lc-th-paid"><span>Paid Now</span><strong>' + money(r.amountPaid) + '</strong></div>' +
+      '<div class="lc-th-total lc-th-balance"><span>Balance</span><strong>' + money(r.balanceRemaining) + '</strong></div>' +
+
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-row"><span>Method:</span><strong>' + esc(r.paymentMethod) + '</strong></div>' +
+      '<div class="lc-th-row"><span>Served by:</span><strong>' + esc(r.printedBy) + '</strong></div>' +
+
+      '<div class="lc-th-divider">--------------------------------</div>' +
+
+      '<div class="lc-th-center lc-th-thanks">Thank you!</div>' +
+      '<div class="lc-th-center lc-th-footer">' + esc(f.footer) + '</div>' +
+      '<div style="height:24px;"></div>' +
+    '</div>';
+  }
+
+  /* =========================================================
+     PRINT STYLES
+  ========================================================= */
+  window.lcReceiptStyles = function (size) {
+    size = size || 'a4';
+    var base = '' +
+      '.lc-receipt { color: #111; background: #fff; font-family: "Segoe UI", Arial, sans-serif; box-sizing: border-box; }' +
+      '.lc-receipt * { box-sizing: border-box; }' +
+
+      /* A4 */
+      '.lc-receipt-a4 { max-width: 210mm; margin: 0 auto; padding: 20px 24px; font-size: 12px; }' +
+      '.lc-rcpt-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }' +
+      '.lc-rcpt-brand { display: flex; gap: 12px; align-items: center; }' +
+      '.lc-rcpt-logo { width: 48px; height: 48px; background: #d5b36a; color: #1a3a5c; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; overflow: hidden; }' +
+      '.lc-rcpt-facility { font-size: 16px; font-weight: 800; color: #1a3a5c; letter-spacing: 0.4px; }' +
+      '.lc-rcpt-tagline { font-size: 10px; color: #6b7a8a; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }' +
+      '.lc-rcpt-addr { font-size: 10px; color: #6b7a8a; margin-top: 4px; }' +
+      '.lc-rcpt-meta { text-align: right; }' +
+      '.lc-rcpt-title { font-size: 13px; font-weight: 800; color: #1a3a5c; letter-spacing: 1px; }' +
+      '.lc-rcpt-reprint { display: inline-block; background: #b74b43; color: #fff; font-size: 9px; font-weight: 800; padding: 2px 8px; border-radius: 3px; margin-top: 4px; letter-spacing: 1px; }' +
+      '.lc-rcpt-num { font-size: 12px; font-weight: 700; color: #1a3a5c; margin-top: 4px; font-family: "Courier New", monospace; }' +
+      '.lc-rcpt-date { font-size: 10px; color: #6b7a8a; margin-top: 2px; }' +
+      '.lc-rcpt-rule { height: 2px; background: #1a3a5c; margin: 12px 0 14px; }' +
+      '.lc-rcpt-patient { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; }' +
+      '.lc-rcpt-patient > div span { display: block; font-size: 8px; text-transform: uppercase; letter-spacing: 0.6px; color: #6b7a8a; font-weight: 700; margin-bottom: 2px; }' +
+      '.lc-rcpt-items { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }' +
+      '.lc-rcpt-items th { background: #f1f4f8; padding: 8px 10px; text-align: left; font-size: 9px; text-transform: uppercase; color: #5a6a7a; border-bottom: 1px solid #e2e8f0; }' +
+      '.lc-rcpt-items td { padding: 7px 10px; border-bottom: 1px solid #edf0f2; }' +
+      '.lc-rcpt-totals { margin-left: auto; width: 320px; max-width: 100%; }' +
+      '.lc-rcpt-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 12px; border-bottom: 1px solid #eee; }' +
+      '.lc-rcpt-row strong { font-variant-numeric: tabular-nums; }' +
+      '.lc-rcpt-highlight { background: #e8f5ee; padding: 8px 10px; margin-top: 6px; border-radius: 4px; font-size: 13px; border: 1px solid #b6dcc2; }' +
+      '.lc-rcpt-highlight strong { color: #2d7a46; }' +
+      '.lc-rcpt-balance { background: #fde8e8; padding: 8px 10px; margin-top: 6px; border-radius: 4px; font-size: 13px; border: 1px solid #f0c0c0; }' +
+      '.lc-rcpt-balance strong { color: #b74b43; }' +
+      '.lc-rcpt-paymethod { margin-top: 14px; padding: 8px 12px; background: #f8fafc; border-left: 3px solid #245b86; font-size: 12px; }' +
+      '.lc-rcpt-paymethod span { font-size: 9px; text-transform: uppercase; color: #6b7a8a; font-weight: 700; letter-spacing: 0.5px; display: block; }' +
+      '.lc-rcpt-paymethod strong { font-size: 13px; }' +
+      '.lc-rcpt-paymethod em { color: #6b7a8a; font-size: 11px; }' +
+      '.lc-rcpt-signatures { display: flex; justify-content: space-between; gap: 40px; margin-top: 40px; }' +
+      '.lc-rcpt-sign-block { flex: 1; font-size: 11px; color: #6b7a8a; }' +
+      '.lc-rcpt-sign-line { border-top: 1px solid #1a1a2e; margin-bottom: 4px; height: 30px; }' +
+      '.lc-rcpt-footer { margin-top: 30px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #6b7a8a; text-align: center; }' +
+      '.lc-rcpt-printed { font-size: 9px; margin-top: 4px; }' +
+
+      /* THERMAL — base */
+      '.lc-receipt-thermal { font-family: "Courier New", monospace; font-size: 11px; line-height: 1.35; padding: 4mm 3mm; margin: 0 auto; }' +
+      '.lc-receipt-58mm { width: 58mm; }' +
+      '.lc-receipt-80mm { width: 80mm; font-size: 12px; }' +
+      '.lc-th-center { text-align: center; }' +
+      '.lc-th-facility { font-weight: 800; font-size: 13px; letter-spacing: 0.5px; }' +
+      '.lc-receipt-80mm .lc-th-facility { font-size: 15px; }' +
+      '.lc-th-addr { font-size: 9px; }' +
+      '.lc-receipt-80mm .lc-th-addr { font-size: 10px; }' +
+      '.lc-th-divider { text-align: center; font-size: 10px; color: #000; margin: 4px 0; }' +
+      '.lc-th-title { font-weight: 800; font-size: 12px; letter-spacing: 1px; margin-top: 4px; }' +
+      '.lc-receipt-80mm .lc-th-title { font-size: 13px; }' +
+      '.lc-th-reprint { font-weight: 800; font-size: 11px; color: #b74b43; letter-spacing: 1px; margin-top: 2px; }' +
+      '.lc-th-num { font-weight: 700; font-size: 11px; margin-top: 3px; }' +
+      '.lc-th-date { font-size: 10px; }' +
+      '.lc-th-row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; padding: 1px 0; }' +
+      '.lc-th-row span { color: #555; }' +
+      '.lc-th-row strong { text-align: right; word-break: break-word; }' +
+      '.lc-th-items { margin-top: 4px; }' +
+      '.lc-th-line { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; padding: 1px 0; }' +
+      '.lc-th-name { flex: 1; word-break: break-word; }' +
+      '.lc-th-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }' +
+      '.lc-th-total { display: flex; justify-content: space-between; font-size: 11px; padding: 1px 0; }' +
+      '.lc-th-paid { font-weight: 800; font-size: 12px; padding-top: 3px; }' +
+      '.lc-th-balance { font-weight: 800; font-size: 12px; }' +
+      '.lc-th-thanks { font-weight: 800; margin-top: 3px; font-size: 12px; }' +
+      '.lc-th-footer { font-size: 9px; margin-top: 2px; }';
+
+    var print = '';
+    if (size === '58mm') {
+      print = '@page { size: 58mm auto; margin: 0; } body { margin: 0; }';
+    } else if (size === '80mm') {
+      print = '@page { size: 80mm auto; margin: 0; } body { margin: 0; }';
+    } else {
+      print = '@page { size: A4; margin: 8mm; } body { margin: 0; }';
+    }
+
+    return base + '@media print { ' + print + ' .no-print { display: none !important; } }';
+  };
+
+  /* =========================================================
+     PRINT OPEN
+  ========================================================= */
+ window.lcPrintReceipt = function (receipt, size) {
+  size = size || 'a4';
+  var html = window.lcBuildReceiptHTML(receipt, size);
+  var css = window.lcReceiptStyles(size);
+
+  var win = window.open('', '_blank', 'width=' + (size === 'a4' ? 900 : 400) + ',height=800');
+  if (!win) {
+    if (window.lcToast) window.lcToast('Popup blocked — allow popups for printing', 'warning');
+    return false;
+  }
+  var doc = win.document;
+  doc.open();
+  doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' +
+    esc(receipt.receiptNumber) + '</title><style>' +
+    'html { color-scheme: light; }\n' +
+    'body { background: #ffffff; margin: 0; padding: 0; }\n' +
+    '*, body, body * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }\n' +
+    css +
+    '@media print { body { background: #fff; padding: 0; } }\n' +
+    '</style></head><body>' +
+    html +
+    '</body></html>');
+  doc.close();
+
+  setTimeout(function () {
+    try { win.focus(); win.print(); } catch (e) { console.warn('print failed', e); }
+  }, 500);
+
+  return true;
+};
+
+  window.lcReprintReceipt = function (receiptNumber, size) {
+    var r = window.lcGetReceipt(receiptNumber);
+    if (!r) {
+      if (window.lcToast) window.lcToast('Receipt not found', 'error');
+      return false;
+    }
+    var copy = Object.assign({}, r, { isReprint: true });
+    window.lcRecordReceiptReprint(receiptNumber);
+    return window.lcPrintReceipt(copy, size || 'a4');
+  };
+
+  console.log('🧾 LabCore Receipts Engine loaded');
+})();

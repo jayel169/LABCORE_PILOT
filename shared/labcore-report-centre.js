@@ -1,0 +1,286 @@
+// shared/labcore-report-centre.js
+// One window for reading, printing and sending a finished report.
+//   lcReportCentre.open({ kind: 'lab' | 'scan', patientId, visitId, studyId, patientName, mobile, email })
+//
+// - Opening it only READS. It never creates a link, a PIN or a delivery record.
+// - Print            : plain print using the same print module the lab uses (report type, style, tests).
+// - Print with QR    : creates a secure link (7 days), then prints the report with its QR code.
+// - Send             : creates a secure PIN-protected link, then opens WhatsApp / Gmail / Telegram.
+// - Tell patient     : opens WhatsApp with a "your results are ready" note. No link, no results in it.
+// Secure links cover laboratory reports. Scan reports can be read and printed.
+(function () {
+  'use strict';
+  if (window.lcReportCentre) return;
+
+  var CSS =
+    '.rc-ov{position:fixed;inset:0;z-index:900;background:rgba(20,18,50,.55);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:18px}' +
+    '.rc-ov.show{display:flex}' +
+    '.rc-box{background:#fff;border-radius:18px;width:min(1180px,100%);height:min(860px,100%);display:flex;flex-direction:column;box-shadow:0 30px 80px -20px rgba(20,18,50,.6);overflow:hidden;animation:rcIn .22s ease}' +
+    '@keyframes rcIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}' +
+    '.rc-head{display:flex;align-items:flex-start;gap:12px;padding:16px 20px;border-bottom:1px solid #E7E6F2}' +
+    '.rc-head h2{margin:0;font-size:17px}.rc-head p{margin:3px 0 0;font-size:12px;color:#6B6890}' +
+    '.rc-ro{display:inline-block;margin-left:8px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:#EEF0FB;color:#3A3577;padding:3px 8px;border-radius:20px;vertical-align:middle}' +
+    '.rc-x{margin-left:auto;border:none;background:#F1F0FA;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer}' +
+    '.rc-main{flex:1;display:grid;grid-template-columns:290px minmax(0,1fr);min-height:0}' +
+    '.rc-side{border-right:1px solid #E7E6F2;padding:16px 18px;overflow:auto;background:#FAFAFE}' +
+    '.rc-side label.t{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#6B6890;margin:14px 0 6px}' +
+    '.rc-side label.t:first-child{margin-top:0}' +
+    '.rc-side select,.rc-side input[type=text],.rc-side input[type=number]{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 10px;border:1px solid #D9D8EA;border-radius:9px;background:#fff}' +
+    '.rc-test{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:6px 0;border-bottom:1px solid #EEEDF7;cursor:pointer}' +
+    '.rc-prev{background:#E9E8F2;min-width:0;min-height:0;position:relative}' +
+    '.rc-prev iframe{width:100%;height:100%;border:0;background:#fff}' +
+    '.rc-msg{position:absolute;inset:0;display:grid;place-items:center;color:#6B6890;font-size:14px;padding:20px;text-align:center}' +
+    '.rc-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid #E7E6F2;background:#fff}' +
+    '.rc-b{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;border-radius:10px;border:1px solid #D9D8EA;background:#fff;color:#2B2766;cursor:pointer}' +
+    '.rc-b:hover{filter:brightness(.97)}.rc-b:disabled{opacity:.5;cursor:not-allowed}' +
+    '.rc-b.p{background:#3E3891;border-color:#3E3891;color:#fff}.rc-b.g{background:#1F7A4D;border-color:#1F7A4D;color:#fff}' +
+    '.rc-sp{flex:1}' +
+    '.rc-send{display:none;border-top:1px solid #E7E6F2;background:#F6FBF8;padding:14px 20px}.rc-send.show{display:block}' +
+    '.rc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:end}' +
+    '.rc-row label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#4A6B58;display:block;margin-bottom:4px}' +
+    '.rc-row input,.rc-row select{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 10px;border:1px solid #BFD8C9;border-radius:9px;background:#fff}' +
+    '.rc-pin{display:flex;gap:14px;align-items:center;flex-wrap:wrap}' +
+    '.rc-pin b{font-size:30px;letter-spacing:.2em;font-variant-numeric:tabular-nums;color:#1F7A4D}' +
+    '.rc-pin span{font-size:12px;color:#3C5E4A;max-width:520px}' +
+    '@media(max-width:860px){.rc-ov{padding:0}.rc-box{height:100%;border-radius:0}.rc-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(260px,1fr)}.rc-side{border-right:none;border-bottom:1px solid #E7E6F2;max-height:34vh}.rc-row{grid-template-columns:minmax(0,1fr)}}';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(m, t) { try { window.lcToast && window.lcToast(m, t || 'info'); } catch (e) {} }
+  function audit(action, extra) { try { window.auditLog && window.auditLog(action, extra); } catch (e) {} }
+  function isValidated(o) { return o && o.type === 'Laboratory' && (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed'); }
+
+  var ov = null, st = null;
+
+  function build() {
+    if (ov) return;
+    var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+    ov = document.createElement('div');
+    ov.className = 'rc-ov';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Report');
+    ov.innerHTML =
+      '<div class="rc-box">' +
+        '<div class="rc-head"><div><h2 id="rcTitle">Report<span class="rc-ro">Read only</span></h2><p id="rcSub"></p></div><button class="rc-x" id="rcClose" aria-label="Close">×</button></div>' +
+        '<div class="rc-main">' +
+          '<div class="rc-side" id="rcSide"></div>' +
+          '<div class="rc-prev"><iframe id="rcFrame" title="Report preview"></iframe><div class="rc-msg" id="rcMsg">Loading report…</div></div>' +
+        '</div>' +
+        '<div class="rc-send" id="rcSend"></div>' +
+        '<div class="rc-foot" id="rcFoot"></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#rcClose').addEventListener('click', close);
+    ov.addEventListener('mousedown', function (e) { if (e.target === ov) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ov.classList.contains('show')) close(); });
+  }
+
+  function close() { if (!ov) return; ov.classList.remove('show'); document.body.style.overflow = ''; st = null; ov.querySelector('#rcFrame').srcdoc = ''; }
+  function $(id) { return ov.querySelector('#' + id); }
+
+  /* ---------- building the report context ---------- */
+  function selectedOrders() {
+    var boxes = ov.querySelectorAll('.rc-chk'); var out = [];
+    Array.prototype.forEach.call(boxes, function (b) { if (b.checked) out.push(st.orders[Number(b.getAttribute('data-i'))]); });
+    return out;
+  }
+  function template() { var s = $('rcTemplate'); return s ? s.value : 'standard'; }
+  function theme() { var s = $('rcTheme'); return s && s.value ? s.value : undefined; }
+  function ctxFor(extra) {
+    var c = { patient: st.patient, encounter: st.encounter, orders: selectedOrders(), theme: theme() };
+    return Object.assign(c, extra || {});
+  }
+
+  function refreshPreview() {
+    if (!st) return;
+    var frame = $('rcFrame'), msg = $('rcMsg');
+    try {
+      var html;
+      if (st.kind === 'scan') {
+        html = window.lcPrintPreviewHTML('imaging', { patient: st.patient, encounter: { visitId: st.study.visitId, consultant: st.study.consultant }, study: st.study, report: st.report, theme: theme() });
+      } else if (template() === 'cumulative') {
+        html = window.lcPrintPreviewHTML('cumulative', { patient: st.patient, theme: theme() });
+      } else {
+        var orders = selectedOrders();
+        if (!orders.length) { frame.srcdoc = ''; msg.style.display = 'grid'; msg.textContent = 'Tick at least one test to see the report.'; return; }
+        html = window.lcPrintPreviewHTML('standard', ctxFor());
+      }
+      msg.style.display = 'none';
+      frame.srcdoc = html;
+    } catch (e) {
+      msg.style.display = 'grid'; msg.textContent = 'Could not build the preview: ' + e.message;
+    }
+  }
+
+  /* ---------- actions ---------- */
+  function printPlain() {
+    if (!st) return;
+    try {
+      var ok;
+      if (st.kind === 'scan') ok = window.lcPrintImagingReport(st.study, st.report);
+      else if (template() === 'cumulative') ok = window.lcPrintOpen('cumulative', { patient: st.patient, theme: theme() });
+      else {
+        var orders = selectedOrders();
+        if (!orders.length) { toast('Tick at least one test to print', 'warning'); return; }
+        try { window.lcSetPrintTitle && window.lcSetPrintTitle(st.patient, st.encounter.visitId); } catch (e) {}
+        ok = window.lcPrintOpen('standard', ctxFor());
+      }
+      audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed from report window (' + (st.kind === 'scan' ? 'scan' : template()) + ')' });
+      return ok;
+    } catch (e) { toast('Could not print: ' + e.message, 'error'); }
+  }
+
+  async function printWithQr() {
+    if (!st || st.kind !== 'lab') return;
+    var orders = selectedOrders();
+    if (!orders.length) { toast('Tick at least one test to print', 'warning'); return; }
+    if (template() === 'cumulative') { toast('The QR code is added to the standard report. Switch the report type to Standard.', 'warning'); return; }
+    var btn = $('rcQr'); btn.disabled = true;
+    try {
+      await window.lcPrintStandardWithSecureQr(ctxFor());
+      audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed with secure QR from report window' });
+    } catch (e) { toast('Could not print with QR: ' + e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  function openSend(channel) {
+    var box = $('rcSend');
+    var ph = { whatsapp: '+233244123456', email: 'patient@example.com', telegram: 'Recipient label (you choose the chat in Telegram)' }[channel];
+    var pre = channel === 'whatsapp' ? (st.mobile || '') : channel === 'email' ? (st.email || '') : (st.patientName || '');
+    var name = { whatsapp: 'WhatsApp', email: 'Email', telegram: 'Telegram' }[channel];
+    st.channel = channel;
+    box.innerHTML =
+      '<div class="rc-row">' +
+        '<div><label>' + name + ' ' + (channel === 'email' ? 'address' : channel === 'whatsapp' ? 'number' : 'label') + '</label><input id="rcTo" type="text" value="' + esc(pre) + '" placeholder="' + esc(ph) + '"></div>' +
+        '<div><label>Link stays valid for</label><select id="rcTtl"><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
+        '<div><label>Note (optional)</label><input id="rcNote" type="text" placeholder="Internal note"></div>' +
+        '<div><button class="rc-b g" id="rcGo">Create secure link and open ' + name + '</button></div>' +
+      '</div>' +
+      '<div style="font-size:12px;color:#3C5E4A;margin-top:8px">This creates a PIN-protected link for ' + (selectedOrders().length || 'the selected') + ' test(s). The message has no results in it. You press Send yourself.</div>';
+    box.classList.add('show');
+    $('rcGo').addEventListener('click', createAndSend);
+    $('rcTo').focus();
+  }
+
+  async function createAndSend() {
+    var to = ($('rcTo').value || '').trim();
+    if (!to) { toast('Enter who to send it to', 'warning'); return; }
+    var orders = selectedOrders();
+    if (!orders.length) { toast('Tick at least one test to send', 'warning'); return; }
+    var go = $('rcGo'); go.disabled = true;
+    try {
+      var d = await window.lcCreateDelivery({
+        reportRef: 'LAB-' + st.visitId + '-' + new Date().toISOString().slice(0, 10),
+        patientId: st.patientId, visitId: st.visitId, channel: st.channel, recipient: to,
+        recipientName: st.patientName || '', ttlHours: Number($('rcTtl').value) || 24, note: ($('rcNote').value || '').trim()
+      });
+      var opened = false;
+      if (st.channel === 'whatsapp') opened = window.lcSendWhatsAppDelivery(d);
+      else if (st.channel === 'email') opened = window.lcSendEmailDelivery(d);
+      else opened = window.lcSendTelegramDelivery(d);
+      audit('report.sent', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Secure link sent via ' + st.channel });
+      $('rcSend').innerHTML =
+        '<div class="rc-pin"><div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4A6B58">PIN for the patient</div><b>' + esc(d.pin) + '</b></div>' +
+        '<span>' + (opened ? 'The message is open in a new tab. Press Send there.' : 'Your browser blocked the new tab. Allow pop-ups and try again.') +
+        ' Give the patient this PIN separately, for example by phone. Do not put it in the same message as the link.</span>' +
+        '<button class="rc-b" id="rcCopy">Copy link</button></div>';
+      var cp = $('rcCopy'); if (cp) cp.addEventListener('click', function () {
+        try { navigator.clipboard.writeText(window.lcDeliveryViewerURL(d.id)); toast('Link copied', 'success'); } catch (e) { toast('Could not copy', 'warning'); }
+      });
+      if (typeof st.onChange === 'function') st.onChange();
+    } catch (e) { toast('Could not create the link: ' + e.message, 'error'); go.disabled = false; }
+  }
+
+  function tellPatient() {
+    var phone = String(st.mobile || '').replace(/\D/g, '');
+    var facility = '';
+    try { facility = (window.lcSettings && window.lcSettings.get('facilityName')) || ''; } catch (e) {}
+    var msg = 'Hello ' + (st.patientName || '') + ', your ' + (st.kind === 'scan' ? 'scan report' : 'results') + ' from ' + (facility || 'the centre') + ' are ready. Please come for collection.';
+    var url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg);
+    if (!phone) { toast('No phone number on file. WhatsApp will ask you to choose a contact.', 'info'); url = 'https://wa.me/?text=' + encodeURIComponent(msg); }
+    window.open(url, '_blank');
+  }
+
+  /* ---------- opening ---------- */
+  async function open(opts) {
+    build();
+    opts = opts || {};
+    st = { kind: opts.kind === 'scan' ? 'scan' : 'lab', patientId: opts.patientId, visitId: opts.visitId, studyId: opts.studyId,
+      patientName: opts.patientName || '', mobile: opts.mobile || '', email: opts.email || '', onChange: opts.onChange, orders: [] };
+    var mine = st;
+    $('rcTitle').innerHTML = (st.kind === 'scan' ? 'Scan report' : 'Laboratory report') + '<span class="rc-ro">Read only</span>';
+    $('rcSub').textContent = (st.patientName ? st.patientName + ' · ' : '') + (st.visitId || '');
+    $('rcSide').innerHTML = '';
+    $('rcSend').classList.remove('show'); $('rcSend').innerHTML = '';
+    $('rcFoot').innerHTML = '<button class="rc-b" id="rcCancel">Close</button>';
+    $('rcCancel').addEventListener('click', close);
+    $('rcMsg').style.display = 'grid'; $('rcMsg').textContent = 'Loading report…';
+    $('rcFrame').srcdoc = '';
+    ov.classList.add('show'); document.body.style.overflow = 'hidden';
+
+    try {
+      if (!window.lcPrintPreviewHTML) throw new Error('Print module is not loaded on this page.');
+      var patient = await window.lcApiGetPatient(st.patientId);
+      if (st !== mine) return;
+      st.patient = patient;
+      if (!st.patientName) { st.patientName = patient.fullName || ''; $('rcSub').textContent = st.patientName + ' · ' + (st.visitId || ''); }
+      if (!st.mobile) st.mobile = patient.mobile || '';
+      if (!st.email) st.email = patient.email || '';
+
+      if (st.kind === 'scan') {
+        var detail = await window.lcApiFetch('/activity/scan/' + encodeURIComponent(st.studyId));
+        if (st !== mine) return;
+        st.study = detail.study;
+        st.report = detail.report;
+        if (!st.report) throw new Error('This study has no report yet.');
+        $('rcSide').innerHTML = '<label class="t">Study</label><div style="font-size:13px;font-weight:600">' + esc(st.study.studyDescription || st.study.modality || 'Scan') + '</div>' +
+          '<div style="font-size:12px;color:#6B6890;margin-top:4px">Reported by ' + esc(st.study.reportedByName || '') + '</div>' + styleBlock() +
+          '<div style="font-size:12px;color:#6B6890;margin-top:14px">Scan reports can be read and printed here. Secure links currently cover laboratory results only.</div>';
+      } else {
+        var encs = await window.lcApiGetEncounters(st.patientId);
+        if (st !== mine) return;
+        st.encounter = encs.find(function (e) { return e.visitId === st.visitId; });
+        if (!st.encounter) throw new Error('Visit not found.');
+        st.patient.encounters = encs;
+        st.orders = (st.encounter.orders || []).filter(isValidated);
+        if (!st.orders.length) throw new Error('No validated results for this visit yet.');
+        $('rcSide').innerHTML =
+          '<label class="t">Report type</label><select id="rcTemplate"><option value="standard">Standard report (this visit)</option><option value="cumulative">Cumulative report (all results)</option></select>' +
+          '<label class="t">Tests in this report</label><div id="rcTests">' + st.orders.map(function (o, i) {
+            return '<label class="rc-test"><input type="checkbox" class="rc-chk" data-i="' + i + '" checked><span>' + esc(o.item || 'Test') + '</span></label>';
+          }).join('') + '</div>' + styleBlock();
+        $('rcSide').addEventListener('change', refreshPreview);
+      }
+
+      var foot = '<button class="rc-b" id="rcCancel2">Close</button><span class="rc-sp"></span>' +
+        '<button class="rc-b" id="rcTell" title="Opens WhatsApp with a short note. No results or link in it.">Tell patient it is ready</button>';
+      if (st.kind === 'lab') {
+        foot += '<button class="rc-b" data-ch="whatsapp">Send by WhatsApp</button><button class="rc-b" data-ch="email">Send by email</button><button class="rc-b" data-ch="telegram">Telegram</button>' +
+          '<button class="rc-b" id="rcQr">Print with secure QR</button>';
+      }
+      foot += '<button class="rc-b p" id="rcPrint">Print</button>';
+      $('rcFoot').innerHTML = foot;
+      $('rcCancel2').addEventListener('click', close);
+      $('rcTell').addEventListener('click', tellPatient);
+      $('rcPrint').addEventListener('click', printPlain);
+      var qr = $('rcQr'); if (qr) qr.addEventListener('click', printWithQr);
+      Array.prototype.forEach.call(ov.querySelectorAll('[data-ch]'), function (b) { b.addEventListener('click', function () { openSend(b.getAttribute('data-ch')); }); });
+      refreshPreview();
+      audit('report.viewed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Opened in report window (read only)' });
+    } catch (e) {
+      if (st !== mine) return;
+      $('rcMsg').style.display = 'grid'; $('rcMsg').textContent = e.message || 'Could not load the report.';
+    }
+  }
+
+  function styleBlock() {
+    var themes = [];
+    try { themes = window.lcPrintThemes ? window.lcPrintThemes() : []; } catch (e) {}
+    if (!themes.length) return '';
+    var cur = ''; try { cur = (window.lcSettings && window.lcSettings.get('printTheme')) || ''; } catch (e) {}
+    return '<label class="t">Print style</label><select id="rcTheme">' + themes.map(function (t) {
+      return '<option value="' + esc(t.id) + '"' + (t.id === cur ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+    }).join('') + '</select>';
+  }
+
+  window.lcReportCentre = { open: open, close: close };
+  document.addEventListener('change', function (e) { if (ov && ov.contains(e.target) && e.target.id === 'rcTheme') refreshPreview(); });
+})();

@@ -1,0 +1,166 @@
+/* labcore-responsive.css — extra responsive rules for all screen sizes */
+
+/* Tables: scroll on small screens instead of overflowing */
+.table-wrap, .table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+table { max-width: 100%; }
+
+/* Modals fit small screens */
+@media (max-width: 640px) {
+  .modal, .lc-modal, [class*="modal"] > .modal {
+    width: 96% !important;
+    max-width: 96% !important;
+    margin: 8px auto !important;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .modal-body, .lc-modal-body { padding: 12px !important; }
+}
+
+/* Forms and grids stack */
+@media (max-width: 720px) {
+  .grid, .form-grid, .info-grid, .service-grid,
+  .consult-fields.show, .billing-panels, .stats {
+    grid-template-columns: 1fr !important;
+  }
+  .topbar, .toolbar, .card-head {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  input, select, textarea, button.btn {
+    font-size: 16px; /* prevents iOS zoom on focus */
+  }
+  .btn, button.btn { min-height: 40px; }
+}
+
+/* Service cards: 2 columns on tablet, 1 on phone */
+@media (max-width: 900px) {
+  .service-grid { grid-template-columns: repeat(2, 1fr) !important; }
+}
+@media (max-width: 480px) {
+  .service-grid { grid-template-columns: 1fr !important; }
+  h1 { font-size: 20px !important; }
+  .main { padding: 12px !important; }
+}
+
+/* KPI / stat cards */
+@media (max-width: 600px) {
+  .stats, .cards, .kpi-row {
+    grid-template-columns: 1fr 1fr !important;
+  }
+}
+
+/* Week chart and bars stay usable */
+.week-chart { overflow-x: auto; }
+.bar-row { flex-wrap: wrap; }
+.bar-label { width: auto; min-width: 80px; }
+
+/* Print still clean */
+@media print {
+  .sidebar, .lc-mobile-toggle, .lc-sidebar-overlay { display: none !important; }
+  .main { margin-left: 0 !important; }
+}
+
+/* Extra resolution fixes */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, video { max-width: 100%; height: auto; }
+
+/* Common fixed widths that break small screens */
+@media (max-width: 1100px) {
+  .main { margin-left: 0 !important; padding: 16px !important; }
+  .sidebar { position: fixed; z-index: 1000; }
+}
+@media (max-width: 768px) {
+  table { font-size: 12px; }
+  th, td { padding: 6px 8px !important; }
+  .card, .section, .modal { width: 100% !important; max-width: 100% !important; }
+  input, select, textarea { width: 100% !important; max-width: 100%; }
+  .btn { width: auto; }
+  h1 { font-size: 1.25rem !important; }
+}
+@media (min-width: 1400px) {
+  .main { max-width: 1280px; }
+}
+
+/* Phone table fixes: prevent clipping, allow horizontal scroll */
+@media (max-width: 768px) {
+  .table-wrap, .data-table-wrap, table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    min-width: 600px; /* allow scroll instead of clipping */
+  }
+  th, td {
+    white-space: nowrap;
+    min-width: 80px;
+  }
+  /* Cards stack */
+  .row, .bar, .seg {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Dark mode support */
+html.dark, html[data-theme="dark"] {
+  --lc-bg: #1a1825;
+  --lc-surface: #221f30;
+  --lc-surface-2: #2a2738;
+  --lc-text: #e8e6f0;
+  --lc-text-muted: #a8a4b8;
+  --lc-border: #3a3650;
+  --lc-sidebar-bg: #14121c;
+  background: #1a1825;
+  color: #e8e6f0;
+}
+html.dark body, html[data-theme="dark"] body {
+  background: #1a1825;
+  color: #e8e6f0;
+}
+html.dark .card, html.dark .main, html[data-theme="dark"] .card {
+  background: #221f30;
+  color: #e8e6f0;
+  border-color: #3a3650;
+}
+html.dark table, html.dark th, html.dark td {
+  background: transparent;
+  color: #e8e6f0;
+  border-color: #3a3650;
+}
+
+/* ===== Exhaustive phone / tablet responsive fixes ===== */
+@media (max-width: 960px) {
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main, .content, .page { margin-left: 0 !important; width: 100% !important; padding: 12px !important; }
+  .top-header, .header { padding: 0 12px !important; flex-wrap: wrap; height: auto !important; }
+  .page-title { flex-direction: column; align-items: flex-start; }
+  .st-grid, .grid, .cards { grid-template-columns: 1fr !important; }
+  .row, .bar, .seg, .acts, .header-actions { flex-wrap: wrap; gap: 8px; }
+  input, select, textarea, button { max-width: 100%; }
+  .modal, .dialog, .card { width: 95vw !important; max-width: 95vw !important; margin: 10px auto; }
+}
+
+@media (max-width: 768px) {
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 12px; }
+  th, td { white-space: nowrap; min-width: 70px; padding: 6px 8px !important; }
+  h1 { font-size: 1.3rem !important; }
+  h2 { font-size: 1.1rem !important; }
+  .btn, button { padding: 10px 12px; }
+  /* Prevent horizontal page scroll */
+  html, body { overflow-x: hidden; }
+  img, svg, canvas { max-width: 100%; height: auto; }
+}
+
+@media (max-width: 480px) {
+  .main { padding: 8px !important; }
+  .card { padding: 12px; }
+  .seg button { padding: 6px 10px; font-size: 12px; }
+}
