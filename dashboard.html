@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); }
+.main { margin-left: 245px; min-height: 100vh; padding: 24px 28px; }
+
+.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+.topbar h1 { font-size: 22px; }
+.topbar p { font-size: 13px; color: var(--lc-muted); margin-top: 4px; }
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.user-chip { background: #fff; border: 1px solid var(--lc-border); border-radius: 20px; padding: 6px 14px; font-size: 12px; font-weight: 600; }
+
+.ward-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ws-card {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  transition: all 0.2s;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+.ws-card:hover { box-shadow: var(--lc-shadow); transform: translateY(-2px); border-color: var(--lc-blue); }
+.ws-card .label { font-size: 10px; color: var(--lc-muted);   }
+.ws-card .number { font-size: 24px; font-weight: 700; margin-top: 4px; }
+.ws-card .sub { font-size: 11px; color: var(--lc-muted); margin-top: 3px; }
+.ws-card.admitted .number { color: var(--lc-blue); }
+.ws-card.overdue .number { color: var(--lc-red); }
+.ws-card.criticals .number { color: var(--lc-red); }
+.ws-card.today .number { color: var(--lc-green); }
+.ws-card.triage .number { color: var(--lc-warning); }
+
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; padding: 18px; transition: 0.2s; }
+.stat-card:hover { box-shadow: var(--lc-shadow); transform: translateY(-2px); }
+.stat-card .label { font-size: 11px; color: var(--lc-muted);   }
+.stat-card .number { font-size: 28px; font-weight: 700; margin-top: 6px; }
+.stat-card .sub { font-size: 11px; color: var(--lc-muted); margin-top: 4px; }
+.stat-card.awaiting .number { color: var(--lc-warning); }
+.stat-card.pending .number { color: var(--lc-blue); }
+.stat-card.critical .number { color: var(--lc-red); }
+.stat-card.done .number { color: var(--lc-green); }
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lc-blue);
+  
+  
+  margin: 22px 0 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--lc-border);
+}
+
+.triage-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.triage-pill {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: all 0.15s;
+  border-left: 4px solid #8A869C;
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+.triage-pill:hover { box-shadow: var(--lc-shadow); transform: translateY(-1px); }
+.triage-pill.t1 { border-left-color: #B3261E; }
+.triage-pill.t2 { border-left-color: #9A6200; }
+.triage-pill.t3 { border-left-color: #9A6200; }
+.triage-pill.t4 { border-left-color: #2B7A4B; }
+.triage-pill.t5 { border-left-color: #8A869C; }
+.triage-pill .t-label { font-size: 10px; font-weight: 700;  color: var(--lc-muted); }
+.triage-pill .t-count { font-size: 20px; font-weight: 700; margin-top: 2px; }
+.triage-pill.t1 .t-count { color: #B3261E; }
+.triage-pill.t2 .t-count { color: #9A6200; }
+.triage-pill.t3 .t-count { color: #9A6200; }
+.triage-pill.t4 .t-count { color: #2B7A4B; }
+
+.census-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.census-cell {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-left: 4px solid var(--lc-blue);
+  border-radius: 6px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.census-cell:hover { box-shadow: var(--lc-shadow); }
+.census-cell.high { border-left-color: var(--lc-warning); }
+.census-cell.full { border-left-color: var(--lc-red); }
+.census-cell.empty { border-left-color: #c0c5c0; opacity: 0.65; }
+.census-cell .ward-name { font-size: 12px; font-weight: 700; }
+.census-cell .ward-occupancy { font-size: 11px; color: var(--lc-muted); margin-top: 2px; }
+.census-cell .ward-bar { height: 4px; background: #EFEDF4; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.census-cell .ward-bar-fill { height: 100%; background: var(--lc-blue); }
+.census-cell.high .ward-bar-fill { background: var(--lc-warning); }
+.census-cell.full .ward-bar-fill { background: var(--lc-red); }
+
+.tat-widget { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; padding: 16px 18px; margin-bottom: 20px; }
+.tat-widget-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+.tat-widget-head h2 { font-size: 14px; }
+.tat-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.tat-metric { background: #F8F7FB; border: 1px solid var(--lc-border); border-radius: 8px; padding: 12px 14px; }
+.tat-metric .t-label { font-size: 10px; color: var(--lc-muted);   }
+.tat-metric .t-value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+.tat-metric .t-value.ok { color: var(--lc-green); }
+.tat-metric .t-value.warn { color: var(--lc-warning); }
+.tat-metric .t-value.crit { color: var(--lc-red); }
+.tat-bars { display: flex; flex-direction: column; gap: 6px; }
+.tat-bar-row { display: grid; grid-template-columns: 160px 1fr 70px; align-items: center; gap: 10px; font-size: 12px; }
+.tat-bar-row .t-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tat-bar-track { height: 14px; background: #EFEDF4; border-radius: 7px; overflow: hidden; position: relative; }
+.tat-bar-fill { height: 100%; border-radius: 7px; transition: width 0.4s ease-out; background: var(--lc-green); }
+.tat-bar-fill.warn { background: var(--lc-warning); }
+.tat-bar-fill.crit { background: var(--lc-red); }
+.tat-bar-target { position: absolute; top: 0; bottom: 0; width: 2px; background: #1E1B2E; opacity: 0.6; }
+.tat-bar-row .t-time { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: #444; }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; overflow: hidden; }
+.card-head { padding: 14px 18px; border-bottom: 1px solid var(--lc-border); font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+.card-body { padding: 8px 0; max-height: 360px; overflow-y: auto; }
+.list-row { padding: 10px 18px; border-bottom: 1px solid #EFEDF4; font-size: 13px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.list-row:hover { background: #F8F7FB; }
+.list-row .meta { font-size: 11px; color: var(--lc-muted); margin-top: 2px; }
+.list-row a { color: var(--lc-blue); text-decoration: none; font-weight: 600; font-size: 12px; }
+.empty { padding: 30px; text-align: center; color: var(--lc-muted); font-size: 13px; }
+
+.quick-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+.quick-link {
+  background: #fff; border: 1px solid var(--lc-border); border-radius: 8px;
+  padding: 16px; text-align: center; text-decoration: none; color: var(--lc-text);
+  transition: 0.2s; font-size: 13px; font-weight: 600;
+}
+.quick-link:hover { border-color: var(--lc-blue); background: #E4EFF7; }
+.quick-link .icon { font-size: 22px; display: block; margin-bottom: 6px; }
+
+@media (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .ward-stats { grid-template-columns: repeat(3, 1fr); }
+  .tat-metrics { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: 1fr; }
+  .quick-links { grid-template-columns: repeat(2, 1fr); }
+  .triage-row { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 900px) {
+  .main { margin-left: 0; padding-top: 70px; }
+}
+@media (max-width: 600px) {
+  .stats, .ward-stats, .tat-metrics { grid-template-columns: 1fr 1fr; }
+  .quick-links { grid-template-columns: 1fr; }
+  .triage-row { grid-template-columns: 1fr 1fr; }
+  .tat-bar-row { grid-template-columns: 100px 1fr 55px; font-size: 11px; }
+}
+
+/* Clinical overview refresh */
+body { background:#f4f6fb; }
+.main { width:min(100% - 245px, 1600px); margin-left:245px; padding:28px 32px 48px; }
+.topbar { align-items:flex-start; margin-bottom:26px; }
+.topbar h1 { color:#172033; font-size:28px; letter-spacing:-.035em; }
+.topbar p { color:#667085; font-size:14px; }
+.topbar-right { flex-wrap:wrap; justify-content:flex-end; }
+.user-chip, #serverStatus { max-width:100%; box-shadow:0 1px 3px #1018280d; }
+.ward-stats, .stats { gap:14px; margin-bottom:22px; }
+.ws-card, .stat-card, .triage-pill, .tat-widget, .card {
+  border-color:#e4e7ec;
+  border-radius:14px;
+  box-shadow:0 1px 3px #1018280d, 0 1px 2px #10182808;
+}
+.ws-card, .stat-card { min-height:116px; padding:18px; transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.ws-card:hover, .stat-card:hover, .triage-pill:hover { transform:translateY(-2px); box-shadow:0 8px 20px #10182812; }
+.ws-card:focus-visible, .triage-pill:focus-visible, .quick-link:focus-visible {
+  outline:3px solid #6172f3; outline-offset:2px;
+}
+.ws-card .label, .stat-card .label { color:#667085; font-size:11px; font-weight:700; letter-spacing:.055em; text-transform:uppercase; }
+.ws-card .number, .stat-card .number { margin-top:9px; font-size:30px; line-height:1; font-variant-numeric:tabular-nums; color:#172033; }
+.ws-card .sub, .stat-card .sub { margin-top:8px; color:#667085; font-size:12px; }
+.ws-card.criticals, .stat-card.critical { border-left:4px solid #d92d20; }
+.ws-card.admitted, .stat-card.pending { border-left:4px solid #6172f3; }
+.ws-card.today, .stat-card.done { border-left:4px solid #12b76a; }
+.ws-card.overdue, .stat-card.awaiting { border-left:4px solid #f79009; }
+.ws-card.triage { border-left:4px solid #f79009; }
+.section-title { margin:28px 0 13px; padding-bottom:9px; border-bottom-color:#e4e7ec; color:#344054; font-size:14px; letter-spacing:.01em; }
+.triage-pill { padding:14px 16px; }
+.triage-pill .t-label { font-size:11px; letter-spacing:.035em; }
+.triage-pill .t-count { margin-top:6px; font-size:23px; }
+.census-grid { gap:12px; }
+.census-cell { border-color:#e4e7ec; border-left-width:4px; border-radius:12px; padding:14px; box-shadow:0 1px 3px #1018280a; }
+.tat-widget { padding:20px; }
+.tat-metric { background:#f8fafc; border-color:#eaecf0; border-radius:10px; }
+.tat-bar-track { background:#eaecf0; }
+.card-head { padding:16px 18px; color:#344054; }
+.card-body { max-height:400px; }
+.list-row { padding:12px 18px; }
+.quick-links { gap:12px; }
+.quick-link { border-radius:12px; box-shadow:0 1px 3px #1018280d; }
+.quick-link:hover { background:#f2f4ff; border-color:#a4bcfd; }
+
+@media (max-width:1100px) {
+  .main { width:auto; margin-left:0; padding:76px 24px 36px; }
+  .topbar h1 { font-size:26px; }
+  .ward-stats, .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:700px) {
+  .main { padding:68px 16px 28px; }
+  .topbar { align-items:flex-start; }
+  .topbar-right { justify-content:flex-start; gap:8px; }
+  .user-chip { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ward-stats, .stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .ws-card, .stat-card { min-height:108px; padding:14px; }
+  .ws-card .number, .stat-card .number { font-size:25px; }
+  .triage-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .triage-pill { padding:12px; }
+  .tat-widget { padding:15px; }
+  .tat-bar-row { grid-template-columns:82px minmax(0,1fr) 48px; gap:7px; }
+}
+@media (max-width:380px) {
+  .ward-stats, .stats { grid-template-columns:1fr; }
+  .topbar-right { width:100%; }
+}
+
+.live-bar {
+  background: linear-gradient(135deg, #1d5a80 0%, #3A3577 100%);
+  color: #fff; border-radius: 12px; padding: 16px 20px;
+  margin-bottom: 18px; display: flex; justify-content: space-between;
+  align-items: center; flex-wrap: wrap; gap: 12px;
+  box-shadow: 0 4px 14px rgba(29,90,128,.25);
+}
+.live-bar .greet { font-size: 18px; font-weight: 700; }
+.live-bar .sub { font-size: 13px; opacity: .85; margin-top: 2px; }
+.live-bar .clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.live-bar .date { font-size: 12px; opacity: .8; text-align: right; }
+.pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
+.role-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.role-action {
+  background: #fff; border: 1px solid var(--lc-border); border-radius: 8px;
+  padding: 8px 14px; font-size: 12px; font-weight: 600; text-decoration: none;
+  color: var(--lc-text); transition: .15s;
+}
+.role-action:hover { border-color: var(--lc-blue); background: #f0f7ff; }
+
+/* ===== Front desk (receptionist) ===== */
+.fd { display:none; }
+.fd.on { display:block; }
+.fd-kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin:4px 0 18px; }
+.fd-kpi { background:#fff; border:1px solid var(--lc-border); border-radius:14px; padding:14px 16px; box-shadow:0 1px 2px rgba(30,27,75,.05); }
+.fd-kpi .n { font-size:28px; font-weight:800; line-height:1.1; letter-spacing:-.02em; color:var(--lc-text); }
+.fd-kpi .l { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--lc-muted); margin-top:6px; }
+.fd-kpi.hot { background:linear-gradient(135deg,#1F7A4D,#2E9A63); border-color:transparent; }
+.fd-kpi.hot .n, .fd-kpi.hot .l { color:#fff; }
+.fd-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:18px; align-items:start; }
+.fd-card { background:#fff; border:1px solid var(--lc-border); border-radius:14px; padding:16px 16px 6px; margin-bottom:18px; box-shadow:0 1px 2px rgba(30,27,75,.05); }
+.fd-card h2 { margin:0 0 2px; font-size:15px; }
+.fd-card .hint { margin:0 0 12px; font-size:12px; color:var(--lc-muted); }
+.fd-ready { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--lc-border); }
+.fd-ready:first-of-type { border-top:none; }
+.fd-ready .who { flex:1; min-width:0; }
+.fd-ready .who strong { display:block; font-size:14px; }
+.fd-ready .who span { display:block; font-size:12px; color:var(--lc-muted); margin-top:2px; }
+.fd-chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.fd-chip { font-size:11px; font-weight:600; padding:2px 8px; border-radius:20px; background:#EEF0FB; color:#3A3577; }
+.fd-chip.scan { background:#E6F4F7; color:#0E6A80; }
+.fd-ready .go { display:flex; gap:6px; flex-shrink:0; }
+.fd-btn { font:inherit; font-size:12px; font-weight:700; padding:7px 12px; border-radius:9px; border:1px solid var(--lc-border); background:#fff; color:var(--lc-text); cursor:pointer; text-decoration:none; }
+.fd-btn.primary { background:#1F7A4D; border-color:#1F7A4D; color:#fff; }
+.fd-btn:hover { filter:brightness(.97); }
+.fd-attn { display:flex; gap:10px; padding:11px 12px; border-radius:10px; margin-bottom:10px; background:#FDECEA; color:#7A1D17; text-decoration:none; }
+.fd-attn strong { display:block; font-size:13px; } .fd-attn span { font-size:12px; opacity:.9; }
+.fd-feed { list-style:none; margin:0; padding:0; max-height:640px; overflow:auto; }
+.fd-ev { display:flex; gap:11px; padding:10px 0; border-top:1px solid var(--lc-border); text-decoration:none; color:inherit; }
+.fd-ev:first-child { border-top:none; }
+.fd-ev .ic { flex:0 0 30px; height:30px; border-radius:50%; display:grid; place-items:center; background:#EEF0FB; color:#3A3577; }
+.fd-ev.good .ic { background:#E3F4EA; color:#1F7A4D; } .fd-ev.warn .ic { background:#FFF3DC; color:#9A6200; } .fd-ev.bad .ic { background:#FDECEA; color:#B3261E; }
+.fd-ev .t { font-size:13px; line-height:1.35; } .fd-ev .s { font-size:12px; color:var(--lc-muted); margin-top:2px; }
+.fd-ev .when { margin-left:auto; flex-shrink:0; font-size:11px; color:var(--lc-muted); white-space:nowrap; padding-left:8px; }
+.fd-empty { padding:18px 4px 22px; color:var(--lc-muted); font-size:13px; text-align:center; }
+@media (max-width:1100px) { .fd-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:900px) { .fd-grid { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:560px) { .fd-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .fd-ready { flex-wrap:wrap; } .fd-ready .go { width:100%; } .fd-btn { flex:1; text-align:center; } }
+
+/* ===== Front desk: money ===== */
+.fd-money { margin:0 0 18px; }
+.fd-mhead { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:6px 0 12px; }
+.fd-mhead h2 { margin:0; font-size:17px; }
+.fd-seg { display:inline-flex; background:#EEF0FB; border-radius:10px; padding:3px; }
+.fd-seg button { font:inherit; font-size:12px; font-weight:700; border:none; background:transparent; color:#4A466B; padding:6px 14px; border-radius:8px; cursor:pointer; }
+.fd-seg button.on { background:#fff; color:#2B2766; box-shadow:0 1px 3px rgba(30,27,75,.18); }
+.fd-mk { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+.fd-mc { background:#fff; border:1px solid var(--lc-border); border-radius:14px; padding:16px 18px; box-shadow:0 1px 2px rgba(30,27,75,.05); position:relative; overflow:hidden; }
+.fd-mc .l { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--lc-muted); }
+.fd-mc .v { font-size:26px; font-weight:800; letter-spacing:-.02em; margin-top:6px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.fd-mc .d { font-size:12px; color:var(--lc-muted); margin-top:6px; }
+.fd-mc.recv { background:linear-gradient(135deg,#1F7A4D,#2E9A63); border-color:transparent; }
+.fd-mc.recv .l, .fd-mc.recv .v, .fd-mc.recv .d { color:#fff; }
+.fd-mc.due .v { color:#B3261E; }
+.fd-mgrid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:18px; align-items:start; }
+.fd-split { display:flex; height:10px; border-radius:20px; overflow:hidden; background:#EEF0FB; margin:4px 0 10px; }
+.fd-split i { display:block; height:100%; }
+.fd-legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--lc-muted); margin-bottom:14px; }
+.fd-legend b { color:var(--lc-text); font-variant-numeric:tabular-nums; }
+.fd-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+.fd-meth { display:grid; grid-template-columns:110px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:6px 0; }
+.fd-meth .bar { height:8px; background:#EEF0FB; border-radius:20px; overflow:hidden; } .fd-meth .bar i { display:block; height:100%; background:#3E3891; border-radius:20px; }
+.fd-meth .amt { font-weight:700; font-variant-numeric:tabular-nums; }
+.fd-trend { display:flex; align-items:flex-end; gap:8px; height:96px; margin:6px 0 4px; }
+.fd-trend .col { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; min-width:0; }
+.fd-trend .col i { display:block; width:100%; max-width:38px; background:#C9CDF2; border-radius:6px 6px 2px 2px; min-height:3px; }
+.fd-trend .col.today i { background:#3E3891; }
+.fd-trend .col span { font-size:10px; color:var(--lc-muted); margin-top:5px; }
+.fd-table { width:100%; border-collapse:collapse; font-size:13px; }
+.fd-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--lc-muted); font-weight:700; padding:6px 8px 8px 0; }
+.fd-table td { padding:10px 8px 10px 0; border-top:1px solid var(--lc-border); vertical-align:middle; }
+.fd-table td.num, .fd-table th.num { text-align:right; font-variant-numeric:tabular-nums; padding-right:0; padding-left:8px; }
+.fd-age { font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; background:#EEF0FB; color:#3A3577; white-space:nowrap; }
+.fd-age.old { background:#FDECEA; color:#B3261E; } .fd-age.mid { background:#FFF3DC; color:#9A6200; }
+.fd-pay { display:flex; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--lc-border); font-size:13px; }
+.fd-pay:first-of-type { border-top:none; } .fd-pay .p { flex:1; min-width:0; } .fd-pay .p small { display:block; color:var(--lc-muted); font-size:11px; margin-top:1px; }
+.fd-pay b { font-variant-numeric:tabular-nums; }
+.fd-wait { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+.fd-wait span { font-size:12px; background:#FFF3DC; color:#7A5200; padding:6px 12px; border-radius:20px; font-weight:600; }
+.fd-note { font-size:12px; color:#7A5200; background:#FFF3DC; border-radius:10px; padding:8px 12px; margin-bottom:12px; }
+.fd-scroll { overflow-x:auto; }
+@media (max-width:1100px) { .fd-mk { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:900px) { .fd-mgrid { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:560px) { .fd-mc .v { font-size:22px; } .fd-meth { grid-template-columns:90px 1fr auto; } }
+
+/* Hide hospital widgets for lab-only roles */
+.hospital-only { display: none !important; }
+body.hospital-role .hospital-only { display: block !important; }
+body.hospital-role .ward-stats.hospital-only { display: flex !important; }
+
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1>Dashboard</h1>
+      <p id="welcomeLine">Today's workload</p>
+    </div>
+    <div class="topbar-right">
+      <div class="user-chip" id="userChip">—</div>
+      <div id="serverStatus" style="
+        display:inline-flex;align-items:center;gap:6px;
+        background:#fff;border:1px solid var(--lc-border);
+        border-radius:20px;padding:6px 14px;font-size:12px;font-weight:600;
+        color:var(--lc-muted);
+      " title="Connecting to backend…">
+        <span id="serverDot" style="
+          display:inline-block;width:8px;height:8px;border-radius:50%;
+          background:#ccc;
+        "></span>
+        <span id="serverLabel">Checking server…</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="live-bar">
+    <div>
+      <div class="greet" id="liveGreet">Welcome</div>
+      <div class="sub" id="liveSub">Loading your dashboard…</div>
+    </div>
+    <div>
+      <div class="clock" id="liveClock">--:--</div>
+      <div class="date" id="liveDate"></div>
+    </div>
+  </div>
+  <div class="role-actions" id="roleActions"></div>
+
+  <!-- FRONT DESK (receptionist): lab and scan activity only -->
+  <section class="fd" id="frontDesk" aria-label="Lab and scan activity">
+    <div class="fd-kpis" id="fdKpis"></div>
+
+    <section class="fd-money" id="fdMoney" aria-label="Bills and payments">
+      <div class="fd-mhead">
+        <h2>Bills and payments</h2>
+        <div class="fd-seg" id="fdPeriod" role="tablist" aria-label="Period">
+          <button type="button" data-p="today" class="on">Today</button>
+          <button type="button" data-p="week">This week</button>
+          <button type="button" data-p="month">This month</button>
+        </div>
+      </div>
+      <div class="fd-mk" id="fdMk"></div>
+      <div class="fd-mgrid">
+        <div>
+          <div class="fd-card">
+            <h2>Outstanding bills</h2>
+            <p class="hint">Patients who still owe money, oldest first.</p>
+            <div class="fd-scroll"><table class="fd-table"><thead><tr><th>Patient</th><th>Visit date</th><th class="num">Total</th><th class="num">Balance</th><th></th></tr></thead><tbody id="fdOut"></tbody></table></div>
+          </div>
+          <div class="fd-card">
+            <h2>Recent payments</h2>
+            <p class="hint">The last payments recorded at the desk.</p>
+            <div id="fdPays"></div>
+          </div>
+        </div>
+        <div>
+          <div class="fd-card">
+            <h2 id="fdBreakTitle">Billed</h2>
+            <p class="hint">What was billed in this period, by department.</p>
+            <div class="fd-split" id="fdSplit"></div><div class="fd-legend" id="fdLegend"></div>
+            <div id="fdNote"></div>
+          </div>
+          <div class="fd-card">
+            <h2>Money received by method</h2>
+            <p class="hint">Confirmed payments in this period.</p>
+            <div id="fdMeth"></div>
+            <div class="fd-wait" id="fdWait"></div>
+          </div>
+          <div class="fd-card">
+            <h2>Last 7 days</h2>
+            <p class="hint">Money received each day.</p>
+            <div class="fd-trend" id="fdTrend"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="fd-grid">
+      <div>
+        <div class="fd-card">
+          <h2>Ready for print or sending</h2>
+          <p class="hint">Validated results and verified scan reports that have not been handed over yet.</p>
+          <div id="fdReady"></div>
+        </div>
+        <div class="fd-card" id="fdAttnCard" hidden>
+          <h2>Needs your attention</h2>
+          <p class="hint">Things the front desk has to act on.</p>
+          <div id="fdAttn"></div>
+        </div>
+      </div>
+      <div class="fd-card">
+        <h2>Live activity</h2>
+        <p class="hint">What the lab and imaging teams are doing, newest first. Updates by itself.</p>
+        <ul class="fd-feed" id="fdFeed"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- WARD / ADMISSION STATS (hospital only) -->
+  <div class="ward-stats hospital-only" id="hospitalStats">
+    <a class="ws-card admitted" href="ward-board.html">
+      <div class="label">Admitted patients</div>
+      <div class="number" id="statAdmitted">0</div>
+      <div class="sub">across all wards</div>
+    </a>
+    <a class="ws-card overdue" href="nursing-station.html">
+      <div class="label">Vitals overdue</div>
+      <div class="number" id="statVitalsDue">0</div>
+      <div class="sub">&gt; 4 hours since check</div>
+    </a>
+    <a class="ws-card criticals" id="critical24Card" href="critical-followup.html">
+      <div class="label">Critical results (24h)</div>
+      <div class="number" id="statCritical24">—</div>
+      <div class="sub">alerts raised in the past 24 hours</div>
+    </a>
+    <a class="ws-card today" href="ward-board.html">
+      <div class="label">Admissions today</div>
+      <div class="number" id="statAdmToday">0</div>
+      <div class="sub">newly admitted</div>
+    </a>
+    <a class="ws-card triage" href="triage-board.html">
+      <div class="label">Emergency waitlist</div>
+      <div class="number" id="statERWait">0</div>
+      <div class="sub">active ER encounters</div>
+    </a>
+  </div>
+
+  <!-- TRIAGE ROW (hospital only) -->
+  <div class="triage-row hospital-only" id="triageRow">
+    <a class="triage-pill t1" href="triage-board.html?level=1">
+      <div class="t-label">T1 Resus</div>
+      <div class="t-count" id="t1Count">0</div>
+    </a>
+    <a class="triage-pill t2" href="triage-board.html?level=2">
+      <div class="t-label">T2 Emergent</div>
+      <div class="t-count" id="t2Count">0</div>
+    </a>
+    <a class="triage-pill t3" href="triage-board.html?level=3">
+      <div class="t-label">T3 Urgent</div>
+      <div class="t-count" id="t3Count">0</div>
+    </a>
+    <a class="triage-pill t4" href="triage-board.html?level=4">
+      <div class="t-label">T4 Less urgent</div>
+      <div class="t-count" id="t4Count">0</div>
+    </a>
+    <a class="triage-pill t5" href="triage-board.html?level=5">
+      <div class="t-label">T5 Non-urgent</div>
+      <div class="t-count" id="t5Count">0</div>
+    </a>
+  </div>
+
+  <!-- WARD CENSUS (hospital only) -->
+  <div class="hospital-only" id="hospitalCensus">
+  <div class="section-title">Ward Census</div>
+  <div class="census-grid" id="censusGrid"></div>
+  </div>
+
+  <!-- LAB STATS -->
+  <div class="section-title">Laboratory</div>
+  <div class="stats">
+    <div class="stat-card awaiting">
+      <div class="label">Awaiting specimen</div>
+      <div class="number" id="statAwaiting">0</div>
+      <div class="sub">Orders waiting for sample</div>
+    </div>
+    <div class="stat-card pending">
+      <div class="label">Pending validation</div>
+      <div class="number" id="statPending">0</div>
+      <div class="sub">Preliminary / awaiting sign-off</div>
+    </div>
+    <a class="stat-card critical" id="criticalPendingCard" href="critical-followup.html" style="text-decoration:none;color:inherit">
+      <div class="label">Critical (unacked)</div>
+      <div class="number" id="statCritical">—</div>
+      <div class="sub">Need clinical attention</div>
+    </a>
+    <div class="stat-card done">
+      <div class="label">Validated today</div>
+      <div class="number" id="statDone">0</div>
+      <div class="sub">Completed reports</div>
+    </div>
+    <div class="stat-card" style="border-left: 3px solid #3A3577;">
+      <div class="label">Avg TAT (today)</div>
+      <div class="number" id="statTAT" style="color: #3A3577;">—</div>
+      <div class="sub">Order → validated</div>
+    </div>
+  </div>
+
+  <!-- TAT WIDGET -->
+  <div class="tat-widget">
+    <div class="tat-widget-head">
+      <h2>⏱️ Turn-Around Time — last 7 days</h2>
+      <div style="font-size: 12px;">
+        <a href="reports.html" style="color: var(--lc-blue); text-decoration: none;">Full TAT report →</a>
+      </div>
+    </div>
+    <div class="tat-metrics">
+      <div class="tat-metric"><div class="t-label">Median TAT</div><div class="t-value" id="tatMetricMedian">—</div></div>
+      <div class="tat-metric"><div class="t-label">90th percentile</div><div class="t-value" id="tatMetricP90">—</div></div>
+      <div class="tat-metric"><div class="t-label">STAT median</div><div class="t-value" id="tatMetricStat">—</div></div>
+      <div class="tat-metric"><div class="t-label">% within 24h</div><div class="t-value" id="tatMetricWithin">—</div></div>
+    </div>
+    <div class="tat-bars" id="tatBars">
+      <div class="empty" style="padding: 12px; font-size: 12px;">Loading TAT breakdown…</div>
+    </div>
+  </div>
+
+  <!-- TWO LISTS -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head">
+        <span>Awaiting specimen</span>
+        <a href="lab-reception.html" style="font-size: 12px; color: var(--lc-blue); text-decoration: none;">Open reception →</a>
+      </div>
+      <div class="card-body" id="listAwaiting"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span>Pending validation</span>
+        <a href="result-entry.html" style="font-size: 12px; color: var(--lc-blue); text-decoration: none;">Open results →</a>
+      </div>
+      <div class="card-body" id="listPending"></div>
+    </div>
+  </div>
+
+  <div class="quick-links" id="quickLinks"></div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-ward.js"></script>
+<script src="shared/labcore-nursing.js"></script>
+<script src="shared/labcore-settings.js"></script><script src="shared/labcore-nursing.js"></script>
+<script src="shared/labcore-audit.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-staff.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-search.js"></script>
+<script src="shared/labcore-notifications.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  var user = window.lcRequireAuth();
+  if (user) {
+    document.getElementById('userChip').textContent = user.name + ' · ' + user.label;
+    document.getElementById('welcomeLine').textContent =
+      'Welcome, ' + user.name + ' · ' + new Date().toLocaleDateString('en-GH', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+  }
+
+  function isToday(iso) {
+    if (!iso) return false;
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return false;
+    var t = new Date();
+    return d.getFullYear() === t.getFullYear() &&
+           d.getMonth() === t.getMonth() &&
+           d.getDate() === t.getDate();
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function loadPatients() {
+    try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+    catch (e) { return []; }
+  }
+
+  /* =========================================================
+     WARD STATS
+  ========================================================= */
+  function renderWardStats() {
+    var patients = loadPatients();
+
+    var admitted = 0, vitalsDue = 0, admToday = 0, erWait = 0;
+    var now = Date.now();
+    var today = new Date().toISOString().slice(0, 10);
+
+    patients.forEach(function (p) {
+      if (p.admission && p.admission.status === 'Admitted') {
+        admitted++;
+        if ((p.admission.admittedAt || '').slice(0, 10) === today) admToday++;
+
+        var lastVital = (p.admission.vitals || []).slice(-1)[0];
+        if (!lastVital || (now - new Date(lastVital.at).getTime()) > 4 * 3600000) {
+          vitalsDue++;
+        }
+
+      }
+
+      (p.encounters || []).forEach(function (e) {
+        if (e.locationType !== 'Emergency') return;
+        if (e.status === 'Completed') return;
+        erWait++;
+      });
+
+    });
+
+    document.getElementById('statAdmitted').textContent = admitted;
+    document.getElementById('statVitalsDue').textContent = vitalsDue;
+    document.getElementById('statAdmToday').textContent = admToday;
+    document.getElementById('statERWait').textContent = erWait;
+  }
+
+  /* =========================================================
+     TRIAGE ROW
+  ========================================================= */
+  function renderTriageRow() {
+    var counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    var patients = loadPatients();
+
+    patients.forEach(function (p) {
+      (p.encounters || []).forEach(function (e) {
+        if (e.locationType !== 'Emergency') return;
+        if (e.status === 'Completed') return;
+        if (e.triageLevel) counts[e.triageLevel] = (counts[e.triageLevel] || 0) + 1;
+      });
+    });
+
+    document.getElementById('t1Count').textContent = counts[1] || 0;
+    document.getElementById('t2Count').textContent = counts[2] || 0;
+    document.getElementById('t3Count').textContent = counts[3] || 0;
+    document.getElementById('t4Count').textContent = counts[4] || 0;
+    document.getElementById('t5Count').textContent = counts[5] || 0;
+  }
+
+  /* =========================================================
+     CENSUS GRID
+  ========================================================= */
+  function renderCensus() {
+    var patients = loadPatients();
+    var wards = (window.lcWardCatalogue && window.lcWardCatalogue.wards) || [];
+    var counts = {};
+    wards.forEach(function (w) { counts[w.id] = 0; });
+
+    patients.forEach(function (p) {
+      if (!p.admission || p.admission.status !== 'Admitted') return;
+      var wid = p.admission.wardId;
+      if (!wid) {
+        var match = wards.find(function (w) { return w.name === p.admission.ward; });
+        wid = match ? match.id : null;
+      }
+      if (wid && counts[wid] != null) counts[wid]++;
+    });
+
+    var html = wards.map(function (w) {
+      var used = counts[w.id] || 0;
+      var pct = w.beds ? Math.round(used * 100 / w.beds) : 0;
+      var cls = pct >= 90 ? 'full' : pct >= 70 ? 'high' : (used === 0 ? 'empty' : '');
+      return '<div class="census-cell ' + cls + '" onclick="window.location.href=\'ward-board.html\'">' +
+        '<div class="ward-name">' + esc(w.name) + '</div>' +
+        '<div class="ward-occupancy">' + used + ' / ' + w.beds + ' beds (' + pct + '%)</div>' +
+        '<div class="ward-bar"><div class="ward-bar-fill" style="width: ' + pct + '%"></div></div>' +
+      '</div>';
+    }).join('');
+
+    document.getElementById('censusGrid').innerHTML = html;
+  }
+
+  /* =========================================================
+     LAB STATS + LISTS + TAT
+  ========================================================= */
+  function renderLabStats() {
+    var patients = loadPatients();
+    var awaiting = [], pending = [];
+    var validatedToday = 0;
+    var tatHours = [];
+
+    patients.forEach(function (p) {
+      (p.encounters || []).forEach(function (enc) {
+        (enc.orders || []).forEach(function (o) {
+          if (o.type !== 'Laboratory') return;
+          var st = (o.resultStatus || o.status || '').toLowerCase();
+
+          if (st === 'awaiting specimen' || st === 'pending' ||
+              (!o.specimenId && st.indexOf('received') === -1 && st.indexOf('valid') === -1 && st.indexOf('prelim') === -1)) {
+            if (!o.specimenId || st === 'awaiting specimen' || st === 'pending') {
+              awaiting.push({ patient: p.fullName, patientId: p.id, visitId: enc.visitId, panel: o.item });
+            }
+          }
+          if (st.indexOf('prelim') >= 0 || st.indexOf('validation') >= 0 || st === 'preliminary' || st === 'awaiting validation') {
+            pending.push({ patient: p.fullName, patientId: p.id, visitId: enc.visitId, panel: o.item, status: o.resultStatus || o.status });
+          }
+          if ((st === 'validated' || st === 'completed') && isToday(o.validatedAt)) {
+            validatedToday++;
+            var start = o.orderedAt || o.specimenReceivedDate || enc.createdAt || enc.date;
+            if (start && o.validatedAt) {
+              var t0 = new Date(start).getTime();
+              var t1 = new Date(o.validatedAt).getTime();
+              if (!isNaN(t0) && !isNaN(t1) && t1 >= t0) tatHours.push((t1 - t0) / 3600000);
+            }
+          }
+        });
+      });
+    });
+
+    var avgTat = tatHours.length ? (tatHours.reduce(function (a, b) { return a + b; }, 0) / tatHours.length) : null;
+    document.getElementById('statTAT').textContent = fmtHours(avgTat);
+
+    document.getElementById('statAwaiting').textContent = awaiting.length;
+    document.getElementById('statPending').textContent = pending.length;
+    document.getElementById('statDone').textContent = validatedToday;
+
+    var la = document.getElementById('listAwaiting');
+    if (!awaiting.length) la.innerHTML = '<div class="empty">No orders awaiting specimen</div>';
+    else la.innerHTML = awaiting.slice(0, 15).map(function (r) {
+      return '<div class="list-row"><div><strong>' + esc(r.patient) + '</strong><div class="meta">' + esc(r.panel) + ' · ' + esc(r.visitId) + '</div></div>' +
+        '<a href="lab-reception.html">Register</a></div>';
+    }).join('');
+
+    var lp = document.getElementById('listPending');
+    if (!pending.length) lp.innerHTML = '<div class="empty">Nothing pending validation</div>';
+    else lp.innerHTML = pending.slice(0, 15).map(function (r) {
+      return '<div class="list-row"><div><strong>' + esc(r.patient) + '</strong><div class="meta">' + esc(r.panel) + ' · ' + esc(r.status) + '</div></div>' +
+        '<a href="result-entry.html">Open</a></div>';
+    }).join('');
+
+    renderTATWidget();
+  }
+
+  /* =========================================================
+     TAT METRICS — 7 day window
+  ========================================================= */
+  function computeTATMetrics() {
+    var patients = loadPatients();
+    var sevenAgo = Date.now() - 7 * 24 * 3600 * 1000;
+    var perTest = {}, statHours = [], allHours = [];
+
+    patients.forEach(function (p) {
+      (p.encounters || []).forEach(function (enc) {
+        (enc.orders || []).forEach(function (o) {
+          if (o.type !== 'Laboratory') return;
+          if (!o.validatedAt) return;
+          if (new Date(o.validatedAt).getTime() < sevenAgo) return;
+
+          var start = o.orderedAt || o.specimenReceivedDate || enc.createdAt || enc.date;
+          if (!start) return;
+          var t0 = new Date(start).getTime();
+          var t1 = new Date(o.validatedAt).getTime();
+          if (isNaN(t0) || isNaN(t1) || t1 < t0) return;
+          var h = (t1 - t0) / 3600000;
+          allHours.push(h);
+
+          var priority = o.priority || 'Routine';
+          if (priority === 'STAT') statHours.push(h);
+
+                  var key = o.item;
+        if (!perTest[key]) {
+          perTest[key] = {
+            hours: [],
+            priority: priority,
+            code: o.code || o.panelCode || '',
+            slaHours: (window.lcSettings && typeof window.lcSettings.tatForPanel === 'function')
+                        ? window.lcSettings.tatForPanel(o.code || o.panelCode || o.item)
+                        : 24
+          };
+        }
+        perTest[key].hours.push(h);
+        });
+      });
+    });
+
+    function median(arr) {
+      if (!arr.length) return null;
+      var a = arr.slice().sort(function (x, y) { return x - y; });
+      var mid = Math.floor(a.length / 2);
+      return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+    }
+    function pct(arr, p) {
+      if (!arr.length) return null;
+      var a = arr.slice().sort(function (x, y) { return x - y; });
+      return a[Math.min(a.length - 1, Math.floor(a.length * p / 100))];
+    }
+
+       var perTestList = Object.keys(perTest).map(function (test) {
+      var t = perTest[test];
+      var m = median(t.hours);
+      return {
+        test: test,
+        count: t.hours.length,
+        median: m,
+        slaHours: t.slaHours || 24,
+        withinSla: (m != null && m <= (t.slaHours || 24)),
+        overdue:   (m != null && m >  (t.slaHours || 24))
+      };
+    }).sort(function (a, b) { return b.count - a.count; }).slice(0, 8);
+
+    return {
+      count: allHours.length,
+      median: median(allHours),
+      p90: pct(allHours, 90),
+      statMedian: median(statHours),
+      within24Pct: (function () {
+        if (!allHours.length) return null;
+        // Compare each order against its own panel SLA
+        var within = 0, total = 0;
+        patients.forEach(function (p) {
+          (p.encounters || []).forEach(function (enc) {
+            (enc.orders || []).forEach(function (o) {
+              if (o.type !== 'Laboratory') return;
+              if (!o.validatedAt) return;
+              if (new Date(o.validatedAt).getTime() < sevenAgo) return;
+              var start = o.orderedAt || o.specimenReceivedDate || enc.createdAt || enc.date;
+              if (!start) return;
+              var t0 = new Date(start).getTime();
+              var t1 = new Date(o.validatedAt).getTime();
+              if (isNaN(t0) || isNaN(t1) || t1 < t0) return;
+              var h = (t1 - t0) / 3600000;
+              var sla = (window.lcSettings && typeof window.lcSettings.tatForPanel === 'function')
+                          ? window.lcSettings.tatForPanel(o.code || o.panelCode || o.item)
+                          : 24;
+              total++;
+              if (h <= sla) within++;
+            });
+          });
+        });
+        return total ? Math.round(within * 100 / total) : null;
+      })(),
+      perTest: perTestList
+    };
+  }
+
+  function fmtHours(h) {
+    if (h == null || isNaN(h)) return '—';
+    if (h < 1) return Math.round(h * 60) + ' min';
+    if (h < 24) return h.toFixed(1) + ' h';
+    return (h / 24).toFixed(1) + ' d';
+  }
+
+  function colourForTAT(h) {
+    if (h == null) return '';
+    if (h <= 8) return 'ok';
+    if (h <= 24) return 'warn';
+    return 'crit';
+  }
+
+  function renderTATWidget() {
+    var m = computeTATMetrics();
+
+    var medianEl = document.getElementById('tatMetricMedian');
+    medianEl.textContent = fmtHours(m.median);
+    medianEl.className = 't-value ' + colourForTAT(m.median);
+
+    var p90El = document.getElementById('tatMetricP90');
+    p90El.textContent = fmtHours(m.p90);
+    p90El.className = 't-value ' + colourForTAT(m.p90);
+
+    var statEl = document.getElementById('tatMetricStat');
+    statEl.textContent = fmtHours(m.statMedian);
+    statEl.className = 't-value ' + colourForTAT(m.statMedian);
+
+    var withinEl = document.getElementById('tatMetricWithin');
+    withinEl.textContent = m.within24Pct != null ? m.within24Pct + '%' : '—';
+    withinEl.className = 't-value ' + (m.within24Pct == null ? '' : (m.within24Pct >= 90 ? 'ok' : m.within24Pct >= 75 ? 'warn' : 'crit'));
+
+    var bars = document.getElementById('tatBars');
+    if (!m.perTest.length) {
+      bars.innerHTML = '<div class="empty" style="padding:12px;font-size:12px">No validated results in the last 7 days.</div>';
+      return;
+    }
+    var maxMedian = Math.max.apply(null, m.perTest.map(function (t) {
+      return Math.max(t.median || 0, t.slaHours || 0);
+    }).concat([24]));
+
+    bars.innerHTML = m.perTest.map(function (t) {
+      var sla = t.slaHours || 24;
+      var pct = t.median != null ? Math.min(100, (t.median / maxMedian) * 100) : 0;
+      var targetPct = Math.min(100, (sla / maxMedian) * 100);
+      var cls = t.median == null ? '' : (t.median <= sla ? 'ok' : (t.median <= sla * 1.5 ? 'warn' : 'crit'));
+      var slaTag = t.overdue
+        ? ' <span style="color:#B3261E;font-weight:700">⚠ past ' + sla + 'h SLA</span>'
+        : ' <span style="color:#2B7A4B">✓ within ' + sla + 'h</span>';
+      return '<div class="tat-bar-row">' +
+        '<div class="t-name" title="' + esc(t.test) + '">' + esc(t.test) +
+          ' <span style="color:#8A869C;font-weight:400">(' + t.count + ')</span>' + slaTag +
+        '</div>' +
+        '<div class="tat-bar-track">' +
+          '<div class="tat-bar-fill ' + cls + '" style="width:' + pct + '%"></div>' +
+          '<div class="tat-bar-target" style="left:' + targetPct + '%" title="' + sla + 'h SLA"></div>' +
+        '</div>' +
+        '<div class="t-time">' + fmtHours(t.median) + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* =========================================================
+     QUICK LINKS
+  ========================================================= */
+  function renderQuickLinks() {
+    var u = window.lcGetUser();
+    var all = [
+      { href: 'patient-registration.html', icon: '♙', label: 'Patients', roles: null },
+      { href: 'consultation.html', icon: '👨‍⚕️', label: 'Consultation', roles: ['doctor', 'nurse', 'admin'] },
+      { href: 'nursing-station.html', icon: '🩺', label: 'Nursing Station', roles: ['nurse', 'admin'] },
+      { href: 'ward-board.html', icon: '🛏️', label: 'Ward Board', roles: ['nurse', 'doctor', 'admin'] },
+      { href: 'triage-board.html', icon: '🚨', label: 'Triage Board', roles: ['nurse', 'doctor', 'admin'] },
+      { href: 'lab-reception.html', icon: '▤', label: 'Sample Registration', roles: ['scientist', 'receptionist', 'admin'] },
+      { href: 'result-entry.html', icon: '✓', label: 'Result Entry', roles: ['scientist', 'doctor', 'admin'] },
+      { href: 'reports.html', icon: '📊', label: 'Reports & Audit', roles: ['scientist', 'doctor', 'admin'] },
+      { href: 'test-configuration.html', icon: '⚙', label: 'Test Panels', roles: ['scientist', 'admin'] },
+      { href: 'scan-results.html', icon: '📷', label: 'Scan Results', roles: ['doctor', 'admin'] }
+    ];
+    var box = document.getElementById('quickLinks');
+    box.innerHTML = all.filter(function (l) {
+      if (!l.roles) return true;
+      return u && l.roles.indexOf(u.id) >= 0;
+    }).map(function (l) {
+      return '<a class="quick-link" href="' + l.href + '"><span class="icon">' + l.icon + '</span>' + l.label + '</a>';
+    }).join('');
+  }
+
+  /* =========================================================
+     INIT
+  ========================================================= */
+  function renderAll() {
+    try { renderWardStats(); } catch (e) { console.warn('ward stats', e); }
+    try { renderTriageRow(); } catch (e) { console.warn('triage', e); }
+    try { renderCensus(); } catch (e) { console.warn('census', e); }
+    try { renderLabStats(); } catch (e) { console.warn('lab', e); }
+    try { renderQuickLinks(); } catch (e) { console.warn('quicklinks', e); }
+  }
+
+  var criticalStatsLoading = false;
+  async function refreshCriticalStats() {
+    var user = window.lcGetUser && window.lcGetUser();
+    var role = user && (user.role || user.id);
+    var cards = [document.getElementById('critical24Card'), document.getElementById('criticalPendingCard')];
+    if (!['admin', 'scientist', 'doctor'].includes(role)) {
+      cards.forEach(function (card) { if (card) card.hidden = true; });
+      return;
+    }
+    cards.forEach(function (card) { if (card) card.hidden = false; });
+    if (criticalStatsLoading || !window.lcApiGetCriticalAlertSummary) return;
+    criticalStatsLoading = true;
+    try {
+      var summary = await window.lcApiGetCriticalAlertSummary();
+      document.getElementById('statCritical24').textContent = summary.raisedLast24h;
+      document.getElementById('statCritical').textContent = summary.unacknowledged;
+    } catch (error) {
+      document.getElementById('statCritical24').textContent = '—';
+      document.getElementById('statCritical').textContent = '—';
+      console.warn('critical alert summary unavailable', error);
+    } finally {
+      criticalStatsLoading = false;
+    }
+  }
+
+  /* =========================================================
+     SERVER STATUS WIDGET — proves the browser can reach the backend
+  ========================================================= */
+  async function checkServerStatus() {
+    var dot   = document.getElementById('serverDot');
+    var label = document.getElementById('serverLabel');
+    var wrap  = document.getElementById('serverStatus');
+    if (!dot || !label || !wrap) return;
+
+    if (!window.lcApiHealth) {
+      dot.style.background = '#ccc';
+      label.textContent = 'API adapter not loaded';
+      wrap.title = 'labcore-api.js missing — check script order in <head>';
+      return;
+    }
+
+    try {
+      var ok = await window.lcApiHealth();
+      if (ok) {
+        dot.style.background = '#2B7A4B';
+        label.textContent = 'Server online';
+        wrap.title = 'Backend: ' + (window.LABCORE_API_BASE || '?');
+        wrap.style.color = '#2B7A4B';
+      } else {
+        dot.style.background = '#9A6200';
+        label.textContent = 'Server responded oddly';
+        wrap.title = 'Health check returned not-ok';
+        wrap.style.color = '#9A6200';
+      }
+    } catch (e) {
+      dot.style.background = '#B3261E';
+      label.textContent = 'Server offline';
+      wrap.title = 'Cannot reach ' + (window.LABCORE_API_BASE || '?') + ' — is npm start running?';
+      wrap.style.color = '#B3261E';
+    }
+  }
+
+  checkServerStatus();
+  setInterval(checkServerStatus, 15000);
+
+  renderAll();
+  refreshCriticalStats();
+  setInterval(renderAll, 30000);
+  setInterval(refreshCriticalStats, 30000);
+})();
+</script>
+<script src="shared/labcore-connectivity.js"></script>
+
+<script>
+(function () {
+  function tick() {
+    var now = new Date();
+    var h = now.getHours();
+    var greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    var u = (window.lcGetUser && window.lcGetUser()) || {};
+    var name = u.name || u.fullName || 'there';
+    var el = document.getElementById('liveGreet');
+    if (el) el.textContent = greet + ', ' + name;
+    var clock = document.getElementById('liveClock');
+    if (clock) clock.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    var date = document.getElementById('liveDate');
+    if (date) date.textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  tick();
+  setInterval(tick, 30000);
+
+  function renderRoleActions() {
+    var u = (window.lcGetUser && window.lcGetUser()) || {};
+    var role = u.role || '';
+    var host = document.getElementById('roleActions');
+    if (!host) return;
+    var links = {
+      sonographer: [{ href: 'sonographer.html', label: 'My Worklist' }, { href: 'diagnostic-reports.html', label: 'Reports' }],
+      radiographer: [{ href: 'radiographer.html', label: 'My Worklist' }, { href: 'radiologist-console.html', label: 'Reports' }],
+      radiologist: [{ href: 'radiologist-console.html', label: 'Reporting Console' }, { href: 'diagnostic-reports.html', label: 'All Reports' }],
+      doctor: [{ href: 'consultation.html', label: 'Consultation' }, { href: 'diagnostic-reports.html', label: 'Reports' }],
+      scientist: [{ href: 'result-entry.html', label: 'Result Entry' }, { href: 'lab-reception.html', label: 'Sample Registration' }],
+      nurse: [{ href: 'nursing-station.html', label: 'Nursing Station' }, { href: 'ward-board.html', label: 'Ward Board' }],
+      receptionist: [{ href: 'patient-registration.html', label: 'Register Patient' }, { href: 'lab-reception.html', label: 'Sample Registration' }, { href: 'specimen-tracking.html', label: 'Specimen Tracking' }, { href: 'results-ready.html', label: 'Results Ready' }, { href: 'billing.html', label: 'Billing' }],
+      admin: [{ href: 'dashboard.html', label: 'Overview' }, { href: 'staff-accounts.html', label: 'Staff' }, { href: 'billing.html', label: 'Billing' }]
+    };
+    var items = links[role] || [{ href: 'patient-registration.html', label: 'Patients' }, { href: 'diagnostic-reports.html', label: 'Reports' }];
+    host.innerHTML = items.map(function (l) {
+      return '<a class="role-action" href="' + l.href + '">' + l.label + '</a>';
+    }).join('');
+    var sub = document.getElementById('liveSub');
+    if (sub) {
+      var labels = { sonographer: 'Sonographer', radiographer: 'Radiographer', radiologist: 'Radiologist', doctor: 'Doctor', scientist: 'Scientist', nurse: 'Nurse', receptionist: 'Reception', admin: 'Administrator' };
+      sub.textContent = (labels[role] || 'Staff') + ' · Live view · numbers refresh automatically';
+    }
+  }
+  renderRoleActions();
+
+  // Gentle auto-refresh of stats every 60s if the functions exist
+  setInterval(function () {
+    if (typeof renderLabStats === 'function') renderLabStats();
+    if (typeof renderWardStats === 'function') renderWardStats();
+  }, 60000);
+})();
+</script>
+
+
+<script>
+(function () {
+  var u = (window.lcGetUser && window.lcGetUser()) || {};
+  var role = u.role || u.id || '';
+  if (role !== 'receptionist') return;
+
+  /* Reception works with lab and scan results only: hide the ward / triage / census content. */
+  var main = document.querySelector('.main');
+  Array.prototype.forEach.call(main.children, function (el) {
+    if (el.classList.contains('topbar') || el.classList.contains('live-bar') || el.id === 'roleActions' || el.id === 'frontDesk') return;
+    el.hidden = true; el.style.setProperty('display', 'none', 'important');
+  });
+  var fd = document.getElementById('frontDesk'); fd.classList.add('on');
+  var lw = document.getElementById('welcomeLine'); if (lw) lw.textContent = 'Lab and scan activity';
+
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ago(iso) {
+    var t = Date.parse(iso); if (isNaN(t)) return '';
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+    return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+  var ICON = {
+    validated: '<path d="M5 12l5 5 9-10"/>',
+    entered: '<path d="M4 20h4l10-10-4-4L4 16v4zM13 7l4 4"/>',
+    rejected: '<path d="M12 8v5M12 17h.01M10.3 3.9L2.5 18a2 2 0 001.7 3h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+    specimen: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3"/>',
+    scan: '<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M4 12h16"/>',
+    sent: '<path d="M4 12l16-8-6 16-3-7-7-1z"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5"/>'
+  };
+  function svg(name) { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON[name] || ICON.info) + '</svg>'; }
+
+  function render(d) {
+    var s = d.summary || {};
+    var k = [
+      ['registeredToday', 'Registered today'], ['waitingForLab', 'Waiting for the lab'], ['inTesting', 'Being tested'],
+      ['awaitingValidation', 'Awaiting validation'], ['scansInProgress', 'Scans in progress'], ['readyToHandOver', 'Ready to hand over']
+    ];
+    document.getElementById('fdKpis').innerHTML = k.map(function (x) {
+      return '<div class="fd-kpi' + (x[0] === 'readyToHandOver' && s[x[0]] ? ' hot' : '') + '"><div class="n">' + (s[x[0]] || 0) + '</div><div class="l">' + x[1] + '</div></div>';
+    }).join('');
+
+    var r = d.ready || [];
+    document.getElementById('fdReady').innerHTML = r.length ? r.map(function (x) {
+      return '<div class="fd-ready"><div class="who"><strong>' + esc(x.patient) + '</strong>' +
+        '<span>' + (x.kind === 'scan' ? 'Scan report' : 'Lab results') + ' · ' + esc(x.by ? 'by ' + String(x.by).split(' ')[0] : '') + ' · ' + ago(x.at) + '</span>' +
+        '<div class="fd-chips">' + x.items.slice(0, 6).map(function (i) { return '<span class="fd-chip' + (x.kind === 'scan' ? ' scan' : '') + '">' + esc(i) + '</span>'; }).join('') +
+        (x.items.length > 6 ? '<span class="fd-chip">+' + (x.items.length - 6) + ' more</span>' : '') + '</div></div>' +
+        '<div class="go"><a class="fd-btn primary" href="results-ready.html?open=' + encodeURIComponent(x.visitId) + (x.studyId ? '&study=' + encodeURIComponent(x.studyId) : '') + '">Print / send</a></div></div>';
+    }).join('') : '<div class="fd-empty">Nothing waiting. New validated results will appear here.</div>';
+
+    var a = d.attention || [];
+    document.getElementById('fdAttnCard').hidden = !a.length;
+    document.getElementById('fdAttn').innerHTML = a.map(function (x) {
+      return '<a class="fd-attn" href="' + esc(x.link || '#') + '"><div><strong>' + esc(x.title) + '</strong><span>' + esc(x.text) + ' · ' + ago(x.at) + '</span></div></a>';
+    }).join('');
+
+    var f = d.feed || [];
+    document.getElementById('fdFeed').innerHTML = f.length ? f.map(function (e) {
+      var tag = e.link ? 'a href="' + esc(e.link) + '"' : 'div';
+      var close = e.link ? 'a' : 'div';
+      return '<li><' + tag + ' class="fd-ev ' + esc(e.tone) + '"><span class="ic">' + svg(e.icon) + '</span><div><div class="t">' + esc(e.text) + '</div>' +
+        (e.sub ? '<div class="s">' + esc(e.sub) + '</div>' : '') + '</div><span class="when">' + ago(e.at) + '</span></' + close + '></li>';
+    }).join('') : '<li class="fd-empty">No activity in the last 3 days.</li>';
+  }
+
+  var busy = false;
+  async function load() {
+    if (busy || document.hidden) return; busy = true;
+    try { render(await window.lcApiFetch('/activity/overview?limit=40')); }
+    catch (e) { document.getElementById('fdFeed').innerHTML = '<li class="fd-empty">Could not load activity: ' + esc(e.message) + '</li>'; }
+    finally { busy = false; }
+  }
+  load(); setInterval(load, 20000);
+
+  /* ---------------- money ---------------- */
+  var cur = 'GHS';
+  try { cur = (window.lcSettings && window.lcSettings.currency && window.lcSettings.currency()) || 'GHS'; } catch (e) {}
+  function money(n) {
+    n = Number(n) || 0;
+    try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 }).format(n); }
+    catch (e) { return cur + ' ' + n.toFixed(2); }
+  }
+  var period = 'today', moneyBusy = false, moneyOff = false;
+  document.getElementById('fdPeriod').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-p]'); if (!b) return;
+    period = b.getAttribute('data-p');
+    Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
+    loadMoney();
+  });
+
+  function renderMoney(m) {
+    var b = m.billed || {}, r = m.received || {}, o = m.outstanding || {};
+    document.getElementById('fdMk').innerHTML =
+      '<div class="fd-mc"><div class="l">Total billed</div><div class="v">' + money(b.total) + '</div><div class="d">' + (b.count || 0) + ' bill' + (b.count === 1 ? '' : 's') + ' · ' + esc(m.label) + '</div></div>' +
+      '<div class="fd-mc recv"><div class="l">Money received</div><div class="v">' + money(r.total) + '</div><div class="d">' + (r.count || 0) + ' payment' + (r.count === 1 ? '' : 's') + ' · ' + esc(m.label) + '</div></div>' +
+      '<div class="fd-mc"><div class="l">Unpaid on these bills</div><div class="v">' + money(b.unpaid) + '</div><div class="d">' + (b.total ? Math.round((b.paid / b.total) * 100) : 0) + '% of ' + esc(m.label.toLowerCase()) + '\'s bills paid</div></div>' +
+      '<div class="fd-mc due"><div class="l">Total owed to the centre</div><div class="v">' + money(o.total) + '</div><div class="d">' + (o.count || 0) + ' open bill' + (o.count === 1 ? '' : 's') + ' · all dates</div></div>';
+
+    document.getElementById('fdBreakTitle').textContent = money(b.total) + ' billed';
+    var parts = [['Laboratory', b.lab, '#3E3891'], ['Scans', b.scan, '#0E8AA6'], ['Other', b.other, '#B8BCE6']];
+    var tot = parts.reduce(function (a, x) { return a + (x[1] || 0); }, 0);
+    document.getElementById('fdSplit').innerHTML = tot ? parts.map(function (x) { return x[1] ? '<i style="width:' + (x[1] / tot * 100) + '%;background:' + x[2] + '"></i>' : ''; }).join('') : '';
+    document.getElementById('fdLegend').innerHTML = parts.map(function (x) {
+      return '<span><span class="fd-dot" style="background:' + x[2] + '"></span>' + x[0] + ' <b>' + money(x[1]) + '</b></span>';
+    }).join('');
+    document.getElementById('fdNote').innerHTML = b.unpriced ? '<div class="fd-note">' + b.unpriced + ' billed item' + (b.unpriced === 1 ? ' has' : 's have') + ' no price set, so the total may be too low. Set prices in Test Configuration.</div>' : '';
+
+    var meth = r.byMethod || [], top = meth.length ? meth[0].amount : 0;
+    document.getElementById('fdMeth').innerHTML = meth.length ? meth.map(function (x) {
+      return '<div class="fd-meth"><span>' + esc(x.method) + '</span><span class="bar"><i style="width:' + (top ? x.amount / top * 100 : 0) + '%"></i></span><span class="amt">' + money(x.amount) + '</span></div>';
+    }).join('') : '<div class="fd-empty">No payments recorded in this period.</div>';
+    var w = m.waiting || {}, wh = '';
+    if (w.transfers && w.transfers.count) wh += '<span>' + w.transfers.count + ' bank transfer' + (w.transfers.count === 1 ? '' : 's') + ' to confirm · ' + money(w.transfers.amount) + '</span>';
+    if (w.claims && w.claims.count) wh += '<span>' + w.claims.count + ' insurance claim' + (w.claims.count === 1 ? '' : 's') + ' open · ' + money(w.claims.amount) + '</span>';
+    document.getElementById('fdWait').innerHTML = wh;
+
+    var t = m.trend || [], mx = Math.max.apply(null, t.map(function (x) { return x.amount; }).concat([1]));
+    document.getElementById('fdTrend').innerHTML = t.map(function (x, i) {
+      var d = new Date(x.day + 'T12:00:00');
+      return '<div class="col' + (i === t.length - 1 ? ' today' : '') + '" title="' + esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) + ': ' + money(x.amount)) + '"><i style="height:' + Math.max(3, x.amount / mx * 100) + '%"></i><span>' + d.toLocaleDateString(undefined, { weekday: 'short' }) + '</span></div>';
+    }).join('');
+
+    var rows = o.top || [];
+    document.getElementById('fdOut').innerHTML = rows.length ? rows.map(function (x) {
+      var cls = x.days >= 14 ? 'old' : x.days >= 3 ? 'mid' : '';
+      return '<tr><td><strong>' + esc(x.patient) + '</strong><div style="font-size:11px;color:var(--lc-muted)">' + esc(x.visitId) + ' · <span class="fd-age ' + cls + '">' + (x.days === 0 ? 'today' : x.days + ' d') + '</span> ' + esc(x.status) + '</div></td>' +
+        '<td>' + esc(x.date) + '</td><td class="num">' + money(x.total) + '</td><td class="num"><strong>' + money(x.balance) + '</strong></td>' +
+        '<td class="num"><a class="fd-btn primary" href="billing.html?visit=' + encodeURIComponent(x.visitId) + '">Take payment</a></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="fd-empty">No unpaid bills. Everything is settled.</td></tr>';
+
+    var pays = m.recent || [];
+    document.getElementById('fdPays').innerHTML = pays.length ? pays.map(function (x) {
+      return '<div class="fd-pay"><div class="p"><strong>' + esc(x.patient) + '</strong><small>' + esc(x.method) + (x.by ? ' · ' + esc(String(x.by).split(' ')[0]) : '') + ' · ' + ago(x.at) + '</small></div><b>' + money(x.amount) + '</b></div>';
+    }).join('') : '<div class="fd-empty">No payments recorded yet.</div>';
+  }
+
+  async function loadMoney() {
+    if (moneyBusy || moneyOff || document.hidden) return; moneyBusy = true;
+    try { renderMoney(await window.lcApiFetch('/activity/money?period=' + period)); }
+    catch (e) {
+      if (/restricted|not available/i.test(String(e.message))) {
+        document.getElementById('fdMoney').innerHTML = '<div class="fd-card"><h2>Bills and payments</h2><p class="hint">Billing is switched off for the front desk. An administrator can turn it on in Settings, Workflow, "Receptionist handles payments".</p></div>';
+        moneyOff = true;
+      } else {
+        document.getElementById('fdMk').innerHTML = '<div class="fd-empty" style="grid-column:1/-1">Could not load billing totals: ' + esc(e.message) + '</div>';
+      }
+    }
+    finally { moneyBusy = false; }
+  }
+  loadMoney(); setInterval(loadMoney, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();
+</script>
+<script src="shared/labcore-critical-poller.js"></script>
+</body>
+</html>

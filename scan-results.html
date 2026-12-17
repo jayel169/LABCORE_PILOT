@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan Result | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); margin: 0; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 20px 60px; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+  .head h1 { font-size: 20px; margin: 0; }
+  .head .sub { font-size: 12px; color: var(--lc-text-muted); margin-top: 4px; }
+  .btn { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--lc-border-strong); background: #fff; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--lc-text); }
+  .btn:hover { background: var(--lc-surface-2); }
+  .btn-primary { background: var(--lc-brand-primary); color: #fff; border-color: var(--lc-brand-primary); }
+  .btn-primary:hover { background: var(--lc-brand-primary-hi); }
+  .card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; margin-bottom: 16px; overflow: hidden; }
+  .card-head { padding: 14px 18px; border-bottom: 1px solid var(--lc-border); font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .card-body { padding: 18px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 20px; font-size: 13px; margin-bottom: 6px; }
+  .meta-grid .k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--lc-text-muted); font-weight: 700; margin-bottom: 2px; }
+  .meta-grid .v { font-weight: 600; }
+  .panel { border: 1px solid var(--lc-border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
+  .panel-head { background: color-mix(in srgb, var(--lc-brand-primary) 8%, #fff); color: var(--lc-brand-primary); padding: 8px 14px; font-weight: 700; font-size: 13px; border-left: 4px solid var(--lc-brand-primary); }
+  .panel-meta { font-size: 11px; color: var(--lc-text-muted); font-weight: 400; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; padding: 8px 12px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--lc-text-muted); background: var(--lc-surface-2); border-bottom: 1px solid var(--lc-border); }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--lc-rule); }
+  tr:last-child td { border-bottom: none; }
+  td.val { font-weight: 700; }
+  td.val.abn { color: var(--lc-danger); }
+  tr.abn td:first-child { box-shadow: inset 3px 0 0 var(--lc-danger); }
+  .flag { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
+  .flag-N { background: var(--lc-success-bg); color: var(--lc-success); }
+  .flag-A, .flag-LL, .flag-HH { background: var(--lc-danger-bg); color: var(--lc-danger); }
+  .flag-L, .flag-H { background: var(--lc-warning-bg); color: var(--lc-warning); }
+  .comment { padding: 8px 12px; background: var(--lc-surface-2); border-left: 3px solid var(--lc-brand-primary); font-size: 12px; margin: 0 0 8px; }
+  .empty { padding: 40px 20px; text-align: center; color: var(--lc-text-muted); font-size: 13px; }
+  .status-banner { padding: 14px 18px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; font-weight: 600; display: none; }
+  .status-banner.error { display: block; background: var(--lc-danger-bg); color: var(--lc-danger); border: 1px solid var(--lc-danger); }
+  .status-banner.info { display: block; background: var(--lc-info-bg); color: var(--lc-info); border: 1px solid var(--lc-info); }
+  .foot { text-align: center; font-size: 11px; color: var(--lc-text-subtle); margin-top: 20px; }
+  @media print {
+    .head, .btn, .status-banner, .foot { display: none !important; }
+    body { background: #fff; }
+    .wrap { max-width: 100%; padding: 0; }
+    .card { border: none; margin: 0; }
+    .card-head { border-bottom: 2px solid #000; }
+  }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Scan Result</h1>
+      <div class="sub" id="headSub">Point the scanner at a printed QR or barcode</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="startScan()">📷 Scan</button>
+      <button class="btn" onclick="window.print()" id="btnPrint" style="display:none">🖨️ Print / PDF</button>
+      <button class="btn btn-primary" onclick="if(window.lcGetToken && window.lcGetToken())window.location.href='result-entry.html';else window.location.href='login.html'">Open Result Entry</button>
+    </div>
+  </div>
+
+  <div class="status-banner" id="statusBanner"></div>
+
+  <div id="content">
+    <div class="empty">Waiting for a scan…</div>
+  </div>
+
+  <div class="foot">
+    LabCore · Confidential patient information. Handle according to your facility's privacy policy.
+  </div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-scan.js"></script>
+<script src="shared/labcore-print.js"></script>
+<script>
+(function () {
+  'use strict';
+  var staffMode = !!(window.lcGetToken && window.lcGetToken());
+  var params = new URLSearchParams(window.location.search);
+  var visitId = params.get('c') || params.get('visit');
+  var patientId = params.get('p') || params.get('patient');
+  var data = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showBanner(msg, kind) {
+    var el = document.getElementById('statusBanner');
+    el.className = 'status-banner ' + (kind || 'info');
+    el.textContent = msg;
+  }
+  function hideBanner() { document.getElementById('statusBanner').className = 'status-banner'; }
+
+  function startScan() {
+    if (typeof window.lcScanStart !== 'function') {
+      showBanner('Scan module not loaded', 'error'); return;
+    }
+    window.lcScanStart({
+      title: 'Scan QR or barcode',
+      hint: 'Point the scanner at the printed report.',
+      onScan: handleScan
+    });
+  }
+
+  function handleScan(raw) {
+    var clean = String(raw || '').trim();
+    if (!clean) return;
+    // Full URL?
+    try {
+      var u = new URL(clean);
+      var deliveryId = u.searchParams.get('t');
+      if (deliveryId && /\/report-viewer\.html$/i.test(u.pathname)) {
+        window.location.href = u.href;
+        return;
+      }
+      var c = u.searchParams.get('c') || u.searchParams.get('visit');
+      var p = u.searchParams.get('p') || u.searchParams.get('patient');
+      if (c && p) { load(c, p); return; }
+    } catch (e) {}
+    // Otherwise assume it's a visit ID; staff path can look up patient
+    if (staffMode) {
+      loadByVisitOnly(clean);
+    } else {
+      showBanner('That code is not a printable report QR.', 'error');
+    }
+  }
+
+  async function loadByVisitOnly(visitIdOnly) {
+    try {
+      var enc = await window.lcApiFetch('/encounters/' + encodeURIComponent(visitIdOnly));
+      if (!enc || !enc.patientId) throw new Error('Encounter not found');
+      load(visitIdOnly, enc.patientId);
+    } catch (e) {
+      showBanner('Could not resolve visit: ' + e.message, 'error');
+    }
+  }
+
+  async function load(c, p) {
+    if (!staffMode) {
+      showBanner('This older report code is no longer available without sign-in. Scan the PIN-protected report QR or contact the laboratory.', 'error');
+      document.getElementById('content').innerHTML = '<div class="empty">Secure report access requires the QR link and a separate PIN.</div>';
+      return;
+    }
+    hideBanner();
+    document.getElementById('content').innerHTML = '<div class="empty">Loading report…</div>';
+    try {
+      data = await window.lcApiFetch('/reports/public/' +
+        encodeURIComponent(c) + '?p=' + encodeURIComponent(p));
+      render();
+      document.getElementById('btnPrint').style.display = '';
+      if (history.replaceState) {
+        history.replaceState({}, '', '?c=' + encodeURIComponent(c) + '&p=' + encodeURIComponent(p));
+      }
+    } catch (e) {
+      showBanner('Network error: ' + e.message, 'error');
+      document.getElementById('content').innerHTML = '<div class="empty">Could not load.</div>';
+    }
+  }
+
+  function render() {
+    if (!data) return;
+    var p = data.patient || {};
+    var e = data.encounter || {};
+    document.getElementById('headSub').textContent =
+      (p.fullName || '—') + ' · ' + (p.id || '—') + ' · ' + (e.visitId || '—');
+
+    var html = '';
+    html += '<div class="card"><div class="card-head">Patient</div><div class="card-body">' +
+      '<div class="meta-grid">' +
+        cell('Full name', p.fullName) +
+        cell('Patient ID', p.id) +
+        cell('Sex', p.sex) +
+        cell('Date of birth', p.dob) +
+        cell('Visit', e.visitId) +
+        cell('Requested by', e.consultant) +
+        cell('Encounter date', e.date) +
+      '</div></div></div>';
+
+    var orders = data.orders || [];
+    if (!orders.length) {
+      html += '<div class="card"><div class="empty">No validated results on this visit.</div></div>';
+    } else {
+      orders.forEach(function (o) {
+        html += '<div class="card"><div class="panel">' +
+          '<div class="panel-head">' + esc(o.item) +
+            '<div class="panel-meta">' +
+              (o.specimenId ? 'Specimen ' + esc(o.specimenId) : '') +
+              (o.validatedAt ? ' · Validated ' + new Date(o.validatedAt).toLocaleString() : '') +
+              (o.validatedBy ? ' by ' + esc(o.validatedBy) : '') +
+            '</div>' +
+          '</div>' +
+          '<table><thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Reference</th><th>Flag</th></tr></thead><tbody>';
+        var results = o.results || {};
+        var keys = Object.keys(results);
+        if (!keys.length) {
+          html += '<tr><td colspan="5" style="text-align:center;color:#888;padding:12px;font-style:italic">No values stored.</td></tr>';
+        } else {
+          keys.forEach(function (name) {
+            var r = results[name] || {};
+            var f = String(r.flag || '').toUpperCase();
+            var abn = f === 'L' || f === 'H' || f === 'LL' || f === 'HH' || f === 'A';
+            var flagHtml = f ? '<span class="flag flag-' + esc(f) + '">' + esc(f) + '</span>' : '—';
+            html += '<tr' + (abn ? ' class="abn"' : '') + '>' +
+              '<td>' + esc(name) + '</td>' +
+              '<td class="val' + (abn ? ' abn' : '') + '">' + esc(r.value) + '</td>' +
+              '<td>' + esc(r.unit || '') + '</td>' +
+              '<td>' + esc(r.refText || '') + '</td>' +
+              '<td>' + flagHtml + '</td>' +
+            '</tr>';
+          });
+        }
+        html += '</tbody></table>';
+        if (o.panelComment && o.panelComment !== '-') {
+          html += '<div class="comment"><strong>Comment:</strong> ' + esc(o.panelComment) + '</div>';
+        }
+        html += '</div></div>';
+      });
+    }
+
+    document.getElementById('content').innerHTML = html;
+  }
+
+  function cell(k, v) {
+    return '<div><div class="k">' + esc(k) + '</div><div class="v">' +
+      esc(v == null || v === '' ? '—' : v) + '</div></div>';
+  }
+
+  // ---- Entry ----
+  if (visitId && patientId) load(visitId, patientId);
+  else startScan();
+})();
+</script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+</body>
+</html>

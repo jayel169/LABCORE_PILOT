@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
+.main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
+.pg-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.pg-head h1{margin:0;font-size:28px;letter-spacing:-.025em;color:var(--lc-brand-primary)}
+.pg-head p{margin:4px 0 0;color:var(--lc-text-muted);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.tile{background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:16px 18px;box-shadow:var(--lc-shadow-sm)}
+.tile small{display:block;color:var(--lc-text-muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.tile b{display:block;font-size:30px;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums;font-family:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif}
+.tile span{font-size:12px;color:var(--lc-text-subtle)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}.main{margin-left:0;padding:70px 16px 40px}}
+.card{background:#fff;border:1px solid var(--lc-border);border-radius:14px;box-shadow:var(--lc-shadow-sm);overflow:hidden}
+.card h2{margin:0;font-size:15px;padding:14px 18px;border-bottom:1px solid var(--lc-rule)}
+.card .body{padding:14px 18px}
+table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
+.bar-row{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.bar-row .track{height:12px;background:#ECEAF3;border-radius:99px;overflow:hidden}
+.bar-row .fill{height:100%;background:linear-gradient(90deg,#4A43A6,#8A84D6);border-radius:99px}
+.bar-row .fill.warn{background:linear-gradient(90deg,#C98A12,#E6B450)}
+.bar-row .fill.bad{background:linear-gradient(90deg,#B3261E,#E0645C)}
+.bar-row span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.cols{display:flex;align-items:flex-end;gap:8px;height:140px;padding-top:8px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:var(--lc-text-muted);height:100%}
+.cols i{display:block;width:100%;max-width:34px;background:linear-gradient(180deg,#5B54B8,#3E3891);border-radius:6px 6px 0 0;min-height:2px}
+.cols b{font-size:12px;color:var(--lc-text)}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:#EFEDF7;color:#2B2660}
+.pill.stat{background:#D8372E;color:#fff}.pill.urgent{background:#FBF0DA;color:#8A5600}
+.pill.ok{background:#E5F1EA;color:#23714c}.pill.wait{background:#EEF3F8;color:#35506B}.pill.bad{background:#FBE9E7;color:#B3261E}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tools input,.tools select{height:38px;padding:0 12px;border:1px solid var(--lc-border-strong);border-radius:9px;font:inherit;background:#fff}
+.tools input{flex:1;min-width:220px}
+.seg{display:inline-flex;border:1px solid var(--lc-border-strong);border-radius:9px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:0 14px;height:36px;font:600 13px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
+.seg button.on{background:#3E3891;color:#fff}
+.hint{color:var(--lc-text-muted);font-size:13px;padding:30px;text-align:center}
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+
+<div class="pg-head"><div><h1>Backup</h1><p>Two different things live here. Read the first card — it is the one that protects patient data.</p></div></div>
+<div class="grid2">
+ <div class="card"><h2>Full database backup <span class="pill ok">recommended</span></h2><div class="body">
+  <p style="margin-top:0">Downloads <strong>everything on the server</strong>: patients, visits, results, billing, audit trail, stock and settings. Keep a copy off this computer (USB stick or another machine) at least weekly.</p>
+  <p id="status" style="color:var(--lc-text-muted);font-size:13px">Checking server…</p>
+  <button class="btn btn-primary" id="dl">Download full backup</button>
+  <p style="font-size:12.5px;color:var(--lc-text-subtle)">Restoring a full backup is done on the server by whoever manages it (copy the file over the database, or run the restore script). It is deliberately not a button here.</p>
+ </div></div>
+ <div class="card"><h2>This browser's settings only <span class="pill urgent">not patient data</span></h2><div class="body">
+  <p style="margin-top:0">The older backup. It saves only what is stored <strong>in this browser</strong> (preferences, cached lists, drafts). It does <strong>not</strong> contain the server's patient records, so it cannot rebuild the system on its own.</p>
+  <button class="btn" onclick="downloadBackup()">Download browser backup</button>
+  <p style="margin-top:16px">Restore a browser backup file:</p>
+  <input type="file" id="file" accept=".json"> <button class="btn" onclick="restoreBackup()">Restore</button>
+ </div></div>
+</div>
+
+</div>
+<script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+
+function toast(m,t){(window.lcToast||function(x){alert(x)})(m,t)}
+(async function(){try{var s=await window.lcApiFetch('/backup/status');document.getElementById('status').innerHTML='Database: <strong>'+s.engine+'</strong> · Automatic off-site backup: '+(s.remoteConfigured?'<strong style="color:#23714c">configured</strong>':'<strong style="color:#B3261E">not configured</strong> — set BACKUP_S3_BUCKET and the AWS variables so the server backs itself up every night');}catch(e){document.getElementById('status').textContent='Only an administrator can use full backups.';}})();
+document.getElementById('dl').onclick=async function(){
+ var b=this;b.disabled=true;b.textContent='Preparing…';
+ try{var r=await fetch(window.LABCORE_API_BASE+'/backup/download',{headers:{Authorization:'Bearer '+window.lcGetToken()}});
+  if(!r.ok)throw new Error('Server said '+r.status);
+  var blob=await r.blob();var cd=r.headers.get('Content-Disposition')||'';var m=/filename="([^"]+)"/.exec(cd);
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=m?m[1]:'labcore-backup.db';a.click();toast('Backup downloaded ('+Math.round(blob.size/1024)+' KB)','success');
+ }catch(e){toast('Backup failed: '+e.message,'error');}
+ b.disabled=false;b.textContent='Download full backup';};
+function downloadBackup(){var data={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('labcore')===0||k==='hms_patients_v3')data[k]=localStorage.getItem(k);}
+ var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='labcore-browser-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();}
+function restoreBackup(){var f=document.getElementById('file').files[0];if(!f){toast('Choose a backup file','warning');return;}
+ var reader=new FileReader();reader.onload=function(){try{var data=JSON.parse(reader.result);Object.keys(data).forEach(function(k){localStorage.setItem(k,data[k]);});toast('Restored. Refresh the page.','success');}catch(e){toast('That file is not a valid backup.','error');}};reader.readAsText(f);}
+
+</script>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</body>
+</html>

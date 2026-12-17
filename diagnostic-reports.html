@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diagnostic Reports | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--lc-font); background: #F8F9FA; color: var(--lc-text); }
+  .main { margin-left: 245px; min-height: 100vh; padding: 24px 28px; }
+
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .page-header h1 { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+
+  .filter-card { background: #fff; border: 1px solid var(--lc-border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .search-row { display: flex; gap: 10px; margin-bottom: 16px; }
+  .search-box { position: relative; flex: 1; }
+  .search-box input { width: 100%; padding: 10px 14px 10px 36px; border: 1px solid var(--lc-border); border-radius: 6px; font-size: 13px; outline: none; }
+  .search-box input:focus { border-color: #2A2656; box-shadow: 0 0 0 3px rgba(42,38,86,0.1); }
+  .search-box::before { content: '🔍'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.5; }
+
+  .filter-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .filter-group label { display: block; font-size: 11px; font-weight: 600; color: #5F5B75; margin-bottom: 4px; }
+  .filter-group input, .filter-group select { width: 100%; padding: 8px 10px; border: 1px solid var(--lc-border); border-radius: 5px; font-size: 12px; color: #333; background: #fff; }
+
+  .tabs-row { display: flex; gap: 4px; border-bottom: 2px solid #E2E8F0; margin-bottom: 16px; overflow-x: auto; }
+  .tab-btn { padding: 10px 16px; background: none; border: none; font-size: 13px; font-weight: 600; color: #5F5B75; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .tab-btn:hover { color: #2A2656; }
+  .tab-btn.active { color: #2A2656; border-bottom-color: #2A2656; }
+  .tab-btn .count { font-size: 11px; color: #888; margin-left: 6px; }
+
+  .card { background: #fff; border: 1px solid var(--lc-border); border-radius: 8px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 12px 16px; background: #F8F9FA; border-bottom: 1px solid var(--lc-border); font-size: 11px; font-weight: 600; color: #5F5B75; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 14px 16px; border-bottom: 1px solid #EDF2F7; vertical-align: middle; }
+  tr:hover { background: #F8FAFC; }
+
+  .col-report .title { font-weight: 700; color: #1a1a2e; font-size: 13px; margin-bottom: 2px; }
+  .col-report .subtitle { font-size: 10px; color: #718096; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+
+  .col-id { font-size: 12px; color: #4A5568; }
+  .col-id strong { color: #1a1a2e; }
+  .col-id .sub { font-size: 10px; color: #718096; margin-top: 2px; }
+
+  .col-patient .name { font-weight: 700; color: #2D3748; font-size: 13px; }
+  .col-patient .mrn { font-size: 11px; color: #718096; margin-top: 2px; }
+
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .status-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .st-final { background: #E6F6EB; color: #2B7A4B; }
+  .st-prelim { background: #E6F0F8; color: #1D5A80; }
+  .st-registered { background: #F3F4F6; color: #4B5563; }
+  .st-rejected { background: #FDE8E8; color: #B3261E; }
+
+  .col-tat { font-size: 11px; color: #4A5568; }
+  .tat-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+  .tat-label { font-size: 9px; text-transform: uppercase; color: #A0AEC0; font-weight: 600; }
+  .tat-val { font-weight: 600; }
+  .tat-ok   { color: #2B7A4B; }
+  .tat-warn { color: #9A6200; }
+  .tat-crit { color: #B3261E; }
+
+  .btn-view { display: inline-flex; align-items: center; gap: 4px; background: none; border: 1px solid #E2E8F0; padding: 6px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; color: #2D3748; cursor: pointer; text-decoration: none; transition: 0.2s; }
+  .btn-view:hover { background: #F7FAFC; border-color: #CBD5E0; color: #1A202C; }
+
+  .empty-state { padding: 40px; text-align: center; color: #718096; font-size: 13px; }
+
+  @media (max-width: 1024px) {
+    .filter-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 900px) {
+    .main { margin-left: 0; padding-top: 70px; }
+  }
+</style>
+<script src="shared/labcore-filename.js"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <div class="page-header">
+    <h1>Diagnostic Reports</h1>
+  </div>
+
+  <div class="filter-card">
+    <div class="search-row">
+      <div class="search-box">
+        <input type="text" id="globalSearch" placeholder="Search for report, patient, or ID..." oninput="applyFilters()">
+      </div>
+    </div>
+    <div class="filter-grid">
+      <div class="filter-group">
+        <label>Accession Number</label>
+        <input type="text" id="filterAccession" placeholder="Enter Accession number" oninput="applyFilters()">
+      </div>
+      <div class="filter-group">
+        <label>Visit ID</label>
+        <input type="text" id="filterVisit" placeholder="Enter Visit ID" oninput="applyFilters()">
+      </div>
+      <div class="filter-group">
+        <label>Patient</label>
+        <input type="text" id="filterPatient" placeholder="Type to search" oninput="applyFilters()">
+      </div>
+      <div class="filter-group">
+        <label>Category</label>
+        <select id="filterCategory" onchange="applyFilters()">
+          <option value="">All</option>
+          <option value="Lab">Lab</option>
+          <option value="Scan">Scan</option>
+          <option value="X-ray">X-ray</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Date Range</label>
+        <input type="date" id="filterDate" onchange="applyFilters()">
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs-row">
+    <button class="tab-btn active" data-tab="All" onclick="setTab('All')">All <span class="count" id="countAll">0</span></button>
+    <button class="tab-btn" data-tab="Partial" onclick="setTab('Partial')">Partial <span class="count" id="countPartial">0</span></button>
+    <button class="tab-btn" data-tab="Registered" onclick="setTab('Registered')">Registered <span class="count" id="countRegistered">0</span></button>
+    <button class="tab-btn" data-tab="Preliminary" onclick="setTab('Preliminary')">Preliminary <span class="count" id="countPreliminary">0</span></button>
+    <button class="tab-btn" data-tab="Rejected" onclick="setTab('Rejected')">Rejected <span class="count" id="countRejected">0</span></button>
+    <button class="tab-btn" data-tab="Final" onclick="setTab('Final')">Final <span class="count" id="countFinal">0</span></button>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>Report</th>
+          <th>Accession no.</th>
+          <th>Date</th>
+          <th>Patient</th>
+          <th>Status</th>
+          <th>
+            Turnaround
+            <div style="font-weight:400;text-transform:none;font-size:9px;color:#8a96a0;margin-top:2px;letter-spacing:0">
+              Intra = specimen → validated · Total = order → validated
+            </div>
+          </th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="reportBody">
+        <tr><td colspan="7" class="empty-state">Loading reports...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-staff.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-print.js"></script>
+<script src="shared/labcore-delivery.js"></script>
+<script src="shared/labcore-report-centre.js"></script>
+
+<script>
+(function () {
+  'use strict';
+  if (window.lcRequireAuth) window.lcRequireAuth();
+
+  let allReports = [];
+  let currentTab = 'All';
+
+  function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  /* --------------------------------------------------------
+     TAT COMPUTATION
+     Returns { display, hours, cls } where cls is tat-ok /
+     tat-warn / tat-crit based on standard thresholds.
+     -------------------------------------------------------- */
+  function calcTAT(start, end) {
+    if (!start) return { display: '-', hours: null, cls: '' };
+    const t0 = new Date(start).getTime();
+    const t1 = end ? new Date(end).getTime() : Date.now();
+    if (isNaN(t0) || isNaN(t1)) return { display: '-', hours: null, cls: '' };
+    const hrs = (t1 - t0) / 3600000;
+    if (hrs < 0) return { display: '-', hours: null, cls: '' };
+
+    let cls = 'tat-ok';
+    if (hrs > 24) cls = 'tat-crit';
+    else if (hrs > 8) cls = 'tat-warn';
+
+    const display = hrs < 1 ? Math.round(hrs * 60) + 'm' : hrs.toFixed(1) + 'h';
+    return { display, hours: hrs, cls };
+  }
+
+  /* --------------------------------------------------------
+     ORDER → REPORT ROW
+     Computes BOTH TAT metrics with separate start times.
+     -------------------------------------------------------- */
+  function processOrders(orders, patients) {
+    return orders.map(o => {
+      const p = patients.find(x => x.id === o.patientId) || {};
+      const isFinal = o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed';
+      const isPrelim = o.resultStatus === 'Preliminary' || o.status === 'Preliminary';
+      const isRejected = o.resultStatus === 'Rejected' || o.status === 'Rejected';
+
+      let tabGroup = 'Registered';
+      if (isFinal) tabGroup = 'Final';
+      else if (isPrelim) tabGroup = 'Preliminary';
+      else if (isRejected) tabGroup = 'Rejected';
+
+      // Order placed time — start of TOTAL TAT
+      const orderTime = o.orderedAt || o.encounterDate || null;
+
+      // Specimen receipt time — start of INTRA-LAB TAT
+      // Prefer explicit timestamp, fall back to date+time fields
+      let specReceivedTime = null;
+      if (o.specimenReceivedAt) {
+        specReceivedTime = o.specimenReceivedAt;
+      } else if (o.specimenReceivedDate) {
+        specReceivedTime = o.specimenReceivedDate + 'T' + (o.specimenReceivedTime || '00:00');
+      }
+
+      // Both metrics end at validated time (or "now" if pending)
+      const endTime = o.validatedAt || null;
+
+      return {
+        id: o.id,
+        patientId: o.patientId,
+        patientName: p.fullName || o.patientName || 'Unknown',
+        mrn: p.id || o.patientId,
+        dob: p.dob,
+        panel: o.item || 'Unknown Test',
+        accession: o.specimenId || '—',
+        visitId: o.encounterId,
+        date: orderTime,
+        status: tabGroup,
+        statusLabel: isFinal ? 'final' : isPrelim ? 'preliminary' : isRejected ? 'rejected' : 'registered',
+        totalStartTime: orderTime,
+        totalEndTime: endTime,
+        intraStartTime: specReceivedTime,
+        intraEndTime: endTime,
+        raw: o
+      };
+    });
+  }
+
+  function updateCounts() {
+    const counts = { All: allReports.length, Partial: 0, Registered: 0, Preliminary: 0, Rejected: 0, Final: 0 };
+    allReports.forEach(r => { counts[r.status]++; });
+    document.getElementById('countAll').textContent = counts.All;
+    document.getElementById('countRegistered').textContent = counts.Registered;
+    document.getElementById('countPreliminary').textContent = counts.Preliminary;
+    document.getElementById('countRejected').textContent = counts.Rejected;
+    document.getElementById('countFinal').textContent = counts.Final;
+  }
+
+  window.setTab = function (tab) {
+    currentTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    renderTable();
+  };
+
+  window.applyFilters = function () {
+    renderTable();
+  };
+
+  function renderTable() {
+    const tbody = document.getElementById('reportBody');
+    const q = document.getElementById('globalSearch').value.toLowerCase();
+    const fAcc = document.getElementById('filterAccession').value.toLowerCase();
+    const fVisit = document.getElementById('filterVisit').value.toLowerCase();
+    const fPat = document.getElementById('filterPatient').value.toLowerCase();
+    const fDate = document.getElementById('filterDate').value;
+    const fCat = (document.getElementById('filterCategory') || {}).value || '';
+
+    let filtered = allReports.filter(r => r.status === 'Final' || currentTab !== 'Final');
+
+    if (currentTab !== 'All') {
+      filtered = allReports.filter(r => r.status === currentTab);
+    } else {
+      filtered = allReports.filter(r => r.status === 'Final');
+    }
+
+    if (fCat === 'Lab') filtered = filtered.filter(r => !r.isImaging);
+    if (fCat === 'Scan') filtered = filtered.filter(r => r.isImaging && /US|ultrasound|scan/i.test(r.panel || ''));
+    if (fCat === 'X-ray') filtered = filtered.filter(r => r.isImaging && !/US|ultrasound|scan/i.test(r.panel || ''));
+
+    if (q) filtered = filtered.filter(r =>
+      r.patientName.toLowerCase().includes(q) ||
+      r.panel.toLowerCase().includes(q) ||
+      r.accession.toLowerCase().includes(q)
+    );
+    if (fAcc) filtered = filtered.filter(r => r.accession.toLowerCase().includes(fAcc));
+    if (fVisit) filtered = filtered.filter(r => (r.visitId || '').toLowerCase().includes(fVisit));
+    if (fPat) filtered = filtered.filter(r => r.patientName.toLowerCase().includes(fPat));
+    if (fDate) filtered = filtered.filter(r => (r.date || '').slice(0, 10) === fDate);
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No reports match your filters.</td></tr>';
+      return;
+    }
+
+    filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    tbody.innerHTML = filtered.map(r => {
+      let pillClass = 'st-registered';
+      if (r.status === 'Final') pillClass = 'st-final';
+      if (r.status === 'Preliminary') pillClass = 'st-prelim';
+      if (r.status === 'Rejected') pillClass = 'st-rejected';
+
+      // Compute BOTH TAT metrics with their own start times
+      const intra = calcTAT(r.intraStartTime, r.intraEndTime);
+      const total = calcTAT(r.totalStartTime, r.totalEndTime);
+
+      return `
+        <tr>
+          <td class="col-report">
+            <div class="title">${esc(r.panel)}</div>
+            <div class="subtitle">${r.isImaging ? ( /US|ultrasound/i.test(r.panel || '') ? 'Scan' : 'X-ray / Imaging' ) : 'Laboratory Procedure'}</div>
+          </td>
+          <td class="col-id">
+            <strong>${esc(r.accession)}</strong>
+            <div class="sub">Visit: ${esc(r.visitId)}</div>
+          </td>
+          <td class="col-id">
+            ${fmtDate(r.date)}
+          </td>
+          <td class="col-patient">
+            <div class="name">${esc(r.patientName)}</div>
+            <div class="mrn">MRN: ${esc(r.mrn)}<br>DOB: ${r.dob || '—'}</div>
+          </td>
+          <td>
+            <span class="status-pill ${pillClass}">${r.statusLabel}</span>
+          </td>
+          <td class="col-tat">
+            <div class="tat-row" title="Time inside the lab: from specimen receipt to validated result">
+              <span class="tat-label">Intra</span>
+              <span class="tat-val ${intra.cls}">${intra.display}</span>
+            </div>
+            <div class="tat-row" title="Total time from order placed to validated result">
+              <span class="tat-label">Total</span>
+              <span class="tat-val ${total.cls}">${total.display}</span>
+            </div>
+          </td>
+          <td>
+            ${r.status === 'Final'
+              ? `<button class="btn-view" onclick="viewReport('${r.patientId}', '${r.visitId}', '${esc(r.panel)}', ${r.isImaging ? 'true' : 'false'}, '${r.isImaging ? r.id : ''}')">View Report ↗</button>`
+              : `<button class="btn-view" disabled style="opacity:0.5;cursor:not-allowed;" title="Report is not finalized yet">Not Final</button>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // Opens the read-only report window. Viewing never creates a secure link;
+  // that only happens when the user chooses "Print with secure QR" or "Send".
+  window.viewReport = function (patientId, visitId, panelName, isImaging, studyId) {
+    if (!window.lcReportCentre) { window.lcToast('Report window did not load. Refresh the page.', 'error'); return; }
+    window.lcReportCentre.open({ kind: isImaging && studyId ? 'scan' : 'lab', patientId: patientId, visitId: visitId, studyId: studyId });
+  };
+
+  async function printImagingReport(studyId) {
+    try {
+      if (window.lcSetPrintTitle && typeof current !== 'undefined') {
+        window.lcSetPrintTitle({ fullName: current.patientName, id: current.patientId }, current.visitId || studyId, 'imaging');
+      }
+    } catch (e) {}
+    const detail = await window.lcApiFetch('/imaging/studies/' + encodeURIComponent(studyId));
+    const study = detail.study || detail;
+    const reports = detail.reports || [];
+    const current = reports.find(r => r.isCurrent) || reports[0];
+    if (!current) throw new Error('No report found for this study');
+
+    const patient = await window.lcApiGetPatient(study.patientId);
+    const facility = (window.lcSettings && window.lcSettings.getAll && window.lcSettings.getAll()) || {};
+
+    const html = `
+      <div style="font-family:system-ui,sans-serif;max-width:800px;margin:0 auto;padding:24px;">
+        <div style="text-align:center;border-bottom:2px solid #1d5a80;padding-bottom:12px;margin-bottom:16px;">
+          <h2 style="margin:0;color:#1d5a80;">${esc(facility.facilityName || 'Imaging Report')}</h2>
+          <div style="font-size:13px;color:#555;">${esc(study.modality || '')} Report</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin-bottom:16px;">
+          <div><strong>Patient:</strong> ${esc(patient.fullName || study.patientName || '')}</div>
+          <div><strong>ID:</strong> ${esc(study.patientId || '')}</div>
+          <div><strong>Study:</strong> ${esc(study.studyDescription || '')}</div>
+          <div><strong>Date:</strong> ${esc(fmtDate(study.reportedAt || study.createdAt))}</div>
+          <div><strong>Verified by radiologist · Reported by:</strong> ${esc(study.reportedByName || current.writtenByName || '')}</div>
+          <div><strong>Status:</strong> ${esc(study.status || '')}</div>
+        </div>
+        ${current.clinicalHistory ? '<h4>Clinical History</h4><p>' + esc(current.clinicalHistory).replace(/\n/g,'<br>') + '</p>' : ''}
+        ${current.technique ? '<h4>Technique</h4><p>' + esc(current.technique).replace(/\n/g,'<br>') + '</p>' : ''}
+        <h4>Findings</h4>
+        <p>${esc(current.findings || '').replace(/\n/g,'<br>')}</p>
+        <h4>Impression</h4>
+        <p><strong>${esc(current.impression || '').replace(/\n/g,'<br>')}</strong></p>
+        ${current.recommendation ? '<h4>Recommendation</h4><p>' + esc(current.recommendation).replace(/\n/g,'<br>') + '</p>' : ''}
+        <div style="margin-top:24px;font-size:12px;color:#666;border-top:1px solid #ddd;padding-top:8px;">
+          Report only — images are not included in this printout.
+        </div>
+      </div>`;
+
+    const w = window.open('', '_blank');
+    if (!w) { window.lcToast('Popup blocked — allow popups to print', 'warning'); return; }
+    w.document.write('<!DOCTYPE html><html><head><title>Imaging Report</title></head><body>' + html + '<script src="shared/labcore-lively.js"><\/script></body></html>');
+    w.document.close();
+    setTimeout(function () { w.print(); }, 300);
+  }
+
+  async function loadData() {
+    try {
+      // Settings from backend (so print headers work)
+      try {
+        const settings = await window.lcApiFetch('/settings');
+        if (settings && Object.keys(settings).length > 0) {
+          window.lcSettings.setAll(settings);
+          window.lcSettings.applyTheme();
+        }
+      } catch (e) { console.warn("Could not load settings", e); }
+
+      // Lab orders
+      const orders = await window.lcApiGetLabOrders(1000);
+      const patients = await window.lcApiGetPatients();
+      const labReports = processOrders(orders, patients);
+
+      // Imaging studies that have reports (sonographer / radiologist)
+      let imagingReports = [];
+      try {
+        const studies = await window.lcApiFetch('/imaging/studies/all');
+        const list = Array.isArray(studies) ? studies : [];
+        imagingReports = list
+          .filter(s => ['Reported', 'Verified', 'Released'].includes(s.status))
+          .map(s => ({
+            id: s.id,
+            patientId: s.patientId,
+            patientName: s.patientName || 'Unknown',
+            mrn: s.patientId,
+            dob: s.dob,
+            panel: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
+            accession: s.id,
+            visitId: s.visitId,
+            date: s.reportedAt || s.createdAt,
+            status: 'Final',
+            statusLabel: 'final',
+            totalStartTime: s.createdAt,
+            totalEndTime: s.verifiedAt || s.reportedAt,
+            intraStartTime: s.performedAt,
+            intraEndTime: s.reportedAt,
+            isImaging: true,
+            raw: s
+          }));
+      } catch (e) {
+        // Front desk cannot open the scan worklist; use the finished-scan list built for them.
+        try {
+          const r = await window.lcApiFetch('/activity/results?status=all&days=90');
+          imagingReports = (r.results || []).filter(x => x.kind === 'scan').map(x => ({
+            id: x.studyId, patientId: x.patientId, patientName: x.patient || 'Unknown', mrn: x.patientId,
+            panel: x.items[0] || 'Scan', accession: x.studyId, visitId: x.visitId, date: x.at,
+            status: 'Final', statusLabel: 'final', totalStartTime: x.at, totalEndTime: x.at,
+            isImaging: true, raw: x
+          }));
+        } catch (e2) { console.warn('imaging reports load failed', e2); }
+      }
+
+      allReports = labReports.concat(imagingReports);
+      updateCounts();
+      renderTable();
+    } catch (e) {
+      document.getElementById('reportBody').innerHTML =
+        `<tr><td colspan="7" class="empty-state">Error loading reports: ${e.message}</td></tr>`;
+    }
+  }
+
+  loadData();
+})();
+</script>
+<script src="shared/labcore-lively.js"></script>
+</body>
+</html>

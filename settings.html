@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+.st-wrap { max-width: 1100px; }
+.st-card {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-radius: 10px;
+  padding: 22px 24px;
+  margin-bottom: 18px;
+}
+.st-card h2 {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.st-card .sub {
+  font-size: 12px;
+  color: var(--lc-text-muted);
+  margin-bottom: 18px;
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+}
+.st-grid .full { grid-column: 1 / -1; }
+.st-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lc-text-muted);
+  margin-bottom: 5px;
+}
+.st-field input,
+.st-field textarea,
+.st-field select {
+  width: 100%;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--lc-text);
+  background: var(--lc-surface);
+  border: 1px solid var(--lc-border-strong);
+  border-radius: var(--lc-radius);
+  transition: border-color var(--lc-transition), box-shadow var(--lc-transition);
+}
+.st-field input:focus,
+.st-field textarea:focus,
+.st-field select:focus {
+  outline: none;
+  border-color: var(--lc-brand-accent);
+  box-shadow: 0 0 0 3px rgba(58,53,119,0.15);
+}
+.st-field textarea { resize: vertical; min-height: 60px; }
+.st-hint { font-size: 11px; color: var(--lc-text-subtle); margin-top: 4px; }
+
+.st-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-color-row input[type="color"] {
+  width: 46px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid var(--lc-border-strong);
+  border-radius: var(--lc-radius);
+  cursor: pointer;
+  background: #fff;
+}
+.st-color-row input[type="text"] {
+  flex: 1;
+  font-family: 'Courier New', monospace;
+}
+
+.st-logo-preview {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px dashed var(--lc-border-strong);
+  border-radius: var(--lc-radius);
+  background: var(--lc-surface-2);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 80px;
+}
+.st-logo-preview img {
+  max-height: 60px;
+  max-width: 200px;
+  background: #fff;
+  padding: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--lc-border);
+}
+.st-logo-preview .empty-note {
+  font-size: 12px;
+  color: var(--lc-text-subtle);
+  font-style: italic;
+}
+
+.st-preview {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-radius: 10px;
+  padding: 22px;
+  margin-bottom: 18px;
+  position: sticky;
+  top: 76px;
+}
+.st-preview h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--lc-text-subtle);
+  margin-bottom: 14px;
+}
+.st-report-mock {
+  background: #fff;
+  border: 1px solid var(--lc-border);
+  border-radius: 4px;
+  padding: 16px;
+  font-family: var(--lc-font);
+  color: #2A2656;
+}
+.st-report-mock .rm-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 2px solid #2A2656;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+.st-report-mock .rm-hdr-left { display: flex; gap: 10px; align-items: center; }
+.st-report-mock .rm-logo {
+  width: 46px; height: 46px;
+  background: #EFEDF4;
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800;
+  font-size: 16px;
+  color: #999;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.st-report-mock .rm-logo img { width: 100%; height: 100%; object-fit: contain; }
+.st-report-mock .rm-name { font-size: 14px; font-weight: 800; }
+.st-report-mock .rm-tag  { font-size: 10px; color: #5F5B75; letter-spacing: 1px; margin-top: 2px; }
+.st-report-mock .rm-right { text-align: right; font-size: 10px; color: #5F5B75; line-height: 1.6; max-width: 45%; }
+.st-report-mock .rm-body {
+  padding: 14px 0;
+  font-size: 11px;
+  color: #5F5B75;
+  text-align: center;
+  font-style: italic;
+}
+.st-report-mock .rm-foot {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 8px;
+  font-size: 9px;
+  color: #8a96a0;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.st-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.st-layout { display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
+@media (max-width: 1000px) {
+  .st-layout { grid-template-columns: 1fr; }
+  .st-preview { position: static; }
+  .st-grid { grid-template-columns: 1fr; }
+}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <div class="lc-top-header">
+    <div>
+      <div class="lc-page-eyebrow">Administration</div>
+      <h1>Facility Settings</h1>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-sm lc-btn-outline" onclick="resetSettings()">↺ Reset to defaults</button>
+      <button class="btn lc-btn-primary" onclick="saveSettings()">💾 Save settings</button>
+    </div>
+  </div>
+
+  <div class="lc-content">
+    <div class="st-wrap">
+      <div id="pageAlert"></div>
+      <div id="settingsNav" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;background:#fff;border:1px solid #e6e4e0;border-radius:10px;padding:8px">
+        <button type="button" class="btn btn-sm" data-sec="identity" onclick="showSettings('identity')">Identity</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="contact" onclick="showSettings('contact')">Contact</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="location" onclick="showSettings('location')">Location</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="director" onclick="showSettings('director')">Director</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="reports" onclick="showSettings('reports')">Reports</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="workflow" onclick="showSettings('workflow')">Workflow</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="operations" onclick="showSettings('operations')">Operations</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="ids" onclick="showSettings('ids')">ID formats</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="roles" onclick="showSettings('roles')">Roles</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="theme" onclick="showSettings('theme')">Theme</button>
+      </div>
+
+      <div class="st-layout">
+       <!-- ============================================================
+     ID FORMATS
+     ============================================================ -->
+<div class="st-card" id="idFormatsCard" data-sec="ids">
+  <h2>ID Formats</h2>
+  <div class="sub">
+    Choose how patient, visit, specimen, employee and receipt IDs are generated. 
+    Changing a format only affects new IDs — existing IDs are never renumbered.
+    Available tokens: <code>{facilityShort}</code>, <code>{YYYY}</code>, <code>{YY}</code>, 
+    <code>{MM}</code>, <code>{DD}</code>, <code>{seq:N}</code>.
+  </div>
+
+  <div class="st-grid" id="idFormatsGrid">
+    <!-- filled by JS -->
+  </div>
+
+  <div style="margin-top:14px;padding:10px 12px;background:var(--lc-surface-2);border-radius:6px;font-size:12px;color:var(--lc-text-muted)">
+    <strong>Next IDs preview:</strong>
+    <div id="idPreview" style="margin-top:6px;font-family:'Courier New',monospace;line-height:1.7">
+      —
+    </div>
+  </div>
+</div>
+        <div>
+
+          <div class="st-card" data-sec="identity">
+            <h2>Identity</h2>
+            <div class="sub">Your facility name and short code. These appear on every printed document.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Facility name</label>
+                <input type="text" id="f_facilityName" placeholder="e.g. Akoma Diagnostic Laboratory" oninput="updatePreview()">
+              </div>
+              <div class="st-field">
+                <label>Short name / code</label>
+                <input type="text" id="f_facilityShort" placeholder="e.g. ADL" maxlength="8" oninput="updatePreview()">
+                <div class="st-hint">2–6 uppercase characters, no spaces. Used in barcodes and compact headers.</div>
+              </div>
+              <div class="st-field full">
+                <label>Logo</label>
+                <input type="file" id="f_logoFile" accept="image/*" onchange="onLogoSelected(event)">
+                <div class="st-hint">PNG or JPG, up to 200 KB. Shown on printed reports.</div>
+                <div class="st-logo-preview" id="logoPreview"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="contact">
+            <h2>Contact</h2>
+            <div class="sub">How the facility can be reached. Printed on reports and receipts.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Primary phone</label>
+                <input type="tel" id="f_phonePrimary" placeholder="+233 ...">
+              </div>
+              <div class="st-field">
+                <label>Secondary phone</label>
+                <input type="tel" id="f_phoneSecondary" placeholder="+233 ...">
+              </div>
+              <div class="st-field">
+                <label>Email</label>
+                <input type="email" id="f_email" placeholder="info@facility.example">
+              </div>
+              <div class="st-field">
+                <label>Website</label>
+                <input type="text" id="f_website" placeholder="https://...">
+              </div>
+              <div class="st-field full">
+                <label>Physical address</label>
+                <textarea id="f_addressLine1" rows="2" placeholder="Street address"></textarea>
+                <input type="text" id="f_addressLine2" placeholder="Building, floor, landmark (optional)" style="margin-top:8px">
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="location">
+            <h2>Location</h2>
+            <div class="sub">City, region, and country. Used in report headers.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>City</label>
+                <input type="text" id="f_city" placeholder="e.g. Accra">
+              </div>
+              <div class="st-field">
+                <label>Region / State</label>
+                <input type="text" id="f_region" placeholder="e.g. Greater Accra">
+              </div>
+              <div class="st-field">
+                <label>Country</label>
+                <input type="text" id="f_country" placeholder="e.g. Ghana">
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="director">
+            <h2>Lab director / signatory</h2>
+            <div class="sub">Printed on reports alongside validated results.</div>
+            <div class="st-grid">
+              <div class="st-field full">
+                <label>Director name</label>
+                <input type="text" id="f_directorName" placeholder="e.g. Dr. Ama Owusu, MBChB">
+              </div>
+              <div class="st-field full">
+                <label>Signature image (optional)</label>
+                <input type="file" id="f_signatureFile" accept="image/*" onchange="onSignatureSelected(event)">
+                <div class="st-hint">Transparent PNG preferred, up to 100 KB.</div>
+                <div class="st-logo-preview" id="signaturePreview"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="reports">
+            <h2>Report defaults</h2>
+            <div class="sub">Fixed text shown on every printed report.</div>
+            <div class="st-grid">
+              <div class="st-field full">
+                <label>Footer text</label>
+                <textarea id="f_reportFooter" rows="2" placeholder="e.g. Thank you for choosing our laboratory."></textarea>
+              </div>
+              <div class="st-field full">
+                <label>Report validity note</label>
+                <textarea id="f_reportValidityNote" rows="2" placeholder="e.g. Results relate only to the specimen received."></textarea>
+              </div>
+              <div class="st-field full">
+                <label>Confidentiality statement</label>
+                <textarea id="f_confidentialityNote" rows="2" placeholder="e.g. This report is confidential and intended for the named patient and their clinician."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="workflow">
+            <h2>Workflow</h2>
+            <div class="sub">Defaults used across the app.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Currency code</label>
+                <input type="text" id="f_currency" placeholder="GHS" maxlength="6">
+                <div class="st-hint">ISO code, e.g. GHS, NGN, USD.</div>
+              </div>
+              <div class="st-field">
+                <label>Default TAT (hours)</label>
+                <input type="number" id="f_defaultTatHours" min="1" max="720" step="1" placeholder="24">
+                <div class="st-hint">Used when a panel has no SLA configured.</div>
+              </div>
+              <div class="st-field">
+                <label>Four-eyes validation</label>
+                <select id="f_fourEyes">
+                  <option value="off">Off — anyone with validate rights can validate</option>
+                  <option value="on">On — you cannot validate results you typed</option>
+                </select>
+                <div class="st-hint">Enforced by the server, not just the screen.</div>
+              </div>
+              <div class="st-field">
+                <label>Receptionist handles payments</label>
+                <select id="f_receptionMoney">
+                  <option value="on">Yes — receptionist can use Billing, Receipts and see bills and amounts</option>
+                  <option value="off">No — receptionist sees no bills, amounts, receipts or income</option>
+                </select>
+                <div class="st-hint">On by default. When switched off, the server refuses billing requests and removes amounts from what the receptionist's screens receive.</div>
+              </div>
+              <div class="st-field">
+                <label>Critical value escalation (minutes)</label>
+                <input type="number" id="f_critEscMin" min="5" max="240" step="5" placeholder="30">
+                <div class="st-hint">An unacknowledged critical result turns into an escalation banner after this long.</div>
+              </div>
+              <div class="st-field">
+                <label>Date format</label>
+                <select id="f_dateFormat">
+                  <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                  <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Time format</label>
+                <select id="f_timeFormat">
+                  <option value="24h">24-hour</option>
+                  <option value="12h">12-hour</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="operations">
+            <h2>Operations</h2>
+            <div class="sub">Day-to-day rules the facility can change without a developer.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Licence / registration number</label>
+                <input type="text" id="f_licenceNumber" placeholder="e.g. AHPC facility number">
+                <div class="st-hint">Printed on reports and receipts when set.</div>
+              </div>
+              <div class="st-field">
+                <label>Opening hours</label>
+                <input type="text" id="f_openingHours" placeholder="e.g. Mon–Fri 7:00–18:00, Sat 8:00–13:00">
+              </div>
+              <div class="st-field">
+                <label>Require a price before registration</label>
+                <select id="f_requirePrice">
+                  <option value="on">Yes — block tests with no price</option>
+                  <option value="off">No — allow registration without a price</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Default priority</label>
+                <select id="f_defaultPriority">
+                  <option value="Routine">Routine</option>
+                  <option value="Urgent">Urgent</option>
+                  <option value="STAT">STAT</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Session timeout (minutes)</label>
+                <input type="number" id="f_sessionTimeout" min="5" max="480" step="5" placeholder="30">
+                <div class="st-hint">Idle time before the user is asked to sign in again.</div>
+              </div>
+              <div class="st-field">
+                <label>Tax / VAT rate (%)</label>
+                <input type="number" id="f_taxRate" min="0" max="50" step="0.5" placeholder="0">
+                <div class="st-hint">0 means no tax is added to bills.</div>
+              </div>
+              <div class="st-field">
+                <label>Auto-print receipt after payment</label>
+                <select id="f_autoPrintReceipt">
+                  <option value="on">Yes</option>
+                  <option value="off">No — print manually</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Receipt paper</label>
+                <select id="f_receiptPaper">
+                  <option value="a4">A4</option>
+                  <option value="a5">A5</option>
+                  <option value="a5-2up">A5, two on A4</option>
+                  <option value="a6">A6</option>
+                  <option value="80mm">80 mm thermal</option>
+                  <option value="custom">Custom size</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Custom width</label>
+                <input type="text" id="f_receiptWidth" placeholder="148mm">
+              </div>
+              <div class="st-field">
+                <label>Custom height</label>
+                <input type="text" id="f_receiptHeight" placeholder="210mm">
+              </div>
+              <div class="st-field full">
+                <label>Receipt footer</label>
+                <input type="text" id="f_receiptFooter" placeholder="e.g. Thank you. Keep this receipt.">
+              </div>
+              <div class="st-field">
+                <label>Show QR on reports</label>
+                <select id="f_showQr">
+                  <option value="on">Yes</option>
+                  <option value="off">No</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Allow partial report print</label>
+                <select id="f_partialPrint">
+                  <option value="on">Yes — print only the ready tests</option>
+                  <option value="off">No — wait until the whole visit is ready</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="roles">
+            <h2>Role permissions</h2>
+            <div class="sub">Choose which pages each role can see. Tick to show, untick to hide. Changes apply after Save and a refresh.</div>
+            <div id="rolePerms"></div>
+            <div class="st-hint" style="margin-top:8px">Standard roles stay. You can hide or show pages for any of them. New roles can be added later the same way.</div>
+          </div>
+
+          <div class="st-card" data-sec="theme">
+            <h2>Theme</h2>
+            <div class="sub">Pick a look. Click a colour, adjust if you want, then Save.</div>
+            <div class="st-grid" style="margin-bottom:14px">
+              <div class="st-field" style="grid-column:1/-1">
+                <label>Preset</label>
+                <div id="themePresets" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"></div>
+              </div>
+              <div class="st-field">
+                <label>Primary brand color</label>
+                <div class="st-color-row">
+                  <input type="color" id="f_brandPrimary" oninput="syncColorText('brandPrimary')" onchange="updatePreview()">
+                  <input type="text" id="f_brandPrimaryText" maxlength="7" oninput="syncColorPicker('brandPrimary')">
+                </div>
+              </div>
+              <div class="st-field">
+                <label>Accent color</label>
+                <div class="st-color-row">
+                  <input type="color" id="f_brandAccent" oninput="syncColorText('brandAccent')" onchange="updatePreview()">
+                  <input type="text" id="f_brandAccentText" maxlength="7" oninput="syncColorPicker('brandAccent')">
+                </div>
+              </div>
+              <div class="st-field">
+                <label>Page background</label>
+                <div class="st-color-row">
+                  <input type="color" id="f_pageBg" oninput="syncColorText('pageBg')">
+                  <input type="text" id="f_pageBgText" maxlength="7" oninput="syncColorPicker('pageBg')">
+                </div>
+              </div>
+              <div class="st-field">
+                <label>Sidebar color</label>
+                <div class="st-color-row">
+                  <input type="color" id="f_sidebarColor" oninput="syncColorText('sidebarColor')">
+                  <input type="text" id="f_sidebarColorText" maxlength="7" oninput="syncColorPicker('sidebarColor')">
+                </div>
+              </div>
+              <div class="st-field">
+                <label>Heading color</label>
+                <div class="st-color-row">
+                  <input type="color" id="f_headingColor" oninput="syncColorText('headingColor')">
+                  <input type="text" id="f_headingColorText" maxlength="7" oninput="syncColorPicker('headingColor')">
+                </div>
+              </div>
+                <select id="f_sidebarStyle">
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                  <option value="custom">Custom colour</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Density</label>
+                <select id="f_density">
+                  <option value="comfortable">Comfortable</option>
+                  <option value="compact">Compact</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Text size</label>
+                <select id="f_textSize">
+                  <option value="small">Small</option>
+                  <option value="normal">Normal</option>
+                  <option value="large">Large</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Corners</label>
+                <select id="f_radius">
+                  <option value="sharp">Sharp</option>
+                  <option value="rounded">Rounded</option>
+                  <option value="pill">Soft</option>
+                </select>
+              </div>
+            </div>
+            <p class="sub" style="margin:0">All of these save with the rest of Settings.</p>
+          </div>
+
+        </div>
+
+        <div class="st-preview">
+          <h3>Report header preview</h3>
+          <div class="st-report-mock">
+            <div class="rm-hdr">
+              <div class="rm-hdr-left">
+                <div class="rm-logo" id="pvLogo">LC</div>
+                <div>
+                  <div class="rm-name" id="pvName">⚠ Facility name not configured</div>
+                  <div class="rm-tag" id="pvTag">Laboratory Report</div>
+                </div>
+              </div>
+              <div class="rm-right" id="pvRight"></div>
+            </div>
+            <div class="rm-body">— report content —</div>
+            <div class="rm-foot" id="pvFoot"></div>
+          </div>
+        </div>
+      
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-ward.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-staff.js"></script>
+<script src="shared/labcore-audit.js"></script>
+<script src="shared/labcore-ids.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-search.js"></script>
+<script src="shared/labcore-notifications.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  var user = window.lcRequireAuth ? window.lcRequireAuth() : null;
+  if (!user) return;
+  if (user.id !== 'admin') {
+    if (window.lcToast) window.lcToast('Only administrators can change facility settings', 'warning');
+    window.location.href = 'dashboard.html';
+    return;
+  }
+
+  var MAX_LOGO_BYTES = 200 * 1024;
+  var MAX_SIG_BYTES  = 100 * 1024;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function showAlert(msg, type) {
+    var el = $('pageAlert');
+    var cls = type === 'error' ? 'lc-alert-danger'
+            : type === 'warning' ? 'lc-alert-warning'
+            : type === 'info' ? 'lc-alert-info'
+            : 'lc-alert-success';
+    el.innerHTML = '<div class="lc-alert ' + cls + '">' + esc(msg) + '</div>';
+    setTimeout(function () { el.innerHTML = ''; }, 5000);
+  }
+
+  /* =========================================================
+     LOAD SETTINGS INTO FORM — full body (backend-first)
+     ========================================================= */
+  async function loadForm() {
+    var sync = await window.lcSettings.ready;
+    var s = window.lcSettings.get();
+    if (sync.source !== 'server') {
+      showAlert('Using the copy saved on this computer. You can still edit. Save will sync to the server when it is available.', 'warning');
+    }
+
+    // 3. Populate form fields
+    $('f_facilityName').value = s.facilityName || '';
+    $('f_facilityShort').value = s.facilityShort || '';
+
+    $('f_phonePrimary').value = s.phonePrimary || '';
+    $('f_phoneSecondary').value = s.phoneSecondary || '';
+    $('f_email').value = s.email || '';
+    $('f_website').value = s.website || '';
+    $('f_addressLine1').value = s.addressLine1 || '';
+    $('f_addressLine2').value = s.addressLine2 || '';
+
+    $('f_city').value = s.city || '';
+    $('f_region').value = s.region || '';
+    $('f_country').value = s.country || '';
+
+    $('f_directorName').value = s.directorName || '';
+
+    $('f_reportFooter').value = s.reportFooter || '';
+    $('f_reportValidityNote').value = s.reportValidityNote || '';
+    $('f_confidentialityNote').value = s.confidentialityNote || '';
+
+    $('f_currency').value = s.currency || 'GHS';
+    $('f_defaultTatHours').value = s.defaultTatHours || 24;
+    $('f_dateFormat').value = s.dateFormat || 'DD/MM/YYYY';
+    $('f_fourEyes').value = s.fourEyes ? 'on' : 'off';
+    $('f_receptionMoney').value = s.receptionSeesMoney === false ? 'off' : 'on';
+    $('f_critEscMin').value = s.critEscalationMinutes || 30;
+    $('f_timeFormat').value = s.timeFormat || '24h';
+
+    var bp = (!s.brandPrimary || s.brandPrimary.toUpperCase() === '#0B2E4F') ? '#2A2656' : s.brandPrimary;
+    var ba = (!s.brandAccent  || s.brandAccent.toUpperCase()  === '#0E7C7B') ? '#C23B6A' : s.brandAccent;
+    $('f_brandPrimary').value = bp;
+    $('f_brandPrimaryText').value = bp;
+    $('f_brandAccent').value = ba;
+    $('f_brandAccentText').value = ba;
+    if ($('f_sidebarStyle')) $('f_sidebarStyle').value = s.sidebarStyle || 'dark';
+    if ($('f_density')) $('f_density').value = s.density || 'comfortable';
+    if ($('f_pageBg')) { $('f_pageBg').value = s.pageBg || '#F4F7F6'; $('f_pageBgText').value = s.pageBg || '#F4F7F6'; }
+    if ($('f_sidebarColor')) { $('f_sidebarColor').value = s.sidebarColor || '#072925'; $('f_sidebarColorText').value = s.sidebarColor || '#072925'; }
+    if ($('f_textSize')) $('f_textSize').value = s.textSize || 'normal';
+    if ($('f_radius')) $('f_radius').value = s.radius || 'rounded';
+    if (typeof renderThemePresets === 'function') renderThemePresets();
+    if ($('f_licenceNumber')) $('f_licenceNumber').value = s.licenceNumber || '';
+    if ($('f_openingHours')) $('f_openingHours').value = s.openingHours || '';
+    if ($('f_requirePrice')) $('f_requirePrice').value = s.requirePrice === false ? 'off' : 'on';
+    if ($('f_defaultPriority')) $('f_defaultPriority').value = s.defaultPriority || 'Routine';
+    if ($('f_sessionTimeout')) $('f_sessionTimeout').value = s.sessionTimeoutMin || 30;
+    if ($('f_taxRate')) $('f_taxRate').value = s.taxRate || 0;
+    if ($('f_autoPrintReceipt')) $('f_autoPrintReceipt').value = s.autoPrintReceipt === false ? 'off' : 'on';
+    if ($('f_receiptPaper')) $('f_receiptPaper').value = s.receiptPaper || 'a5-2up';
+    if ($('f_receiptWidth')) $('f_receiptWidth').value = s.receiptWidth || '148mm';
+    if ($('f_receiptHeight')) $('f_receiptHeight').value = s.receiptHeight || '210mm';
+    if ($('f_receiptFooter')) $('f_receiptFooter').value = s.receiptFooter || '';
+    if ($('f_showQr')) $('f_showQr').value = s.showQrOnReports === false ? 'off' : 'on';
+    if ($('f_partialPrint')) $('f_partialPrint').value = s.allowPartialPrint === false ? 'off' : 'on';
+
+    renderLogoPreview();
+    renderSignaturePreview();
+    updatePreview();
+    if (typeof renderRolePerms === 'function') renderRolePerms();
+  }
+
+  function renderLogoPreview() {
+    var url = window.lcSettings.logoDataUrl();
+    var host = $('logoPreview');
+    if (!url) {
+      host.innerHTML = '<span class="empty-note">No logo uploaded yet</span>';
+      return;
+    }
+    host.innerHTML = '<img src="' + url + '" alt="logo">' +
+      '<button class="btn btn-sm lc-btn-outline" onclick="clearLogo()">Remove</button>';
+  }
+
+  function renderSignaturePreview() {
+    var url = window.lcSettings.signatureDataUrl();
+    var host = $('signaturePreview');
+    if (!url) {
+      host.innerHTML = '<span class="empty-note">No signature uploaded yet</span>';
+      return;
+    }
+    host.innerHTML = '<img src="' + url + '" alt="signature">' +
+      '<button class="btn btn-sm lc-btn-outline" onclick="clearSignature()">Remove</button>';
+  }
+
+  window.clearLogo = function () {
+    window.lcSettings.set('logoDataUrl', '');
+    renderLogoPreview();
+    updatePreview();
+  };
+  window.clearSignature = function () {
+    window.lcSettings.set('signatureDataUrl', '');
+    renderSignaturePreview();
+  };
+
+  /* =========================================================
+     LOGO / SIGNATURE UPLOAD
+     — writes to localStorage immediately (for preview), then
+       triggers a save-to-backend via saveSettings when the
+       user clicks Save.
+     ========================================================= */
+  window.onLogoSelected = function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (file.size > MAX_LOGO_BYTES) {
+      showAlert('Logo is too large. Max 200 KB.', 'error');
+      ev.target.value = '';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      window.lcSettings.set('logoDataUrl', e.target.result);
+      renderLogoPreview();
+      updatePreview();
+      showAlert('Logo updated. Remember to click Save settings to sync to server.', 'info');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.onSignatureSelected = function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    if (file.size > MAX_SIG_BYTES) {
+      showAlert('Signature is too large. Max 100 KB.', 'error');
+      ev.target.value = '';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      window.lcSettings.set('signatureDataUrl', e.target.result);
+      renderSignaturePreview();
+      showAlert('Signature updated. Remember to click Save settings to sync to server.', 'info');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.syncColorText = function (key) {
+    var picker = $('f_' + key);
+    var text = $('f_' + key + 'Text');
+    text.value = picker.value.toUpperCase();
+  };
+  window.syncColorPicker = function (key) {
+    var picker = $('f_' + key);
+    var text = $('f_' + key + 'Text');
+    var v = text.value.trim();
+    if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+      picker.value = v;
+    }
+    updatePreview();
+  };
+
+  window.updatePreview = function () {
+    var name = $('f_facilityName').value.trim();
+    var short = $('f_facilityShort').value.trim();
+    var logoUrl = window.lcSettings.logoDataUrl();
+    var phone = $('f_phonePrimary').value.trim();
+    var phone2 = $('f_phoneSecondary').value.trim();
+    var city = $('f_city').value.trim();
+    var region = $('f_region').value.trim();
+    var country = $('f_country').value.trim();
+
+    $('pvName').textContent = name || '⚠ Facility name not configured';
+    $('pvTag').textContent = 'Laboratory Report';
+
+    var l = $('pvLogo');
+    if (logoUrl) {
+      l.innerHTML = '<img src="' + logoUrl + '" alt="logo">';
+    } else {
+      l.textContent = (short || 'LC').slice(0, 4).toUpperCase();
+    }
+
+    var right = [];
+    var loc = [city, region, country].filter(Boolean).join(', ');
+    if (loc) right.push(esc(loc));
+    var phones = [phone, phone2].filter(Boolean).join(' / ');
+    if (phones) right.push(esc(phones));
+    right.push('Printed: ' + new Date().toLocaleString());
+    $('pvRight').innerHTML = right.join('<br>');
+
+    var foot = $('f_reportFooter').value.trim();
+    $('pvFoot').textContent = foot || '— footer text —';
+  };
+
+  /* =========================================================
+     SAVE — backend first, then local mirror
+     ========================================================= */
+  window.saveSettings = async function () {
+    if (typeof collectRolePerms === 'function') collectRolePerms();
+    var sync = await window.lcSettings.ready;
+    var serverReady = sync && sync.source === 'server';
+    var patch = {
+      facilityName: $('f_facilityName').value.trim(),
+      facilityShort: $('f_facilityShort').value.trim(),
+
+      phonePrimary: $('f_phonePrimary').value.trim(),
+      phoneSecondary: $('f_phoneSecondary').value.trim(),
+      email: $('f_email').value.trim(),
+      website: $('f_website').value.trim(),
+      addressLine1: $('f_addressLine1').value.trim(),
+      addressLine2: $('f_addressLine2').value.trim(),
+
+      city: $('f_city').value.trim(),
+      region: $('f_region').value.trim(),
+      country: $('f_country').value.trim(),
+
+      directorName: $('f_directorName').value.trim(),
+
+      reportFooter: $('f_reportFooter').value.trim(),
+      reportValidityNote: $('f_reportValidityNote').value.trim(),
+      confidentialityNote: $('f_confidentialityNote').value.trim(),
+
+      currency: ($('f_currency').value.trim() || 'GHS'),
+      defaultTatHours: Number($('f_defaultTatHours').value) || 24,
+      dateFormat: $('f_dateFormat').value,
+      fourEyes: $('f_fourEyes').value === 'on',
+      receptionSeesMoney: $('f_receptionMoney').value === 'on',
+      critEscalationMinutes: Number($('f_critEscMin').value) || 30,
+      timeFormat: $('f_timeFormat').value,
+
+      brandPrimary: $('f_brandPrimaryText').value.trim() || '#2A2656',
+      brandAccent: $('f_brandAccentText').value.trim() || '#C23B6A',
+      sidebarStyle: ($('f_sidebarStyle') && $('f_sidebarStyle').value) || 'dark',
+      density: ($('f_density') && $('f_density').value) || 'comfortable',
+      pageBg: ($('f_pageBgText') && $('f_pageBgText').value.trim()) || '#F4F7F6',
+      headingColor: ($('f_headingColorText') && $('f_headingColorText').value.trim()) || '#1E1B4B',
+      sidebarColor: ($('f_sidebarColorText') && $('f_sidebarColorText').value.trim()) || '#072925',
+      textSize: ($('f_textSize') && $('f_textSize').value) || 'normal',
+      radius: ($('f_radius') && $('f_radius').value) || 'rounded',
+
+      licenceNumber: ($('f_licenceNumber') && $('f_licenceNumber').value.trim()) || '',
+      openingHours: ($('f_openingHours') && $('f_openingHours').value.trim()) || '',
+      requirePrice: !($('f_requirePrice') && $('f_requirePrice').value === 'off'),
+      defaultPriority: ($('f_defaultPriority') && $('f_defaultPriority').value) || 'Routine',
+      sessionTimeoutMin: Number($('f_sessionTimeout') && $('f_sessionTimeout').value) || 30,
+      taxRate: Number($('f_taxRate') && $('f_taxRate').value) || 0,
+      autoPrintReceipt: !($('f_autoPrintReceipt') && $('f_autoPrintReceipt').value === 'off'),
+      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a5-2up',
+      receiptWidth: ($('f_receiptWidth') && $('f_receiptWidth').value.trim()) || '148mm',
+      receiptHeight: ($('f_receiptHeight') && $('f_receiptHeight').value.trim()) || '210mm',
+      receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
+      showQrOnReports: !($('f_showQr') && $('f_showQr').value === 'off'),
+      allowPartialPrint: !($('f_partialPrint') && $('f_partialPrint').value === 'off')
+    };
+
+    // Include logo/signature/panelTatSla from current localStorage
+    // (they're set via separate handlers, so merge them in)
+    try {
+      var currentSettings = window.lcSettings.get();
+      patch.logoDataUrl      = currentSettings.logoDataUrl || '';
+      patch.signatureDataUrl = currentSettings.signatureDataUrl || '';
+      patch.panelTatSla      = currentSettings.panelTatSla || {};
+    } catch (e) {}
+
+    // Save locally first so the facility is never blocked
+    window.lcSettings.setAll(patch);
+    window.lcSettings.applyTheme();
+
+    // Then try the server
+    try {
+      var response = await window.lcApiFetch('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+      if (!response || !response.settings) {
+        throw new Error('The server did not confirm the saved facility settings.');
+      }
+      patch = response.settings;
+      window.lcSettings.setAll(patch);
+    } catch (err) {
+      console.warn('[settings] backend save failed, kept locally:', err);
+      showAlert('Saved on this computer. The server was not reachable — it will sync when the backend is back.' + (serverReady ? '' : ' (settings were not loaded from the server this time)'), 'warning');
+      return;
+    }
+
+    // STEP 2 — Local mirror (so this tab reflects immediately)
+    if (!window.lcSettings.setAll(patch)) {
+      showAlert('Saved to server, but could not cache locally (storage full).', 'warning');
+    }
+
+    window.lcSettings.applyTheme();
+
+    try {
+      var current = window.lcSettings.get();
+      current._lastSavedAt = new Date().toISOString();
+      localStorage.setItem('labcore_settings_v1', JSON.stringify(current));
+      localStorage.setItem('labcore_settings_changed', String(Date.now()));
+    } catch (e) {}
+
+    try {
+      window.dispatchEvent(new CustomEvent('lc-settings-updated', { detail: patch }));
+    } catch (e) {}
+
+    if (window.lcAudit) {
+      window.lcAudit('settings.updated', {
+        entity: 'facility-settings',
+        note: 'Facility settings saved (' + (patch.facilityName || 'unnamed') + ')'
+      });
+    }
+
+    window.lcSettings.ready = Promise.resolve({ source: 'server', settings: patch });
+    showAlert('Settings saved to server. All users will see the change after refresh.', 'success');
+  };
+
+  window.resetSettings = function () {
+    if (!confirm('Reset facility settings to defaults?\n\nThis will clear your name, contact details, and logo.')) return;
+    window.lcSettings.reset();
+    loadForm();
+    window.lcSettings.applyTheme();
+    showAlert('Settings reset to defaults. Click Save to sync the reset to the server.', 'info');
+    if (window.lcAudit) {
+      window.lcAudit('settings.reset', { entity: 'facility-settings', note: 'Facility settings reset' });
+    }
+  };
+
+  (async function init() {
+    try { await loadForm(); }
+    catch (e) { console.warn('[settings] load failed:', e); }
+    console.log('⚙️  Settings page ready');
+  })();
+  /* =========================================================
+   ID FORMATS
+   ========================================================= */
+var ID_TYPES = [
+  { key: 'patient',  label: 'Patient ID',    hint: 'Used when registering a new patient' },
+  { key: 'visit',    label: 'Visit ID',      hint: 'Opened for every encounter' },
+  { key: 'specimen', label: 'Specimen ID',   hint: 'Generated at sample registration' },
+  { key: 'employee', label: 'Employee ID',   hint: 'Assigned to each staff account' },
+  { key: 'receipt',  label: 'Receipt number',hint: 'Issued with every payment' }
+];
+
+function renderIdFormats() {
+  var host = document.getElementById('idFormatsGrid');
+  if (!host) return;
+
+  var current = (window.lcSettings.get() || {}).idFormats || {};
+  var defaults = window.lcIds.DEFAULT_FORMATS;
+
+  host.innerHTML = ID_TYPES.map(function (t) {
+    var cfg = current[t.key] || defaults[t.key] || {};
+    var pattern = cfg.pattern || '';
+    var reset = cfg.reset || 'daily';
+
+    return '' +
+      '<div class="st-field full" style="border:1px solid var(--lc-border);border-radius:6px;padding:12px 14px;margin-bottom:10px">' +
+        '<label style="font-size:13px;font-weight:700;color:var(--lc-text);margin-bottom:6px">' + t.label + '</label>' +
+        '<div class="st-hint" style="margin-bottom:8px">' + t.hint + '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 130px;gap:10px">' +
+          '<div>' +
+            '<label style="font-size:11px">Pattern</label>' +
+            '<input type="text" data-id-type="' + t.key + '" data-id-field="pattern" value="' + esc(pattern) + '" placeholder="' + esc(defaults[t.key].pattern) + '">' +
+          '</div>' +
+          '<div>' +
+            '<label style="font-size:11px">Counter reset</label>' +
+            '<select data-id-type="' + t.key + '" data-id-field="reset">' +
+              '<option value="daily"'   + (reset === 'daily'   ? ' selected' : '') + '>Daily</option>' +
+              '<option value="monthly"' + (reset === 'monthly' ? ' selected' : '') + '>Monthly</option>' +
+              '<option value="yearly"'  + (reset === 'yearly'  ? ' selected' : '') + '>Yearly</option>' +
+              '<option value="never"'   + (reset === 'never'   ? ' selected' : '') + '>Never</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div data-id-error="' + t.key + '" class="st-hint" style="color:var(--lc-danger);margin-top:6px;display:none"></div>' +
+      '</div>';
+  }).join('');
+
+  host.querySelectorAll('[data-id-type]').forEach(function (input) {
+    input.addEventListener('change', onIdFormatChanged);
+    input.addEventListener('input', onIdFormatChanged);
+  });
+
+  refreshIdPreview();
+}
+
+var THEME_PRESETS = [
+  { id: 'ahpc', primary: '#0E6B61', accent: '#B8892E', bg: '#F4F7F6', sidebar: '#072925' },
+  { id: 'classic', primary: '#2A2656', accent: '#C23B6A', bg: '#F5F4FB', sidebar: '#211E48' },
+  { id: 'clinical', primary: '#1D4E89', accent: '#0E7C7B', bg: '#F4F7FB', sidebar: '#0E2A44' },
+  { id: 'forest', primary: '#1B5E3B', accent: '#C4A35A', bg: '#F4F7F4', sidebar: '#143322' },
+  { id: 'slate', primary: '#334155', accent: '#0EA5E9', bg: '#F8FAFC', sidebar: '#0F172A' },
+  { id: 'wine', primary: '#7F1D1D', accent: '#D97706', bg: '#FDF6F6', sidebar: '#450A0A' }
+];
+
+function renderThemePresets() {
+  var host = document.getElementById('themePresets');
+  if (!host) return;
+  host.innerHTML = THEME_PRESETS.map(function (p) {
+    return '<button type="button" onclick="applyThemePreset(\'' + p.id + '\')" title="' + p.id + '" style="width:54px;height:54px;border-radius:12px;border:2px solid #e5e7eb;padding:0;cursor:pointer;background:linear-gradient(135deg,' + p.primary + ' 50%,' + p.accent + ' 50%);box-shadow:inset 0 0 0 6px ' + p.bg + '"></button>';
+  }).join('');
+}
+
+function applyThemePreset(name) {
+  var p = THEME_PRESETS.filter(function (x) { return x.id === name; })[0];
+  if (!p) return;
+  document.getElementById('f_brandPrimary').value = p.primary;
+  document.getElementById('f_brandPrimaryText').value = p.primary;
+  document.getElementById('f_brandAccent').value = p.accent;
+  document.getElementById('f_brandAccentText').value = p.accent;
+  if (document.getElementById('f_pageBg')) {
+    document.getElementById('f_pageBg').value = p.bg;
+    document.getElementById('f_pageBgText').value = p.bg;
+  }
+  if (document.getElementById('f_sidebarColor')) {
+    document.getElementById('f_sidebarColor').value = p.sidebar;
+    document.getElementById('f_sidebarColorText').value = p.sidebar;
+    document.getElementById('f_sidebarStyle').value = 'custom';
+  }
+  if (typeof updatePreview === 'function') updatePreview();
+  if (window.lcToast) window.lcToast('Colours applied — click Save to keep them', 'info');
+}
+
+var ROLE_PAGES = [
+  ['dashboard.html', 'Dashboard'],
+  ['patient-registration.html', 'Patients'],
+  ['appointments.html', 'Appointments'],
+  ['billing.html', 'Billing & Receipts'],
+  ['results-ready.html', 'Reports (progress)'],
+  ['diagnostic-reports.html', 'Validated Results'],
+  ['requests.html', 'Requests'],
+  ['result-entry.html', 'Results Entry'],
+  ['lab-reception.html', 'Sample Registration'],
+  ['quality-control.html', 'Quality Control'],
+  ['price-management.html', 'Price Management'],
+  ['radiographer.html', 'Radiographer'],
+  ['sonographer.html', 'Sonographer'],
+  ['radiologist-console.html', 'Radiologist'],
+  ['settings.html', 'Settings']
+];
+var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'doctor', 'nurse', 'radiographer', 'sonographer', 'billing'];
+
+function renderRolePerms() {
+  var host = document.getElementById('rolePerms');
+  if (!host) return;
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem('lc_role_pages') || '{}'); } catch (e) {}
+  host.innerHTML = ROLE_LIST.map(function (role) {
+    var box = ROLE_PAGES.map(function (p) {
+      var on = !(saved[role] && saved[role][p[0]] === false);
+      return '<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 10px 4px 0;font-size:13px"><input type="checkbox" data-role="' + role + '" data-page="' + p[0] + '"' + (on ? ' checked' : '') + '> ' + p[1] + '</label>';
+    }).join('');
+    return '<div style="margin:10px 0;padding-bottom:8px;border-bottom:1px solid #eee"><strong style="text-transform:capitalize">' + role + '</strong><div>' + box + '</div></div>';
+  }).join('');
+}
+
+function collectRolePerms() {
+  var out = {};
+  document.querySelectorAll('#rolePerms input[data-role]').forEach(function (el) {
+    var role = el.dataset.role, page = el.dataset.page;
+    if (!out[role]) out[role] = {};
+    out[role][page] = el.checked;
+  });
+  localStorage.setItem('lc_role_pages', JSON.stringify(out));
+}
+
+function showSettings(sec) {
+  document.querySelectorAll('.st-card[data-sec]').forEach(function (el) {
+    el.style.display = el.getAttribute('data-sec') === sec ? 'block' : 'none';
+  });
+  document.querySelectorAll('#settingsNav button').forEach(function (btn) {
+    var on = btn.getAttribute('data-sec') === sec;
+    btn.classList.toggle('btn-outline', !on);
+    btn.style.background = on ? '#0E6B61' : '';
+    btn.style.color = on ? '#fff' : '';
+  });
+}
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('#settingsNav button');
+  if (!btn) return;
+  e.preventDefault();
+  showSettings(btn.getAttribute('data-sec'));
+});
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', function () { showSettings('identity'); });
+} else {
+  showSettings('identity');
+}
+function collectIdFormats() {
+  var out = {};
+  ID_TYPES.forEach(function (t) {
+    var pattern = document.querySelector('[data-id-type="' + t.key + '"][data-id-field="pattern"]').value.trim();
+    var reset = document.querySelector('[data-id-type="' + t.key + '"][data-id-field="reset"]').value;
+    out[t.key] = { pattern: pattern, reset: reset };
+  });
+  return out;
+}
+
+function onIdFormatChanged() {
+  // Validate each pattern as the user types, show inline errors.
+  var formats = collectIdFormats();
+  ID_TYPES.forEach(function (t) {
+    var err = document.querySelector('[data-id-error="' + t.key + '"]');
+    var v = window.lcIds.validatePattern(formats[t.key].pattern);
+    if (!v.ok) {
+      err.style.display = 'block';
+      err.textContent = '⚠ ' + v.error;
+    } else {
+      err.style.display = 'none';
+      err.textContent = '';
+    }
+  });
+  refreshIdPreview();
+}
+
+async function refreshIdPreview() {
+  var host = document.getElementById('idPreview');
+  if (!host) return;
+
+  var formats = collectIdFormats();
+  var facilityShort = (document.getElementById('f_facilityShort').value || 'LC').trim();
+  var lines = [];
+
+  for (var i = 0; i < ID_TYPES.length; i++) {
+    var t = ID_TYPES[i];
+    var cfg = formats[t.key];
+    var v = window.lcIds.validatePattern(cfg.pattern);
+    if (!v.ok) {
+      lines.push(t.label + ': <span style="color:var(--lc-danger)">' + esc(v.error) + '</span>');
+      continue;
+    }
+    // Ask the backend for the current counter so the preview is real, not fake.
+    var next = '…';
+    try {
+      var res = await window.lcApiFetch('/ids/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: t.key, pattern: cfg.pattern, reset: cfg.reset, facilityShort: facilityShort })
+      });
+      if (res && res.nextId) next = res.nextId;
+    } catch (e) {
+      // Fallback — render with seq=1 so the admin sees the shape.
+      next = window.lcIds.render(cfg.pattern, 1, { facilityShort: facilityShort });
+    }
+    lines.push(t.label + ': <strong>' + esc(next) + '</strong>');
+  }
+
+  host.innerHTML = lines.join('<br>');
+}
+
+// Populate ID formats when the form first loads
+setTimeout(function () { renderIdFormats(); }, 100);
+
+// Re-run preview when the facility short name changes (it appears in patient IDs)
+var facilityShortInput = document.getElementById('f_facilityShort');
+if (facilityShortInput) {
+  facilityShortInput.addEventListener('input', refreshIdPreview);
+}
+})();
+
+
+</script>
+</body>
+</html>

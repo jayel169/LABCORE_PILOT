@@ -1,0 +1,24 @@
+{
+  "name": "LabCore LIS",
+  "short_name": "LabCore",
+  "description": "Laboratory Information System — results, samples, quality, and front desk",
+  "start_url": "/login.html",
+  "display": "standalone",
+  "theme_color": "#0E6B61",
+  "background_color": "#072925",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect fill='%23211E48' width='192' height='192'/%3E%3Ctext x='96' y='110' font-size='72' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3ELC%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect fill='%23211E48' width='512' height='512'/%3E%3Ctext x='256' y='290' font-size='200' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3ELC%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

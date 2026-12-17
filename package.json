@@ -1,0 +1,13 @@
+{
+  "name": "claude_with_backend",
+  "private": true,
+  "scripts": {
+    "build:vercel": "node scripts/build-vercel-frontend.js",
+    "start": "node --experimental-sqlite labcore-backend/server.js",
+    "dev": "node --experimental-sqlite --watch labcore-backend/server.js",
+    "seed": "node --experimental-sqlite labcore-backend/db/seed.js",
+    "admin:bootstrap": "node --experimental-sqlite labcore-backend/bootstrap-admin.js",
+    "backup": "node --experimental-sqlite labcore-backend/backup.js",
+    "backup:verify": "node --experimental-sqlite labcore-backend/verify-backup.js"
+  }
+}

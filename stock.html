@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock — LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; color:#1c1b1a; }
+  .main { margin-left:244px; padding:24px; }
+  @media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:#6b6864; font-size:13px; margin-bottom:16px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  .tabs button { padding:8px 14px; border:1px solid #e6e4e0; background:#fff; border-radius:8px; cursor:pointer; }
+  .tabs button.active { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+  .card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #eee; }
+  th { color:#6b6864; font-size:12px; }
+  .low { color:#b3261e; font-weight:700; }
+  input, select { padding:8px; border:1px solid #e6e4e0; border-radius:8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  button.btn { padding:8px 12px; border-radius:8px; border:1px solid #e6e4e0; background:#fff; cursor:pointer; }
+  button.primary { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#f0eeeb; }
+  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Stock & Reagents</h1>
+  <div class="sub">Track items for Laboratory, Radiography and Sonography. Request more when you run low.</div>
+  <div class="tabs" id="deptTabs"></div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:15px">Add / update stock</h2>
+    <div class="row">
+      <div><label>Item</label><br><input id="itemName" placeholder="e.g. EDTA tubes"></div>
+      <div><label>Quantity</label><br><input id="itemQty" type="number" min="0" value="0" style="width:90px"></div>
+      <div><label>Unit</label><br><input id="itemUnit" placeholder="pcs / bottles" style="width:110px"></div>
+      <div><label>Min level</label><br><input id="itemMin" type="number" min="0" value="5" style="width:80px"></div>
+      <button class="btn primary" onclick="saveStockItem()">Save item</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:15px" id="stockTitle">Stock</h2>
+    <table>
+      <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Min</th><th></th></tr></thead>
+      <tbody id="stockBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:15px">Request from admin</h2>
+    <div class="row">
+      <div><label>Item needed</label><br><input id="reqName" placeholder="What do you need?"></div>
+      <div><label>Quantity</label><br><input id="reqQty" type="number" min="1" value="1" style="width:90px"></div>
+      <div><label>Unit</label><br><input id="reqUnit" placeholder="pcs" style="width:90px"></div>
+      <div><label>Note</label><br><input id="reqNote" placeholder="Optional"></div>
+      <button class="btn primary" onclick="submitRequest()">Send request</button>
+    </div>
+    <table style="margin-top:14px">
+      <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th>Date</th></tr></thead>
+      <tbody id="myRequests"></tbody>
+    </table>
+  </div>
+</div>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+var DEPTS = ['Laboratory','Radiography','Sonography'];
+var currentDept = 'Laboratory';
+
+function loadStock() { try { return JSON.parse(localStorage.getItem('labcore_stock')||'[]'); } catch(e){ return []; } }
+function saveStock(list) { localStorage.setItem('labcore_stock', JSON.stringify(list)); }
+function loadRequests() { try { return JSON.parse(localStorage.getItem('labcore_stock_requests')||'[]'); } catch(e){ return []; } }
+function saveRequests(list) { localStorage.setItem('labcore_stock_requests', JSON.stringify(list)); }
+function currentUser() { try { return JSON.parse(localStorage.getItem('labcore_current_user')||'{}').name || 'Staff'; } catch(e){ return 'Staff'; } }
+
+function renderTabs() {
+  document.getElementById('deptTabs').innerHTML = DEPTS.map(function(d){
+    return '<button class="'+(d===currentDept?'active':'')+'" onclick="setDept(\''+d+'\')">'+d+'</button>';
+  }).join('');
+}
+function setDept(d) { currentDept = d; renderTabs(); renderStock(); renderMyRequests(); }
+
+function saveStockItem() {
+  var name = document.getElementById('itemName').value.trim();
+  var qty = Number(document.getElementById('itemQty').value)||0;
+  var unit = document.getElementById('itemUnit').value.trim()||'pcs';
+  var min = Number(document.getElementById('itemMin').value)||0;
+  if (!name) { alert('Enter an item name'); return; }
+  var list = loadStock();
+  var existing = list.find(function(i){ return i.department===currentDept && i.name.toLowerCase()===name.toLowerCase(); });
+  if (existing) { existing.quantity = qty; existing.unit = unit; existing.minLevel = min; }
+  else list.push({ id:'stk-'+Date.now().toString(36), department:currentDept, name:name, quantity:qty, unit:unit, minLevel:min });
+  saveStock(list);
+  document.getElementById('itemName').value='';
+  renderStock();
+}
+function adjustQty(id, delta) {
+  var list = loadStock();
+  var item = list.find(function(i){ return i.id===id; });
+  if (!item) return;
+  item.quantity = Math.max(0, (Number(item.quantity)||0) + delta);
+  saveStock(list);
+  renderStock();
+}
+function removeItem(id) {
+  if (!confirm('Remove this item?')) return;
+  saveStock(loadStock().filter(function(i){ return i.id!==id; }));
+  renderStock();
+}
+function renderStock() {
+  document.getElementById('stockTitle').textContent = currentDept + ' stock';
+  var rows = loadStock().filter(function(i){ return i.department===currentDept; });
+  if (!rows.length) {
+    document.getElementById('stockBody').innerHTML = '<tr><td colspan="5" style="color:#888">No items yet</td></tr>';
+    return;
+  }
+  document.getElementById('stockBody').innerHTML = rows.map(function(i){
+    var low = Number(i.quantity) <= Number(i.minLevel);
+    return '<tr><td>'+i.name+(low?' <span class="low">LOW</span>':'')+'</td><td class="'+(low?'low':'')+'">'+i.quantity+'</td><td>'+i.unit+'</td><td>'+i.minLevel+'</td>'+
+      '<td><button class="btn" onclick="adjustQty(\''+i.id+'\',-1)">−</button> <button class="btn" onclick="adjustQty(\''+i.id+'\',1)">+</button> <button class="btn" onclick="removeItem(\''+i.id+'\')">Remove</button></td></tr>';
+  }).join('');
+}
+function submitRequest() {
+  var name = document.getElementById('reqName').value.trim();
+  var qty = Number(document.getElementById('reqQty').value)||1;
+  var unit = document.getElementById('reqUnit').value.trim()||'pcs';
+  var note = document.getElementById('reqNote').value.trim();
+  if (!name) { alert('Enter what you need'); return; }
+  var list = loadRequests();
+  list.push({
+    id:'req-'+Date.now().toString(36),
+    department: currentDept,
+    itemName: name,
+    quantity: qty,
+    unit: unit,
+    note: note,
+    status: 'pending',
+    requestedBy: currentUser(),
+    createdAt: new Date().toISOString()
+  });
+  saveRequests(list);
+  document.getElementById('reqName').value='';
+  document.getElementById('reqNote').value='';
+  renderMyRequests();
+  alert('Request sent to admin');
+}
+function renderMyRequests() {
+  var rows = loadRequests().filter(function(r){ return r.department===currentDept; }).reverse();
+  if (!rows.length) {
+    document.getElementById('myRequests').innerHTML = '<tr><td colspan="4" style="color:#888">No requests yet</td></tr>';
+    return;
+  }
+  document.getElementById('myRequests').innerHTML = rows.map(function(r){
+    return '<tr><td>'+r.itemName+'</td><td>'+r.quantity+' '+r.unit+'</td><td><span class="badge '+r.status+'">'+r.status+'</span></td><td>'+r.createdAt.slice(0,10)+'</td></tr>';
+  }).join('');
+}
+renderTabs(); renderStock(); renderMyRequests();
+</script>
+</body>
+</html>

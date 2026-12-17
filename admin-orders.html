@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LabCore Admin Requests</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+:root {
+  --bg: #F1F5F5; --surface: #FFFFFF; --surface2: #E8EEEE; --line: #D3DCDC;
+  --fg: #11201F; --muted: #526767; --accent: #0A7771; --accent-fg: #FFFFFF;
+  --accent-soft: #D6EEEC; --ok: #1D7A3E; --ok-soft: #DCF2E3;
+  --warn: #8A5300; --warn-soft: #FAEACB; --crit: #B3261E; --crit-solid: #B3261E; --crit-soft: #FBE0DD;
+  --info: #245B87; --info-soft: #E6F0F8;
+  --dept-bg: 62% 92%; --dept-fg: 55% 27%; --dept-dot: 55% 45%;
+  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1515; --surface: #132020; --surface2: #1B2B2B; --line: #2A3E3E;
+    --fg: #E3EDED; --muted: #90A8A8; --accent: #3CC4BB; --accent-fg: #062624; --accent-soft: #11383A;
+    --ok: #6FD39A; --ok-soft: #153A26; --warn: #F2B35C; --warn-soft: #3A2A10;
+    --crit: #FF9A92; --crit-solid: #C7372C; --crit-soft: #3D1B19;
+    --info: #7FB6E0; --info-soft: #122A3D;
+    --dept-bg: 35% 22%; --dept-fg: 70% 82%; --dept-dot: 65% 62%;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  margin: 0; padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body { margin-left: 245px; }
+@media (max-width: 900px) { body { margin-left: 0; padding-top: 76px; } }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+.top h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.top .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.tabs { display: flex; gap: 4px; background: var(--surface2); padding: 3px; border-radius: 8px; }
+.tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 6px; font-weight: 600; color: var(--muted); }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.stat { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat + .stat { border-left: 1px solid var(--line); }
+.stat .k { font-size: 12px; color: var(--muted); font-weight: 500; }
+.stat .v { font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat .v.crit { color: var(--crit); }
+.stat .n { font-size: 12px; color: var(--muted); }
+
+.layout { display: grid; grid-template-columns: 208px minmax(0, 1fr) minmax(0, 440px); gap: 16px; align-items: start; }
+.rail { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+.rail h2, .field-label { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.dept-btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; }
+.dept-btn:hover { background: var(--surface2); }
+.dept-btn[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
+.dept-btn .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: hsl(var(--h, 200) var(--dept-dot)); flex: none; }
+.count { min-width: 22px; text-align: center; font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--surface2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.count.has { background: var(--accent); color: var(--accent-fg); }
+
+.queue { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: flex; background: var(--surface2); padding: 3px; border-radius: 8px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 6px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.seg .c { font-variant-numeric: tabular-nums; opacity: 0.8; margin-left: 4px; }
+.input { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+.search { flex: 1 1 180px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.row { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 11px 14px; }
+.row:hover { border-color: var(--muted); }
+.row.urgent { border-left-color: var(--crit); }
+.row.gone { border-left-color: var(--info); background: var(--info-soft); }
+.row[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.row .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.row .type { font-weight: 600; }
+.row .l2 { grid-column: 1; color: var(--fg); min-width: 0; }
+.row .l3 { grid-column: 1 / -1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .meta { grid-column: 2; grid-row: 1 / span 2; text-align: right; color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 2px; align-items: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: hsl(var(--h, 200) var(--dept-bg)); color: hsl(var(--h, 200) var(--dept-fg)); white-space: nowrap; }
+.pill { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+.pill.urgent { background: var(--crit-soft); color: var(--crit); }
+.pill.approved { background: var(--ok-soft); color: var(--ok); }
+.pill.rejected { background: var(--surface2); color: var(--muted); }
+.pill.pending { background: var(--warn-soft); color: var(--warn); }
+.pill.gone { background: var(--info-soft); color: var(--info); }
+.empty { border: 1px dashed var(--line); border-radius: 10px; padding: 32px 16px; text-align: center; color: var(--muted); }
+.empty strong { display: block; color: var(--fg); margin-bottom: 4px; }
+
+.detail { position: sticky; top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); overflow: auto; }
+.detail-empty { padding: 40px 24px; text-align: center; color: var(--muted); }
+.dhead { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.dhead h2 { margin: 0; font-size: 18px; line-height: 1.25; }
+.dhead .ids { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; color: var(--muted); font-size: 12px; }
+.back { display: none; align-self: flex-start; border: 0; background: transparent; color: var(--accent); font-weight: 600; padding: 0; }
+.sec { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.sec:last-child { border-bottom: 0; }
+.kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.reason { margin: 0; padding: 0 0 0 12px; border-left: 3px solid var(--line); }
+.impact { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-weight: 500; }
+.impact b { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
+.impact ul { margin: 6px 0 0; padding-left: 18px; }
+.impact li { margin: 2px 0; font-weight: 400; }
+.impact-gone { background: var(--info-soft); color: var(--info); border-radius: 8px; padding: 10px 12px; font-weight: 500; }
+.impact-gone b { display: block; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
+.noimpact { color: var(--muted); font-size: 13px; }
+textarea.input { width: 100%; min-height: 72px; resize: vertical; }
+.err { color: var(--crit); font-size: 12.5px; font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 9px 14px; font-weight: 600; flex: 1 1 140px; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.danger { background: var(--crit-solid); border-color: var(--crit-solid); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.confirm { background: var(--crit-soft); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.confirm p { margin: 0; }
+.outcome { border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.outcome.approved { background: var(--ok-soft); }
+.outcome.rejected { background: var(--surface2); }
+.outcome .t { font-weight: 700; }
+.outcome.approved .t { color: var(--ok); }
+
+.demo-banner {
+  background: var(--warn-soft); color: var(--warn);
+  border-radius: 8px; padding: 10px 14px; font-size: 12.5px; font-weight: 600;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border: 1px solid var(--warn);
+}
+.demo-banner button {
+  background: transparent; border: 1px solid var(--warn); color: var(--warn);
+  border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 700;
+}
+
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; min-width: 720px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface2); }
+tr:last-child td { border-bottom: 0; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-weight: 600; z-index: 40; max-width: calc(100vw - 32px); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .rail h2 { display: none; }
+  .dept-btn { width: auto; flex: none; border: 1px solid var(--line); background: var(--surface); }
+  .detail { display: none; position: fixed; inset: 0; z-index: 30; max-height: none; border-radius: 0; border: 0;
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .detail.open { display: flex; }
+  .back { display: inline-block; }
+}
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-left: 0; }
+  .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .row .meta { grid-column: 1; grid-row: auto; flex-direction: row; gap: 10px; text-align: left; align-items: center; }
+  .kv { grid-template-columns: 100px minmax(0, 1fr); }
+}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Toggle navigation">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Admin Requests</h1>
+      <p class="sub">LabCore · Deletion requests across every department</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Page view">
+      <button class="tab" role="tab" id="tab-requests" data-view="requests">Requests</button>
+      <button class="tab" role="tab" id="tab-audit" data-view="audit">Decisions &amp; audit</button>
+    </div>
+  </header>
+
+  <div id="demoBannerSlot"></div>
+
+  <section class="stats" id="stats" aria-label="Summary"></section>
+
+  <main id="view-requests" class="layout">
+    <nav class="rail" id="rail" aria-label="Departments"></nav>
+    <section class="queue">
+      <div class="toolbar">
+        <div class="seg" id="statusSeg" role="group" aria-label="Status"></div>
+        <input class="input search" id="search" type="search" placeholder="Search patient, ID, staff or request type" aria-label="Search requests">
+        <select class="input" id="sort" aria-label="Sort requests">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="urgent">Urgent first</option>
+        </select>
+      </div>
+      <ul class="list" id="list"></ul>
+    </section>
+    <aside class="detail" id="detail" aria-label="Request details"></aside>
+  </main>
+
+  <section id="view-audit" hidden>
+    <div class="toolbar" style="margin-bottom:12px">
+      <div class="seg" id="auditSeg" role="group" aria-label="Decision status"></div>
+      <input class="input search" id="auditSearch" type="search" placeholder="Search decisions" aria-label="Search decisions">
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Decision</th>
+            <th>Request</th>
+            <th>Department</th>
+            <th>Patient</th>
+            <th>Requested by</th>
+            <th>Admin note</th>
+          </tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer style="color:var(--muted);font-size:12.5px">
+    Deletion requests are logged and reversible only via the audit trail (ISO 15189 §7.4.1.7).
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-notifications.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var user = window.lcRequireAuth ? window.lcRequireAuth() : null;
+  if (!user) return;
+  var role = (user && (user.role || user.id)) || '';
+  if (role !== 'admin') {
+    document.body.innerHTML =
+      '<div style="padding:40px;font-family:sans-serif;text-align:center">' +
+        '<h1 style="color:#B3261E">Access denied</h1>' +
+        '<p>Only administrators can open this page.</p></div>';
+    return;
+  }
+
+  // -------------------------------------------------------------
+  // Departments
+  // -------------------------------------------------------------
+  var DEPTS = [
+    { id: 'consult', name: 'Consultation',   h: 212 },
+    { id: 'lab',     name: 'Laboratory',     h: 268 },
+    { id: 'pharm',   name: 'Pharmacy',       h: 150 },
+    { id: 'recep',   name: 'Reception',      h: 36  },
+    { id: 'img',     name: 'Imaging',        h: 188 },
+    { id: 'bill',    name: 'Billing',        h: 340 },
+    { id: 'ward',    name: 'Nursing / Ward', h: 240 }
+  ];
+  var DEPT = {}; DEPTS.forEach(function (d) { DEPT[d.id] = d; });
+
+  // -------------------------------------------------------------
+  // Request types — one label per server entityType.
+  // No silent fallbacks: unknown types get an "Unknown" pill and
+  // are refused by the server anyway.
+  // -------------------------------------------------------------
+  var ENTITY_META = {
+    encounter:      { label: 'Delete encounter',    dept: 'consult' },
+    order:          { label: 'Delete order',        dept: 'lab'     },
+    result:         { label: 'Delete result',       dept: 'lab'     },
+    prescription:   { label: 'Void prescription',   dept: 'pharm'   },
+    imaging:        { label: 'Delete imaging study',dept: 'img'     },
+    specimen:       { label: 'Reject specimen',     dept: 'lab'     },
+    payment:        { label: 'Void payment',        dept: 'bill'    },
+    vitals:         { label: 'Delete vitals entry', dept: 'ward'    },
+    'nursing-note': { label: 'Delete nursing note', dept: 'ward'    }
+  };
+
+  var ADMIN = (user.name || 'Admin') + ' (you)';
+
+  // -------------------------------------------------------------
+  // State
+  // -------------------------------------------------------------
+  var S = {
+    dept: 'all', status: 'pending', q: '', sort: 'new',
+    auditStatus: 'all', auditQ: '',
+    sel: null, open: false, confirm: false, err: false, note: '',
+    view: 'requests',
+    rows: [],
+    isDemo: false
+  };
+
+  var DEMO = [
+    { id: 'REQ-2048', entityType: 'result', patient: 'Kwame Mensah', pid: 'PT-004871',
+      enc: 'ENC-26-10388', by: 'Daniel Ofori', role: 'Lab Scientist', at: Date.now() - 6 * 60000, pri: 'urgent',
+      reason: 'PT/INR was entered against the wrong patient. Sample belongs to PT-004817.',
+      status: 'pending' },
+    { id: 'REQ-2047', entityType: 'encounter', patient: 'Esi Appiah', pid: 'PT-003992',
+      enc: 'ENC-26-10341', by: 'Dr. Adjoa Sarpong', role: 'Physician', at: Date.now() - 18 * 60000, pri: 'normal',
+      reason: 'Duplicate encounter opened while patient was still in an active visit.',
+      status: 'pending' }
+  ];
+
+  // -------------------------------------------------------------
+  // API adapter
+  // -------------------------------------------------------------
+  function apiBase() {
+    var base = window.LABCORE_API_BASE || '';
+    if (base && base.endsWith('/api')) return base;
+    if (base) return base.replace(/\/+$/, '') + '/api';
+    return '/api';
+  }
+  async function apiFetch(path, options) {
+    options = options || {};
+    var headers = options.headers || {};
+    headers['Authorization'] = 'Bearer ' + window.lcGetToken();
+    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    var res = await fetch(apiBase() + path, Object.assign({}, options, { headers: headers }));
+    var data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      var err = new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+      err.status = res.status; err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  // -------------------------------------------------------------
+  // Backend row → UI row
+  // -------------------------------------------------------------
+  function normaliseBackendRow(r) {
+    var meta = ENTITY_META[r.entityType] || null;
+    var deptKey = (meta && meta.dept) || (r.department ? mapDepartmentName(r.department) : 'lab');
+    return {
+      id: r.id,
+      entityType: r.entityType,
+      entityId: r.entityId,
+      dept: deptKey,
+      patient: r.patientName || '—',
+      pid: r.patientId || '—',
+      enc: r.visitId || '—',
+      by: r.requestedByName || '—',
+      role: r.requestedByRole || '',
+      requestType: r.requestType || '',
+      at: r.createdAt ? new Date(r.createdAt).getTime() : Date.now(),
+      pri: (r.payload && r.payload.priority === 'urgent') ? 'urgent' : 'normal',
+      reason: r.reason || '',
+      impact: r.impact || null,
+      impactMeta: r.impactMeta || {},
+      entityAlreadyGone: !!r.entityAlreadyGone,
+      status: r.status || 'pending',
+      decidedAt: r.reviewedAt ? new Date(r.reviewedAt).getTime() : null,
+      decidedBy: r.reviewedByName || '',
+      note: r.reviewNote || '',
+      actionTaken: r.actionTaken || null,
+      payload: r.payload || null
+    };
+  }
+
+  function mapDepartmentName(name) {
+    var n = String(name || '').toLowerCase();
+    if (n.indexOf('consult') >= 0) return 'consult';
+    if (n.indexOf('lab') >= 0) return 'lab';
+    if (n.indexOf('pharm') >= 0) return 'pharm';
+    if (n.indexOf('recep') >= 0) return 'recep';
+    if (n.indexOf('imag') >= 0 || n.indexOf('radiol') >= 0) return 'img';
+    if (n.indexOf('bill') >= 0) return 'bill';
+    if (n.indexOf('nurs') >= 0 || n.indexOf('ward') >= 0) return 'ward';
+    return 'lab';
+  }
+
+  // -------------------------------------------------------------
+  // Render helpers
+  // -------------------------------------------------------------
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmtDate(iso) {
+    if (window.lcSettings && window.lcSettings.formatDate) return window.lcSettings.formatDate(iso);
+    var d = new Date(iso); return isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+  }
+  function fmtTime(iso) {
+    if (window.lcSettings && window.lcSettings.formatTime) return window.lcSettings.formatTime(iso);
+    var d = new Date(iso); return isNaN(d.getTime()) ? '—' : d.toLocaleTimeString();
+  }
+  function fmtDateTime(ms) { var iso = new Date(ms).toISOString(); return fmtDate(iso) + ' · ' + fmtTime(iso); }
+  function ago(t) {
+    var mins = Math.round((Date.now() - t) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + ' min ago';
+    var h = Math.floor(mins / 60);
+    return h + ' h ' + (mins % 60 ? (mins % 60) + ' min ' : '') + 'ago';
+  }
+  function chip(d) { return '<span class="chip" style="--h:' + d.h + '"><span class="dot" style="--h:' + d.h + '"></span>' + esc(d.name) + '</span>'; }
+  function typeLabel(entityType, requestType) {
+    if (requestType === 'Change validated result') return 'Change validated result';
+    var m = ENTITY_META[entityType];
+    return m ? m.label : ('Unknown · ' + entityType);
+  }
+
+  // -------------------------------------------------------------
+  // Stats
+  // -------------------------------------------------------------
+  function renderStats() {
+    var pending = S.rows.filter(function (r) { return r.status === 'pending'; });
+    var urgent = pending.filter(function (r) { return r.pri === 'urgent'; }).length;
+    var decided = S.rows.filter(function (r) { return r.status !== 'pending'; }).length;
+    var oldest = pending.length ? Math.min.apply(null, pending.map(function (r) { return r.at; })) : null;
+    var tile = function (k, v, n, cls) {
+      return '<div class="stat"><span class="k">' + k + '</span><span class="v ' + (cls || '') + '">' + v + '</span><span class="n">' + n + '</span></div>';
+    };
+    $('stats').innerHTML =
+      tile('Waiting for review', pending.length,
+        pending.length ? ('across ' + new Set(pending.map(function (r) { return r.dept; })).size + ' department(s)') : 'queue is clear') +
+      tile('Urgent', urgent, urgent ? 'wrong-patient entries first' : 'nothing urgent', urgent ? 'crit' : '') +
+      tile('Decided (all time)', decided,
+        decided ? 'approved and rejected' : 'no decisions yet') +
+      tile('Longest wait', oldest ? ago(oldest).replace(' ago', '') : '—',
+        oldest ? 'oldest pending request' : '—');
+  }
+
+  // -------------------------------------------------------------
+  // Department rail
+  // -------------------------------------------------------------
+  function renderRail() {
+    var pending = S.rows.filter(function (r) { return r.status === 'pending'; });
+    var html = '<h2>Departments</h2>';
+    var item = function (id, name, h, n) {
+      return '<button class="dept-btn" data-dept="' + id + '" aria-pressed="' + (S.dept === id) + '">' +
+        (h != null ? '<span class="dot" style="--h:' + h + '"></span>' : '<span class="dot" style="background:var(--muted)"></span>') +
+        '<span class="name">' + esc(name) + '</span><span class="count ' + (n ? 'has' : '') + '">' + n + '</span></button>';
+    };
+    html += item('all', 'All departments', null, pending.length);
+    DEPTS.forEach(function (d) { html += item(d.id, d.name, d.h, pending.filter(function (r) { return r.dept === d.id; }).length); });
+    $('rail').innerHTML = html;
+  }
+
+  function inScope(r) {
+    if (S.dept !== 'all' && r.dept !== S.dept) return false;
+    if (S.q) {
+      var hay = (r.patient + ' ' + r.pid + ' ' + r.id + ' ' + r.by + ' ' + typeLabel(r.entityType, r.requestType) + ' ' + (DEPT[r.dept] ? DEPT[r.dept].name : '')).toLowerCase();
+      if (hay.indexOf(S.q.toLowerCase()) < 0) return false;
+    }
+    return true;
+  }
+
+  function renderStatus() {
+    var scoped = S.rows.filter(inScope);
+    var c = function (s) { return s === 'all' ? scoped.length : scoped.filter(function (r) { return r.status === s; }).length; };
+    var opts = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All']];
+    $('statusSeg').innerHTML = opts.map(function (o) {
+      return '<button type="button" data-status="' + o[0] + '" aria-pressed="' + (S.status === o[0]) + '">' + o[1] + '<span class="c">' + c(o[0]) + '</span></button>';
+    }).join('');
+  }
+
+  function renderList() {
+    var rows = S.rows.filter(function (r) { return inScope(r) && (S.status === 'all' || r.status === S.status); });
+    rows.sort(function (a, b) {
+      if (S.sort === 'old') return a.at - b.at;
+      if (S.sort === 'urgent') return (b.pri === 'urgent') - (a.pri === 'urgent') || b.at - a.at;
+      return b.at - a.at;
+    });
+    if (!rows.length) {
+      $('list').innerHTML = '<li class="empty"><strong>' +
+        (S.status === 'pending' && !S.q ? 'Nothing waiting' : 'No requests match') + '</strong>' +
+        (S.status === 'pending' && !S.q ? 'New requests from departments will appear here.' : 'Try another department, status or search.') + '</li>';
+      return;
+    }
+    $('list').innerHTML = rows.map(function (r) {
+      var d = DEPT[r.dept] || { name: 'Other', h: 200 };
+      var rowClass = 'row ' +
+        (r.pri === 'urgent' && r.status === 'pending' ? 'urgent ' : '') +
+        (r.entityAlreadyGone ? 'gone' : '');
+      return '<li><button class="' + rowClass + '" data-open="' + r.id + '" aria-current="' + (S.sel === r.id) + '">' +
+        '<span class="l1">' + chip(d) + '<span class="type">' + esc(typeLabel(r.entityType, r.requestType)) + '</span>' +
+          (r.entityAlreadyGone ? '<span class="pill gone">Already gone</span>' : '') +
+        '</span>' +
+        '<span class="meta"><span>' + ago(r.at) + '</span>' +
+          (r.status !== 'pending' ? '<span class="pill ' + r.status + '">' + r.status + '</span>' :
+            (r.pri === 'urgent' ? '<span class="pill urgent">Urgent</span>' : '')) + '</span>' +
+        '<span class="l2"><b>' + esc(r.patient) + '</b> <span class="mono" style="color:var(--muted)">' + esc(r.pid) + '</span> · ' + esc(r.by) + ', ' + esc(r.role) + '</span>' +
+        '<span class="l3">' + esc(r.reason) + '</span></button></li>';
+    }).join('');
+  }
+
+  // -------------------------------------------------------------
+  // Detail panel
+  // -------------------------------------------------------------
+  function renderDetail() {
+    var el = $('detail');
+    var r = S.sel && S.rows.find(function (x) { return x.id === S.sel; });
+    el.className = 'detail' + (S.open && r ? ' open' : '');
+    if (!r) {
+      el.innerHTML = '<div class="detail-empty"><strong style="display:block;color:var(--fg);margin-bottom:4px">Select a request</strong>Details, the record affected and your decision appear here.</div>';
+      return;
+    }
+    var d = DEPT[r.dept] || { name: 'Other', h: 200 };
+    var h = '<div class="dhead">' +
+      '<button class="back" type="button" data-back>← Back to requests</button>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center">' +
+        chip(d) +
+        (r.pri === 'urgent' ? '<span class="pill urgent">Urgent</span>' : '') +
+        (r.status !== 'pending' ? '<span class="pill ' + r.status + '">' + r.status + '</span>' : '') +
+        (r.entityAlreadyGone ? '<span class="pill gone">Already gone</span>' : '') +
+      '</div>' +
+      '<h2>' + esc(typeLabel(r.entityType, r.requestType)) + '</h2>' +
+      '<div class="ids"><span class="mono">' + r.id + '</span><span>·</span><span>Requested ' + fmtTime(r.at) + ' (' + ago(r.at) + ')</span></div></div>';
+
+    h += '<div class="sec"><div class="field-label">Patient</div><dl class="kv">' +
+      '<dt>Name</dt><dd><b>' + esc(r.patient) + '</b></dd>' +
+      '<dt>Patient ID</dt><dd class="mono">' + esc(r.pid) + '</dd>' +
+      '<dt>Encounter</dt><dd class="mono">' + esc(r.enc) + '</dd>' +
+      '<dt>Requested by</dt><dd>' + esc(r.by) + ', ' + esc(r.role) + '</dd>' +
+      '</dl></div>';
+
+    h += '<div class="sec"><div class="field-label">' +
+      (r.requestType === 'Change validated result' ? 'Correction reason' : 'Reason given') +
+      '</div><p class="reason">' + esc(r.reason) + '</p>';
+
+    if (r.entityAlreadyGone) {
+      h += '<div class="impact-gone"><b>Already gone</b>' +
+        'The record was already deleted, rejected or removed. Approving this request will still record the decision in the audit trail — no data will change.' +
+        '</div>';
+    } else if (r.requestType === 'Change validated result' && r.status === 'pending') {
+      h += '<div class="impact"><b>Approval effect</b>Approving moves the result to Preliminary and unlocks it for correction. It will no longer be released as a validated result until it is reviewed and validated again. This does not delete the test.' +
+        (r.impact ? '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><b>Current result</b>' + esc(r.impact) + '</div>' : '') +
+        '</div>';
+    } else if (r.impact) {
+      h += '<div class="impact"><b>Check before approving</b>' + esc(r.impact) + '</div>';
+    } else if (r.status === 'pending') {
+      h += '<div class="noimpact">No linked records or released results detected.</div>';
+    }
+    h += '</div>';
+
+    if (r.status !== 'pending') {
+      var next = S.rows.filter(function (x) { return x.status === 'pending'; }).filter(inScope)[0];
+      var at = r.decidedAt ? fmtDateTime(r.decidedAt) : '—';
+      h += '<div class="sec">' +
+        '<div class="outcome ' + r.status + '"><span class="t">' +
+          (r.status === 'approved' ? 'Approved' : 'Rejected') + ' at ' + at +
+          (r.decidedBy ? ' by ' + esc(r.decidedBy) : '') +
+        '</span>' +
+        '<span>' + (r.note ? esc(r.note) : 'No note added.') + '</span></div>' +
+        (r.actionTaken ? '<div class="noimpact">Action taken: <span class="mono">' + esc(JSON.stringify(r.actionTaken)) + '</span></div>' : '') +
+        (next ? '<div class="actions"><button class="btn primary" type="button" data-next="' + next.id + '">Open next pending request</button></div>' : '') +
+        '</div>';
+    } else {
+      h += '<div class="sec">' +
+        '<label class="field-label" for="note">Note to ' + esc(r.by.split(' ')[0]) + ' (required to reject)</label>' +
+        '<textarea class="input" id="note" placeholder="Add context for the audit trail">' + esc(S.note) + '</textarea>' +
+        (S.err ? '<span class="err">Add a note explaining why this request is rejected.</span>' : '');
+      if (S.confirm) {
+        var verb = r.requestType === 'Change validated result'
+          ? 'Authorize correction of this validated result?'
+          : r.entityAlreadyGone ? 'Mark as approved (no data change)?' : 'Delete this record?';
+        h += '<div class="confirm"><p><b>' + esc(verb) + '</b> ' +
+          (r.requestType === 'Change validated result'
+            ? 'The result moves to Preliminary; the change is recorded with your name.'
+            : 'The decision is written to the audit trail with your name.') +
+          '</p>' +
+          '<div class="actions">' +
+            '<button class="btn danger" type="button" data-act="confirm">Confirm</button>' +
+            '<button class="btn" type="button" data-act="cancel">Go back</button>' +
+          '</div></div>';
+      } else {
+        h += '<div class="actions">' +
+          '<button class="btn" type="button" data-act="reject">Reject request</button>' +
+          '<button class="btn danger" type="button" data-act="approve">Approve</button>' +
+          '</div>';
+      }
+      h += '</div>';
+    }
+    el.innerHTML = h;
+    if (S.err) { var n = $('note'); if (n) n.focus(); }
+  }
+
+  // -------------------------------------------------------------
+  // Audit / decisions tab
+  // -------------------------------------------------------------
+  function renderAudit() {
+    var rows = S.rows.filter(function (r) { return r.status !== 'pending'; });
+    if (S.auditStatus !== 'all') rows = rows.filter(function (r) { return r.status === S.auditStatus; });
+    if (S.auditQ) {
+      var q = S.auditQ.toLowerCase();
+      rows = rows.filter(function (r) {
+        var hay = (r.patient + ' ' + r.pid + ' ' + r.id + ' ' + r.by + ' ' + typeLabel(r.entityType, r.requestType) + ' ' + (r.note || '')).toLowerCase();
+        return hay.indexOf(q) >= 0;
+      });
+    }
+    rows.sort(function (a, b) { return (b.decidedAt || b.at) - (a.decidedAt || a.at); });
+    $('auditBody').innerHTML = rows.length ? rows.map(function (r) {
+      return '<tr>' +
+        '<td class="mono">' + (r.decidedAt ? fmtDateTime(r.decidedAt) : fmtDateTime(r.at)) + '</td>' +
+        '<td><span class="pill ' + r.status + '">' + (r.status === 'approved' ? 'Approved' : 'Rejected') + '</span></td>' +
+        '<td><b>' + esc(typeLabel(r.entityType, r.requestType)) + '</b><br><span class="mono" style="color:var(--muted)">' + r.id + '</span></td>' +
+        '<td>' + (DEPT[r.dept] ? chip(DEPT[r.dept]) : '—') + '</td>' +
+        '<td>' + esc(r.patient) + '<br><span class="mono" style="color:var(--muted)">' + esc(r.pid) + '</span></td>' +
+        '<td>' + esc(r.by) + ', ' + esc(r.role) + '</td>' +
+        '<td>' + (r.note ? esc(r.note) : '<span style="color:var(--muted)">No note</span>') + '</td>' +
+        '</tr>';
+    }).join('') : '<tr><td colspan="7" style="padding:32px;text-align:center;color:var(--muted)">No decisions match.</td></tr>';
+  }
+  function renderAuditSeg() {
+    var rows = S.rows.filter(function (r) { return r.status !== 'pending'; });
+    var c = function (s) { return s === 'all' ? rows.length : rows.filter(function (r) { return r.status === s; }).length; };
+    var opts = [['all', 'All'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+    $('auditSeg').innerHTML = opts.map(function (o) {
+      return '<button type="button" data-audit-status="' + o[0] + '" aria-pressed="' + (S.auditStatus === o[0]) + '">' + o[1] + '<span class="c">' + c(o[0]) + '</span></button>';
+    }).join('');
+  }
+
+  // -------------------------------------------------------------
+  // Views
+  // -------------------------------------------------------------
+  function renderView() {
+    var isAudit = S.view === 'audit';
+    $('view-requests').hidden = isAudit;
+    $('view-audit').hidden = !isAudit;
+    ['requests', 'audit'].forEach(function (v) {
+      $('tab-' + v).setAttribute('aria-selected', String(S.view === v));
+    });
+    if (isAudit) { renderAuditSeg(); renderAudit(); }
+  }
+
+  function renderDemoBanner() {
+    var slot = $('demoBannerSlot');
+    if (!S.isDemo) { slot.innerHTML = ''; return; }
+    slot.innerHTML = '<div class="demo-banner">' +
+      '<span>⚠️ Demo data — backend unreachable. Approve / reject actions are disabled.</span>' +
+      '<button type="button" onclick="window.location.reload()">Reload</button>' +
+      '</div>';
+  }
+
+  function renderAll() {
+    renderDemoBanner();
+    renderStats();
+    renderRail();
+    renderStatus();
+    renderList();
+    renderDetail();
+    renderView();
+  }
+
+  // -------------------------------------------------------------
+  // Toasts
+  // -------------------------------------------------------------
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+  }
+
+  function select(id) {
+    S.sel = id; S.open = true; S.confirm = false; S.err = false; S.note = '';
+    renderRail(); renderList(); renderDetail();
+  }
+
+  // -------------------------------------------------------------
+  // Approve / reject
+  // -------------------------------------------------------------
+  async function decide(r, status) {
+    if (status === 'rejected' && !S.note.trim()) {
+      S.err = true; renderDetail(); return;
+    }
+    if (S.isDemo) {
+      toast('Demo mode — actions disabled');
+      return;
+    }
+    var endpoint = status === 'approved'
+      ? '/deletion-requests/' + r.id + '/approve'
+      : '/deletion-requests/' + r.id + '/reject';
+    var body = { note: S.note.trim() };
+    try {
+      await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(body) });
+      S.confirm = false; S.err = false; S.note = '';
+      await load();
+      toast(status === 'approved'
+        ? r.id + ' approved. ' + r.by.split(' ')[0] + ' has been notified.'
+        : r.id + ' rejected. ' + r.by.split(' ')[0] + ' has been notified.');
+    } catch (err) {
+      if (err.status === 409 && err.data && err.data.error === 'already_reviewed') {
+        toast('Another admin already decided this request.');
+        await load();
+      } else {
+        toast('Action failed: ' + (err.message || 'unknown error'));
+      }
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Click handler
+  // -------------------------------------------------------------
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.view) { S.view = t.dataset.view; renderView(); return; }
+    if (t.dataset.dept) { S.dept = t.dataset.dept; renderRail(); renderStatus(); renderList(); return; }
+    if (t.dataset.status) { S.status = t.dataset.status; renderStatus(); renderList(); return; }
+    if (t.dataset.auditStatus) { S.auditStatus = t.dataset.auditStatus; renderAuditSeg(); renderAudit(); return; }
+    if (t.dataset.open) { select(t.dataset.open); return; }
+    if (t.dataset.next) { select(t.dataset.next); return; }
+    if (t.hasAttribute('data-back')) { S.open = false; renderDetail(); return; }
+    if (t.dataset.act) {
+      var r = S.rows.find(function (x) { return x.id === S.sel; });
+      if (!r) return;
+      if (t.dataset.act === 'approve') { S.confirm = true; renderDetail(); }
+      else if (t.dataset.act === 'cancel') { S.confirm = false; renderDetail(); }
+      else if (t.dataset.act === 'confirm') { decide(r, 'approved'); }
+      else if (t.dataset.act === 'reject') {
+        if (!S.note.trim()) { S.err = true; renderDetail(); }
+        else { decide(r, 'rejected'); }
+      }
+    }
+  });
+
+  // -------------------------------------------------------------
+  // Input handler
+  // -------------------------------------------------------------
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'note') {
+      S.note = e.target.value;
+      if (S.err && S.note.trim()) {
+        S.err = false;
+        var er = document.querySelector('.err');
+        if (er) er.remove();
+      }
+    }
+    if (e.target.id === 'search') { S.q = e.target.value; renderStatus(); renderList(); }
+    if (e.target.id === 'auditSearch') { S.auditQ = e.target.value; renderAudit(); }
+  });
+  $('sort').addEventListener('change', function (e) { S.sort = e.target.value; renderList(); });
+
+  // -------------------------------------------------------------
+  // Load
+  // -------------------------------------------------------------
+  async function load() {
+    try {
+      var all = await apiFetch('/deletion-requests?status=all');
+      S.rows = Array.isArray(all) ? all.map(normaliseBackendRow) : [];
+      S.isDemo = false;
+      // auto-select: ?id=REQ-… from notification, else first pending
+      var wantId = new URLSearchParams(location.search).get('id');
+      if (wantId && S.rows.find(function (r) { return r.id === wantId; })) {
+        S.sel = wantId;
+      } else if (!S.sel) {
+        var first = S.rows.filter(function (r) { return r.status === 'pending'; })[0];
+        if (first) S.sel = first.id;
+      }
+      renderAll();
+    } catch (err) {
+      console.warn('[admin-orders] backend load failed, using demo data:', err.message);
+      S.rows = DEMO.map(function (r) { return Object.assign({ status: 'pending', impact: null, impactMeta: {}, entityAlreadyGone: false }, r); });
+      S.isDemo = true;
+      if (!S.sel) S.sel = S.rows[0] && S.rows[0].id;
+      renderAll();
+      toast('Backend unreachable — demo data shown, actions disabled');
+    }
+  }
+
+  var h0 = (location.hash || '').replace('#', '');
+  if (h0 === 'audit') S.view = 'audit';
+
+  load();
+  setInterval(function () { renderStats(); renderList(); }, 60000);
+})();
+</script>
+</body>
+</html>

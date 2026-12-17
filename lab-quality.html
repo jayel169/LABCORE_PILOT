@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab Quality — LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; }
+.main { margin-left:244px; padding:24px; }
+@media (max-width:960px) { .main { margin-left:0; } }
+.card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; margin-bottom:16px; }
+h2 { margin-top:0; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { padding:8px; border-bottom:1px solid #eee; text-align:left; }
+.alert { background:#fff3cd; border-left:4px solid #ffc107; padding:10px; margin:8px 0; }
+.critical { background:#f8d7da; border-left:4px solid #dc3545; }
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Lab quality & stock</h1>
+  <p>Reagent stock, instrument maintenance, critical values, delta checks, sample rejections, referral labs.</p>
+
+  <div class="card">
+    <h2>Reagent & consumable stock</h2>
+    <div class="alert">Low stock and expiry alerts will appear here once items are entered in Stock.</div>
+    <p>Open <a href="stock.html">Stock</a> to manage items. Add low-stock thresholds and expiry dates there.</p>
+  </div>
+
+  <div class="card">
+    <h2>Instrument maintenance & calibration</h2>
+    <table>
+      <tr><th>Instrument</th><th>Last calibration</th><th>Next due</th><th>Status</th></tr>
+      <tr><td>Chemistry analyser</td><td>—</td><td>—</td><td>Log due dates here</td></tr>
+      <tr><td>Haematology</td><td>—</td><td>—</td><td>—</td></tr>
+    </table>
+    <p><small>Maintenance log with due dates — extend this table or link to a full log.</small></p>
+  </div>
+
+  <div class="card">
+    <h2>Critical values</h2>
+    <div class="critical">Critical results require acknowledgement before release. See Critical Follow-up.</div>
+    <p>Auto-flagging is active via existing critical-alerts route. Acknowledgement is required.</p>
+  </div>
+
+  <div class="card">
+    <h2>Delta checks</h2>
+    <p>Results that differ sharply from the patient's previous value are flagged for review before release.</p>
+  </div>
+
+  <div class="card">
+    <h2>Sample rejection reasons</h2>
+    <p>Report which clinics or collectors send the most rejected samples. Data comes from specimen tracking.</p>
+  </div>
+
+  <div class="card">
+    <h2>Referral lab tracking</h2>
+    <p>Tests sent out to another lab: track status and when results come back.</p>
+    <table>
+      <tr><th>Patient</th><th>Test</th><th>Sent to</th><th>Status</th><th>Result back</th></tr>
+      <tr><td>—</td><td>—</td><td>—</td><td>Pending</td><td>—</td></tr>
+    </table>
+  </div>
+</div>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+</body>
+</html>

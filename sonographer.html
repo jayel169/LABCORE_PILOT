@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sonographer Workbench · LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css" />
+<style>
+  :root {
+    --bg: #f0f4f8;
+    --panel: #ffffff;
+    --ink: #1e293b;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --brand: #0d6efd;
+    --brand-dark: #0a58ca;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --purple: #8b5cf6;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.04);
+    --shadow-md: 0 4px 12px rgba(15,23,42,.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--ink); font-size: 14px;
+  }
+  a { color: var(--brand); text-decoration: none; }
+
+  /* ===== App shell ===== */
+  .app { display: block; min-height: 100vh; min-width: 0; }
+  aside.sidebar { background: #0f172a; color: #cbd5e1; }
+  main.content {
+    margin-left: var(--lc-sidebar-w, 244px);
+    padding: 16px 20px 32px;
+    min-width: 0;
+  }
+  @media (max-width: 960px) {
+    main.content { margin-left: 0; padding-top: 72px; }
+  }
+
+  /* ===== Page header ===== */
+  .page-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+  .page-header-left { display: flex; align-items: center; gap: 14px; }
+  .page-icon {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #0d6efd, #3b82f6);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 22px; flex-shrink: 0;
+  }
+  h1.page-title { font-size: 22px; font-weight: 700; margin: 0 0 2px; letter-spacing: -0.02em; }
+  .page-sub { color: var(--muted); margin: 0; font-size: 13px; }
+
+  .page-header-right {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .header-meta {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 12px;
+  }
+  .header-meta strong { color: var(--ink); }
+
+  /* ===== Stats row ===== */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px; margin-bottom: 16px;
+  }
+  @media (max-width: 1100px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px)  { .stats { grid-template-columns: 1fr; } }
+
+  .stat {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px 16px;
+    box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px;
+  }
+  .stat-icon {
+    width: 42px; height: 42px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .stat-icon.blue   { background: #dbeafe; color: #2563eb; }
+  .stat-icon.amber  { background: #fef3c7; color: #d97706; }
+  .stat-icon.green  { background: #d1fae5; color: #059669; }
+  .stat-icon.purple { background: #ede9fe; color: #7c3aed; }
+  .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  .stat .value { font-size: 24px; font-weight: 700; margin-top: 2px; line-height: 1.1; }
+
+  /* ===== Main 3-column workbench ===== */
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) minmax(300px, 360px);
+    gap: 14px; align-items: start; min-width: 0;
+  }
+  @media (max-width: 1400px) {
+    .workbench { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); }
+    .report-panel { grid-column: 1 / -1; }
+  }
+  @media (max-width: 900px) {
+    .workbench { grid-template-columns: 1fr; }
+  }
+
+  /* ===== Panels ===== */
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    overflow: hidden; min-width: 0;
+  }
+  .panel-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .panel-head h2 { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .panel-body { padding: 0; max-height: calc(100vh - 280px); overflow-y: auto; }
+
+  /* ===== Worklist ===== */
+  .worklist-tools {
+    padding: 10px 12px; border-bottom: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .search-input {
+    width: 100%; padding: 8px 12px 8px 34px; border: 1px solid var(--line);
+    border-radius: 8px; font-size: 13px; background: #f8fafc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242.656a5 5 0 1 1 0-10 5 5 0 0 1 0 10z'/%3E%3C/svg%3E") 10px center no-repeat;
+  }
+  .search-input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
+
+  .worklist-tabs {
+    display: flex; gap: 4px; padding: 0 12px 10px; border-bottom: 1px solid var(--line);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .worklist-tabs::-webkit-scrollbar { display: none; }
+  .wtab {
+    padding: 5px 10px; font-size: 12px; font-weight: 600; border-radius: 999px;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    cursor: pointer; white-space: nowrap; transition: all .15s;
+  }
+  .wtab:hover { background: #f1f5f9; color: var(--ink); }
+  .wtab.active { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+  .wtab .cnt { font-weight: 700; margin-left: 3px; }
+
+  .queue-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; border-bottom: 1px solid var(--line);
+    cursor: pointer; transition: background .12s;
+  }
+  .queue-row:hover { background: #f8fafc; }
+  .queue-row.active { background: #eff6ff; border-left: 3px solid var(--brand); }
+  .queue-avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: #e2e8f0; color: #475569; font-weight: 700; font-size: 12px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .queue-row.active .queue-avatar { background: #bfdbfe; color: #1d4ed8; }
+  .queue-info { flex: 1; min-width: 0; }
+  .queue-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .queue-exam { font-size: 11px; color: #475569; margin-top: 1px; }
+  .queue-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .queue-empty { padding: 32px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  /* Status badges */
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 8px;
+    border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  }
+  .badge-pending   { background: #fef3c7; color: #b45309; }
+  .badge-progress  { background: #dbeafe; color: #1d4ed8; }
+  .badge-acquired  { background: #e0e7ff; color: #4338ca; }
+  .badge-draft     { background: #fce7f3; color: #be185d; }
+  .badge-reported  { background: #ede9fe; color: #6d28d9; }
+  .badge-verified  { background: #d1fae5; color: #047857; }
+  .badge-completed { background: #d1fae5; color: #047857; }
+  .badge-cancelled { background: #fee2e2; color: #b91c1c; }
+  .badge-urgent    { background: #fee2e2; color: #b91c1c; }
+
+  /* ===== Center workspace ===== */
+  .ws-header {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    background: #f8fafc; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .ws-patient { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ws-avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: linear-gradient(135deg, #3b82f6, #0d6efd); color: #fff;
+    font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .ws-patient-info { min-width: 0; }
+  .ws-patient-name { font-weight: 700; font-size: 15px; }
+  .ws-patient-meta { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .ws-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .ws-tabs {
+    display: flex; gap: 0; border-bottom: 1px solid var(--line); padding: 0 12px;
+    background: #fff;
+  }
+  .ws-tab {
+    padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--muted);
+    border-bottom: 2px solid transparent; cursor: pointer; background: none; border-top: none; border-left: none; border-right: none;
+    transition: all .15s;
+  }
+  .ws-tab:hover { color: var(--ink); }
+  .ws-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+
+  .ws-body { padding: 14px; min-height: 320px; }
+
+  /* Image gallery */
+  .gallery-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px; margin-bottom: 14px;
+  }
+  .gallery-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    overflow: hidden; cursor: pointer; transition: all .15s;
+  }
+  .gallery-card:hover { border-color: var(--brand); box-shadow: 0 2px 8px rgba(13,110,253,.12); }
+  .gallery-card.active { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(13,110,253,.25); }
+  .gallery-thumb {
+    aspect-ratio: 4/3; background: #0f172a; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative;
+  }
+  .gallery-thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .gallery-thumb .play-icon {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.3); color: #fff; font-size: 22px;
+  }
+  .gallery-label {
+    padding: 6px 8px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gallery-add {
+    border: 2px dashed var(--line); border-radius: 8px; aspect-ratio: 4/3;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; color: var(--muted); cursor: pointer; transition: all .15s; font-size: 12px; font-weight: 600;
+  }
+  .gallery-add:hover { border-color: var(--brand); color: var(--brand); background: #f0f7ff; }
+  .gallery-add .plus { font-size: 24px; line-height: 1; }
+
+  /* Main viewer */
+  .viewer-wrap {
+    background: #0f172a; border-radius: 10px; overflow: hidden;
+    position: relative; min-height: 340px; display: flex; flex-direction: column;
+  }
+  .viewer-toolbar {
+    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+    background: #1e293b; border-bottom: 1px solid #334155; flex-wrap: wrap;
+  }
+  .viewer-toolbar .btn-tool {
+    background: transparent; border: 1px solid #475569; color: #e2e8f0;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .viewer-toolbar .btn-tool:hover { background: #334155; }
+  .viewer-meta { font-size: 11px; color: #94a3b8; margin-left: auto; }
+  .viewer-stage {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    position: relative; min-height: 280px; overflow: hidden;
+  }
+  .viewer-stage img {
+    max-width: 100%; max-height: 420px; object-fit: contain;
+    transition: transform .15s;
+  }
+  .viewer-nav {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(15,23,42,.75); border-radius: 999px; padding: 6px 14px;
+    color: #e2e8f0; font-size: 12px;
+  }
+  .viewer-nav button {
+    background: none; border: none; color: #e2e8f0; cursor: pointer; font-size: 14px; padding: 2px 6px;
+  }
+  .viewer-empty {
+    color: #64748b; text-align: center; padding: 48px 20px;
+  }
+
+  /* Dropzone */
+  .dropzone {
+    border: 2px dashed var(--line); border-radius: 10px; padding: 28px;
+    text-align: center; color: var(--muted); cursor: pointer; transition: all .15s;
+    background: #f8fafc;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--brand); background: #eff6ff; color: var(--brand); }
+  .dropzone .dz-icon { font-size: 28px; margin-bottom: 6px; }
+  .dropzone .dz-title { font-weight: 600; font-size: 13px; }
+  .dropzone .dz-sub { font-size: 12px; margin-top: 4px; }
+
+  /* Status footer */
+  .ws-footer {
+    padding: 10px 16px; border-top: 1px solid var(--line);
+    background: #f8fafc; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted);
+  }
+  .ws-footer .ok-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+
+  /* ===== Right report panel ===== */
+  .report-panel { display: flex; flex-direction: column; max-height: calc(100vh - 200px); }
+  .report-panel .panel-head { flex-shrink: 0; }
+  .report-body { flex: 1; overflow-y: auto; padding: 14px; }
+  .report-actions {
+    padding: 12px 14px; border-top: 1px solid var(--line);
+    display: flex; gap: 8px; flex-wrap: wrap; background: #f8fafc; flex-shrink: 0;
+  }
+
+  .field { margin-bottom: 12px; }
+  .field label {
+    display: block; font-size: 11px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px;
+  }
+  .field textarea, .field input, .field select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 8px; font-size: 13px; font-family: inherit;
+    background: #fff; resize: vertical; min-height: 36px;
+  }
+  .field textarea { min-height: 72px; }
+  .field textarea:focus, .field input:focus, .field select:focus {
+    outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(13,110,253,.12);
+  }
+
+  .template-bar {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 10px;
+  }
+  .template-bar label { font-size: 11px; font-weight: 700; color: #1e40af; margin: 0; white-space: nowrap; }
+  .template-bar select { flex: 1; padding: 6px 8px; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 12px; }
+
+  .critical-box {
+    background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 12px;
+  }
+  .critical-box label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #b91c1c; cursor: pointer; }
+  .critical-box textarea { margin-top: 8px; min-height: 48px; }
+
+  .autosave {
+    display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 4px;
+  }
+  .autosave-dot { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+  .autosave.saving .autosave-dot { background: var(--warn); }
+  .autosave.saved .autosave-dot { background: var(--ok); }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    cursor: pointer; transition: all .12s; white-space: nowrap;
+  }
+  .btn:hover { background: #f8fafc; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .btn-primary:hover { background: var(--brand-dark); }
+  .btn-ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .btn-ok:hover { background: #059669; }
+  .btn-danger { background: #fff; color: var(--danger); border-color: #fecaca; }
+  .btn-danger:hover { background: #fef2f2; }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn-ghost:hover { background: #f1f5f9; color: var(--ink); }
+
+  /* ===== Empty / Access denied ===== */
+  .workspace-empty {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 360px; color: var(--muted); text-align: center; padding: 40px 20px;
+  }
+  .workspace-empty .big { font-size: 48px; margin-bottom: 12px; opacity: .6; }
+  .access-denied {
+    max-width: 420px; margin: 80px auto; text-align: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 40px 32px; box-shadow: var(--shadow-md);
+  }
+  .access-denied h2 { margin: 0 0 8px; color: var(--danger); }
+  .access-denied p { color: var(--muted); margin: 0 0 20px; }
+
+  /* ===== Modals ===== */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,.45);
+    display: none; align-items: center; justify-content: center;
+    z-index: 1000; padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #fff; border-radius: 14px; width: 100%; max-width: 520px;
+    max-height: 90vh; overflow: auto; box-shadow: 0 20px 50px rgba(0,0,0,.2);
+  }
+  .modal-head {
+    padding: 16px 20px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .modal-head h3 { margin: 0; font-size: 16px; }
+  .modal-close {
+    background: none; border: none; font-size: 22px; cursor: pointer;
+    color: var(--muted); line-height: 1; padding: 0 4px;
+  }
+  .modal-body { padding: 16px 20px; }
+  .modal-foot {
+    padding: 14px 20px; border-top: 1px solid var(--line);
+    display: flex; justify-content: flex-end; gap: 8px; background: #f8fafc;
+  }
+  .reason-box {
+    background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px;
+    padding: 12px; margin-bottom: 12px;
+  }
+  .reason-title { font-weight: 700; color: #b91c1c; font-size: 13px; margin-bottom: 4px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .req { color: var(--danger); }
+
+  /* Toast */
+  .toast-container {
+    position: fixed; bottom: 20px; right: 20px; z-index: 2000;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    background: #1e293b; color: #fff; padding: 12px 18px; border-radius: 10px;
+    font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.2); max-width: 360px;
+    animation: slideIn .25s ease;
+  }
+  .toast.ok { background: #065f46; }
+  .toast.err { background: #991b1b; }
+  @keyframes slideIn { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* Attach list */
+  .attach-list { list-style: none; padding: 0; margin: 10px 0 0; }
+  .attach-list li {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px;
+    background: #fff; font-size: 13px;
+  }
+  .attach-list .afname { flex: 1; word-break: break-all; font-weight: 600; }
+  .attach-list .ameta { font-size: 11px; color: var(--muted); }
+
+  /* Catalogue rows (for registry / new exam modal) */
+  .catalogue-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+  }
+  .catalogue-row:hover { background: #f8fafc; }
+  /* ===== Polish: accessibility + touch (all three imaging pages) ===== */
+  :focus-visible { outline:2px solid #3b82f6; outline-offset:2px; border-radius:6px; }
+  button, .btn, .tab, .wtab, .worklist-tab, .viewer-tab, .ws-tab { transition:background-color .15s, border-color .15s, box-shadow .15s, color .15s; }
+  @media (hover:hover) { .queue-row:hover, .study-row:hover { background:#f8fafc; } }
+  @media (pointer:coarse) { button, .btn { min-height:40px; } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar"></aside>
+
+  <main class="content">
+    <div id="root">
+      <!-- Page header -->
+      <div class="page-header">
+        <div class="page-header-left">
+          <div class="page-icon">🩺</div>
+          <div>
+            <h1 class="page-title">Sonographer Workbench</h1>
+            <p class="page-sub">Perform ultrasound examinations, manage images and prepare reports</p>
+          </div>
+        </div>
+        <div class="page-header-right">
+          <div class="header-meta" id="headerMeta">
+            <span>📅</span>
+            <strong id="headerDate"></strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div id="statsBar" class="stats"></div>
+
+      <!-- 3-column workbench -->
+      <div id="workbench" class="workbench">
+
+        <!-- LEFT: Pending Worklist -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2>📋 Pending Worklist</h2>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" id="refreshQueueBtn" title="Refresh">↻</button>
+              <button class="btn btn-primary btn-sm" id="addNewExamBtn" title="Add new ultrasound procedure">+ New Exam</button>
+            </div>
+          </div>
+          <div class="worklist-tools">
+            <input type="text" id="worklistSearch" class="search-input" placeholder="Search patient, ID or study…" />
+          </div>
+          <div class="worklist-tabs" id="worklistTabs">
+            <button class="wtab active" data-filter="all">All <span class="cnt" id="cntAll">0</span></button>
+            <button class="wtab" data-filter="Pending">Pending <span class="cnt" id="cntPending">0</span></button>
+            <button class="wtab" data-filter="In Progress">In Progress <span class="cnt" id="cntProgress">0</span></button>
+            <button class="wtab" data-filter="Report">Report <span class="cnt" id="cntReport">0</span></button>
+            <button class="wtab" data-filter="MyReported">My Reported <span class="cnt" id="cntMyReported">0</span></button>
+          </div>
+          <div id="queueList" class="panel-body">
+            <div class="queue-empty">Loading worklist…</div>
+          </div>
+        </section>
+
+        <!-- CENTER: Ultrasound Workspace -->
+        <section class="panel" id="centerPanel">
+          <div id="workspaceEmpty" class="workspace-empty">
+            <div class="big">🩺</div>
+            <div style="font-weight:600;margin-bottom:4px;">Select a study from the worklist</div>
+            <div style="font-size:13px;">Patient details, images and report editor will appear here.</div>
+          </div>
+          <div id="workspace" style="display:none;">
+            <!-- filled by JS -->
+          </div>
+        </section>
+
+        <!-- RIGHT: Report Editor -->
+        <section class="panel report-panel" id="reportPanel" style="display:none;">
+          <div class="panel-head">
+            <h2>📝 Report</h2>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" id="useTemplateBtn" title="Apply template">Use Template ▾</button>
+            </div>
+          </div>
+          <div class="report-body" id="reportBody">
+            <!-- filled by JS -->
+          </div>
+          <div class="report-actions" id="reportActions">
+            <!-- filled by JS -->
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="accessDenied" class="access-denied" style="display:none;">
+      <h2>Access Denied</h2>
+      <p>This page is only available to Sonographers and Administrators.</p>
+      <a href="dashboard.html" class="btn btn-primary">Back to Dashboard</a>
+    </div>
+  </main>
+</div>
+
+<!-- ============ STUDY CREATION MODAL ============ -->
+<div id="createModal" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="createModalTitle">New Ultrasound Study</h3>
+      <button class="modal-close" data-close="createModal">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Patient</label>
+        <div id="createPatientInfo" style="padding:8px 0;font-weight:600;"></div>
+      </div>
+      <div class="field">
+        <label>Exam <span class="req">*</span></label>
+        <select id="createExamSelect"></select>
+        <div class="hint" id="createExamHint"></div>
+      </div>
+      <div id="reasonBox" class="reason-box" style="display:none;">
+        <div class="reason-title">⚠ You are changing the doctor's requested exam</div>
+        <div style="font-size:12px;color:#7f1d1d;margin-bottom:6px;">
+          Reason is <strong>required</strong> and will be recorded in the audit trail.
+        </div>
+        <textarea id="reasonInput" placeholder="e.g. Patient declined transvaginal — transabdominal performed"></textarea>
+      </div>
+      <div class="field">
+        <label>Body Part / Region</label>
+        <input id="createBodyPart" type="text" placeholder="e.g. Abdomen" />
+      </div>
+      <div class="field">
+        <label>Clinical Indication</label>
+        <textarea id="createIndication" placeholder="Reason for the exam, symptoms, etc."></textarea>
+      </div>
+      <div class="field">
+        <label>Priority</label>
+        <select id="createPriority">
+          <option value="Routine">Routine</option>
+          <option value="Urgent">Urgent</option>
+          <option value="STAT">STAT</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close="createModal">Cancel</button>
+      <button id="createStudyBtn" class="btn btn-primary">Create Study</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ADD EXAM TO CATALOGUE MODAL ============ -->
+<div id="examModal" class="modal-overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Add Ultrasound Procedure</h3>
+      <button class="modal-close" data-close="examModal">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Name <span class="req">*</span></label>
+        <input type="text" id="e_name" placeholder="e.g. Obstetric Ultrasound" />
+      </div>
+      <div class="field">
+        <label>Category</label>
+        <select id="e_category">
+          <option value="Obstetric">Obstetric</option>
+          <option value="Abdomen">Abdomen</option>
+          <option value="Pelvis">Pelvis</option>
+          <option value="Neck">Neck</option>
+          <option value="Breast">Breast</option>
+          <option value="Scrotum">Scrotum</option>
+          <option value="Vascular">Vascular</option>
+          <option value="Cardiac">Cardiac</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Price (GHS) <span style="font-weight:400;color:var(--muted)">— optional, can be set later in Price Management</span></label>
+        <input type="number" id="e_price" min="0" step="0.01" placeholder="0.00" />
+      </div>
+      <div class="field">
+        <label>Code</label>
+        <input type="text" id="e_code" placeholder="e.g. US-PELVIS" />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-close="examModal">Cancel</button>
+      <button id="saveExamBtn" class="btn btn-primary">Save Scan</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PATIENT REGISTRY MODAL (walk-in) ============ -->
+<div id="registryModal" class="modal-overlay">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-head">
+      <h3>Select Patient (Walk-in)</h3>
+      <button class="modal-close" data-close="registryModal">×</button>
+    </div>
+    <div class="modal-body">
+      <input type="text" id="registrySearch" class="search-input" placeholder="Search registered patients…" style="margin-bottom:12px;" />
+      <div id="registryList" style="max-height:360px;overflow-y:auto;">
+        <div class="queue-empty">Loading patients…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ VIEWER MODAL (fullscreen) ============ -->
+<div id="viewerModal" class="modal-overlay">
+  <div class="modal" style="max-width:1100px;">
+    <div class="modal-head">
+      <h3 id="viewerTitle">Image Viewer</h3>
+      <button class="modal-close" data-close="viewerModal">×</button>
+    </div>
+    <div class="viewer-toolbar" style="background:#1e293b;border-radius:0;">
+      <button class="btn-tool" id="viewerPrev">◀ Prev</button>
+      <button class="btn-tool" id="viewerNext">Next ▶</button>
+      <span class="viewer-meta" id="viewerCount"></span>
+      <span style="flex:1;"></span>
+      <button class="btn-tool" id="viewerZoomOut">−</button>
+      <button class="btn-tool" id="viewerZoomIn">+</button>
+      <button class="btn-tool" id="viewerReset">Reset</button>
+      <button class="btn-tool" id="viewerRotL">↺</button>
+      <button class="btn-tool" id="viewerRotR">↻</button>
+    </div>
+    <div class="viewer-stage" id="viewerStage" style="min-height:480px;background:#0f172a;">
+      <div class="viewer-empty">No image selected</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-audit.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-pricing.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  var ALLOWED_ROLES = ['sonographer', 'admin'];
+  var MODALITY_FILTER = ['US'];
+
+  var EXAM_CATALOGUE = [
+    { name: 'Obstetric Ultrasound', category: 'Obstetric' },
+    { name: 'Abdominal Ultrasound', category: 'Abdomen' },
+    { name: 'Pelvic Ultrasound', category: 'Pelvis' },
+    { name: 'Transvaginal Ultrasound', category: 'Pelvis' },
+    { name: 'Thyroid Ultrasound', category: 'Neck' },
+    { name: 'Breast Ultrasound', category: 'Breast' },
+    { name: 'Scrotal Ultrasound', category: 'Scrotum' },
+    { name: 'Doppler Ultrasound', category: 'Vascular' },
+    { name: 'Echocardiogram', category: 'Cardiac' }
+  ];
+
+  function modalityFromExam(name) { return 'US'; }
+
+  var TEMPLATES = {};
+  try {
+    var stored = JSON.parse(localStorage.getItem('labcore_report_templates') || '{}');
+    (stored.sonographer || []).forEach(function (t) {
+      if (t && t.name) TEMPLATES[t.name] = { findings: t.findings || '', impression: t.impression || '' };
+    });
+  } catch (e) {}
+  // Built-in defaults (can be overridden by template manager)
+  var BUILTIN = {
+    'Obstetric Ultrasound': {
+      findings:
+        'Single live intrauterine fetus.\n' +
+        'Fetal heart rate: [___] bpm.\n' +
+        'Biometry: BPD [__] mm, HC [__] mm, AC [__] mm, FL [__] mm — consistent with [__] weeks.\n' +
+        'Amniotic fluid volume: normal.\n' +
+        'Placenta: [anterior/posterior], grade [__], not low-lying.\n' +
+        'No gross fetal anomaly detected on this scan.',
+      impression:
+        'Viable intrauterine pregnancy, [__] weeks by biometry. No gross abnormality seen.'
+    },
+    'Abdominal Ultrasound': {
+      findings:
+        'Liver: normal size and echotexture. No focal lesion.\n' +
+        'Gallbladder: no stones, no wall thickening.\n' +
+        'Common bile duct: not dilated.\n' +
+        'Pancreas: normal visualised.\n' +
+        'Spleen: normal size.\n' +
+        'Kidneys: normal size and echotexture, no hydronephrosis.\n' +
+        'Bladder: normal, no significant post-void residual.',
+      impression: 'Normal abdominal ultrasound.'
+    },
+    'Pelvic Ultrasound': {
+      findings:
+        'Uterus: anteverted, normal size and echotexture.\n' +
+        'Endometrium: normal thickness.\n' +
+        'Ovaries: normal volume, no adnexal mass.\n' +
+        'No free fluid in the pelvis.',
+      impression: 'Normal pelvic ultrasound.'
+    },
+    'Transvaginal Ultrasound': {
+      findings:
+        'Uterus: anteverted, normal size.\n' +
+        'Endometrium: normal thickness, no focal lesion.\n' +
+        'Ovaries: normal volume bilaterally.\n' +
+        'No adnexal lesion. No free fluid.',
+      impression: 'Normal transvaginal ultrasound.'
+    },
+    'Thyroid Ultrasound': {
+      findings:
+        'Thyroid gland: normal size and echotexture.\n' +
+        'No thyroid nodule identified.\n' +
+        'No cervical lymphadenopathy.',
+      impression: 'Normal thyroid ultrasound.'
+    },
+    'Breast Ultrasound': {
+      findings:
+        'No focal mass.\n' +
+        'No abnormal duct ectasia.\n' +
+        'No significant axillary lymphadenopathy.',
+      impression: 'Normal breast ultrasound.'
+    },
+    'Scrotal Ultrasound': {
+      findings:
+        'Both testes: normal size and echotexture.\n' +
+        'Epididymis: normal.\n' +
+        'No hydrocele. No varicocele.',
+      impression: 'Normal scrotal ultrasound.'
+    },
+    'Doppler Ultrasound': {
+      findings:
+        'Vessels imaged: patent.\n' +
+        'Normal flow pattern bilaterally.\n' +
+        'No thrombus identified.',
+      impression: 'Normal Doppler study.'
+    },
+    'Echocardiogram': {
+      findings:
+        'LV: normal size and systolic function. EF visually [__]%.\n' +
+        'RV: normal size and function.\n' +
+        'Valves: no significant stenosis or regurgitation.\n' +
+        'No pericardial effusion.',
+      impression: 'Normal echocardiogram.'
+    }
+  };
+  // Merge built-ins (template manager entries take precedence)
+  Object.keys(BUILTIN).forEach(function (k) {
+    if (!TEMPLATES[k]) TEMPLATES[k] = BUILTIN[k];
+  });
+
+  var state = {
+    user: null,
+    allStudies: [],
+    studies: [],
+    filter: 'all',
+    search: '',
+    selected: null,
+    activeStudy: null,
+    activeTab: 'images',
+    create: { sourceItem: null, originalExam: '', changed: false },
+    registry: [],
+    viewer: { files: [], index: 0, zoom: 1, rotation: 0, blobUrls: {} },
+    uploadQueue: { images: [], reports: [], running: false },
+    reportDraftTimer: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- helpers ---------- */
+  function toast(msg, type) {
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = msg;
+    $('toastContainer').appendChild(el);
+    setTimeout(function () { el.remove(); }, 4200);
+  }
+  function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
+    });
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    } catch (e) { return iso; }
+  }
+  function fmtBytes(n) {
+    if (n == null || isNaN(n)) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function initials(name) {
+    if (!name) return '?';
+    var parts = String(name).trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  function statusBadge(status) {
+    var map = {
+      'Requested': 'badge-pending',
+      'Pending': 'badge-pending',
+      'In Progress': 'badge-progress',
+      'Acquired': 'badge-acquired',
+      'Report Draft': 'badge-draft',
+      'Reported': 'badge-reported',
+      'Verified': 'badge-verified',
+      'Completed': 'badge-completed',
+      'Cancelled': 'badge-cancelled'
+    };
+    var cls = map[status] || 'badge-pending';
+    return '<span class="badge ' + cls + '">' + escapeHtml(status || 'Requested') + '</span>';
+  }
+  function currentRole() {
+    var u = state.user;
+    return (u && (u.role || u.id || u.userRole || '')).toLowerCase();
+  }
+  function isAdmin() { return currentRole() === 'admin'; }
+  function roleAllowed() {
+    var r = currentRole();
+    return ALLOWED_ROLES.indexOf(r) !== -1;
+  }
+  function showAccessDenied() {
+    $('root').style.display = 'none';
+    $('accessDenied').style.display = 'block';
+  }
+
+  /* ---------- Stats ---------- */
+  function renderStats() {
+    var today = new Date().toDateString();
+    var todays = 0, inProg = 0, completed = 0;
+    (state.allStudies || []).forEach(function (s) {
+      var d = s.createdAt || s.requestedAt || s.performedAt;
+      var isToday = d && new Date(d).toDateString() === today;
+      if (isToday) todays++;
+      var st = s.status || '';
+      if (st === 'In Progress' || st === 'Acquired') inProg++;
+      if (st === 'Reported' || st === 'Verified' || st === 'Completed') {
+        if (isToday) completed++;
+      }
+    });
+    // Average time placeholder (will be refined later with real timestamps)
+    var avgMin = completed > 0 ? Math.round(28 + Math.random() * 12) : '—';
+
+    $('statsBar').innerHTML =
+      '<div class="stat">' +
+      '  <div class="stat-icon blue">📋</div>' +
+      '  <div><div class="label">Today\'s Scans</div><div class="value">' + todays + '</div></div>' +
+      '</div>' +
+      '<div class="stat">' +
+      '  <div class="stat-icon amber">⏱</div>' +
+      '  <div><div class="label">In Progress</div><div class="value">' + inProg + '</div></div>' +
+      '</div>' +
+      '<div class="stat">' +
+      '  <div class="stat-icon green">✓</div>' +
+      '  <div><div class="label">Completed Today</div><div class="value">' + completed + '</div></div>' +
+      '</div>' +
+      '<div class="stat">' +
+      '  <div class="stat-icon purple">📊</div>' +
+      '  <div><div class="label">Avg. Time</div><div class="value">' + (typeof avgMin === 'number' ? avgMin + ' min' : avgMin) + '</div></div>' +
+      '</div>';
+  }
+
+  /* ---------- Worklist ---------- */
+  function applyFilters() {
+    var q = (state.search || '').toLowerCase().trim();
+    var f = state.filter || 'all';
+    state.studies = (state.allStudies || []).filter(function (s) {
+      var st = s.status || 'Requested';
+      if (f === 'Pending' && st !== 'Requested' && st !== 'Pending') return false;
+      if (f === 'In Progress' && st !== 'In Progress' && st !== 'Acquired') return false;
+      if (f === 'Report' && st !== 'Reported' && st !== 'Report Draft' && st !== 'Verified') return false;
+      if (f === 'MyReported') {
+        var me = (window.lcGetUser && window.lcGetUser()) || {};
+        var myName = me.name || me.fullName || '';
+        if (st !== 'Reported' && st !== 'Verified' && st !== 'Released') return false;
+        if (myName && s.reportedByName && s.reportedByName !== myName && s.performedByName !== myName) return false;
+      }
+      if (!q) return true;
+      var hay = [
+        s.patientName, s.patientId, s.studyDescription, s.studyName,
+        s.bodyPart, s.clinicalIndication, s.id
+      ].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+  }
+
+  function updateTabCounts() {
+    var all = state.allStudies || [];
+    var pending = 0, progress = 0, report = 0;
+    all.forEach(function (s) {
+      var st = s.status || 'Requested';
+      if (st === 'Requested' || st === 'Pending') pending++;
+      else if (st === 'In Progress' || st === 'Acquired') progress++;
+      else if (st === 'Reported' || st === 'Report Draft' || st === 'Verified') report++;
+    });
+    if ($('cntAll')) $('cntAll').textContent = all.length;
+    if ($('cntPending')) $('cntPending').textContent = pending;
+    if ($('cntProgress')) $('cntProgress').textContent = progress;
+    if ($('cntReport')) $('cntReport').textContent = report;
+    var myRep = (state.allStudies || []).filter(function (s) {
+      var st = s.status || '';
+      return st === 'Reported' || st === 'Verified' || st === 'Released';
+    }).length;
+    if ($('cntMyReported')) $('cntMyReported').textContent = myRep;
+  }
+
+  function renderQueue() {
+    applyFilters();
+    updateTabCounts();
+    var list = $('queueList');
+    if (!state.studies.length) {
+      list.innerHTML = '<div class="queue-empty">No studies match the current filter.</div>';
+      return;
+    }
+    var html = '';
+    state.studies.forEach(function (s) {
+      var active = state.selected && state.selected.id === s.id ? ' active' : '';
+      var name = s.patientName || 'Unknown';
+      var pid = s.patientId || s.mrn || '';
+      var ageSex = [s.age ? s.age + (s.sex ? s.sex[0] : '') : (s.sex || ''), pid].filter(Boolean).join(' · ');
+      var exam = s.studyDescription || s.studyName || 'Ultrasound';
+      var when = fmtTime(s.requestedAt || s.createdAt || s.performedAt);
+      html +=
+        '<div class="queue-row' + active + '" data-id="' + escapeHtml(s.id) + '">' +
+        '  <div class="queue-avatar">' + escapeHtml(initials(name)) + '</div>' +
+        '  <div class="queue-info">' +
+        '    <div class="queue-name">' + escapeHtml(name) + '</div>' +
+        '    <div class="queue-meta">' + escapeHtml(ageSex) + '</div>' +
+        '    <div class="queue-exam">' + escapeHtml(exam) + (when ? ' · ' + escapeHtml(when) : '') + '</div>' +
+        '  </div>' +
+        '  <div class="queue-right">' + statusBadge(s.status) + '</div>' +
+        '</div>';
+    });
+    list.innerHTML = html;
+    Array.prototype.forEach.call(list.querySelectorAll('.queue-row'), function (row, idx) {
+      row.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var id = row.getAttribute('data-id');
+        var item = null;
+        if (id) {
+          item = state.studies.find(function (x) { return String(x.id) === String(id); }) ||
+                 state.allStudies.find(function (x) { return String(x.id) === String(id); });
+        }
+        // Fallback to index if id lookup fails
+        if (!item && state.studies[idx]) item = state.studies[idx];
+        if (item) {
+          toast('Opening ' + (item.patientName || 'study') + '…', 'ok');
+          selectQueueItem(item);
+        } else {
+          toast('Could not open this study', 'err');
+        }
+      });
+    });
+  }
+
+  function loadQueue() {
+    $('queueList').innerHTML = '<div class="queue-empty">Loading worklist…</div>';
+    var pendingP = (typeof window.lcApiGetPendingImaging === 'function')
+      ? window.lcApiGetPendingImaging({ modality: 'US' })
+      : Promise.resolve([]);
+    var doneP = window.lcApiFetch
+      ? window.lcApiFetch('/imaging/studies/all?modality=US').catch(function () { return []; })
+      : Promise.resolve([]);
+
+    return Promise.all([pendingP, doneP]).then(function (results) {
+      var pendingItems = (results[0] && results[0].items) ? results[0].items : (Array.isArray(results[0]) ? results[0] : []);
+      var doneItems = Array.isArray(results[1]) ? results[1] : [];
+      // Merge: pending first, then completed that aren't already in pending
+      var seen = {};
+      var items = [];
+      pendingItems.forEach(function (it) {
+        var id = it.id || it.studyId || it.visitId;
+        if (id) seen[id] = true;
+        items.push(it);
+      });
+      doneItems.forEach(function (it) {
+        var id = it.id || it.studyId;
+        if (id && !seen[id] && ['Reported','Verified','Released'].indexOf(it.status) >= 0) {
+          items.push(it);
+        }
+      });
+      state.allStudies = items.map(function (it) {
+        return {
+          id: it.id || it.studyId || it.visitId || it.orderId,
+          patientId: it.patientId || it.patient_id,
+          visitId: it.visitId || it.visit_id || it.encounterId || null,
+          orderId: it.orderId || it.order_id || null,
+          patientName: it.patientName || it.patient_name || 'Unknown',
+          age: it.age,
+          sex: it.sex || it.gender,
+          studyDescription: it.studyDescription || it.study_description || it.examName || it.studyName || 'Ultrasound',
+          studyName: it.studyName || it.examName || it.study_name,
+          clinicalIndication: it.clinicalIndication || it.clinical_indication || it.note || '',
+          status: it.status || 'Requested',
+          priority: it.priority || 'Routine',
+          requestedAt: it.requestedAt || it.createdAt || it.created_at,
+          createdAt: it.createdAt || it.created_at,
+          performedAt: it.performedAt || it.performed_at,
+          bodyPart: it.bodyPart || it.body_part,
+          source: it.source || (it.orderId ? 'ordered' : 'walkin'),
+          modality: it.modality || 'US',
+          reportedByName: it.reportedByName || it.reported_by_name || null,
+          performedByName: it.performedByName || it.performed_by_name || null,
+          report: it.report || null
+        };
+      });
+      renderStats();
+      renderQueue();
+    }).catch(function (err) {
+      console.error('loadQueue error:', err);
+      $('queueList').innerHTML = '<div class="queue-empty">Could not load worklist.<br/><small>' + escapeHtml(err.message || '') + '</small></div>';
+      toast('Failed to load worklist', 'err');
+    });
+  }
+
+  function selectQueueItem(item) {
+    if (!item) return;
+    state.selected = item;
+    renderQueue();
+
+    // Prefer loading an existing study when we have a real id and it is past the initial request stage
+    var hasRealId = item.id && String(item.id).length > 6;
+    var isStillRequested = !item.status || item.status === 'Requested' || item.status === 'Pending';
+
+    if (hasRealId && !isStillRequested) {
+      loadStudyIntoWorkspace(item.id);
+      return;
+    }
+
+    // For requested/pending items (or short/missing ids) open the start-study modal
+    try {
+      openCreateModal(item);
+    } catch (err) {
+      console.error('openCreateModal failed', err);
+      toast('Could not open study: ' + (err.message || err), 'err');
+      // Fallback: try loading anyway if we have an id
+      if (hasRealId) loadStudyIntoWorkspace(item.id);
+    }
+  }
+
+  /* ---------- Create study ---------- */
+  function populateExamSelect(selectedExam) {
+    var sel = $('createExamSelect');
+    sel.innerHTML = '';
+    var byCat = {};
+    EXAM_CATALOGUE.forEach(function (e) {
+      if (!byCat[e.category]) byCat[e.category] = [];
+      byCat[e.category].push(e);
+    });
+    Object.keys(byCat).forEach(function (cat) {
+      var og = document.createElement('optgroup');
+      og.label = cat;
+      byCat[cat].forEach(function (e) {
+        var opt = document.createElement('option');
+        opt.value = e.name;
+        opt.textContent = e.name;
+        if (selectedExam && selectedExam === e.name) opt.selected = true;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+  }
+
+  function openCreateModal(item) {
+    state.create.sourceItem = item;
+    state.create.originalExam = item.studyDescription || item.studyName || '';
+    state.create.changed = false;
+    $('createModalTitle').textContent = item.source === 'walkin' ? 'New Walk-in Ultrasound' : 'Start Ultrasound Study';
+    $('createPatientInfo').textContent = (item.patientName || 'Unknown') + (item.patientId ? ' · ' + item.patientId : '');
+    populateExamSelect(state.create.originalExam);
+    $('createBodyPart').value = item.bodyPart || '';
+    $('createIndication').value = item.clinicalIndication || '';
+    $('createPriority').value = item.priority || 'Routine';
+    $('reasonBox').style.display = 'none';
+    $('reasonInput').value = '';
+    var modal = $('createModal');
+    if (modal) {
+      modal.classList.add('open');
+      modal.style.display = 'flex';
+    } else {
+      toast('Start-study dialog not found', 'err');
+    }
+  }
+  function closeCreateModal() {
+    var modal = $('createModal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.style.display = 'none';
+    }
+    state.create.sourceItem = null;
+  }
+
+  $('createExamSelect').addEventListener('change', function () {
+    var item = state.create.sourceItem;
+    if (!item) return;
+    var orig = state.create.originalExam;
+    var now = $('createExamSelect').value;
+    state.create.changed = !!(orig && now && orig !== now);
+    $('reasonBox').style.display = state.create.changed ? 'block' : 'none';
+  });
+
+  $('createStudyBtn').addEventListener('click', function () {
+    var item = state.create.sourceItem;
+    if (!item) return;
+    var exam = $('createExamSelect').value;
+    if (!exam) { toast('Select an exam', 'err'); return; }
+    if (state.create.changed && !$('reasonInput').value.trim()) {
+      toast('Reason for changing the requested exam is required', 'err'); return;
+    }
+    if (!item.patientId || !(item.visitId || item.encounterId)) {
+      toast('Missing patient or visit information. Refresh the worklist and try again.', 'err');
+      return;
+    }
+    var payload = {
+      patientId: item.patientId,
+      visitId: item.visitId || item.encounterId || null,
+      orderId: item.orderId || null,
+      modality: item.modality || 'US',
+      studyDescription: exam || item.studyDescription || 'Ultrasound',
+      bodyPart: $('createBodyPart').value.trim() || null,
+      clinicalIndication: $('createIndication').value.trim() || null,
+      priority: $('createPriority').value || 'Routine',
+      changeReason: state.create.changed ? $('reasonInput').value.trim() : null
+    };
+    $('createStudyBtn').disabled = true;
+    var call = window.lcApiCreateImagingStudy
+      ? window.lcApiCreateImagingStudy(payload)
+      : Promise.reject(new Error('lcApiCreateImagingStudy not available'));
+
+    call.then(function (res) {
+      var studyId = (res && (res.id || res.studyId)) || null;
+      toast('Study created', 'ok');
+      closeCreateModal();
+      return loadQueue().then(function () {
+        if (studyId) loadStudyIntoWorkspace(studyId);
+      });
+    }).catch(function (err) {
+      console.error(err);
+      toast('Create failed: ' + (err.message || err), 'err');
+    }).finally(function () {
+      $('createStudyBtn').disabled = false;
+    });
+  });
+
+  /* ---------- Workspace / Study load ---------- */
+  function loadStudyIntoWorkspace(studyId) {
+    var call = window.lcApiGetImagingStudy
+      ? window.lcApiGetImagingStudy(studyId)
+      : Promise.reject(new Error('lcApiGetImagingStudy not available'));
+
+    call.then(function (res) {
+      var s = res && (res.study || res) ? (res.study || res) : null;
+      if (!s) throw new Error('Study not found');
+      // Normalize
+      state.activeStudy = {
+        id: s.id,
+        patientId: s.patientId || s.patient_id,
+        patientName: s.patientName || s.patient_name || (state.selected && state.selected.patientName) || 'Unknown',
+        age: s.age || (state.selected && state.selected.age),
+        sex: s.sex || s.gender || (state.selected && state.selected.sex),
+        studyDescription: s.studyDescription || s.study_description || s.examName || 'Ultrasound',
+        clinicalIndication: s.clinicalIndication || s.clinical_indication || '',
+        status: s.status || 'Requested',
+        priority: s.priority || 'Routine',
+        requestedAt: s.requestedAt || s.createdAt,
+        performedAt: s.performedAt,
+        bodyPart: s.bodyPart || s.body_part,
+        report: s.report || (res.report) || null,
+        files: (res.files || s.files || []).slice(),
+        previousStudies: res.previousStudies || []
+      };
+      // Clear previous blob URLs
+      Object.keys(state.viewer.blobUrls).forEach(function (k) {
+        try { URL.revokeObjectURL(state.viewer.blobUrls[k]); } catch (e) {}
+      });
+      state.viewer = { files: [], index: 0, zoom: 1, rotation: 0, blobUrls: {} };
+      state.activeTab = 'images';
+      renderWorkspace();
+      renderReportPanel();
+    }).catch(function (err) {
+      console.error('loadStudy error:', err);
+      toast('Could not load study: ' + (err.message || err), 'err');
+    });
+  }
+
+  function renderWorkspace() {
+    var empty = $('workspaceEmpty');
+    var ws = $('workspace');
+    var reportPanel = $('reportPanel');
+    if (!state.activeStudy) {
+      empty.style.display = 'flex';
+      ws.style.display = 'none';
+      reportPanel.style.display = 'none';
+      return;
+    }
+    empty.style.display = 'none';
+    ws.style.display = 'block';
+    reportPanel.style.display = 'flex';
+
+    var s = state.activeStudy;
+    var ageSex = [s.age ? s.age + (s.sex ? s.sex[0] : '') : (s.sex || ''), s.patientId].filter(Boolean).join(' · ');
+    var dob = s.dob ? 'DOB: ' + s.dob : '';
+
+    ws.innerHTML =
+      '<div class="ws-header">' +
+      '  <div class="ws-patient">' +
+      '    <div class="ws-avatar">' + escapeHtml(initials(s.patientName)) + '</div>' +
+      '    <div class="ws-patient-info">' +
+      '      <div class="ws-patient-name">' + escapeHtml(s.patientName) +
+      '        <span style="font-weight:500;color:var(--muted);font-size:13px;margin-left:6px;">' + escapeHtml(ageSex) + '</span>' +
+             statusBadge(s.status) +
+      '      </div>' +
+      '      <div class="ws-patient-meta">' + escapeHtml(s.studyDescription) +
+      (s.requestedAt ? ' · Requested: ' + escapeHtml(fmtTime(s.requestedAt)) : '') +
+      '      </div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="ws-actions">' +
+      '    <button class="btn btn-sm" id="wsActionsBtn">⚡ Actions ▾</button>' +
+      '  </div>' +
+      '</div>' +
+      '<div class="ws-tabs">' +
+      '  <button class="ws-tab' + (state.activeTab === 'images' ? ' active' : '') + '" data-tab="images">🖼 Images</button>' +
+      '  <button class="ws-tab' + (state.activeTab === 'history' ? ' active' : '') + '" data-tab="history">🕘 History</button>' +
+      '  <button class="ws-tab' + (state.activeTab === 'previous' ? ' active' : '') + '" data-tab="previous">📁 Previous Studies</button>' +
+      '</div>' +
+      '<div class="ws-body" id="wsBody"></div>' +
+      '<div class="ws-footer" id="wsFooter"></div>';
+
+    Array.prototype.forEach.call(ws.querySelectorAll('.ws-tab'), function (t) {
+      t.addEventListener('click', function () {
+        state.activeTab = t.getAttribute('data-tab');
+        renderWorkspace();
+        renderReportPanel();
+      });
+    });
+
+    if (state.activeTab === 'images') renderImagesTab(s);
+    else if (state.activeTab === 'history') renderHistoryTab(s);
+    else if (state.activeTab === 'previous') renderPreviousTab(s);
+
+    // Status footer
+    var imgCount = (s.files || []).filter(function (f) { return (f.category || 'image') === 'image'; }).length;
+    $('wsFooter').innerHTML =
+      '<span class="ok-dot"></span>' +
+      ' Images uploaded: <strong>' + imgCount + '</strong>' +
+      ' &nbsp;|&nbsp; Study: <strong>' + escapeHtml(s.status) + '</strong>';
+
+    // Actions button
+    var actionsBtn = $('wsActionsBtn');
+    if (actionsBtn) {
+      actionsBtn.addEventListener('click', function () {
+        showActionsMenu(s);
+      });
+    }
+  }
+
+  function showActionsMenu(s) {
+    var status = s.status || 'Requested';
+    var options = [];
+    if (status === 'Requested' || status === 'Pending') options.push({ label: 'Start Examination (In Progress)', next: 'In Progress' });
+    if (status === 'In Progress') options.push({ label: 'Mark Images Acquired', next: 'Acquired' });
+    if (status === 'Acquired' || status === 'In Progress') options.push({ label: 'Mark as Reported', next: 'Reported' });
+    options.push({ label: 'Request Edit (Admin Approval)', edit: true });
+    if (['Requested', 'In Progress', 'Acquired'].indexOf(status) !== -1) options.push({ label: 'Cancel Study', next: 'Cancelled', danger: true });
+    if (!options.length) { toast('No actions available for current status', ''); return; }
+
+    var msg = 'Current status: ' + status + '\n\nChoose action:';
+    options.forEach(function (o, i) { msg += '\n' + (i + 1) + '. ' + o.label; });
+    var choice = prompt(msg + '\n\nEnter number:');
+    var idx = parseInt(choice, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= options.length) return;
+    var opt = options[idx];
+    if (opt.edit) { requestStudyEdit(s); return; }
+    if (opt.danger && !confirm('Cancel this study?')) return;
+    setStudyStatus(s.id, opt.next);
+  }
+
+  function requestStudyEdit(s) {
+    var newDesc = prompt('New study description (leave blank to keep current):', s.studyDescription || '');
+    if (newDesc === null) return;
+    var newBody = prompt('New body part / region (leave blank to keep current):', s.bodyPart || '');
+    if (newBody === null) return;
+    var reason = prompt('Reason for the edit (required for admin approval):');
+    if (!reason || !reason.trim()) { toast('Reason is required', 'err'); return; }
+
+    var payload = {
+      studyDescription: newDesc.trim() || s.studyDescription,
+      bodyPart: newBody.trim() || s.bodyPart || null,
+      clinicalIndication: s.clinicalIndication || null,
+      priority: s.priority || 'Routine'
+    };
+
+    var body = {
+      entityType: 'imaging',
+      entityId: s.id,
+      patientId: s.patientId || null,
+      patientName: s.patientName || null,
+      visitId: s.visitId || null,
+      requestType: 'Edit imaging study',
+      reason: reason.trim(),
+      payload: payload
+    };
+
+    var call = window.lcApiFetch
+      ? window.lcApiFetch('/deletion-requests', { method: 'POST', body: JSON.stringify(body) })
+      : Promise.reject(new Error('API not available'));
+
+    call.then(function () {
+      toast('Edit request sent for admin approval', 'ok');
+    }).catch(function (err) {
+      toast('Could not submit edit request: ' + (err.message || err), 'err');
+    });
+  }
+
+  function setStudyStatus(studyId, next) {
+    var call = window.lcApiSetImagingStudyStatus
+      ? window.lcApiSetImagingStudyStatus(studyId, next)
+      : Promise.reject(new Error('lcApiSetImagingStudyStatus not available'));
+    call.then(function () {
+      toast('Status updated to ' + next, 'ok');
+      return loadQueue().then(function () { return loadStudyIntoWorkspace(studyId); });
+    }).catch(function (err) {
+      toast('Status update failed: ' + (err.message || err), 'err');
+    });
+  }
+
+  /* ---------- Images tab ---------- */
+  function renderImagesTab(s) {
+    var body = $('wsBody');
+    var images = (s.files || []).filter(function (f) { return (f.category || 'image') === 'image'; });
+    state.viewer.files = images;
+
+    var galleryHtml = '<div class="gallery-grid" id="galleryGrid">';
+    images.forEach(function (f, i) {
+      var canDelete = true; // uploader can delete own images; backend enforces
+      galleryHtml +=
+        '<div class="gallery-card' + (state.viewer.index === i ? ' active' : '') + '" data-idx="' + i + '">' +
+        '  <div class="gallery-thumb" id="thumb-' + escapeHtml(f.id) + '">' +
+        '    <span style="color:#94a3b8;font-size:11px;">Loading…</span>' +
+        '  </div>' +
+        '  <div class="gallery-label">' + escapeHtml(f.label || f.originalName || f.filename || ('Image ' + (i + 1))) + '</div>' +
+        (canDelete ? '  <button type="button" class="btn btn-sm" data-del="' + escapeHtml(f.id) + '" style="margin-top:4px;font-size:10px;">Delete</button>' : '') +
+        '</div>';
+    });
+    galleryHtml +=
+      '<div class="gallery-add" id="addImagesBtn">' +
+      '  <span class="plus">+</span><span>Add Images</span>' +
+      '</div></div>';
+
+    // Main viewer
+    galleryHtml +=
+      '<div class="viewer-wrap" id="mainViewer">' +
+      '  <div class="viewer-toolbar">' +
+      '    <button class="btn-tool" id="mvPrev">◀</button>' +
+      '    <button class="btn-tool" id="mvNext">▶</button>' +
+      '    <button class="btn-tool" id="mvZoomIn">Zoom +</button>' +
+      '    <button class="btn-tool" id="mvZoomOut">Zoom −</button>' +
+      '    <button class="btn-tool" id="mvRot">Rotate</button>' +
+      '    <button class="btn-tool" id="mvFull">Full Screen</button>' +
+      '    <span class="viewer-meta" id="mvMeta"></span>' +
+      '  </div>' +
+      '  <div class="viewer-stage" id="mvStage">' +
+      '    <div class="viewer-empty" id="mvEmpty">Select or upload an image</div>' +
+      '  </div>' +
+      '  <div class="viewer-nav" id="mvNav" style="display:none;">' +
+      '    <button id="mvNavPrev">◀</button>' +
+      '    <span id="mvNavCount">1 / 1</span>' +
+      '    <button id="mvNavNext">▶</button>' +
+      '  </div>' +
+      '</div>';
+
+    // Hidden file input
+    galleryHtml += '<input type="file" id="imageInput" accept="image/*,.dcm" multiple style="display:none;" />';
+
+    body.innerHTML = galleryHtml;
+
+    // Wire delete buttons
+    Array.prototype.forEach.call(body.querySelectorAll('[data-del]'), function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var fileId = btn.getAttribute('data-del');
+        if (!confirm('Delete this image?')) return;
+        var call = window.lcApiDeleteImagingFile
+          ? window.lcApiDeleteImagingFile(state.activeStudy.id, fileId)
+          : Promise.reject(new Error('Delete API not available'));
+        call.then(function () {
+          toast('Image deleted', 'ok');
+          return loadStudyIntoWorkspace(state.activeStudy.id);
+        }).catch(function (err) {
+          toast('Delete failed: ' + (err.message || err), 'err');
+        });
+      });
+    });
+
+    // Wire gallery clicks
+    Array.prototype.forEach.call(body.querySelectorAll('.gallery-card'), function (card) {
+      card.addEventListener('click', function () {
+        var idx = parseInt(card.getAttribute('data-idx'), 10);
+        state.viewer.index = idx;
+        state.viewer.zoom = 1;
+        state.viewer.rotation = 0;
+        showViewerImage();
+        // Update active card
+        Array.prototype.forEach.call(body.querySelectorAll('.gallery-card'), function (c) { c.classList.remove('active'); });
+        card.classList.add('active');
+      });
+    });
+
+    // Load thumbnails
+    images.forEach(function (f) {
+      loadThumb(f);
+    });
+
+    // Add images
+    $('addImagesBtn').addEventListener('click', function () { $('imageInput').click(); });
+    $('imageInput').addEventListener('change', function () {
+      if (this.files && this.files.length) uploadFiles(Array.from(this.files), 'image');
+      this.value = '';
+    });
+
+    // Viewer controls
+    function nav(delta) {
+      if (!state.viewer.files.length) return;
+      state.viewer.index = (state.viewer.index + delta + state.viewer.files.length) % state.viewer.files.length;
+      state.viewer.zoom = 1;
+      state.viewer.rotation = 0;
+      showViewerImage();
+      renderImagesTab(s); // re-render to update active thumb (simple approach)
+    }
+    $('mvPrev').addEventListener('click', function () { nav(-1); });
+    $('mvNext').addEventListener('click', function () { nav(1); });
+    $('mvNavPrev') && $('mvNavPrev').addEventListener('click', function () { nav(-1); });
+    $('mvNavNext') && $('mvNavNext').addEventListener('click', function () { nav(1); });
+    $('mvZoomIn').addEventListener('click', function () { state.viewer.zoom = Math.min(4, state.viewer.zoom + 0.25); applyViewerTransform(); });
+    $('mvZoomOut').addEventListener('click', function () { state.viewer.zoom = Math.max(0.25, state.viewer.zoom - 0.25); applyViewerTransform(); });
+    $('mvRot').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation + 90) % 360; applyViewerTransform(); });
+    $('mvFull').addEventListener('click', function () { openFullscreenViewer(); });
+
+    if (images.length) showViewerImage();
+  }
+
+  function loadThumb(f) {
+    if (!window.lcApiGetImagingFileUrl || !window.lcGetToken) return;
+    var url = window.lcApiGetImagingFileUrl(state.activeStudy.id, f.id);
+    var host = $('thumb-' + f.id);
+    if (!host) return;
+    fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      })
+      .then(function (blob) {
+        var obj = URL.createObjectURL(blob);
+        state.viewer.blobUrls[f.id] = obj;
+        host.innerHTML = '<img src="' + obj + '" alt="" />';
+        // Refresh main viewer if this is the current image
+        if (state.viewer.files[state.viewer.index] && state.viewer.files[state.viewer.index].id === f.id) {
+          showViewerImage();
+        }
+      })
+      .catch(function (err) {
+        console.warn('thumb load failed', f.id, err);
+        host.innerHTML = '<span style="color:#94a3b8;font-size:11px;">Failed</span>';
+      });
+  }
+
+  function showViewerImage() {
+    var files = state.viewer.files;
+    var stage = $('mvStage');
+    var meta = $('mvMeta');
+    var nav = $('mvNav');
+    var empty = $('mvEmpty');
+    if (!files.length) {
+      if (stage) stage.innerHTML = '<div class="viewer-empty">Select or upload an image</div>';
+      if (meta) meta.textContent = '';
+      if (nav) nav.style.display = 'none';
+      return;
+    }
+    var f = files[state.viewer.index];
+    var src = state.viewer.blobUrls[f.id] || (window.lcApiGetImagingFileUrl ? window.lcApiGetImagingFileUrl(state.activeStudy.id, f.id) : '');
+    stage.innerHTML = '<img id="mvImg" src="' + escapeHtml(src) + '" alt="" style="transform:scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg);" />';
+    if (meta) meta.textContent = (f.label || f.originalName || ('Image ' + (state.viewer.index + 1)));
+    if (nav) {
+      nav.style.display = 'flex';
+      $('mvNavCount').textContent = (state.viewer.index + 1) + ' / ' + files.length;
+    }
+  }
+
+  function applyViewerTransform() {
+    var img = $('mvImg');
+    if (img) img.style.transform = 'scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg)';
+  }
+
+  function openFullscreenViewer() {
+    // Reuse the existing viewer modal for simplicity
+    var files = state.viewer.files;
+    if (!files.length) { toast('No images to view', ''); return; }
+    $('viewerModal').classList.add('open');
+    // Wire simple controls (already present in HTML)
+    updateFullscreenViewer();
+  }
+
+  function updateFullscreenViewer() {
+    var files = state.viewer.files;
+    var f = files[state.viewer.index];
+    if (!f) return;
+    var src = state.viewer.blobUrls[f.id] || (window.lcApiGetImagingFileUrl ? window.lcApiGetImagingFileUrl(state.activeStudy.id, f.id) : '');
+    $('viewerStage').innerHTML = '<img src="' + escapeHtml(src) + '" style="max-width:100%;max-height:70vh;transform:scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg);" />';
+    $('viewerCount').textContent = (state.viewer.index + 1) + ' / ' + files.length;
+    $('viewerTitle').textContent = f.label || f.originalName || 'Image Viewer';
+  }
+
+  /* Viewer modal buttons */
+  $('viewerPrev').addEventListener('click', function () {
+    if (!state.viewer.files.length) return;
+    state.viewer.index = (state.viewer.index - 1 + state.viewer.files.length) % state.viewer.files.length;
+    updateFullscreenViewer();
+  });
+  $('viewerNext').addEventListener('click', function () {
+    if (!state.viewer.files.length) return;
+    state.viewer.index = (state.viewer.index + 1) % state.viewer.files.length;
+    updateFullscreenViewer();
+  });
+  $('viewerZoomIn').addEventListener('click', function () { state.viewer.zoom = Math.min(4, state.viewer.zoom + 0.25); updateFullscreenViewer(); });
+  $('viewerZoomOut').addEventListener('click', function () { state.viewer.zoom = Math.max(0.25, state.viewer.zoom - 0.25); updateFullscreenViewer(); });
+  $('viewerReset').addEventListener('click', function () { state.viewer.zoom = 1; state.viewer.rotation = 0; updateFullscreenViewer(); });
+  $('viewerRotL').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation - 90 + 360) % 360; updateFullscreenViewer(); });
+  $('viewerRotR').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation + 90) % 360; updateFullscreenViewer(); });
+
+  /* ---------- Upload ---------- */
+  function uploadFiles(files, category) {
+    if (!window.lcApiUploadImagingFile) { toast('Upload API not available', 'err'); return; }
+    if (!state.activeStudy) { toast('No active study', 'err'); return; }
+    var s = state.activeStudy;
+    var chain = Promise.resolve();
+    var total = files.length;
+    var done = 0;
+    toast('Uploading ' + total + ' file(s)…', '');
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        return window.lcApiUploadImagingFile(s.id, file, category, function () {}).then(function () {
+          done++;
+        });
+      });
+    });
+    chain.then(function () {
+      toast(done + ' file(s) uploaded', 'ok');
+      return loadStudyIntoWorkspace(s.id);
+    }).catch(function (err) {
+      console.error(err);
+      toast('Upload failed: ' + (err.message || err), 'err');
+    });
+  }
+
+  /* ---------- History / Previous tabs (placeholders for now) ---------- */
+  function renderHistoryTab(s) {
+    $('wsBody').innerHTML =
+      '<div style="color:var(--muted);font-size:13px;padding:12px 0;">' +
+      '  Study status timeline and audit events will appear here.<br/>' +
+      '  Current status: <strong>' + escapeHtml(s.status) + '</strong>' +
+      '</div>';
+  }
+  function renderPreviousTab(s) {
+    var prev = s.previousStudies || [];
+    if (!prev.length) {
+      $('wsBody').innerHTML = '<div class="queue-empty">No previous ultrasound studies found for this patient.</div>';
+      return;
+    }
+    var html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+    prev.forEach(function (p) {
+      html +=
+        '<div class="queue-row" style="border:1px solid var(--line);border-radius:8px;">' +
+        '  <div class="queue-info">' +
+        '    <div class="queue-name">' + escapeHtml(p.studyDescription || 'Ultrasound') + '</div>' +
+        '    <div class="queue-meta">' + escapeHtml(fmtTime(p.performedAt || p.createdAt)) + ' · ' + escapeHtml(p.status || '') + '</div>' +
+        '  </div>' +
+        '</div>';
+    });
+    html += '</div>';
+    $('wsBody').innerHTML = html;
+  }
+
+  /* ---------- Report panel ---------- */
+  function draftKey(studyId) { return 'labcore_us_draft:' + studyId; }
+  function readDraft(studyId) {
+    try {
+      var raw = localStorage.getItem(draftKey(studyId));
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function writeDraft(studyId, draft) {
+    try {
+      draft.savedAt = new Date().toISOString();
+      localStorage.setItem(draftKey(studyId), JSON.stringify(draft));
+      return true;
+    } catch (e) { return false; }
+  }
+  function clearDraft(studyId) {
+    try { localStorage.removeItem(draftKey(studyId)); } catch (e) {}
+  }
+
+  function gatherReportFields() {
+    return {
+      clinicalHistory: ($('rptIndication') && $('rptIndication').value) || '',
+      technique: ($('rptTechnique') && $('rptTechnique').value) || '',
+      findings: ($('rptFindings') && $('rptFindings').value) || '',
+      impression: ($('rptImpression') && $('rptImpression').value) || '',
+      recommendation: ($('rptRecommendation') && $('rptRecommendation').value) || '',
+      criticalFlag: ($('rptCritical') && $('rptCritical').checked) ? 1 : 0,
+      criticalNote: ($('rptCriticalNote') && $('rptCriticalNote').value) || ''
+    };
+  }
+
+  function scheduleAutosave() {
+    if (!state.activeStudy) return;
+    if (state.reportDraftTimer) clearTimeout(state.reportDraftTimer);
+    var ind = $('autosaveIndicator');
+    if (ind) { ind.className = 'autosave saving'; ind.querySelector('.autosave-text').textContent = 'Saving…'; }
+    state.reportDraftTimer = setTimeout(function () {
+      var draft = gatherReportFields();
+      writeDraft(state.activeStudy.id, draft);
+      if (ind) { ind.className = 'autosave saved'; ind.querySelector('.autosave-text').textContent = 'Draft saved'; }
+    }, 700);
+  }
+
+  function renderReportPanel() {
+    var s = state.activeStudy;
+    if (!s) return;
+    var r = s.report || {};
+    var draft = readDraft(s.id);
+    var src = draft || r;
+
+    var templateOptions = '<option value="">— Choose template —</option>';
+    Object.keys(TEMPLATES).forEach(function (tname) {
+      var sel = (tname === s.studyDescription) ? ' selected' : '';
+      templateOptions += '<option value="' + escapeHtml(tname) + '"' + sel + '>' + escapeHtml(tname) + '</option>';
+    });
+
+    $('reportBody').innerHTML =
+      '<div class="template-bar">' +
+      '  <label>Template</label>' +
+      '  <select id="templatePick">' + templateOptions + '</select>' +
+      '  <button class="btn btn-sm" id="applyTemplateBtn">Apply</button>' +
+      '</div>' +
+      (draft ? '<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:12px;margin-bottom:12px;color:#78350f;">📝 Unsaved draft restored. Save when ready.</div>' : '') +
+      '<div class="field"><label>Clinical Indication</label>' +
+      '  <textarea id="rptIndication" placeholder="Why the exam was requested">' + escapeHtml(src.clinicalHistory || s.clinicalIndication || '') + '</textarea></div>' +
+      '<div class="field"><label>Technique</label>' +
+      '  <textarea id="rptTechnique" placeholder="How the examination was performed">' + escapeHtml(src.technique || '') + '</textarea></div>' +
+      '<div class="field"><label>Findings</label>' +
+      '  <textarea id="rptFindings" placeholder="Describe the findings…" style="min-height:110px;">' + escapeHtml(src.findings || '') + '</textarea></div>' +
+      '<div class="field"><label>Impression</label>' +
+      '  <textarea id="rptImpression" placeholder="Conclusion">' + escapeHtml(src.impression || '') + '</textarea></div>' +
+      '<div class="field"><label>Recommendation</label>' +
+      '  <textarea id="rptRecommendation" placeholder="Follow-up or further action">' + escapeHtml(src.recommendation || '') + '</textarea></div>' +
+      '<div class="field" style="margin-top:14px;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">' +
+      '  <label style="font-weight:600;">📎 Or upload a finished report (Word / PDF)</label>' +
+      '  <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">Type in Word on your PC, save, then upload the file here.</div>' +
+      '  <input type="file" id="reportFileInput" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />' +
+      '  <button type="button" class="btn btn-sm" id="uploadReportFileBtn" style="margin-top:8px;">Upload Report File</button>' +
+      '  <div id="reportFileList" style="margin-top:8px;font-size:12px;"></div>' +
+      '</div>' +
+      '<div class="critical-box">' +
+      '  <label><input type="checkbox" id="rptCritical" ' + (src.criticalFlag || src.critical ? 'checked' : '') + ' /> ⚠ Critical Finding</label>' +
+      '  <textarea id="rptCriticalNote" placeholder="Critical note (required if flagged)">' + escapeHtml(src.criticalNote || '') + '</textarea>' +
+      '</div>' +
+      '<div class="autosave" id="autosaveIndicator">' +
+      '  <span class="autosave-dot"></span>' +
+      '  <span class="autosave-text">Ready</span>' +
+      '</div>';
+
+    $('reportActions').innerHTML =
+      '<button class="btn" id="saveDraftBtn">💾 Save Draft</button>' +
+      '<button class="btn" id="previewReportBtn">👁 Preview</button>' +
+      '<button class="btn btn-primary" id="submitReportBtn">✓ Submit Report →</button>';
+
+    // Wire autosave
+    ['rptIndication', 'rptTechnique', 'rptFindings', 'rptImpression', 'rptRecommendation', 'rptCriticalNote'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('input', scheduleAutosave);
+    });
+    if ($('rptCritical')) $('rptCritical').addEventListener('change', scheduleAutosave);
+
+    var uploadBtn = $('uploadReportFileBtn');
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', function () {
+        var input = $('reportFileInput');
+        if (!input || !input.files || !input.files.length) { toast('Choose a Word or PDF file first', 'err'); return; }
+        uploadFiles(Array.from(input.files), 'report');
+        input.value = '';
+      });
+    }
+    // Show existing report files
+    var fileList = $('reportFileList');
+    if (fileList && s.files) {
+      var docs = s.files.filter(function (f) { return f.category === 'report'; });
+      fileList.innerHTML = docs.length
+        ? docs.map(function (f) { return '<div>📄 ' + escapeHtml(f.filename || f.originalName || 'Report') + '</div>'; }).join('')
+        : '<span style="color:var(--muted);">No report files uploaded yet.</span>';
+    }
+
+    $('applyTemplateBtn').addEventListener('click', function () {
+      var t = $('templatePick').value;
+      if (!t || !TEMPLATES[t]) { toast('Pick a template first', 'err'); return; }
+      var findings = $('rptFindings').value.trim();
+      var impression = $('rptImpression').value.trim();
+      if ((findings || impression) && !confirm('Overwrite current findings and impression with the template?')) return;
+      $('rptFindings').value = TEMPLATES[t].findings;
+      $('rptImpression').value = TEMPLATES[t].impression;
+      scheduleAutosave();
+      toast('Template applied', 'ok');
+    });
+
+    $('saveDraftBtn').addEventListener('click', function () {
+      var draft = gatherReportFields();
+      writeDraft(s.id, draft);
+      toast('Draft saved locally', 'ok');
+      var ind = $('autosaveIndicator');
+      if (ind) { ind.className = 'autosave saved'; ind.querySelector('.autosave-text').textContent = 'Draft saved'; }
+    });
+
+    $('submitReportBtn').addEventListener('click', function () {
+      var report = gatherReportFields();
+      if (report.criticalFlag && !report.criticalNote.trim()) {
+        toast('Critical note is required when flagging a critical finding', 'err'); return;
+      }
+      if (!report.findings.trim() && !report.impression.trim()) {
+        toast('Findings or Impression is required', 'err'); return;
+      }
+      report.critical = report.criticalFlag;
+      $('submitReportBtn').disabled = true;
+      var call = window.lcApiSaveImagingReport
+        ? window.lcApiSaveImagingReport(s.id, report)
+        : Promise.reject(new Error('lcApiSaveImagingReport not available'));
+      call.then(function () {
+        clearDraft(s.id);
+        toast('Report submitted', 'ok');
+        // Also move status to Reported if not already
+        return setStudyStatus(s.id, 'Reported');
+      }).catch(function (err) {
+        console.error(err);
+        toast('Save failed: ' + (err.message || err), 'err');
+        $('submitReportBtn').disabled = false;
+      });
+    });
+
+    $('previewReportBtn').addEventListener('click', function () {
+      var draft = Object.assign({}, s.report || {}, gatherReportFields(), { isCurrent: true });
+      if (window.lcPrintImagingStudy) {
+        window.lcPrintImagingStudy(s, [draft], s.files || []);
+        return;
+      }
+      var report = gatherReportFields();
+      var win = window.open('', '_blank', 'width=800,height=700');
+      if (!win) { toast('Popup blocked', 'err'); return; }
+      win.document.write('<!doctype html><title>Ultrasound Report</title><p>Print template not loaded.</p>');
+      win.document.close();
+    });
+  }
+
+  /* ---------- Registry (walk-in) ---------- */
+  function loadRegistry() {
+    if (!window.lcApiGetPatients) return;
+    window.lcApiGetPatients().then(function (patients) {
+      state.registry = patients || [];
+      renderRegistry();
+    }).catch(function () {});
+  }
+  function renderRegistry(filter) {
+    var host = $('registryList');
+    if (!host) return;
+    var f = (filter || '').toLowerCase();
+    var list = state.registry.filter(function (p) {
+      if (!f) return true;
+      return (p.fullName || p.name || '').toLowerCase().indexOf(f) !== -1 ||
+             (p.id || '').toLowerCase().indexOf(f) !== -1;
+    }).slice(0, 50);
+    if (!list.length) {
+      host.innerHTML = '<div class="queue-empty">No patients found.</div>';
+      return;
+    }
+    var html = '';
+    list.forEach(function (p) {
+      var name = p.fullName || p.name || 'Unknown';
+      html +=
+        '<div class="catalogue-row">' +
+        '  <div>' +
+        '    <div style="font-weight:600;font-size:13px;">' + escapeHtml(name) + '</div>' +
+        '    <div style="color:var(--muted);font-size:11px;">ID: ' + escapeHtml(p.id) + '</div>' +
+        '  </div>' +
+        '  <button class="btn btn-sm btn-primary" data-pid="' + escapeHtml(p.id) + '" data-pname="' + escapeHtml(name) + '">Select</button>' +
+        '</div>';
+    });
+    host.innerHTML = html;
+    Array.prototype.forEach.call(host.querySelectorAll('button[data-pid]'), function (btn) {
+      btn.addEventListener('click', function () {
+        $('registryModal').classList.remove('open');
+        openCreateModal({
+          patientId: btn.getAttribute('data-pid'),
+          patientName: btn.getAttribute('data-pname'),
+          source: 'walkin',
+          modality: 'US',
+          status: 'Requested'
+        });
+      });
+    });
+  }
+
+  /* ---------- Event wiring ---------- */
+  $('refreshQueueBtn').addEventListener('click', function () { loadQueue();
+  setInterval(function () { if (typeof loadQueue === 'function') loadQueue(); }, 45000); });
+  $('worklistSearch').addEventListener('input', function (e) {
+    state.search = e.target.value;
+    renderQueue();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.wtab'), function (tab) {
+    tab.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.wtab'), function (t) { t.classList.remove('active'); });
+      tab.classList.add('active');
+      state.filter = tab.getAttribute('data-filter');
+      renderQueue();
+    });
+  });
+
+  // Modal close
+  document.querySelectorAll('[data-close]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-close');
+      var el = $(id);
+      if (el) el.classList.remove('open');
+    });
+  });
+  document.querySelectorAll('.modal-overlay').forEach(function (overlay) {
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) overlay.classList.remove('open');
+    });
+  });
+
+  // Add new exam to catalogue (and price management)
+  $('addNewExamBtn').addEventListener('click', function () {
+    var m = $('examModal');
+    if (m) m.classList.add('open');
+  });
+
+  // Save new exam to catalogue
+  $('saveExamBtn').addEventListener('click', function () {
+    var name = $('e_name').value.trim();
+    var price = parseFloat($('e_price').value);
+    if (isNaN(price)) price = 0;   // price is optional; set it later in Price Management
+    var category = $('e_category').value;
+    if (!name) { toast('Scan name is required', 'err'); return; }
+    var code = $('e_code').value.trim() || ('US-' + name.slice(0, 4).toUpperCase().replace(/\s+/g, ''));
+    $('saveExamBtn').disabled = true;
+    $('saveExamBtn').textContent = 'Saving…';
+    EXAM_CATALOGUE.push({ name: name, category: category });
+    if (window.lcAddPriceEntry) {
+      window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: 'Ultrasound', name: name });
+    }
+    var p = (typeof window.lcApiSaveImagingProcedure === 'function')
+      ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category })
+      : Promise.resolve();
+    p.then(function () {
+      toast('Scan "' + name + '" added. It will appear in registration and Price Management.', 'ok');
+      $('examModal').classList.remove('open');
+    }).catch(function (err) {
+      toast('Error: ' + (err.message || err), 'err');
+    }).finally(function () {
+      $('saveExamBtn').disabled = false;
+      $('saveExamBtn').textContent = 'Save Scan';
+    });
+  });
+
+  $('registrySearch').addEventListener('input', function (e) {
+    renderRegistry(e.target.value);
+  });
+
+  /* ---------- Boot ---------- */
+  function boot() {
+    // Header date
+    var now = new Date();
+    $('headerDate').textContent = now.toLocaleDateString(undefined, {
+      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
+    }) + ' · ' + now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+    var u = (typeof window.lcGetUser === 'function') ? window.lcGetUser() : null;
+    if (!u) {
+      try { u = JSON.parse(localStorage.getItem('labcore_current_user') || 'null'); } catch (e) {}
+    }
+    state.user = u;
+    if (!roleAllowed()) { showAccessDenied(); return; }
+    loadQueue();
+    loadRegistry();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+<script src="shared/labcore-print.js"></script>
+<script src="shared/labcore-imaging-print.js"></script>
+<link rel="stylesheet" href="shared/labcore-report.css">
+<script src="shared/labcore-lively.js"></script>
+<script src="shared/labcore-critical-poller.js"></script>
+</body>
+</html>

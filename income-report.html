@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Income Report — LabCore Diagnostic</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .main { margin-left:240px; padding:24px; min-height:100vh; }
+  @media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:20px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+  .toolbar select, .toolbar button { padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:#fff; font-size:13px; cursor:pointer; }
+  .toolbar button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .card .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .card .value { font-size:24px; font-weight:700; margin-top:4px; }
+  .card .count { font-size:12px; color:var(--muted); margin-top:2px; }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .section h2 { margin:0 0 12px; font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .bar-row { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  .bar-label { width:100px; flex-shrink:0; }
+  .bar-track { flex:1; height:22px; background:#f0eeeb; border-radius:4px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:4px; display:flex; align-items:center; padding-left:6px; color:#fff; font-size:11px; font-weight:600; min-width:2px; }
+  .lab { background:var(--lab); } .rad { background:var(--rad); } .sono { background:var(--sono); }
+  .week-chart { display:flex; align-items:flex-end; gap:8px; height:180px; padding-top:8px; }
+  .week-col { flex:1; display:flex; flex-direction:column; align-items:center; height:100%; }
+  .week-bars { flex:1; width:100%; display:flex; align-items:flex-end; gap:2px; }
+  .week-bars .seg { flex:1; border-radius:3px 3px 0 0; min-height:2px; }
+  .week-label { font-size:11px; color:var(--muted); margin-top:4px; }
+  .legend { display:flex; gap:14px; font-size:12px; margin-top:8px; }
+  .legend span { display:flex; align-items:center; gap:4px; }
+  .dot { width:10px; height:10px; border-radius:2px; }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <h1>Income Report</h1>
+  <div class="sub">Daily and weekly totals for Laboratory, Radiography and Sonography</div>
+
+  <div id="dataStatus" style="font-size:12px;color:#6b6864;margin-bottom:8px;"></div>
+  <div class="toolbar">
+    <select id="rangeSelect" onchange="toggleCustom(); render()">
+      <option value="today">Today</option>
+      <option value="week" selected>This week</option>
+      <option value="last7">Last 7 days</option>
+      <option value="month">This month</option>
+      <option value="custom">Custom dates</option>
+    </select>
+    <span id="customRange" style="display:none">
+      <input type="date" id="fromDate" onchange="render()">
+      <input type="date" id="toDate" onchange="render()">
+    </span>
+    <button onclick="render()">Refresh</button>
+    <button class="primary" onclick="exportExcel()">Export Excel (CSV)</button>
+    <div class="toolbar" style="margin-top:8px">
+      <button onclick="exportSection('summary')">Export Summary</button>
+      <button onclick="exportSection('services')">Export by Service</button>
+      <button onclick="exportSection('daily')">Export Daily Detail</button>
+      <button onclick="exportSection('commissions')">Export Commissions</button>
+    </div>
+    <button onclick="exportCommission('csv')">Commission Excel</button>
+    <button onclick="exportCommission('doc')">Commission Word</button>
+    <button onclick="exportCommission('pdf')">Commission PDF</button>
+    <button onclick="window.print()">Print</button>
+  </div>
+
+  <div class="cards" id="summaryCards"></div>
+
+  <div class="section">
+    <h2>Income by service</h2>
+    <div id="serviceBars"></div>
+  </div>
+
+  <div class="section">
+    <h2 id="weekTitle">Weekly breakdown</h2>
+    <div class="week-chart" id="weekChart"></div>
+    <div class="legend">
+      <span><i class="dot lab"></i> Laboratory</span>
+      <span><i class="dot rad"></i> Radiography</span>
+      <span><i class="dot sono"></i> Sonography</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Doctor commissions</h2>
+    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Based on labs/exams each doctor requested × their commission %</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Doctor</th>
+          <th>Phone</th>
+          <th class="num">Cases</th>
+          <th class="num">Total brought</th>
+          <th class="num">Commission %</th>
+          <th class="num">Commission due</th>
+        </tr>
+      </thead>
+      <tbody id="doctorBody"></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <h2>Commission calculator</h2>
+    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Set a commission % for Laboratory, Radiography and Sonography. Doctor commission is calculated from the tests they sent in each service.</div>
+    <div class="cards" id="discountCards"></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px">
+      <label>Lab commission % <input id="commLab" type="number" min="0" max="100" step="0.5" value="0" style="width:70px" oninput="saveCommissions(); render()"></label>
+      <label>Radiography commission % <input id="commRad" type="number" min="0" max="100" step="0.5" value="0" style="width:70px" oninput="saveCommissions(); render()"></label>
+      <label>Sonography commission % <input id="commSono" type="number" min="0" max="100" step="0.5" value="0" style="width:70px" oninput="saveCommissions(); render()"></label>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Doctor performance</h2>
+    <div class="sub" style="margin-bottom:8px;color:#6b6864;font-size:12px">Amount brought in the selected period (walk-in has no referring doctor)</div>
+    <div id="doctorChart"></div>
+  </div>
+
+  <div class="section">
+    <h2>Doctors and tests brought</h2>
+    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Every referring doctor, the tests/exams they sent, and the prices</div>
+    <div id="doctorDetail"></div>
+  </div>
+
+  <div class="section">
+    <h2>Mark commission paid</h2>
+    <div class="sub" style="margin-bottom:8px;color:#6b6864;font-size:12px">Record when you pay a doctor. History is kept.</div>
+    <div id="payoutBox"></div>
+    <h3 style="font-size:14px;margin-top:16px">Payout history</h3>
+    <table><thead><tr><th>Date</th><th>Doctor</th><th class="num">Amount</th><th>Note</th></tr></thead><tbody id="payoutHistory"></tbody></table>
+  </div>
+
+  <div class="section">
+    <h2>Daily detail</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th class="num">Lab count</th>
+          <th class="num">Lab amount</th>
+          <th class="num">X-ray count</th>
+          <th class="num">X-ray amount</th>
+          <th class="num">Sono count</th>
+          <th class="num">Sono amount</th>
+          <th class="num">Total</th>
+        </tr>
+      </thead>
+      <tbody id="dailyBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+var _patientsCache = null;
+function loadPatients() {
+  if (_patientsCache) return _patientsCache;
+  try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+  catch (e) { return []; }
+}
+async function loadPatientsAsync() {
+  if (window.lcApiGetPatients && window.lcApiReady && window.lcApiReady()) {
+    try {
+      var list = await window.lcApiGetPatients();
+      if (Array.isArray(list) && list.length) {
+        _patientsCache = list;
+        return list;
+      }
+    } catch (e) { console.warn('API patients failed', e); }
+  }
+  return loadPatients();
+}
+
+function startOfDay(d) { var x = new Date(d); x.setHours(0,0,0,0); return x; }
+function endOfDay(d) { var x = new Date(d); x.setHours(23,59,59,999); return x; }
+function startOfWeek(d) {
+  var day = d.getDay();
+  var diff = day === 0 ? -6 : 1 - day;
+  var mon = new Date(d);
+  mon.setDate(d.getDate() + diff);
+  mon.setHours(0,0,0,0);
+  return mon;
+}
+function endOfWeek(d) { var mon = startOfWeek(d); var sun = new Date(mon); sun.setDate(mon.getDate()+6); sun.setHours(23,59,59,999); return sun; }
+function startOfMonth(d) { var x = new Date(d); x.setDate(1); x.setHours(0,0,0,0); return x; }
+function endOfMonth(d) { var x = new Date(d); x.setMonth(x.getMonth()+1, 0); x.setHours(23,59,59,999); return x; }
+
+function toggleCustom() {
+  var on = document.getElementById('rangeSelect').value === 'custom';
+  document.getElementById('customRange').style.display = on ? 'inline-flex' : 'none';
+}
+function getRange() {
+  var now = new Date();
+  var sel = document.getElementById('rangeSelect').value;
+  if (sel === 'custom') {
+    var from = document.getElementById('fromDate').value;
+    var to = document.getElementById('toDate').value;
+    var f = from ? new Date(from) : startOfDay(now);
+    var t = to ? new Date(to) : endOfDay(now);
+    return { from: startOfDay(f), to: endOfDay(t), label: (from || 'start') + ' to ' + (to || 'today') };
+  }
+  if (sel === 'today') return { from: startOfDay(now), to: endOfDay(now), label: 'Today' };
+  if (sel === 'last7') { var f2 = new Date(now); f2.setDate(f2.getDate()-6); return { from: startOfDay(f2), to: endOfDay(now), label: 'Last 7 days' }; }
+  if (sel === 'month') return { from: startOfMonth(now), to: endOfMonth(now), label: 'This month' };
+  return { from: startOfWeek(now), to: endOfWeek(now), label: 'This week' };
+}
+
+function serviceKey(s) {
+  s = (s || '').toLowerCase();
+  if (s.indexOf('lab') >= 0) return 'lab';
+  if (s.indexOf('radio') >= 0 || s.indexOf('x-ray') >= 0 || s.indexOf('xray') >= 0) return 'rad';
+  if (s.indexOf('sono') >= 0 || s.indexOf('ultra') >= 0) return 'sono';
+  return 'other';
+}
+
+function encounterAmount(enc) {
+  var total = 0;
+  (enc.billing || []).forEach(function (b) {
+    var amt = Number(b.amount) || 0;
+    if (amt === 0 && window.lcResolvePrice && b.item) {
+      amt = window.lcResolvePrice(b.item) || 0;
+    }
+    total += amt;
+  });
+  if (total === 0 && enc.totalAmount) total = Number(enc.totalAmount) || 0;
+  return total;
+}
+
+async function collect(range) {
+  var patients = await loadPatientsAsync();
+  var daily = {};
+  var totals = { lab: { count:0, amount:0 }, rad: { count:0, amount:0 }, sono: { count:0, amount:0 }, other: { count:0, amount:0 } };
+
+  function ensure(day) {
+    if (!daily[day]) daily[day] = { lab:{count:0,amount:0}, rad:{count:0,amount:0}, sono:{count:0,amount:0}, other:{count:0,amount:0} };
+    return daily[day];
+  }
+
+  patients.forEach(function (p) {
+    (p.encounters || []).forEach(function (enc) {
+      if (enc.deleted_at) return;
+      var dt = enc.date || enc.created_at || enc.createdAt;
+      if (!dt) return;
+      var t = new Date(dt).getTime();
+      if (isNaN(t) || t < range.from.getTime() || t > range.to.getTime()) return;
+      var day = dt.slice(0, 10);
+      var key = serviceKey(enc.service);
+      var amt = encounterAmount(enc);
+      var bucket = ensure(day);
+      bucket[key].count += 1;
+      bucket[key].amount += amt;
+      totals[key].count += 1;
+      totals[key].amount += amt;
+    });
+  });
+
+  var rates = {};
+  try { rates = JSON.parse(localStorage.getItem('labcore_service_commission') || '{}'); } catch (e) {}
+  function rateFor(key) {
+    if (key === 'lab') return Number(rates.lab) || 0;
+    if (key === 'rad') return Number(rates.rad) || 0;
+    if (key === 'sono') return Number(rates.sono) || 0;
+    return 0;
+  }
+  var doctors = {};
+  try { doctors = JSON.parse(localStorage.getItem('labcore_referring_doctors') || '[]'); } catch (e) {}
+  var byDoctor = {};
+  var walkIn = { count: 0, amount: 0 };
+  patients.forEach(function (p) {
+    (p.encounters || []).forEach(function (enc) {
+      if (enc.deleted_at) return;
+      var dt = enc.date || enc.created_at || enc.createdAt;
+      if (!dt) return;
+      var ts = new Date(dt).getTime();
+      if (isNaN(ts) || ts < range.from.getTime() || ts > range.to.getTime()) return;
+      var amt = encounterAmount(enc);
+      var key = serviceKey(enc.service);
+      var pct = rateFor(key);
+      var due = amt * (pct / 100);
+      if (!enc.referringDoctorId) {
+        walkIn.count += 1;
+        walkIn.amount += amt;
+        // Still count the money in the service totals and daily graph
+        if (!totals[key]) totals[key] = { count: 0, amount: 0 };
+        totals[key].count += 1;
+        totals[key].amount += amt;
+        var dayKey = new Date(dt).toISOString().slice(0,10);
+        if (!daily[dayKey]) daily[dayKey] = { lab: {count:0,amount:0}, rad:{count:0,amount:0}, sono:{count:0,amount:0}, other:{count:0,amount:0} };
+        daily[dayKey][key].count += 1;
+        daily[dayKey][key].amount += amt;
+        return;
+      }
+      var id = enc.referringDoctorId;
+      if (!byDoctor[id]) {
+        var doc = doctors.find(function (d) { return d.id === id; }) || {};
+        byDoctor[id] = { name: doc.name || enc.referringDoctorName || id, phone: doc.phone || '', location: doc.location || '', count: 0, amount: 0, commissionDue: 0, items: [] };
+      }
+      byDoctor[id].count += 1;
+      byDoctor[id].amount += amt;
+      byDoctor[id].commissionDue += due;
+      (enc.billing || []).forEach(function (b) {
+        byDoctor[id].items.push({ name: b.item, amount: Number(b.amount) || 0, service: enc.service || '' });
+      });
+    });
+  });
+
+  return { daily: daily, totals: totals, byDoctor: byDoctor, walkIn: walkIn };
+}
+
+function money(n) { return (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+
+function loadCommissions() {
+  try { return JSON.parse(localStorage.getItem('labcore_service_commission') || '{}'); } catch (e) { return {}; }
+}
+function saveCommissions() {
+  var d = {
+    lab: Number(document.getElementById('commLab').value) || 0,
+    rad: Number(document.getElementById('commRad').value) || 0,
+    sono: Number(document.getElementById('commSono').value) || 0
+  };
+  localStorage.setItem('labcore_service_commission', JSON.stringify(d));
+}
+function applyCommissions() {
+  var d = loadCommissions();
+  var lab = document.getElementById('commLab');
+  var rad = document.getElementById('commRad');
+  var sono = document.getElementById('commSono');
+  if (lab && d.lab != null) lab.value = d.lab;
+  if (rad && d.rad != null) rad.value = d.rad;
+  if (sono && d.sono != null) sono.value = d.sono;
+}
+
+
+function markCommissionPaid(id, name, amount) {
+  function save(note) {
+    var list = [];
+    try { list = JSON.parse(localStorage.getItem('labcore_commission_payouts')||'[]'); } catch(e) {}
+    list.push({ id:id, doctor:name, amount:amount, note:note||'', at:new Date().toISOString() });
+    localStorage.setItem('labcore_commission_payouts', JSON.stringify(list));
+    render();
+  }
+  if (window.lcPrompt) window.lcPrompt('Note (optional)', save);
+  else save('');
+}
+
+async function render() {
+  applyCommissions();
+  var status = document.getElementById('dataStatus');
+  if (status) status.textContent = 'Loading…';
+  var range = getRange();
+  var data = await collect(range);
+  var t = data.totals;
+  var grand = t.lab.amount + t.rad.amount + t.sono.amount + t.other.amount;
+  var grandCount = t.lab.count + t.rad.count + t.sono.count + t.other.count;
+
+  document.getElementById('summaryCards').innerHTML =
+    card('Total income', money(grand), grandCount + ' visits') +
+    card('Laboratory', money(t.lab.amount), t.lab.count + ' cases', 'lab') +
+    card('Radiography', money(t.rad.amount), t.rad.count + ' cases', 'rad') +
+    card('Sonography', money(t.sono.amount), t.sono.count + ' cases', 'sono');
+
+  var maxAmt = Math.max(t.lab.amount, t.rad.amount, t.sono.amount, 1);
+  document.getElementById('serviceBars').innerHTML =
+    bar('Laboratory', t.lab.amount, maxAmt, 'lab') +
+    bar('Radiography', t.rad.amount, maxAmt, 'rad') +
+    bar('Sonography', t.sono.amount, maxAmt, 'sono');
+
+  // Weekly chart (always show Mon–Sun of the selected range's week, or days in range)
+  renderWeekChart(data.daily, range);
+
+  // Daily table
+  var days = Object.keys(data.daily).sort();
+  var rows = days.map(function (d) {
+    var b = data.daily[d];
+    var tot = b.lab.amount + b.rad.amount + b.sono.amount + b.other.amount;
+    return '<tr><td>' + d + '</td>' +
+      '<td class="num">' + b.lab.count + '</td><td class="num">' + money(b.lab.amount) + '</td>' +
+      '<td class="num">' + b.rad.count + '</td><td class="num">' + money(b.rad.amount) + '</td>' +
+      '<td class="num">' + b.sono.count + '</td><td class="num">' + money(b.sono.amount) + '</td>' +
+      '<td class="num"><strong>' + money(tot) + '</strong></td></tr>';
+  }).join('');
+  if (!rows) rows = '<tr><td colspan="8" style="text-align:center;color:#888">No visits in this period</td></tr>';
+  document.getElementById('dailyBody').innerHTML = rows;
+  document.getElementById('weekTitle').textContent = range.label + ' breakdown';
+
+  var disc = loadCommissions();
+  function commAmt(amount, pct) { return amount * (Number(pct)||0) / 100; }
+  var labNet = commAmt(t.lab.amount, disc.lab);
+  var radNet = commAmt(t.rad.amount, disc.rad);
+  var sonoNet = commAmt(t.sono.amount, disc.sono);
+  document.getElementById('discountCards').innerHTML =
+    card('Lab commission due', money(labNet), (disc.lab||0) + '% of ' + money(t.lab.amount)) +
+    card('X-ray commission due', money(radNet), (disc.rad||0) + '% of ' + money(t.rad.amount)) +
+    card('Scan commission due', money(sonoNet), (disc.sono||0) + '% of ' + money(t.sono.amount)) +
+    card('Total commission', money(labNet + radNet + sonoNet), 'All services');
+
+  var detail = Object.keys(data.byDoctor || {}).map(function (id) {
+    var d = data.byDoctor[id];
+    var items = (d.items || []).map(function (it) {
+      return '<tr><td>' + it.name + '</td><td>' + (it.service || '') + '</td><td class="num">' + money(it.amount) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3" style="color:#888">No item lines</td></tr>';
+    return '<div style="margin-bottom:14px"><strong>' + d.name + '</strong> <span style="color:#888">' + (d.phone||'') + '</span>' +
+      '<div style="font-size:12px;color:#666">' + d.count + ' visits · ' + money(d.amount) + ' · commission ' + money(d.commissionDue||0) + '</div>' +
+      '<table><thead><tr><th>Test / exam</th><th>Service</th><th class="num">Price</th></tr></thead><tbody>' + items + '</tbody></table></div>';
+  }).join('');
+  document.getElementById('doctorDetail').innerHTML = detail || '<div style="color:#888">No referring doctors in this period</div>';
+
+  var walk = data.walkIn || { count: 0, amount: 0 };
+  var cardsHtml = document.getElementById('summaryCards').innerHTML;
+  document.getElementById('summaryCards').innerHTML = cardsHtml + card('Walk-in', money(walk.amount), walk.count + ' visits (no referring doctor)');
+
+  var docs = Object.keys(data.byDoctor || {}).map(function (id) { return data.byDoctor[id]; });
+  docs.push({ name: 'Walk-in', amount: walk.amount });
+  var maxD = Math.max.apply(null, docs.map(function (d) { return d.amount || 0; }).concat([1]));
+  
+  var payouts = [];
+  try { payouts = JSON.parse(localStorage.getItem('labcore_commission_payouts')||'[]'); } catch(e) {}
+  document.getElementById('payoutBox').innerHTML = Object.keys(data.byDoctor||{}).map(function(id){
+    var d = data.byDoctor[id];
+    return '<div style="margin:6px 0">'+d.name+' · due '+money(d.commissionDue||0)+
+      ' <button onclick="markCommissionPaid(\''+id+'\',\''+d.name.replace(/'/g,"")+'\','+(d.commissionDue||0)+')">Mark paid</button></div>';
+  }).join('') || '<div style="color:#888">No doctors in this period</div>';
+  document.getElementById('payoutHistory').innerHTML = payouts.slice().reverse().map(function(p){
+    return '<tr><td>'+p.at.slice(0,10)+'</td><td>'+p.doctor+'</td><td class="num">'+money(p.amount)+'</td><td>'+(p.note||'')+'</td></tr>';
+  }).join('') || '<tr><td colspan="4">No payouts yet</td></tr>';
+
+  document.getElementById('doctorChart').innerHTML = docs.map(function (d) {
+    var pct = Math.round(((d.amount || 0) / maxD) * 100);
+    return '<div class="bar-row"><div class="bar-label">' + d.name + '</div><div class="bar-track"><div class="bar-fill lab" style="width:' + pct + '%">' + money(d.amount || 0) + '</div></div></div>';
+  }).join('') || '<div style="color:#888">No data</div>';
+  if (status) {
+    var n = Object.keys(data.daily).length;
+    status.textContent = n ? ('Showing ' + n + ' day(s) of data') : 'No visits in this period. Register patients with tests/exams first.';
+  }
+
+  // Doctor table
+  var docRows = Object.keys(data.byDoctor || {}).map(function (id) {
+    var d = data.byDoctor[id];
+    var due = d.commissionDue || (d.amount * (d.commission / 100));
+    return '<tr><td>' + d.name + (d.location ? '<br><span style="font-size:11px;color:#6b6864">' + d.location + '</span>' : '') + '</td><td>' + (d.phone || '—') + '</td><td class="num">' + d.count + '</td><td class="num">' + money(d.amount) + '</td><td class="num">' + (d.commission != null ? d.commission + '%' : '—') + '</td><td class="num"><strong>' + money(due) + '</strong></td></tr>';
+  }).join('');
+  if (!docRows) docRows = '<tr><td colspan="6" style="text-align:center;color:#888">No referring doctors on visits in this period</td></tr>';
+  document.getElementById('doctorBody').innerHTML = docRows;
+}
+
+function card(label, value, count, cls) {
+  return '<div class="card"><div class="label">' + label + '</div><div class="value">' + value + '</div><div class="count">' + count + '</div></div>';
+}
+function bar(label, amount, max, cls) {
+  var pct = Math.round((amount / max) * 100);
+  return '<div class="bar-row"><div class="bar-label">' + label + '</div><div class="bar-track"><div class="bar-fill ' + cls + '" style="width:' + pct + '%">' + money(amount) + '</div></div></div>';
+}
+
+function renderWeekChart(daily, range) {
+  var days = [];
+  var cursor = new Date(range.from);
+  while (cursor <= range.to && days.length < 31) {
+    days.push(cursor.toISOString().slice(0, 10));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  var max = 1;
+  days.forEach(function (d) {
+    var b = daily[d] || { lab:{amount:0}, rad:{amount:0}, sono:{amount:0} };
+    max = Math.max(max, b.lab.amount + b.rad.amount + b.sono.amount);
+  });
+  var html = days.map(function (d) {
+    var b = daily[d] || { lab:{amount:0}, rad:{amount:0}, sono:{amount:0} };
+    var labH = Math.round((b.lab.amount / max) * 100);
+    var radH = Math.round((b.rad.amount / max) * 100);
+    var sonoH = Math.round((b.sono.amount / max) * 100);
+    var label = d.slice(5);
+    return '<div class="week-col"><div class="week-bars">' +
+      '<div class="seg lab" style="height:' + labH + '%" title="Lab ' + money(b.lab.amount) + '"></div>' +
+      '<div class="seg rad" style="height:' + radH + '%" title="X-ray ' + money(b.rad.amount) + '"></div>' +
+      '<div class="seg sono" style="height:' + sonoH + '%" title="Sono ' + money(b.sono.amount) + '"></div>' +
+      '</div><div class="week-label">' + label + '</div></div>';
+  }).join('');
+  document.getElementById('weekChart').innerHTML = html || '<div style="color:#888">No data</div>';
+}
+
+
+function exportCommission(kind) {
+  getRange();
+  collect(getRange()).then(function (data) {
+    var range = getRange();
+    var rows = Object.keys(data.byDoctor || {}).map(function (id) {
+      var d = data.byDoctor[id];
+      return { name: d.name, phone: d.phone || '', cases: d.count, amount: d.amount, due: d.commissionDue || 0 };
+    });
+    if (data.walkIn) rows.push({ name: 'Walk-in', phone: '', cases: data.walkIn.count, amount: data.walkIn.amount, due: 0 });
+    if (kind === 'csv') {
+      var lines = ['Doctor,Phone,Cases,Total Brought,Commission Due'];
+      rows.forEach(function (r) { lines.push([r.name, r.phone, r.cases, r.amount.toFixed(2), r.due.toFixed(2)].join(',')); });
+      downloadBlob(lines.join('\n'), 'commission-' + range.label.replace(/\s+/g, '-') + '.csv', 'text/csv');
+    } else if (kind === 'doc') {
+      var html = '<html><body><h2>Doctor commission — ' + range.label + '</h2><table border="1" cellpadding="6"><tr><th>Doctor</th><th>Phone</th><th>Cases</th><th>Total</th><th>Commission</th></tr>';
+      rows.forEach(function (r) { html += '<tr><td>' + r.name + '</td><td>' + r.phone + '</td><td>' + r.cases + '</td><td>' + r.amount.toFixed(2) + '</td><td>' + r.due.toFixed(2) + '</td></tr>'; });
+      html += '</table></body></html>';
+      downloadBlob(html, 'commission-' + range.label.replace(/\s+/g, '-') + '.doc', 'application/msword');
+    } else {
+      var w = window.open('', '_blank');
+      w.document.write('<html><head><title>Commission ' + range.label + '</title></head><body><h2>Doctor commission — ' + range.label + '</h2><table border="1" cellpadding="6"><tr><th>Doctor</th><th>Cases</th><th>Total</th><th>Commission</th></tr>');
+      rows.forEach(function (r) { w.document.write('<tr><td>' + r.name + '</td><td>' + r.cases + '</td><td>' + r.amount.toFixed(2) + '</td><td>' + r.due.toFixed(2) + '</td></tr>'); });
+      w.document.write('</table><script>window.print()<\/script></body></html>');
+      w.document.close();
+    }
+  });
+}
+function downloadBlob(text, name, type) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type }));
+  a.download = name;
+  a.click();
+}
+
+async function exportExcel() {
+  var range = getRange();
+  var data = await collect(range);
+  var lines = ['Date,Lab Count,Lab Amount,Xray Count,Xray Amount,Sono Count,Sono Amount,Total'];
+  Object.keys(data.daily).sort().forEach(function (d) {
+    var b = data.daily[d];
+    var tot = b.lab.amount + b.rad.amount + b.sono.amount + b.other.amount;
+    lines.push([d, b.lab.count, b.lab.amount.toFixed(2), b.rad.count, b.rad.amount.toFixed(2), b.sono.count, b.sono.amount.toFixed(2), tot.toFixed(2)].join(','));
+  });
+  var t = data.totals;
+  var grand = t.lab.amount + t.rad.amount + t.sono.amount + t.other.amount;
+  lines.push('');
+  lines.push('TOTAL,' + t.lab.count + ',' + t.lab.amount.toFixed(2) + ',' + t.rad.count + ',' + t.rad.amount.toFixed(2) + ',' + t.sono.count + ',' + t.sono.amount.toFixed(2) + ',' + grand.toFixed(2));
+  lines.push('');
+  lines.push('SERVICE COMMISSION');
+  var rates = {};
+  try { rates = JSON.parse(localStorage.getItem('labcore_service_commission') || '{}'); } catch (e) {}
+  lines.push('Service,Amount,Commission %,Commission Due');
+  lines.push(['Laboratory', t.lab.amount.toFixed(2), rates.lab || 0, (t.lab.amount * (Number(rates.lab)||0) / 100).toFixed(2)].join(','));
+  lines.push(['Radiography', t.rad.amount.toFixed(2), rates.rad || 0, (t.rad.amount * (Number(rates.rad)||0) / 100).toFixed(2)].join(','));
+  lines.push(['Sonography', t.sono.amount.toFixed(2), rates.sono || 0, (t.sono.amount * (Number(rates.sono)||0) / 100).toFixed(2)].join(','));
+  lines.push('');
+  lines.push('DOCTOR PERFORMANCE');
+  lines.push('Doctor,Phone,Cases,Total Brought,Commission Due');
+  Object.keys(data.byDoctor || {}).forEach(function (id) {
+    var d = data.byDoctor[id];
+    lines.push([d.name, d.phone, d.count, d.amount.toFixed(2), (d.commissionDue || 0).toFixed(2)].join(','));
+  });
+  lines.push(['Walk-in', '', (data.walkIn && data.walkIn.count) || 0, ((data.walkIn && data.walkIn.amount) || 0).toFixed(2), '0'].join(','));
+  lines.push('');
+  lines.push('DOCTOR TEST LINES');
+  lines.push('Doctor,Test,Service,Price');
+  Object.keys(data.byDoctor || {}).forEach(function (id) {
+    var d = data.byDoctor[id];
+    (d.items || []).forEach(function (it) {
+      lines.push([d.name, it.name, it.service, (Number(it.amount)||0).toFixed(2)].join(','));
+    });
+  });
+  var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'income-report-' + range.from.toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+render();
+
+function exportSection(kind) {
+  var data = lastData || compute();
+  var lines = [];
+  if (kind === 'summary') {
+    lines.push('Section,Amount,Count');
+    lines.push('Total,' + (data.totals.lab.amount + data.totals.rad.amount + data.totals.sono.amount + (data.totals.other||{amount:0}).amount).toFixed(2) + ',' + (data.totals.lab.count + data.totals.rad.count + data.totals.sono.count));
+    lines.push('Laboratory,' + data.totals.lab.amount.toFixed(2) + ',' + data.totals.lab.count);
+    lines.push('Radiography,' + data.totals.rad.amount.toFixed(2) + ',' + data.totals.rad.count);
+    lines.push('Sonography,' + data.totals.sono.amount.toFixed(2) + ',' + data.totals.sono.count);
+    lines.push('Walk-in,' + (data.walkIn.amount||0).toFixed(2) + ',' + (data.walkIn.count||0));
+  } else if (kind === 'services') {
+    lines.push('Service,Amount');
+    lines.push('Laboratory,' + data.totals.lab.amount.toFixed(2));
+    lines.push('Radiography,' + data.totals.rad.amount.toFixed(2));
+    lines.push('Sonography,' + data.totals.sono.amount.toFixed(2));
+  } else if (kind === 'daily') {
+    lines.push('Date,Lab count,Lab amount,X-ray count,X-ray amount,Sono count,Sono amount,Total');
+    Object.keys(data.daily||{}).sort().forEach(function(d){
+      var x = data.daily[d];
+      var tot = (x.lab.amount||0)+(x.rad.amount||0)+(x.sono.amount||0)+(x.other?x.other.amount:0);
+      lines.push([d, x.lab.count, x.lab.amount.toFixed(2), x.rad.count, x.rad.amount.toFixed(2), x.sono.count, x.sono.amount.toFixed(2), tot.toFixed(2)].join(','));
+    });
+  } else if (kind === 'commissions') {
+    lines.push('Doctor,Cases,Total brought,Commission due');
+    Object.keys(data.byDoctor||{}).forEach(function(id){
+      var d = data.byDoctor[id];
+      lines.push(['"'+d.name+'"', d.count, d.amount.toFixed(2), (d.commissionDue||0).toFixed(2)].join(','));
+    });
+  }
+  var blob = new Blob([lines.join('\n')], {type:'text/csv'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'income-' + kind + '.csv';
+  a.click();
+}
+var lastData = null;
+
+</script>
+</body>
+</html>

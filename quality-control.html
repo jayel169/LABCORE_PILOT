@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quality Control | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+  <style>
+    /* Page tokens. Status colours come from the LabCore semantic tokens; level colours are the validated
+       categorical slots 1-3 (blue, orange, aqua) and are only used when levels are overlaid. */
+    :root {
+      --qc-lvl-1: #2a78d6; --qc-lvl-2: #eb6834; --qc-lvl-3: #1baf7a;
+      --qc-band-ok: rgba(43,122,75,.07); --qc-band-warn: rgba(199,154,43,.15); --qc-band-bad: rgba(179,38,30,.10);
+      --qc-line: var(--lc-text-subtle);
+    }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --qc-lvl-1:#3987e5; --qc-lvl-2:#d95926; --qc-lvl-3:#199e70; } }
+    :root[data-theme="dark"] { --qc-lvl-1:#3987e5; --qc-lvl-2:#d95926; --qc-lvl-3:#199e70; }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .main { padding: 28px 32px 48px; margin-left: var(--lc-sidebar-w); max-width: calc(1360px + var(--lc-sidebar-w)); }
+    .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+    .head h1 { margin: 0 0 4px; font-size: var(--lc-fs-h1); }
+    .head p { margin: 0; color: var(--lc-text-muted); font-size: var(--lc-fs-sm); }
+    .head-actions { display: flex; gap: 8px; }
+
+    .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lc-border-strong); border-radius: var(--lc-radius); padding: 8px 12px; background: var(--lc-surface); color: var(--lc-text); font-size: var(--lc-fs-sm); font-weight: 600; cursor: pointer; transition: background var(--lc-transition), border-color var(--lc-transition); }
+    .btn:hover { background: var(--lc-surface-2); }
+    .btn-primary { color: #fff; background: var(--lc-brand-primary); border-color: var(--lc-brand-primary); }
+    .btn-primary:hover { background: var(--lc-brand-primary-hi); border-color: var(--lc-brand-primary-hi); }
+    .btn-danger { color: var(--lc-danger); border-color: var(--lc-danger); }
+    .btn-small { padding: 4px 9px; font-size: var(--lc-fs-xs); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .link-btn { background: none; border: 0; padding: 0; color: var(--lc-brand-primary-hi); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+    /* tabs */
+    .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--lc-border); margin-bottom: 18px; overflow-x: auto; }
+    .tab { appearance: none; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 16px 9px; margin-bottom: -1px; font-size: var(--lc-fs-md); font-weight: 600; color: var(--lc-text-muted); cursor: pointer; white-space: nowrap; }
+    .tab:hover { color: var(--lc-text); }
+    .tab[aria-selected="true"] { color: var(--lc-brand-primary-hi); border-bottom-color: var(--lc-brand-accent); }
+    .tab .count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--lc-danger); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+
+    .panel { background: var(--lc-surface); border: 1px solid var(--lc-border); border-radius: var(--lc-radius-lg); padding: 18px; margin-bottom: 16px; min-width: 0; }
+    .panel h2 { margin: 0 0 12px; font-size: var(--lc-fs-xl); }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+    .panel-head h2 { margin: 0; }
+    .muted { color: var(--lc-text-muted); }
+    .small { font-size: var(--lc-fs-sm); }
+
+    /* tiles */
+    .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .tile { text-align: left; background: var(--lc-surface); border: 1px solid var(--lc-border); border-radius: var(--lc-radius-lg); padding: 14px 16px; cursor: pointer; font: inherit; color: inherit; border-left-width: 4px; }
+    .tile:hover { background: var(--lc-surface-2); }
+    .tile[aria-pressed="true"] { outline: 2px solid var(--lc-brand-primary-hi); outline-offset: -2px; }
+    .tile .n { display: block; font-size: var(--lc-fs-kpi); font-weight: 700; line-height: 1.1; }
+    .tile .l { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--lc-fs-sm); color: var(--lc-text-muted); }
+    .tile .l svg { width: 16px; height: 16px; flex: none; }
+    .tile.t-ok { border-left-color: var(--lc-success); } .tile.t-bad { border-left-color: var(--lc-danger); }
+    .tile.t-wait { border-left-color: var(--lc-brand-gold); } .tile.t-neutral { border-left-color: var(--lc-border-strong); }
+    .tile.t-info { border-left-color: var(--lc-info); }
+
+    /* chips: always icon + text, never colour alone */
+    .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 12px; font-size: var(--lc-fs-xs); font-weight: 700; white-space: nowrap; }
+    .chip svg { width: 13px; height: 13px; flex: none; }
+    .chip.ok { background: var(--lc-success-bg); color: var(--lc-success); }
+    .chip.bad { background: var(--lc-danger-bg); color: var(--lc-danger); }
+    .chip.warn { background: var(--lc-warning-bg); color: var(--lc-warning); }
+    .chip.wait { background: var(--lc-surface-2); color: var(--lc-text-muted); border: 1px solid var(--lc-border); }
+    .chip.info { background: var(--lc-info-bg); color: var(--lc-info); }
+
+    /* tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: middle; border-bottom: 1px solid var(--lc-rule); padding: 10px 10px; font-size: var(--lc-fs-sm); }
+    th { color: var(--lc-text-muted); font-weight: 600; font-size: var(--lc-fs-xs); background: var(--lc-surface-2); border-bottom: 1px solid var(--lc-border); }
+    tbody tr:hover td { background: var(--lc-surface-2); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .sub { display: block; color: var(--lc-text-muted); font-size: var(--lc-fs-xs); margin-top: 2px; }
+    tr.group td { background: var(--lc-surface-2); font-weight: 700; font-size: var(--lc-fs-sm); border-bottom: 1px solid var(--lc-border); padding-top: 12px; }
+    tr.inactive td { opacity: .6; }
+    .empty { padding: 32px 16px; text-align: center; color: var(--lc-text-muted); }
+    .empty strong { display: block; color: var(--lc-text); font-size: var(--lc-fs-lg); margin-bottom: 4px; }
+
+    /* forms */
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: var(--lc-fs-sm); font-weight: 600; margin-bottom: 5px; }
+    input, select, textarea { width: 100%; border: 1px solid var(--lc-border-strong); border-radius: var(--lc-radius); padding: 9px 10px; background: var(--lc-surface); color: var(--lc-text); font: inherit; font-size: var(--lc-fs-md); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--lc-brand-primary-hi); box-shadow: 0 0 0 3px rgba(58,53,119,.18); }
+    .hint { font-size: var(--lc-fs-xs); color: var(--lc-text-muted); margin-top: 4px; }
+    .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .toolbar select, .toolbar input { width: auto; min-width: 0; }
+    .toolbar .grow { flex: 1 1 240px; }
+
+    .seg { display: inline-flex; border: 1px solid var(--lc-border-strong); border-radius: var(--lc-radius); overflow: hidden; background: var(--lc-surface); }
+    .seg button { border: 0; border-right: 1px solid var(--lc-border); background: none; padding: 7px 12px; font: inherit; font-size: var(--lc-fs-sm); font-weight: 600; color: var(--lc-text-muted); cursor: pointer; }
+    .seg button:last-child { border-right: 0; }
+    .seg button[aria-pressed="true"] { background: var(--lc-brand-primary); color: #fff; }
+
+    /* chart */
+    .lj-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+    .chart-box { position: relative; background: var(--lc-surface); }
+    .chart-box svg { display: block; width: 100%; overflow: visible; }
+    .chart-box svg:focus-visible { outline: 2px solid var(--lc-brand-accent); outline-offset: 4px; border-radius: 4px; }
+    .ax text { fill: var(--lc-text-muted); font-size: 11px; font-family: var(--lc-font); }
+    .ax .lbl-strong { fill: var(--lc-text); font-weight: 700; }
+    .ax .lbl-bad { fill: var(--lc-danger); font-weight: 700; }
+    .ax .lbl-warn { fill: var(--lc-warning); font-weight: 700; }
+    .band-ok { fill: var(--qc-band-ok); } .band-warn { fill: var(--qc-band-warn); } .band-bad { fill: var(--qc-band-bad); }
+    .g-mean { stroke: var(--lc-text); stroke-width: 1.5; }
+    .g-1 { stroke: var(--lc-border-strong); stroke-dasharray: 2 4; }
+    .g-2 { stroke: var(--lc-warning); stroke-dasharray: 6 4; opacity: .8; }
+    .g-3 { stroke: var(--lc-danger); opacity: .85; }
+    .g-limit { stroke: var(--lc-brand-accent); stroke-dasharray: 1 3; stroke-width: 2; }
+    .series-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .mk { stroke: var(--lc-surface); stroke-width: 2; }
+    .mk-ok { fill: var(--lc-brand-primary-hi); } .mk-warn { fill: #d98e04; } .mk-bad { fill: var(--lc-danger); }
+    [data-theme="dark"] .mk-ok { fill: #a7a2ea; }
+    .sel-ring { fill: none; stroke: var(--lc-brand-accent); stroke-width: 2; }
+    .cross { stroke: var(--lc-text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+    .tip { position: absolute; z-index: 5; pointer-events: none; min-width: 190px; max-width: 280px; background: var(--lc-surface); border: 1px solid var(--lc-border-strong); border-radius: var(--lc-radius); box-shadow: var(--lc-shadow-menu); padding: 10px 12px; font-size: var(--lc-fs-sm); }
+    .tip b { display: block; margin-bottom: 4px; }
+    .tip .row { display: flex; justify-content: space-between; gap: 12px; }
+    .tip .row span:first-child { color: var(--lc-text-muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; font-size: var(--lc-fs-xs); color: var(--lc-text-muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend svg { width: 14px; height: 14px; }
+    .swatch { width: 18px; height: 3px; border-radius: 2px; }
+
+    .lj-layout > * { min-width: 0; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat { border: 1px solid var(--lc-rule); border-radius: var(--lc-radius); padding: 10px 12px; background: var(--lc-surface-2); }
+    .stat .v { font-size: var(--lc-fs-xl); font-weight: 700; display: block; }
+    .stat .k { font-size: var(--lc-fs-xs); color: var(--lc-text-muted); }
+    .stat .d { font-size: var(--lc-fs-xs); color: var(--lc-text-muted); display: block; margin-top: 2px; }
+    .stat.flag .v { color: var(--lc-danger); }
+    .ctl-meta { margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--lc-fs-sm); }
+    .ctl-meta li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--lc-rule); }
+    .ctl-meta li span:first-child { color: var(--lc-text-muted); }
+
+    .detail { border-left: 4px solid var(--lc-border-strong); }
+    .detail.bad { border-left-color: var(--lc-danger); } .detail.warn { border-left-color: #d98e04; } .detail.ok { border-left-color: var(--lc-success); }
+    .detail dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 20px; margin: 12px 0; }
+    .detail dt { font-size: var(--lc-fs-xs); color: var(--lc-text-muted); }
+    .detail dd { margin: 0; font-weight: 600; }
+    .rule-list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .rule-list li { font-size: var(--lc-fs-sm); }
+
+    .preview { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--lc-radius); background: var(--lc-surface-2); border: 1px solid var(--lc-rule); min-height: 52px; }
+    .zbar { position: relative; height: 10px; flex: 1; border-radius: 5px; background: linear-gradient(90deg, var(--qc-band-bad) 0 8.3%, var(--qc-band-warn) 8.3% 25%, var(--qc-band-ok) 25% 75%, var(--qc-band-warn) 75% 91.7%, var(--qc-band-bad) 91.7%); border: 1px solid var(--lc-rule); }
+    .zbar i { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--lc-text); transform: translateX(-2px); }
+
+    .notice { display: none; position: fixed; right: 24px; bottom: 24px; z-index: 300; max-width: 420px; padding: 12px 16px; border-radius: var(--lc-radius); background: var(--lc-text); color: var(--lc-surface); font-size: var(--lc-fs-sm); box-shadow: var(--lc-shadow-menu); }
+    .notice.show { display: block; } .notice.error { background: var(--lc-danger); color: #fff; }
+    .alert { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin-bottom: 16px; border-radius: var(--lc-radius); border: 1px solid var(--lc-danger); border-left-width: 4px; background: var(--lc-danger-bg); font-size: var(--lc-fs-sm); }
+    .alert ul { margin: 6px 0 0; padding-left: 18px; }
+    .policy { margin: 0 0 16px; padding: 10px 14px; border-left: 4px solid var(--lc-brand-gold); background: var(--lc-warning-bg); font-size: var(--lc-fs-sm); }
+    details.rules summary { cursor: pointer; font-weight: 600; font-size: var(--lc-fs-sm); }
+    details.rules dl { margin: 10px 0 0; display: grid; grid-template-columns: 70px 1fr; gap: 6px 12px; font-size: var(--lc-fs-sm); }
+    details.rules dt { font-weight: 700; } details.rules dd { margin: 0; color: var(--lc-text-muted); }
+
+    dialog { border: 1px solid var(--lc-border-strong); border-radius: var(--lc-radius-lg); padding: 0; width: min(680px, calc(100vw - 32px)); box-shadow: var(--lc-shadow-modal); background: var(--lc-surface); color: var(--lc-text); }
+    dialog::backdrop { background: rgba(20,18,43,.5); }
+    dialog form { padding: 22px; }
+    dialog .form-grid { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 520px) { dialog .form-grid { grid-template-columns: 1fr; } }
+    dialog h2 { margin: 0 0 14px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 1100px) { .lj-layout { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 900px) { .main { margin-left: 0; padding: 76px 16px 32px; } }
+    @media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, 1fr); } .head-actions { width: 100%; } }
+  </style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+  <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
+  <main class="main">
+    <header class="head">
+      <div>
+        <h1>Quality control</h1>
+        <p id="todayLine">Daily control runs, Levey-Jennings charts and Westgard rules.</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" id="exportBtn" type="button">Export runs (CSV)</button>
+        <button class="btn" id="refreshButton" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Quality control sections">
+      <button class="tab" role="tab" id="tab-today" data-tab="today" aria-selected="true" aria-controls="view-today">Today</button>
+      <button class="tab" role="tab" id="tab-chart" data-tab="chart" aria-selected="false" aria-controls="view-chart">Levey-Jennings</button>
+      <button class="tab" role="tab" id="tab-record" data-tab="record" aria-selected="false" aria-controls="view-record">Record a run</button>
+      <button class="tab" role="tab" id="tab-controls" data-tab="controls" aria-selected="false" aria-controls="view-controls">Controls</button>
+      <button class="tab" role="tab" id="tab-history" data-tab="history" aria-selected="false" aria-controls="view-history">History</button>
+    </div>
+
+    <!-- TODAY -->
+    <section id="view-today" role="tabpanel" aria-labelledby="tab-today">
+      <div class="policy"><strong>Validation gate:</strong> a configured analyte on an instrument is held from validation until every active control level has a passing run today (Africa/Accra). Preliminary saves are not affected.</div>
+      <div class="tiles" id="tiles"></div>
+      <div id="reviewAlert"></div>
+      <div class="panel">
+        <div class="panel-head"><h2>Controls due today</h2><div class="toolbar"><input id="todaySearch" style="width:260px" type="search" placeholder="Search analyte, instrument, lot" aria-label="Search controls"></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Status</th><th>Analyte / level</th><th>Lot</th><th class="num">Today's value</th><th class="num">z-score</th><th>Expiry</th><th></th></tr></thead><tbody id="todayRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- LEVEY-JENNINGS -->
+    <section id="view-chart" role="tabpanel" aria-labelledby="tab-chart" hidden>
+      <div class="panel">
+        <div class="toolbar">
+          <div class="grow"><label class="sr-only" for="chartControl">Control</label><select id="chartControl" style="width:100%"></select></div>
+          <div class="seg" role="group" aria-label="Date range" id="rangeSeg">
+            <button type="button" data-days="7" aria-pressed="false">7 d</button>
+            <button type="button" data-days="14" aria-pressed="false">14 d</button>
+            <button type="button" data-days="30" aria-pressed="true">30 d</button>
+            <button type="button" data-days="90" aria-pressed="false">90 d</button>
+            <button type="button" data-days="0" aria-pressed="false">All</button>
+          </div>
+          <div class="seg" role="group" aria-label="Chart mode" id="modeSeg">
+            <button type="button" data-mode="values" aria-pressed="true">Values</button>
+            <button type="button" data-mode="z" aria-pressed="false" title="Plot every level of this analyte in SD units">All levels (SD)</button>
+          </div>
+          <div class="seg" role="group" aria-label="View" id="viewSeg">
+            <button type="button" data-view="chart" aria-pressed="true">Chart</button>
+            <button type="button" data-view="table" aria-pressed="false">Table</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lj-layout">
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h2 id="chartTitle">Levey-Jennings</h2><span id="chartSub" class="muted small"></span></div>
+            <div id="chartEmpty" class="empty" hidden></div>
+            <div id="chartBox" class="chart-box"><svg id="ljSvg" role="img" tabindex="0" aria-label="Levey-Jennings chart"></svg><div class="tip" id="tip" hidden></div></div>
+            <div class="legend" id="legend"></div>
+            <div class="table-wrap" id="chartTable" hidden></div>
+            <p class="small muted" style="margin:10px 0 0">Click a point to see the run. With the chart focused, use the left and right arrow keys to step through runs.</p>
+          </div>
+          <div class="panel detail" id="detail" hidden></div>
+          <div class="panel">
+            <div class="panel-head"><h2>Rule flags</h2></div>
+            <div id="flagList"></div>
+            <details class="rules" style="margin-top:14px"><summary>How the rules are applied</summary>
+              <dl>
+                <dt>1-2s</dt><dd>One control beyond 2 SD. Warning only.</dd>
+                <dt>1-3s</dt><dd>One control beyond 3 SD. Rejects the run.</dd>
+                <dt>2-2s</dt><dd>Two consecutive controls beyond 2 SD on the same side. Rejects the run.</dd>
+                <dt>R-4s</dt><dd>Two levels in the same day more than 4 SD apart. Rejects the run.</dd>
+                <dt>4-1s</dt><dd>Four consecutive controls beyond 1 SD on the same side. Warning: possible shift.</dd>
+                <dt>10x</dt><dd>Ten consecutive controls on one side of the target. Warning: possible shift or trend.</dd>
+              </dl>
+              <p class="small muted">A value outside the configured lower and upper limits also fails the run. Warnings do not hold patient results but should be investigated.</p>
+            </details>
+          </div>
+        </div>
+        <aside>
+          <div class="panel">
+            <h2>Control</h2>
+            <ul class="ctl-meta" id="ctlMeta"></ul>
+            <h2 style="margin-top:6px">Performance</h2>
+            <div class="stats" id="stats"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- RECORD -->
+    <section id="view-record" role="tabpanel" aria-labelledby="tab-record" hidden>
+      <div class="panel" style="max-width:760px">
+        <h2>Record a QC run</h2>
+        <form id="runForm" novalidate>
+          <div class="form-grid">
+            <div class="full"><label for="runControl">Control *</label><select id="runControl" required></select></div>
+            <div><label for="runValue">Measured value *</label><input id="runValue" type="number" step="any" required inputmode="decimal" autocomplete="off"></div>
+            <div><label for="runNote">Note</label><input id="runNote" maxlength="1000" placeholder="Optional"></div>
+            <div class="full"><div class="preview" id="runPreview" aria-live="polite"><span class="muted small">Enter a value to see where it falls against the target and limits.</span></div></div>
+          </div>
+          <div class="form-actions"><button class="btn btn-primary" id="runSubmit" type="submit">Record measurement</button></div>
+        </form>
+      </div>
+      <div class="panel detail" id="runResult" style="max-width:760px" hidden></div>
+    </section>
+
+    <!-- CONTROLS -->
+    <section id="view-controls" role="tabpanel" aria-labelledby="tab-controls" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Control material</h2>
+          <div class="toolbar">
+            <input id="ctlSearch" type="search" placeholder="Search controls" aria-label="Search controls">
+            <select id="ctlFilter" aria-label="Filter"><option value="active">Active</option><option value="all">All</option><option value="inactive">Inactive</option></select>
+            <button class="btn btn-primary" id="addControlBtn" type="button">Add control</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Analyte / instrument</th><th>Lot / level</th><th class="num">Target</th><th class="num">SD</th><th class="num">Limits</th><th>Expiry</th><th>State</th><th></th></tr></thead><tbody id="controlRows"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Run history</h2>
+          <div class="toolbar">
+            <input id="histSearch" type="search" placeholder="Search analyte, lot, user" aria-label="Search runs">
+            <select id="histOutcome" aria-label="Outcome"><option value="all">All outcomes</option><option value="fail">Failed</option><option value="warn">Warnings</option><option value="pass">Passed</option><option value="open">Awaiting corrective action</option></select>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Recorded</th><th>Analyte / level</th><th class="num">Value</th><th class="num">z</th><th>Outcome</th><th>Rules</th><th>By</th><th></th></tr></thead><tbody id="runRows"></tbody></table></div>
+        <p class="small muted" id="histCount" style="margin:10px 0 0"></p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="controlDialog" aria-labelledby="dlgTitle">
+    <form id="controlForm" method="dialog" novalidate>
+      <h2 id="dlgTitle">Add control</h2>
+      <div class="form-grid">
+        <div><label for="panel">Panel / order name *</label><input id="panel" required maxlength="160" placeholder="e.g. Liver function"></div>
+        <div><label for="test">Analyte *</label><input id="test" required maxlength="160" placeholder="e.g. ALT"></div>
+        <div><label for="instrument">Instrument *</label><input id="instrument" required maxlength="160"></div>
+        <div><label for="lot">Control lot *</label><input id="lot" required maxlength="100"></div>
+        <div><label for="level">Level *</label><input id="level" required maxlength="80" placeholder="Level 1"></div>
+        <div><label for="expiresOn">Expiry date</label><input id="expiresOn" type="date"></div>
+        <div><label for="target">Target (mean) *</label><input id="target" type="number" step="any" required></div>
+        <div><label for="sd">Standard deviation</label><input id="sd" type="number" step="any" min="0"><div class="hint" id="sdHint">Leave blank to treat the limits as target &plusmn; 2 SD.</div></div>
+        <div><label for="lowerLimit">Lower limit *</label><input id="lowerLimit" type="number" step="any" required></div>
+        <div><label for="upperLimit">Upper limit *</label><input id="upperLimit" type="number" step="any" required></div>
+        <div class="full"><button type="button" class="link-btn" id="fillLimits">Set limits to target &plusmn; 2 SD</button> <span class="hint">Uses the SD above.</span></div>
+      </div>
+      <p class="small muted" style="margin:14px 0 0">Limits come from the control manufacturer or your own establishment study. They are never taken from patient reference ranges.</p>
+      <div class="form-actions"><button class="btn" type="button" id="dlgCancel">Cancel</button><button class="btn btn-primary" type="submit">Save control</button></div>
+    </form>
+  </dialog>
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+  <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var NS = 'http://www.w3.org/2000/svg';
+    var TZ = 'Africa/Accra';
+    var state = { controls: [], status: null, runs: [], tab: 'today', todayFilter: 'all',
+      chart: { controlId: null, days: 30, mode: 'values', view: 'chart', series: [], selected: null } };
+    var $ = function (id) { return document.getElementById(id); };
+
+    /* ---------- helpers ---------- */
+    function h(tag, attrs, kids) {
+      var el = document.createElement(tag);
+      Object.keys(attrs || {}).forEach(function (k) {
+        if (k === 'class') el.className = attrs[k];
+        else if (k === 'text') el.textContent = attrs[k];
+        else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+        else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+      });
+      [].concat(kids || []).forEach(function (kid) { if (kid != null) el.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid); });
+      return el;
+    }
+    function s(tag, attrs, kids) {
+      var el = document.createElementNS(NS, tag);
+      Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+      [].concat(kids || []).forEach(function (kid) { if (kid != null) el.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid); });
+      return el;
+    }
+    var ICONS = {
+      check: 'M3.5 8.5l3 3 6-7', x: 'M4 4l8 8M12 4l-8 8', clock: 'M8 4.5V8l2.5 1.5', alert: 'M8 4v5M8 11.5v.5', info: 'M8 7.5v4M8 4.8v.2', ban: 'M4 12L12 4'
+    };
+    function icon(name) {
+      var svg = s('svg', { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+      if (name === 'clock' || name === 'ban') svg.appendChild(s('circle', { cx: 8, cy: 8, r: 6 }));
+      svg.appendChild(s('path', { d: ICONS[name] }));
+      return svg;
+    }
+    function chip(kind, ic, text) { return h('span', { class: 'chip ' + kind }, [icon(ic), text]); }
+    function fmtNum(v, d) {
+      if (v == null || !isFinite(v)) return '—';
+      var n = Number(v), a = Math.abs(n);
+      d = d != null ? d : (a >= 100 ? 1 : a >= 10 ? 2 : 3);
+      return String(parseFloat(n.toFixed(d)));
+    }
+    function fmtZ(z) { return z == null ? '—' : (z > 0 ? '+' : z < 0 ? '−' : '') + Math.abs(z).toFixed(2); }
+    function fmtDT(iso) {
+      if (!iso) return '—';
+      return new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    }
+    function fmtD(iso) { return new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: 'short' }).format(new Date(iso)); }
+    function dayKey(iso) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(iso)); }
+    var toastTimer;
+    function notice(message, error) {
+      var el = $('notice'); el.textContent = message || ''; el.classList.toggle('error', !!error); el.classList.toggle('show', !!message);
+      clearTimeout(toastTimer); if (message) toastTimer = setTimeout(function () { el.classList.remove('show'); }, error ? 7000 : 4500);
+    }
+    function errMsg(err) { return (err && err.data && err.data.message) || (err && err.message) || 'Something went wrong.'; }
+    function ctl(id) { return state.controls.filter(function (c) { return c.id === id; })[0]; }
+    function label(c) { return c.test + ' · ' + c.level; }
+    function severityOf(flags) { return flags.some(function (f) { return f.severity === 'reject'; }) ? 'reject' : flags.length ? 'warning' : 'none'; }
+    function outcome(run) {
+      var sev = severityOf(run.rules || []);
+      if (run.status === 'Fail') return { kind: 'bad', ic: 'x', text: 'Failed', key: 'fail' };
+      if (sev === 'warning') return { kind: 'warn', ic: 'alert', text: 'Warning', key: 'warn' };
+      return { kind: 'ok', ic: 'check', text: 'Passed', key: 'pass' };
+    }
+    function ruleChips(rules) {
+      var wrap = h('span', { style: 'display:inline-flex;gap:4px;flex-wrap:wrap' });
+      (rules || []).forEach(function (r) { wrap.appendChild(h('span', { class: 'chip ' + (r.severity === 'reject' ? 'bad' : 'warn'), title: r.description }, r.rule)); });
+      return wrap.childNodes.length ? wrap : document.createTextNode('—');
+    }
+
+    /* ---------- data ---------- */
+    async function load(keepChart) {
+      try {
+        var res = await Promise.all([window.lcApiGetQcControls(), window.lcApiGetQcStatus(), window.lcApiGetQcRuns({ limit: 1000 })]);
+        state.controls = res[0]; state.status = res[1]; state.runs = res[2];
+        renderAll();
+        if (state.tab === 'chart' || keepChart) loadChart();
+      } catch (err) { notice('Could not load QC data: ' + errMsg(err), true); }
+    }
+    function renderAll() { renderTiles(); renderToday(); renderControls(); renderHistory(); fillSelects(); updateTabBadge(); $('todayLine').textContent = state.status ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()) + ' · Africa/Accra' : ''; }
+
+    /* ---------- tabs ---------- */
+    function setTab(name) {
+      state.tab = name;
+      document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
+      ['today', 'chart', 'record', 'controls', 'history'].forEach(function (n) { $('view-' + n).hidden = n !== name; });
+      try { history.replaceState(null, '', '#' + name); } catch (e) { /* ignore */ }
+      if (name === 'chart') loadChart();
+      if (name === 'record') updatePreview();
+    }
+    document.querySelector('.tabs').addEventListener('click', function (e) { var t = e.target.closest('.tab'); if (t) setTab(t.dataset.tab); });
+    document.querySelector('.tabs').addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var tabs = [].slice.call(document.querySelectorAll('.tab')); var i = tabs.indexOf(document.activeElement); if (i < 0) return;
+      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; next.focus(); setTab(next.dataset.tab);
+    });
+    function updateTabBadge() {
+      var n = state.status ? state.status.summary.awaitingReview : 0;
+      var tab = $('tab-today'); var old = tab.querySelector('.count'); if (old) old.remove();
+      if (n) tab.appendChild(h('span', { class: 'count', 'aria-label': n + ' awaiting review' }, String(n)));
+    }
+
+    /* ---------- today ---------- */
+    var TILES = [
+      ['all', 'Active controls', 'active', 't-neutral', 'info'], ['passed', 'Passed today', 'passed', 't-ok', 'check'],
+      ['failed', 'Failed today', 'failed', 't-bad', 'x'], ['pending', 'Not run yet', 'pending', 't-wait', 'clock'], ['expiring', 'Expiring in 30 days', 'expiringSoon', 't-info', 'alert']
+    ];
+    function renderTiles() {
+      var box = $('tiles'); box.replaceChildren();
+      var sum = state.status ? state.status.summary : {};
+      TILES.forEach(function (t) {
+        var b = h('button', { class: 'tile ' + t[3], type: 'button', 'aria-pressed': String(state.todayFilter === t[0]), onclick: function () { state.todayFilter = state.todayFilter === t[0] ? 'all' : t[0]; renderTiles(); renderToday(); } },
+          [h('span', { class: 'n', text: String(sum[t[2]] || 0) }), h('span', { class: 'l' }, [icon(t[4]), t[1]])]);
+        box.appendChild(b);
+      });
+    }
+    function stateChip(it) {
+      if (it.state === 'passed') return chip('ok', 'check', 'Passed');
+      if (it.state === 'failed') return chip('bad', 'x', 'Failed');
+      if (it.state === 'expired') return chip('bad', 'ban', 'Expired');
+      return chip('wait', 'clock', 'Not run');
+    }
+    function renderToday() {
+      var items = state.status ? state.status.items : [];
+      var q = $('todaySearch').value.trim().toLowerCase(); var f = state.todayFilter;
+      items = items.filter(function (it) {
+        if (f === 'passed' && it.state !== 'passed') return false; if (f === 'failed' && it.state !== 'failed') return false;
+        if (f === 'pending' && it.state !== 'pending') return false; if (f === 'expiring' && !it.expiringSoon) return false;
+        var c = it.control; return !q || [c.panel, c.test, c.instrument, c.lot, c.level].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      var body = $('todayRows'); body.replaceChildren();
+      var lastGroup = '';
+      items.forEach(function (it) {
+        var c = it.control; var g = c.panel + ' · ' + c.instrument;
+        if (g !== lastGroup) { lastGroup = g; body.appendChild(h('tr', { class: 'group' }, [h('td', { colspan: '7', text: g })])); }
+        var run = it.latestRun;
+        var action = h('td', { style: 'white-space:nowrap;text-align:right' });
+        if (it.state !== 'expired') action.appendChild(h('button', { class: 'btn btn-small btn-primary', type: 'button', onclick: function () { goRecord(c.id); } }, it.state === 'pending' ? 'Record' : 'Record again'));
+        action.appendChild(document.createTextNode(' '));
+        action.appendChild(h('button', { class: 'btn btn-small', type: 'button', onclick: function () { goChart(c.id, run && run.id); } }, 'Chart'));
+        var expiry = h('td', {}, [c.expiresOn ? fmtD(c.expiresOn + 'T12:00:00Z') + ' ' + new Date(c.expiresOn + 'T12:00:00Z').getUTCFullYear() : 'No expiry']);
+        if (it.expiringSoon) expiry.appendChild(h('span', { class: 'sub', text: it.daysToExpiry + ' day' + (it.daysToExpiry === 1 ? '' : 's') + ' left' }));
+        body.appendChild(h('tr', {}, [
+          h('td', {}, [stateChip(it), it.needsReview ? h('span', { class: 'sub', text: 'Needs corrective action' }) : null]),
+          h('td', {}, [c.test, h('span', { class: 'sub', text: c.level })]),
+          h('td', { text: c.lot }),
+          h('td', { class: 'num' }, [run ? fmtNum(run.value) : '—', h('span', { class: 'sub', text: 'target ' + fmtNum(c.target) })]),
+          h('td', { class: 'num' }, [run ? fmtZ(run.z) : '—', run && run.rules.length ? h('span', { class: 'sub' }, [ruleChips(run.rules)]) : null]),
+          expiry, action]));
+      });
+      if (!items.length) body.appendChild(h('tr', {}, [h('td', { colspan: '7' }, [h('div', { class: 'empty' }, [h('strong', { text: state.status && state.status.items.length ? 'No controls match this filter' : 'No QC controls yet' }), state.status && state.status.items.length ? 'Clear the filter or search to see everything.' : 'Add a control on the Controls tab, then record today’s run here.']) ])]));
+      var review = (state.status ? state.status.items : []).filter(function (i) { return i.needsReview; });
+      var box = $('reviewAlert'); box.replaceChildren();
+      if (review.length) {
+        var ul = h('ul');
+        review.forEach(function (it) { ul.appendChild(h('li', {}, [label(it.control) + ' on ' + it.control.instrument + ' failed. ', h('button', { class: 'link-btn', type: 'button', onclick: function () { goChart(it.control.id, it.latestRun.id); } }, 'Document corrective action')])); });
+        box.appendChild(h('div', { class: 'alert', role: 'alert' }, [h('div', {}, [h('strong', { text: review.length + ' failed run' + (review.length === 1 ? '' : 's') + ' without a corrective action' }), ul])]));
+      }
+    }
+    $('todaySearch').addEventListener('input', renderToday);
+
+    /* ---------- selects ---------- */
+    function groupedOptions(select, list, keep) {
+      select.replaceChildren(); var groups = {};
+      list.forEach(function (c) {
+        var g = c.panel + ' · ' + c.test + ' · ' + c.instrument;
+        if (!groups[g]) { groups[g] = h('optgroup', { label: g }); select.appendChild(groups[g]); }
+        groups[g].appendChild(h('option', { value: c.id, text: c.level + ' (lot ' + c.lot + ')' + (c.active ? '' : ' — inactive') }));
+      });
+      if (keep && list.some(function (c) { return c.id === keep; })) select.value = keep;
+    }
+    function fillSelects() {
+      var active = state.controls.filter(function (c) { return c.active; });
+      groupedOptions($('runControl'), active, $('runControl').value);
+      if (!active.length) $('runControl').appendChild(h('option', { value: '', text: 'Add an active control first' }));
+      $('runValue').disabled = !active.length; $('runSubmit').disabled = !active.length;
+      var all = state.controls.slice().sort(function (a, b) { return (b.active - a.active); });
+      groupedOptions($('chartControl'), all, state.chart.controlId);
+      if (!state.chart.controlId || !ctl(state.chart.controlId)) {
+        var recent = state.runs.filter(function (r) { var c = ctl(r.controlId); return c && c.active; })[0];
+        state.chart.controlId = recent ? recent.controlId : (all.length ? all[0].id : null);
+      }
+      if (state.chart.controlId) $('chartControl').value = state.chart.controlId;
+      updatePreview();
+    }
+    function goRecord(id) { setTab('record'); $('runControl').value = id; updatePreview(); $('runValue').focus(); }
+    function goChart(id, runId) { state.chart.controlId = id; state.chart.selected = runId || null; $('chartControl').value = id; setTab('chart'); window.scrollTo({ top: 0 }); }
+
+    /* ---------- record ---------- */
+    function updatePreview() {
+      var box = $('runPreview'); var c = ctl($('runControl').value); var raw = $('runValue').value;
+      box.replaceChildren();
+      if (!c || raw === '' || !isFinite(Number(raw))) { box.appendChild(h('span', { class: 'muted small', text: 'Enter a value to see where it falls against the target and limits.' })); return; }
+      var v = Number(raw), z = (v - c.target) / c.effectiveSd, out = v < c.lowerLimit || v > c.upperLimit;
+      var kind = out || Math.abs(z) > 3 ? 'bad' : Math.abs(z) > 2 ? 'warn' : 'ok';
+      var msg = out ? 'Outside limits (' + fmtNum(c.lowerLimit) + ' – ' + fmtNum(c.upperLimit) + '). This run will fail.' : Math.abs(z) > 2 ? 'Beyond 2 SD. Westgard rules will decide the outcome.' : 'Within limits.';
+      box.appendChild(chip(kind, kind === 'ok' ? 'check' : kind === 'warn' ? 'alert' : 'x', fmtZ(z) + ' SD'));
+      box.appendChild(h('div', { class: 'zbar', 'aria-hidden': 'true' }, [h('i', { style: 'left:' + Math.max(1, Math.min(99, 50 + z * (100 / 12))) + '%' })]));
+      box.appendChild(h('span', { class: 'small', text: msg }));
+    }
+    $('runControl').addEventListener('change', updatePreview); $('runValue').addEventListener('input', updatePreview);
+    $('runForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (!$('runControl').value) { notice('Add an active control before recording a run.', true); return; }
+      if ($('runValue').value === '') { $('runValue').focus(); notice('Enter the measured value.', true); return; }
+      $('runSubmit').disabled = true;
+      try {
+        var run = await window.lcApiRecordQcRun({ controlId: $('runControl').value, value: $('runValue').value, note: $('runNote').value.trim() });
+        $('runValue').value = ''; $('runNote').value = ''; updatePreview();
+        showRunResult(run);
+        notice('Recorded: ' + outcome(run).text.toLowerCase() + ' (' + fmtNum(run.value) + ').', run.status === 'Fail');
+        await load(false);
+      } catch (err) { notice('Run was not recorded: ' + errMsg(err), true); }
+      $('runSubmit').disabled = false;
+    });
+    function showRunResult(run) {
+      var box = $('runResult'); var o = outcome(run); box.hidden = false; box.replaceChildren();
+      box.className = 'panel detail ' + (o.kind === 'bad' ? 'bad' : o.kind === 'warn' ? 'warn' : 'ok');
+      box.appendChild(h('div', { class: 'panel-head' }, [h('h2', { text: run.test + ' · ' + run.level + ' — ' + o.text.toLowerCase() }), chip(o.kind, o.ic, fmtNum(run.value) + ' (' + fmtZ(run.z) + ' SD)')]));
+      if (run.rules.length) { var ul = h('ul', { class: 'rule-list' }); run.rules.forEach(function (r) { ul.appendChild(h('li', {}, [h('span', { class: 'chip ' + (r.severity === 'reject' ? 'bad' : 'warn') }, r.rule), ' ' + r.description])); }); box.appendChild(ul); }
+      else box.appendChild(h('p', { class: 'small muted', text: 'No Westgard rule was triggered.' }));
+      if (run.status === 'Fail') {
+        box.appendChild(h('p', { class: 'small', style: 'margin:12px 0 0' }, 'Patient results for this analyte stay on hold until a passing run is recorded today.'));
+        box.appendChild(correctiveForm(run, function () { box.hidden = true; }));
+      }
+      box.appendChild(h('div', { class: 'form-actions' }, [h('button', { class: 'btn', type: 'button', onclick: function () { goChart(run.controlId, run.id); } }, 'View on chart')]));
+    }
+    function correctiveForm(run, done) {
+      var ta = h('textarea', { rows: '3', maxlength: '2000', placeholder: 'e.g. Fresh control vial opened, reagent recalibrated, repeat run passed.', id: 'ca-' + run.id });
+      var btn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save corrective action');
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try { await window.lcApiReviewQcRun(run.id, ta.value); notice('Corrective action saved.'); await load(true); if (done) done(); }
+        catch (err) { notice(errMsg(err), true); btn.disabled = false; }
+      });
+      return h('div', { style: 'margin-top:12px' }, [h('label', { for: 'ca-' + run.id, text: 'Corrective action' }), ta, h('div', { class: 'form-actions' }, [btn])]);
+    }
+
+    /* ---------- controls tab ---------- */
+    function renderControls() {
+      var q = $('ctlSearch').value.trim().toLowerCase(), f = $('ctlFilter').value;
+      var body = $('controlRows'); body.replaceChildren();
+      var list = state.controls.filter(function (c) {
+        if (f === 'active' && !c.active) return false; if (f === 'inactive' && c.active) return false;
+        return !q || [c.panel, c.test, c.instrument, c.lot, c.level].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      var today = state.status ? state.status.today : '';
+      list.forEach(function (c) {
+        var expired = c.expiresOn && c.expiresOn < today;
+        var exp = h('td', {}, [c.expiresOn || 'No expiry', expired ? h('span', { class: 'sub', text: 'Expired' }) : null]);
+        var act = h('td', { style: 'white-space:nowrap;text-align:right' }, [h('button', { class: 'btn btn-small', type: 'button', onclick: function () { goChart(c.id); } }, 'Chart')]);
+        if (c.active) { act.appendChild(document.createTextNode(' ')); act.appendChild(h('button', { class: 'btn btn-small btn-danger', type: 'button', onclick: function () { deactivate(c); } }, 'Deactivate')); }
+        body.appendChild(h('tr', { class: c.active ? '' : 'inactive' }, [
+          h('td', {}, [c.test, h('span', { class: 'sub', text: c.panel + ' · ' + c.instrument })]),
+          h('td', {}, [c.lot, h('span', { class: 'sub', text: c.level })]),
+          h('td', { class: 'num', text: fmtNum(c.target) }),
+          h('td', { class: 'num' }, [fmtNum(c.effectiveSd), c.sdDerived ? h('span', { class: 'sub', text: 'from limits' }) : null]),
+          h('td', { class: 'num', text: fmtNum(c.lowerLimit) + ' – ' + fmtNum(c.upperLimit) }),
+          exp,
+          h('td', {}, [c.active ? chip(expired ? 'bad' : 'ok', expired ? 'ban' : 'check', expired ? 'Expired' : 'Active') : chip('wait', 'ban', 'Inactive')]),
+          act]));
+      });
+      if (!list.length) body.appendChild(h('tr', {}, [h('td', { colspan: '8' }, [h('div', { class: 'empty' }, [h('strong', { text: 'No controls to show' }), 'Add the control material you run each day, with its lot, target and limits.'])])]));
+    }
+    $('ctlSearch').addEventListener('input', renderControls); $('ctlFilter').addEventListener('change', renderControls);
+    async function deactivate(c) {
+      if (!window.confirm('Deactivate ' + label(c) + ' (lot ' + c.lot + ')? Its history stays, but patient results in its scope will no longer be QC-gated by it.')) return;
+      try { await window.lcApiDeactivateQcControl(c.id); notice('Control deactivated.'); load(); } catch (err) { notice('Could not deactivate: ' + errMsg(err), true); }
+    }
+    var dlg = $('controlDialog');
+    $('addControlBtn').addEventListener('click', function () { $('controlForm').reset(); updateSdHint(); dlg.showModal(); $('panel').focus(); });
+    $('dlgCancel').addEventListener('click', function () { dlg.close(); });
+    function updateSdHint() {
+      var lo = parseFloat($('lowerLimit').value), hi = parseFloat($('upperLimit').value);
+      $('sdHint').textContent = isFinite(lo) && isFinite(hi) && hi > lo && !$('sd').value ? 'Blank: SD will be ' + fmtNum((hi - lo) / 4) + ' (limits as target ± 2 SD).' : 'Leave blank to treat the limits as target ± 2 SD.';
+    }
+    ['lowerLimit', 'upperLimit', 'sd'].forEach(function (id) { $(id).addEventListener('input', updateSdHint); });
+    $('fillLimits').addEventListener('click', function () {
+      var t = parseFloat($('target').value), sd = parseFloat($('sd').value);
+      if (!isFinite(t) || !isFinite(sd) || sd <= 0) { notice('Enter the target and SD first.', true); return; }
+      $('lowerLimit').value = +(t - 2 * sd).toPrecision(8); $('upperLimit').value = +(t + 2 * sd).toPrecision(8); updateSdHint();
+    });
+    $('controlForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var req = ['panel', 'test', 'instrument', 'lot', 'level', 'target', 'lowerLimit', 'upperLimit'];
+      for (var i = 0; i < req.length; i++) if (!$(req[i]).value.trim()) { $(req[i]).focus(); notice('Fill in all required fields.', true); return; }
+      var payload = { panel: $('panel').value.trim(), test: $('test').value.trim(), instrument: $('instrument').value.trim(), lot: $('lot').value.trim(), level: $('level').value.trim(),
+        expiresOn: $('expiresOn').value || null, target: $('target').value, lowerLimit: $('lowerLimit').value, upperLimit: $('upperLimit').value, sd: $('sd').value || null };
+      try { var c = await window.lcApiCreateQcControl(payload); dlg.close(); notice('Control saved. Record its first run today before validating matching patient results.'); await load(); goRecord(c.id); }
+      catch (err) { notice('Control was not saved: ' + errMsg(err), true); }
+    });
+
+    /* ---------- history ---------- */
+    function renderHistory() {
+      var q = $('histSearch').value.trim().toLowerCase(), f = $('histOutcome').value;
+      var body = $('runRows'); body.replaceChildren();
+      var list = state.runs.filter(function (r) {
+        var o = outcome(r).key;
+        if (f === 'fail' && o !== 'fail') return false; if (f === 'warn' && o !== 'warn') return false; if (f === 'pass' && o !== 'pass') return false;
+        if (f === 'open' && !(r.status === 'Fail' && !r.correctiveAction)) return false;
+        return !q || [r.panel, r.test, r.instrument, r.lot, r.level, r.runBy, r.note].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      list.slice(0, 300).forEach(function (r) {
+        var o = outcome(r);
+        var status = h('td', {}, [chip(o.kind, o.ic, o.text)]);
+        if (r.status === 'Fail') status.appendChild(h('span', { class: 'sub', text: r.correctiveAction ? 'Action recorded' : 'Needs corrective action' }));
+        body.appendChild(h('tr', {}, [
+          h('td', { text: fmtDT(r.runAt) }), h('td', {}, [r.test + ' · ' + r.level, h('span', { class: 'sub', text: r.instrument + ' · lot ' + r.lot })]),
+          h('td', { class: 'num', text: fmtNum(r.value) }), h('td', { class: 'num', text: fmtZ(r.z) }), status, h('td', {}, [ruleChips(r.rules)]),
+          h('td', {}, [r.runBy, r.note ? h('span', { class: 'sub', text: r.note }) : null]),
+          h('td', {}, [h('button', { class: 'btn btn-small', type: 'button', onclick: function () { goChart(r.controlId, r.id); } }, 'Chart')])]));
+      });
+      if (!list.length) body.appendChild(h('tr', {}, [h('td', { colspan: '8' }, [h('div', { class: 'empty' }, [h('strong', { text: state.runs.length ? 'No runs match' : 'No QC runs recorded yet' }), state.runs.length ? 'Change the search or outcome filter.' : 'Runs you record will appear here.'])])]));
+      $('histCount').textContent = list.length ? 'Showing ' + Math.min(list.length, 300) + ' of ' + list.length + ' runs. Export for the full list.' : '';
+    }
+    $('histSearch').addEventListener('input', renderHistory); $('histOutcome').addEventListener('change', renderHistory);
+    $('exportBtn').addEventListener('click', function () {
+      if (!state.runs.length) { notice('There are no runs to export.', true); return; }
+      var cols = ['Recorded (Africa/Accra)', 'Panel', 'Analyte', 'Instrument', 'Lot', 'Level', 'Value', 'z-score', 'Outcome', 'Rules', 'Recorded by', 'Note', 'Corrective action', 'Reviewed by'];
+      function esc(v) { v = v == null ? '' : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+      var rows = state.runs.map(function (r) {
+        return [new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(r.runAt)), r.panel, r.test, r.instrument, r.lot, r.level, r.value, r.z == null ? '' : r.z.toFixed(2), outcome(r).text,
+          (r.rules || []).map(function (x) { return x.rule; }).join(' '), r.runBy, r.note, r.correctiveAction, r.reviewedBy || ''].map(esc).join(',');
+      });
+      var blob = new Blob(['﻿' + cols.map(esc).join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+      var a = h('a', { href: URL.createObjectURL(blob), download: 'qc-runs-' + dayKey(new Date().toISOString()) + '.csv' }); document.body.appendChild(a); a.click(); a.remove();
+    });
+
+    /* ---------- Levey-Jennings ---------- */
+    var LEVEL_VARS = ['var(--qc-lvl-1)', 'var(--qc-lvl-2)', 'var(--qc-lvl-3)'];
+    async function loadChart() {
+      var cs = state.chart; var c = ctl(cs.controlId);
+      if (!c) { cs.series = []; drawAll(); return; }
+      try {
+        var targets = [c];
+        if (cs.mode === 'z') targets = state.controls.filter(function (o) { return o.panel === c.panel && o.test === c.test && o.instrument === c.instrument && o.active === c.active; }).slice(0, 3);
+        if (targets.indexOf(c) > 0) { targets.splice(targets.indexOf(c), 1); targets.unshift(c); }
+        var data = await Promise.all(targets.map(function (t) { return window.lcApiGetQcChart(t.id, cs.days); }));
+        if (cs.controlId !== c.id) return;
+        cs.series = data.map(function (d, i) { return { control: d.control, points: d.points, stats: d.stats, color: cs.mode === 'z' ? LEVEL_VARS[i] : 'var(--qc-line)' }; });
+        if (cs.selected && !cs.series[0].points.some(function (p) { return p.id === cs.selected; })) cs.selected = null;
+        drawAll();
+      } catch (err) { notice('Could not load chart: ' + errMsg(err), true); }
+    }
+    $('chartControl').addEventListener('change', function () { state.chart.controlId = this.value; state.chart.selected = null; loadChart(); });
+    $('rangeSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; state.chart.days = Number(b.dataset.days); pressed('rangeSeg', b); loadChart(); });
+    $('modeSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; state.chart.mode = b.dataset.mode; pressed('modeSeg', b); loadChart(); });
+    $('viewSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; state.chart.view = b.dataset.view; pressed('viewSeg', b); drawAll(); });
+    function pressed(id, btn) { $(id).querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); }); }
+
+    function drawAll() {
+      var cs = state.chart; var primary = cs.series[0]; var c = primary && primary.control;
+      var hasPts = cs.series.some(function (sr) { return sr.points.length; });
+      $('chartEmpty').hidden = hasPts; $('chartBox').hidden = !hasPts || cs.view === 'table'; $('legend').hidden = !hasPts || cs.view === 'table'; $('chartTable').hidden = !hasPts || cs.view !== 'table';
+      renderMeta(c, primary); renderFlags(); renderDetail();
+      if (!c) { $('chartTitle').textContent = 'Levey-Jennings'; $('chartSub').textContent = ''; showEmpty('No control selected', 'Add a control on the Controls tab to start charting.'); return; }
+      $('chartTitle').textContent = c.test + ' · ' + (cs.mode === 'z' ? 'all levels' : c.level);
+      $('chartSub').textContent = c.panel + ' · ' + c.instrument + (cs.mode === 'z' ? '' : ' · lot ' + c.lot);
+      if (!hasPts) { showEmpty('No runs in this range', cs.days ? 'Widen the date range or record a run for this control.' : 'Record the first run for this control.'); return; }
+      if (cs.view === 'table') renderPointTable(); else drawChart();
+    }
+    function showEmpty(t, m) { var e = $('chartEmpty'); e.hidden = false; e.replaceChildren(h('strong', { text: t }), m); }
+
+    function slotted() {
+      // x slots: one per run in single-level mode, one per day in all-levels mode
+      var cs = state.chart; var keys = []; var seen = {};
+      var all = [];
+      cs.series.forEach(function (sr, si) { sr.points.forEach(function (p) { all.push({ p: p, si: si }); }); });
+      all.sort(function (a, b) { return a.p.runAt < b.p.runAt ? -1 : 1; });
+      all.forEach(function (o) { var k = cs.mode === 'z' ? dayKey(o.p.runAt) : o.p.id; o.key = k; if (!seen[k]) { seen[k] = keys.length; keys.push(k); } o.slot = seen[k]; });
+      var perSlot = {}; all.forEach(function (o) { var k = o.slot + ':' + o.si; perSlot[k] = (perSlot[k] || 0) + 1; o.sub = perSlot[k] - 1; });
+      return { all: all, count: keys.length, keys: keys };
+    }
+    function drawChart() {
+      var cs = state.chart; var svg = $('ljSvg'); var box = $('chartBox');
+      var W = Math.max(320, box.clientWidth || 800); var H = W < 560 ? 340 : 420;
+      var M = { l: 58, r: 74, t: 14, b: 58 };
+      var pw = W - M.l - M.r, ph = H - M.t - M.b;
+      var zMode = cs.mode === 'z'; var c = cs.series[0].control; var sd = c.effectiveSd;
+      var S = slotted();
+      // y domain in SD units, then mapped to value when plotting values
+      var zs = S.all.map(function (o) { return o.p.z; });
+      var zmax = Math.max(3.5, Math.ceil(Math.max.apply(null, zs.map(Math.abs)) * 2 + 0.5) / 2); zmax = Math.min(zmax, 8);
+      var yOf = function (z) { return M.t + ph * (1 - (z + zmax) / (2 * zmax)); };
+      var valOf = function (z) { return c.target + z * sd; };
+      var xOf = function (slot, sub, n) { var span = pw / Math.max(S.count, 1); return M.l + span * (slot + 0.5) + (n > 1 ? (sub - (n - 1) / 2) * Math.min(10, span / n) : 0); };
+      svg.replaceChildren(); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+      svg.setAttribute('aria-label', 'Levey-Jennings chart for ' + c.test + ', ' + S.all.length + ' runs. A table view is available.');
+      var g = s('g', { class: 'ax' }); svg.appendChild(g);
+      // bands
+      function band(z1, z2, cls) { g.appendChild(s('rect', { x: M.l, width: pw, y: yOf(z2), height: yOf(z1) - yOf(z2), class: cls })); }
+      band(-2, 2, 'band-ok'); band(2, 3, 'band-warn'); band(-3, -2, 'band-warn'); band(3, zmax, 'band-bad'); band(-zmax, -3, 'band-bad');
+      [[0, 'g-mean'], [1, 'g-1'], [-1, 'g-1'], [2, 'g-2'], [-2, 'g-2'], [3, 'g-3'], [-3, 'g-3']].forEach(function (l) {
+        g.appendChild(s('line', { x1: M.l, x2: M.l + pw, y1: yOf(l[0]), y2: yOf(l[0]), class: l[1] }));
+        var name = l[0] === 0 ? 'Mean' : (l[0] > 0 ? '+' : '−') + Math.abs(l[0]) + ' SD';
+        g.appendChild(s('text', { x: M.l + pw + 8, y: yOf(l[0]) + 4, class: Math.abs(l[0]) === 3 ? 'lbl-bad' : Math.abs(l[0]) === 2 ? 'lbl-warn' : l[0] === 0 ? 'lbl-strong' : '' }, name));
+        if (!zMode) g.appendChild(s('text', { x: M.l - 8, y: yOf(l[0]) + 4, 'text-anchor': 'end', class: l[0] === 0 ? 'lbl-strong' : '' }, fmtNum(valOf(l[0]))));
+      });
+      if (zMode) [-3, -2, -1, 0, 1, 2, 3].forEach(function (z) { g.appendChild(s('text', { x: M.l - 8, y: yOf(z) + 4, 'text-anchor': 'end' }, (z > 0 ? '+' : z < 0 ? '−' : '') + Math.abs(z))); });
+      // acceptance limits (only when they differ from +/-2 SD)
+      if (!zMode) [c.lowerLimit, c.upperLimit].forEach(function (lim, i) {
+        var z = (lim - c.target) / sd; if (Math.abs(Math.abs(z) - 2) < 0.02 || Math.abs(z) > zmax) return;
+        g.appendChild(s('line', { x1: M.l, x2: M.l + pw, y1: yOf(z), y2: yOf(z), class: 'g-limit' }));
+        g.appendChild(s('text', { x: M.l + 4, y: yOf(z) + (i ? -5 : 13), class: 'lbl-strong' }, (i ? 'Upper' : 'Lower') + ' limit ' + fmtNum(lim)));
+      });
+      // x ticks
+      var step = Math.max(1, Math.ceil(S.count / Math.max(2, Math.floor(pw / 78))));
+      S.keys.forEach(function (k, i) {
+        if (i % step) return; var first = S.all.filter(function (o) { return o.slot === i; })[0];
+        var x = xOf(i, 0, 1); g.appendChild(s('line', { x1: x, x2: x, y1: M.t + ph, y2: M.t + ph + 4, stroke: 'var(--lc-border-strong)' }));
+        g.appendChild(s('text', { x: x, y: M.t + ph + 18, 'text-anchor': 'middle' }, fmtD(first.p.runAt)));
+        if (!zMode) g.appendChild(s('text', { x: x, y: M.t + ph + 32, 'text-anchor': 'middle' }, new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(new Date(first.p.runAt))));
+      });
+      g.appendChild(s('text', { x: M.l, y: H - 6 }, zMode ? 'Day' : 'Run (oldest to newest)'));
+      // series lines then markers
+      var n = S.count; var perSlotCount = {}; S.all.forEach(function (o) { var k = o.slot + ':' + o.si; perSlotCount[k] = Math.max(perSlotCount[k] || 0, o.sub + 1); });
+      S.all.forEach(function (o) { o.x = xOf(o.slot, o.sub, perSlotCount[o.slot + ':' + o.si]); o.y = yOf(o.p.z > zmax ? zmax : o.p.z < -zmax ? -zmax : o.p.z); });
+      cs.series.forEach(function (sr, si) {
+        var pts = S.all.filter(function (o) { return o.si === si; }); if (pts.length > 1) svg.appendChild(s('polyline', { class: 'series-line', stroke: sr.color, points: pts.map(function (o) { return o.x + ',' + o.y; }).join(' ') }));
+      });
+      var cross = s('line', { class: 'cross', y1: M.t, y2: M.t + ph, visibility: 'hidden' }); svg.appendChild(cross);
+      S.all.forEach(function (o) {
+        var out = outcome(o.p); var cls = 'mk mk-' + (out.key === 'fail' ? 'bad' : out.key === 'warn' ? 'warn' : 'ok');
+        var m;
+        if (out.key === 'fail') m = s('rect', { x: o.x - 5, y: o.y - 5, width: 10, height: 10, class: cls });
+        else if (out.key === 'warn') m = s('path', { d: 'M' + o.x + ' ' + (o.y - 6.5) + 'L' + (o.x + 6.5) + ' ' + o.y + 'L' + o.x + ' ' + (o.y + 6.5) + 'L' + (o.x - 6.5) + ' ' + o.y + 'Z', class: cls });
+        else m = s('circle', { cx: o.x, cy: o.y, r: 4.5, class: cls });
+        if (zMode) m.setAttribute('style', 'stroke:var(--lc-surface);' + (out.key === 'pass' ? 'fill:' + cs.series[o.si].color : ''));
+        svg.appendChild(m);
+        if (cs.selected === o.p.id) svg.appendChild(s('circle', { cx: o.x, cy: o.y, r: 11, class: 'sel-ring' }));
+      });
+      // interaction
+      var tip = $('tip'); var current = -1;
+      var sorted = S.all.slice().sort(function (a, b) { return a.x - b.x || a.si - b.si; });
+      function show(o) {
+        var sr = cs.series[o.si]; var p = o.p;
+        tip.replaceChildren(h('b', { text: fmtDT(p.runAt) + (zMode ? ' · ' + sr.control.level : '') }),
+          row('Value', fmtNum(p.value)), row('z-score', fmtZ(p.z) + ' SD'), row('Outcome', outcome(p).text), row('Rules', p.rules.length ? p.rules.map(function (r) { return r.rule; }).join(', ') : 'None'), row('By', p.runBy));
+        if (p.note) tip.appendChild(h('div', { class: 'sub', text: p.note }));
+        tip.hidden = false; var tw = tip.offsetWidth; var left = o.x + 16; if (left + tw > W) left = o.x - tw - 16; tip.style.left = Math.max(0, left) + 'px'; tip.style.top = Math.max(0, Math.min(o.y - 20, H - tip.offsetHeight)) + 'px';
+        cross.setAttribute('x1', o.x); cross.setAttribute('x2', o.x); cross.setAttribute('visibility', 'visible');
+      }
+      function row(k, v) { return h('div', { class: 'row' }, [h('span', { text: k }), h('span', { text: v })]); }
+      function hide() { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); }
+      function nearest(evt) {
+        var r = svg.getBoundingClientRect(); var mx = evt.clientX - r.left, my = evt.clientY - r.top; var best = null, bd = 1e9;
+        S.all.forEach(function (o) { var d = Math.hypot(o.x - mx, (o.y - my) * 0.6); if (d < bd) { bd = d; best = o; } });
+        return bd < 40 ? best : null;
+      }
+      svg.onpointermove = function (e) { var o = nearest(e); if (o) show(o); else hide(); };
+      svg.onpointerleave = hide;
+      svg.onclick = function (e) { var o = nearest(e); if (o) select(o.p.id); };
+      svg.onkeydown = function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; e.preventDefault();
+        var idx = sorted.findIndex(function (o) { return o.p.id === cs.selected; });
+        idx = idx < 0 ? (e.key === 'ArrowLeft' ? sorted.length - 1 : 0) : Math.max(0, Math.min(sorted.length - 1, idx + (e.key === 'ArrowRight' ? 1 : -1)));
+        select(sorted[idx].p.id);
+      };
+      // legend
+      var lg = $('legend'); lg.replaceChildren();
+      if (zMode) cs.series.forEach(function (sr) { lg.appendChild(h('span', {}, [h('i', { class: 'swatch', style: 'background:' + sr.color }), sr.control.level + ' (lot ' + sr.control.lot + ')'])); });
+      lg.appendChild(h('span', {}, [markerIcon('circle'), 'Passed']));
+      lg.appendChild(h('span', {}, [markerIcon('diamond'), 'Warning rule']));
+      lg.appendChild(h('span', {}, [markerIcon('square'), 'Failed']));
+    }
+    function markerIcon(kind) {
+      var cls = kind === 'square' ? 'mk-bad' : kind === 'diamond' ? 'mk-warn' : 'mk-ok'; var svg = s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' });
+      svg.appendChild(kind === 'square' ? s('rect', { x: 2, y: 2, width: 10, height: 10, class: cls }) : kind === 'diamond' ? s('path', { d: 'M7 1L13 7L7 13L1 7Z', class: cls }) : s('circle', { cx: 7, cy: 7, r: 5, class: cls }));
+      return svg;
+    }
+    function select(id) { state.chart.selected = id; drawAll(); var d = $('detail'); if (!d.hidden && d.getBoundingClientRect().top > window.innerHeight - 120) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    var ro = window.ResizeObserver ? new ResizeObserver(function () { if (state.tab === 'chart' && state.chart.view === 'chart' && state.chart.series.length) drawChart(); }) : null;
+    if (ro) ro.observe($('chartBox'));
+
+    function renderPointTable() {
+      var pts = []; state.chart.series.forEach(function (sr) { sr.points.forEach(function (p) { pts.push([sr, p]); }); }); pts.sort(function (a, b) { return a[1].runAt < b[1].runAt ? 1 : -1; });
+      var body = h('tbody'); pts.forEach(function (x) { var p = x[1], o = outcome(p); body.appendChild(h('tr', { style: 'cursor:pointer', onclick: function () { select(p.id); } }, [h('td', { text: fmtDT(p.runAt) }), h('td', { text: x[0].control.level }), h('td', { class: 'num', text: fmtNum(p.value) }), h('td', { class: 'num', text: fmtZ(p.z) }), h('td', {}, [chip(o.kind, o.ic, o.text)]), h('td', {}, [ruleChips(p.rules)]), h('td', { text: p.runBy })])); });
+      $('chartTable').replaceChildren(h('table', {}, [h('thead', {}, [h('tr', {}, ['Recorded', 'Level', 'Value', 'z', 'Outcome', 'Rules', 'By'].map(function (t, i) { return h('th', { class: i === 2 || i === 3 ? 'num' : '', text: t }); }))]), body]));
+    }
+    function renderMeta(c, primary) {
+      var meta = $('ctlMeta'), stats = $('stats'); meta.replaceChildren(); stats.replaceChildren();
+      if (!c) return;
+      [['Analyte', c.test], ['Instrument', c.instrument], ['Lot / level', c.lot + ' · ' + c.level], ['Target', fmtNum(c.target)], ['SD', fmtNum(c.effectiveSd) + (c.sdDerived ? ' (from limits)' : '')], ['Limits', fmtNum(c.lowerLimit) + ' – ' + fmtNum(c.upperLimit)], ['Expiry', c.expiresOn || 'None']]
+        .forEach(function (r) { meta.appendChild(h('li', {}, [h('span', { text: r[0] }), h('span', { text: r[1] })])); });
+      var st = primary.stats; var cvT = c.target ? (c.effectiveSd / Math.abs(c.target)) * 100 : null;
+      function stat(k, v, d, flag) { stats.appendChild(h('div', { class: 'stat' + (flag ? ' flag' : '') }, [h('span', { class: 'v', text: v }), h('span', { class: 'k', text: k }), d ? h('span', { class: 'd', text: d }) : null])); }
+      stat('Runs', String(st.n), st.failures + ' failed, ' + st.warnings + ' warnings');
+      stat('Pass rate', st.passRate == null ? '—' : fmtNum(st.passRate, 0) + '%', '', st.passRate != null && st.passRate < 90);
+      stat('Observed mean', fmtNum(st.mean), 'target ' + fmtNum(c.target));
+      stat('Bias', st.biasPct == null ? '—' : (st.biasPct > 0 ? '+' : '') + fmtNum(st.biasPct, 1) + '%', 'mean vs target', st.biasPct != null && Math.abs(st.biasPct) > 5);
+      stat('Observed SD', fmtNum(st.sd), 'assigned ' + fmtNum(c.effectiveSd), st.sd != null && st.sd > c.effectiveSd * 1.5);
+      stat('Observed CV', st.cv == null ? '—' : fmtNum(st.cv, 1) + '%', cvT == null ? '' : 'assigned ' + fmtNum(cvT, 1) + '%');
+    }
+    function renderFlags() {
+      var box = $('flagList'); box.replaceChildren(); var rows = [];
+      state.chart.series.forEach(function (sr) { sr.points.forEach(function (p) { if (p.rules.length || p.status === 'Fail') rows.push([sr, p]); }); });
+      rows.sort(function (a, b) { return a[1].runAt < b[1].runAt ? 1 : -1; });
+      if (!rows.length) { box.appendChild(h('div', { class: 'empty', style: 'padding:16px' }, [h('strong', { text: 'No rule flags in this range' }), 'Every run sits inside its limits and no Westgard rule was triggered.'])); return; }
+      var tb = h('tbody'); rows.slice(0, 50).forEach(function (x) { var p = x[1], o = outcome(p);
+        tb.appendChild(h('tr', {}, [h('td', { text: fmtDT(p.runAt) }), h('td', { text: x[0].control.level }), h('td', { class: 'num', text: fmtNum(p.value) + ' (' + fmtZ(p.z) + ')' }), h('td', {}, [chip(o.kind, o.ic, o.text)]), h('td', {}, [ruleChips(p.rules)]), h('td', {}, [p.status === 'Fail' ? (p.correctiveAction ? 'Action recorded' : 'Needs action') : '—']), h('td', {}, [h('button', { class: 'btn btn-small', type: 'button', onclick: function () { select(p.id); } }, 'Open')])])); });
+      box.appendChild(h('div', { class: 'table-wrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Recorded', 'Level', 'Value (z)', 'Outcome', 'Rules', 'Corrective action', ''].map(function (t, i) { return h('th', { class: i === 2 ? 'num' : '', text: t }); }))]), tb])]));
+    }
+    function renderDetail() {
+      var d = $('detail'); var cs = state.chart; var sel = null, ctrl = null;
+      cs.series.forEach(function (sr) { sr.points.forEach(function (p) { if (p.id === cs.selected) { sel = p; ctrl = sr.control; } }); });
+      if (!sel) { d.hidden = true; return; }
+      var o = outcome(sel); d.hidden = false; d.replaceChildren(); d.className = 'panel detail ' + (o.kind === 'bad' ? 'bad' : o.kind === 'warn' ? 'warn' : 'ok'); d.setAttribute('aria-live', 'polite');
+      d.appendChild(h('div', { class: 'panel-head' }, [h('h2', { text: 'Run on ' + fmtDT(sel.runAt) }), chip(o.kind, o.ic, o.text)]));
+      var dl = h('dl'); [['Control', ctrl.test + ' · ' + ctrl.level + ' (lot ' + ctrl.lot + ')'], ['Value', fmtNum(sel.value)], ['z-score', fmtZ(sel.z) + ' SD'], ['Recorded by', sel.runBy]].forEach(function (r) { dl.appendChild(h('div', {}, [h('dt', { text: r[0] }), h('dd', { text: r[1] })])); });
+      d.appendChild(dl); if (sel.note) d.appendChild(h('p', { class: 'small', text: 'Note: ' + sel.note }));
+      if (sel.rules.length) { var ul = h('ul', { class: 'rule-list' }); sel.rules.forEach(function (r) { ul.appendChild(h('li', {}, [h('span', { class: 'chip ' + (r.severity === 'reject' ? 'bad' : 'warn') }, r.rule), ' ' + r.description])); }); d.appendChild(ul); }
+      if (sel.correctiveAction) d.appendChild(h('p', { class: 'small', style: 'margin:12px 0 0' }, [h('strong', { text: 'Corrective action: ' }), sel.correctiveAction + ' — ' + (sel.reviewedBy || '') + (sel.reviewedAt ? ', ' + fmtDT(sel.reviewedAt) : '')]));
+      else if (sel.status === 'Fail' || sel.rules.length) d.appendChild(correctiveForm(sel));
+    }
+
+    $('refreshButton').addEventListener('click', function () { load(true); });
+    var initial = (location.hash || '').slice(1); load().then(function () { if (['chart', 'record', 'controls', 'history'].indexOf(initial) >= 0) setTab(initial); });
+  }());
+  </script>
+</body>
+</html>

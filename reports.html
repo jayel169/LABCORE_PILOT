@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<script src="shared/vendor/chart.umd.js"></script>
+<script src="shared/vendor/xlsx.full.min.js"></script>
+<style>
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
+.main{margin-left:245px;min-height:100vh;padding:24px 28px}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;flex-wrap:wrap;gap:12px}
+.topbar h1{font-size:22px}
+.topbar p{font-size:13px;color:var(--lc-muted);margin-top:4px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.controls select,.controls input{padding:7px 12px;border:1px solid var(--lc-border);border-radius:6px;font-size:12px;background:#fff;color:var(--lc-text)}
+.btn{padding:7px 14px;border-radius:6px;border:1px solid var(--lc-border);background:#fff;cursor:pointer;font-size:12px;font-weight:600;transition:.2s}
+.btn:hover{background:var(--lc-bg);transform:translateY(-1px)}
+.btn-primary{background:var(--lc-blue);border-color:var(--lc-blue);color:#fff}
+.btn-primary:hover{background:#2A2656}
+.btn-success{background:var(--lc-green);border-color:var(--lc-green);color:#fff}
+.btn-sm{padding:4px 10px;font-size:11px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;border-bottom:2px solid var(--lc-border)}
+.tab{padding:10px 16px;font-size:13px;font-weight:600;color:var(--lc-muted);cursor:pointer;border-bottom:3px solid transparent;background:none;border-top:none;border-left:none;border-right:none;transition:.2s;white-space:nowrap}
+.tab:hover{color:var(--lc-text)}
+.tab.active{color:var(--lc-blue);border-bottom-color:var(--lc-blue)}
+.pane{display:none}
+.pane.active{display:block}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--lc-border);border-radius:10px;padding:16px;transition:.2s}
+.kpi:hover{box-shadow:0 2px 8px rgba(0,0,0,.08);transform:translateY(-2px)}
+.kpi .label{font-size:11px;color:var(--lc-muted);}
+.kpi .value{font-size:26px;font-weight:700;margin-top:6px}
+.kpi .sub{font-size:11px;color:var(--lc-muted);margin-top:4px}
+.kpi.green .value{color:var(--lc-green)}
+.kpi.red .value{color:var(--lc-red)}
+.kpi.warn .value{color:var(--lc-warning)}
+.kpi.blue .value{color:var(--lc-blue)}
+.card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;overflow:hidden;margin-bottom:16px}
+.card-head{padding:14px 18px;border-bottom:1px solid var(--lc-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.card-head h2{font-size:15px}
+.card-body{padding:16px 18px}
+.chart-wrap{height:260px;position:relative}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#F8F7FB;text-align:left;padding:10px 12px;font-size:10px;color:#5F5B75;border-bottom:1px solid var(--lc-border);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid #eee;vertical-align:middle}
+tr:hover{background:#F8F7FB}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:3px 8px;border-radius:10px;font-size:10px;font-weight:700}
+.badge-green{background:#E5F1EA;color:#2B7A4B}
+.badge-red{background:#FBE9E7;color:#8C1C16}
+.badge-warn{background:#f1e3c2;color:#775d18}
+.badge-blue{background:#E4EFF7;color:#1F5F8B}
+.badge-grey{background:#EFEDF4;color:#5F5B75}
+.empty{text-align:center;padding:40px;color:var(--lc-muted);font-size:13px}
+.user-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;background:#fff;border:1px solid var(--lc-border);border-radius:20px;font-size:12px;font-weight:600}
+.user-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--lc-green)}
+.profile-card{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,#fff,#f8f7fb);border:1px solid var(--lc-border);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.profile-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:50%;display:grid;place-items:center;background:var(--lc-blue);color:#fff;font-size:18px;font-weight:700}
+.profile-details{min-width:0;flex:1}
+.profile-details h2{font-size:17px}
+.profile-details p{font-size:12px;color:var(--lc-muted);margin-top:5px;overflow-wrap:anywhere}
+.profile-actions{display:flex;gap:8px;flex-wrap:wrap}
+.profile-actions a{text-decoration:none}
+@media (max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){.main{margin-left:0;padding-top:70px}}
+@media (max-width:600px){.cards{grid-template-columns:1fr}.profile-card{align-items:flex-start;flex-wrap:wrap}.profile-details{flex-basis:calc(100% - 70px)}.profile-actions{width:100%}}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1>Reports &amp; Analytics</h1>
+      <p id="welcomeLine">Loading…</p>
+    </div>
+    <div class="controls">
+      <span class="user-pill"><span class="dot"></span><span id="actorLabel">—</span></span>
+      <select id="rangeSelect">
+        <option value="week">This week (Mon–Sun)</option>
+        <option value="today">Today</option>
+        <option value="last7">Last 7 days</option>
+        <option value="month">This month</option>
+        <option value="last30">Last 30 days</option>
+      </select>
+      <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="exportCurrentTab()">📊 Export</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabBar">
+    <button class="tab active" data-tab="mine">My Analytics</button>
+    <button class="tab" data-tab="tests" data-admin="1">Test Register</button>
+    <button class="tab" data-tab="users" data-admin="1">Per-User</button>
+    <button class="tab" data-tab="tat" data-admin="1">TAT Breakdown</button>
+    <button class="tab" data-tab="criticals" data-admin="1">Criticals</button>
+    <button class="tab" data-tab="rejections" data-admin="1">Rejections</button>
+    <button class="tab" data-tab="amendments" data-admin="1">Amendments</button>
+    <button class="tab" data-tab="overview" data-admin="1">Overview</button>
+    <button class="tab" data-tab="logistics" data-admin="1">💰 Logistics</button>
+  </div>
+
+  <!-- MINE -->
+  <div class="pane active" id="pane-mine">
+    <section class="profile-card" aria-label="My staff profile">
+      <div class="profile-avatar" id="mineAvatar" aria-hidden="true">—</div>
+      <div class="profile-details">
+        <h2 id="mineName">Loading profile…</h2>
+        <p id="mineRole"></p>
+      </div>
+      <div class="profile-actions">
+        <a class="btn btn-sm" href="my-account.html">My profile</a>
+        <a class="btn btn-sm btn-primary" href="security.html">Password &amp; security</a>
+      </div>
+    </section>
+    <div class="cards" id="mineCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Your activity this period</h2></div>
+      <div class="card-body"><div class="chart-wrap"><canvas id="mineChart"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Your tests this period</h2></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>Test / panel</th><th class="num">Tests entered</th><th class="num">Results validated</th></tr></thead>
+        <tbody id="mineTestsBody"></tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Recent activity</h2><span style="font-size:12px;color:var(--lc-muted)">Your actions only</span></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>Activity</th><th>Test / context</th><th>Date &amp; time</th></tr></thead>
+        <tbody id="mineActivityBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TESTS (admin) -->
+  <div class="pane" id="pane-tests">
+    <div class="cards" id="testsCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Test Register — all panels</h2><span id="testsCount" style="font-size:12px;color:var(--lc-muted)"></span></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr>
+          <th>Panel</th><th>Code</th><th class="num">Performed</th><th class="num">Validated</th>
+          <th class="num">Rejected</th><th class="num">Amended</th><th class="num">% Abn</th>
+          <th class="num">% Crit</th><th class="num">Avg TAT (h)</th><th class="num">Median TAT (h)</th>
+        </tr></thead><tbody id="testsBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- USERS (admin) -->
+  <div class="pane" id="pane-users">
+    <div class="card">
+      <div class="card-head"><h2>Per-user activity this period</h2></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>User</th><th>Role</th><th class="num">Events</th><th class="num">Entered</th><th class="num">Validated</th><th class="num">Amended</th><th class="num">Rejected</th></tr></thead>
+        <tbody id="usersBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAT -->
+  <div class="pane" id="pane-tat">
+    <div class="cards" id="tatCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Turnaround time slices</h2></div>
+      <div class="card-body"><div class="chart-wrap"><canvas id="tatChart"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- CRITICALS -->
+  <div class="pane" id="pane-criticals">
+    <div class="cards" id="critCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Critical results this period</h2></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>Date</th><th>Patient</th><th>Panel</th><th>Param</th><th>Value</th><th>Flag</th><th>Validated by</th><th>Ack delay</th></tr></thead>
+        <tbody id="critBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- REJECTIONS -->
+  <div class="pane" id="pane-rejections">
+    <div class="cards" id="rejCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Specimen rejections</h2></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>Date</th><th>By</th><th>Patient</th><th>Panel</th><th>Reason</th></tr></thead>
+        <tbody id="rejBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- AMENDMENTS -->
+  <div class="pane" id="pane-amendments">
+    <div class="cards" id="amendCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Result amendments</h2></div>
+      <div class="card-body" style="padding:0;overflow:auto">
+        <table><thead><tr><th>Date</th><th>By</th><th>Patient</th><th>Panel</th><th>Reason</th></tr></thead>
+        <tbody id="amendBody"></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERVIEW -->
+  <div class="pane" id="pane-overview">
+    <div class="cards" id="ovCards"></div>
+    <div class="card">
+      <div class="card-head"><h2>Top 10 tests by volume</h2></div>
+      <div class="card-body"><div class="chart-wrap"><canvas id="ovChart"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- LOGISTICS -->
+  <div class="pane" id="pane-logistics">
+    <style>
+      #pane-logistics *{box-sizing:border-box}
+      #pane-logistics .lg-period{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 18px;background:#fff;border:1px solid var(--lc-border);border-radius:10px;margin-bottom:16px}
+      #pane-logistics .lg-period label{font-size:11px;font-weight:700;color:var(--lc-muted);text-transform:uppercase;letter-spacing:.4px;margin-right:4px}
+      #pane-logistics .lg-period input,#pane-logistics .lg-period select{padding:7px 11px;border:1px solid #BDBACB;border-radius:6px;font-size:12px;background:#fff;color:var(--lc-text)}
+      #pane-logistics .lg-period .btn-p{background:#2A2656;color:#fff;border-color:#2A2656;padding:8px 14px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+      #pane-logistics .lg-period .btn-g{background:#fff;color:var(--lc-text);border:1px solid #BDBACB;padding:8px 14px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+      #pane-logistics .lg-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:18px}
+      #pane-logistics .lg-kpi{background:#fff;border:1px solid var(--lc-border);border-radius:10px;padding:14px 16px}
+      #pane-logistics .lg-kpi .k{font-size:11px;color:var(--lc-muted);font-weight:600}
+      #pane-logistics .lg-kpi .v{font-size:22px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
+      #pane-logistics .lg-kpi .n{font-size:11px;color:var(--lc-muted);margin-top:3px}
+      #pane-logistics .lg-kpi.danger .v{color:#B3261E}
+      #pane-logistics .lg-kpi.success .v{color:#2B7A4B}
+      #pane-logistics .lg-kpi.primary .v{color:#2A2656}
+      #pane-logistics .lg-disc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+      #pane-logistics .lg-disc-card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;overflow:hidden}
+      #pane-logistics .lg-disc-card .dc-head{padding:10px 14px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#fff}
+      #pane-logistics .lg-disc-card.consult .dc-head{background:#2A2656}
+      #pane-logistics .lg-disc-card.lab .dc-head{background:#3A3577}
+      #pane-logistics .lg-disc-card.imaging .dc-head{background:#C2410C}
+      #pane-logistics .lg-disc-card.rx .dc-head{background:#2B7A4B}
+      #pane-logistics .lg-disc-card .dc-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+      #pane-logistics .lg-disc-card .dc-row{display:flex;justify-content:space-between;font-size:12px}
+      #pane-logistics .lg-disc-card .dc-row .k{color:var(--lc-muted)}
+      #pane-logistics .lg-disc-card .dc-row .v{font-weight:700;font-variant-numeric:tabular-nums}
+      #pane-logistics .lg-disc-card .dc-row.divider{border-top:1px solid #eee;padding-top:8px;margin-top:4px}
+      #pane-logistics .lg-chart-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+      #pane-logistics .lg-chart-card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;padding:14px 16px}
+      #pane-logistics .lg-chart-card h3{font-size:13px;font-weight:700;margin-bottom:10px}
+      #pane-logistics .lg-chart-card .chart-wrap{height:260px;position:relative}
+      #pane-logistics .lg-card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;margin-bottom:18px;overflow:hidden}
+      #pane-logistics .lg-card-head{padding:12px 16px;border-bottom:1px solid var(--lc-border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+      #pane-logistics .lg-card-head h3{font-size:14px;font-weight:700}
+      #pane-logistics .lg-card-head .sub{font-size:11px;color:var(--lc-muted);margin-top:2px}
+      #pane-logistics .lg-card-head .search-mini{padding:6px 10px;font-size:11px;border-radius:6px;border:1px solid #BDBACB}
+      #pane-logistics table.lg-table{width:100%;border-collapse:collapse;font-size:12px}
+      #pane-logistics table.lg-table th{text-align:left;padding:9px 10px;background:#F8F7FB;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--lc-muted);font-weight:700;border-bottom:1px solid var(--lc-border);cursor:pointer;white-space:nowrap;user-select:none}
+      #pane-logistics table.lg-table th:hover{background:#f0eef5}
+      #pane-logistics table.lg-table th.num{text-align:right}
+      #pane-logistics table.lg-table th[data-sort-dir="asc"]::after{content:' ▲'}
+      #pane-logistics table.lg-table th[data-sort-dir="desc"]::after{content:' ▼'}
+      #pane-logistics table.lg-table td{padding:9px 10px;border-bottom:1px solid #eee;vertical-align:middle}
+      #pane-logistics table.lg-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+      #pane-logistics table.lg-table tr:last-child td{border-bottom:none}
+      #pane-logistics table.lg-table tbody tr:hover{background:#FAFBFE}
+      #pane-logistics table.lg-table tbody tr.clickable{cursor:pointer}
+      #pane-logistics .lg-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+      #pane-logistics .lg-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+      #pane-logistics .lg-empty{padding:30px 20px;text-align:center;color:var(--lc-muted);font-size:12px}
+      #pane-logistics .lg-loading{padding:40px 20px;text-align:center;color:var(--lc-muted);font-size:13px}
+      #pane-logistics .lg-drill-overlay{position:fixed;inset:0;background:rgba(20,26,31,.55);display:none;align-items:center;justify-content:center;z-index:2000;padding:20px}
+      #pane-logistics .lg-drill-overlay.active{display:flex}
+      #pane-logistics .lg-drill-modal{background:#fff;border-radius:10px;max-width:900px;width:100%;max-height:90vh;overflow-y:auto}
+      #pane-logistics .lg-drill-head{padding:16px 20px;border-bottom:1px solid var(--lc-border);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:2}
+      #pane-logistics .lg-drill-head h3{font-size:16px;font-weight:700}
+      #pane-logistics .lg-drill-body{padding:20px}
+      @media(max-width:1200px){
+        #pane-logistics .lg-disc-grid{grid-template-columns:repeat(2,1fr)}
+        #pane-logistics .lg-kpis{grid-template-columns:repeat(3,1fr)}
+        #pane-logistics .lg-grid-4{grid-template-columns:repeat(2,1fr)}
+        #pane-logistics .lg-grid-3{grid-template-columns:1fr 1fr}
+      }
+      @media(max-width:800px){
+        #pane-logistics .lg-disc-grid,
+        #pane-logistics .lg-chart-row,
+        #pane-logistics .lg-grid-3,
+        #pane-logistics .lg-grid-4{grid-template-columns:1fr}
+        #pane-logistics .lg-kpis{grid-template-columns:1fr 1fr}
+      }
+    </style>
+
+    <div class="lg-period">
+      <label>Period</label>
+      <select id="lgPeriodPreset" onchange="lgApplyPreset()">
+        <option value="today">Today</option>
+        <option value="week">This week (Mon–Sun)</option>
+        <option value="last7" selected>Last 7 days</option>
+        <option value="month">This month</option>
+        <option value="last30">Last 30 days</option>
+        <option value="custom">Custom…</option>
+      </select>
+      <label>From</label>
+      <input type="date" id="lgFrom">
+      <label>To</label>
+      <input type="date" id="lgTo">
+      <button class="btn-p" onclick="lgLoad()">Apply</button>
+      <button class="btn-g" onclick="lgExport()">📊 Export Excel</button>
+      <span id="lgPeriodInfo" style="font-size:11px;color:var(--lc-muted);margin-left:auto"></span>
+    </div>
+
+    <div id="lgContent"><div class="lg-loading">Loading logistics…</div></div>
+
+    <div class="lg-drill-overlay" id="lgDrillOverlay" onclick="if(event.target===this)lgCloseDrill()">
+      <div class="lg-drill-modal">
+        <div class="lg-drill-head">
+          <h3 id="lgDrillTitle">Breakdown</h3>
+          <button onclick="lgCloseDrill()" style="border:none;background:none;font-size:22px;cursor:pointer;color:#777">×</button>
+        </div>
+        <div class="lg-drill-body" id="lgDrillBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-ward.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-staff.js"></script>
+<script src="shared/labcore-audit.js"></script>
+<script src="shared/labcore-analytics.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script> 
+<script>
+(function () {
+  'use strict';
+
+  var user = (window.lcRequireAuth && window.lcRequireAuth()) || window.lcGetUser();
+  var currentTab = 'mine';
+  var charts = {};
+  var mineData = null;
+
+  // ---------- ROLE GATE ----------
+  function isAdmin() {
+    var u = window.lcGetUser();
+    return u && u.role === 'admin';
+  }
+
+  function applyRoleVisibility() {
+    document.querySelectorAll('[data-admin="1"]').forEach(function (el) {
+      el.style.display = isAdmin() ? '' : 'none';
+    });
+  }
+
+  // ---------- RANGE ----------
+  function getRange() {
+    var sel = document.getElementById('rangeSelect').value;
+    return window.lcRangePreset(sel);
+  }
+
+  // ---------- FORMATTERS ----------
+  function fmtHours(h) {
+    if (h == null || isNaN(h)) return '—';
+    if (h < 1) return Math.round(h * 60) + 'm';
+    return h.toFixed(1) + 'h';
+  }
+  function fmtPct(p) { return (p || 0).toFixed(1) + '%'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ---------- RENDER: MINE ----------
+  async function renderMine() {
+    var u = window.lcGetUser();
+    var range = getRange();
+    var localDateKey = function (date) {
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') +
+        '-' + String(date.getDate()).padStart(2, '0');
+    };
+    var from = localDateKey(range.from);
+    var to = localDateKey(range.to);
+    var loading = '<tr><td colspan="3" class="empty">Loading your activity…</td></tr>';
+    document.getElementById('mineCards').innerHTML = '<div class="kpi"><div class="label">Loading your activity…</div></div>';
+    document.getElementById('mineTestsBody').innerHTML = loading;
+    document.getElementById('mineActivityBody').innerHTML = loading;
+    try {
+      mineData = await window.lcApiFetch('/analytics/me?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to));
+    } catch (error) {
+      mineData = null;
+      var message = esc(error.message || 'Could not load your activity.');
+      document.getElementById('mineCards').innerHTML =
+        '<div class="card" style="grid-column:1/-1;padding:16px;color:var(--lc-red)">Could not load your personal analytics: ' + message + '</div>';
+      document.getElementById('mineTestsBody').innerHTML = '<tr><td colspan="3" class="empty">Activity data is unavailable.</td></tr>';
+      document.getElementById('mineActivityBody').innerHTML = '<tr><td colspan="3" class="empty">Activity data is unavailable.</td></tr>';
+      return;
+    }
+
+    var profile = mineData.profile || {};
+    var roleName = u.label || profile.role || 'Staff';
+    document.getElementById('welcomeLine').textContent = 'Welcome, ' + profile.name + ' · ' + roleName + ' · ' + range.label;
+    document.getElementById('actorLabel').textContent = profile.name + ' (' + roleName + ')';
+    document.getElementById('mineName').textContent = profile.name || u.name || 'Staff member';
+    document.getElementById('mineRole').textContent =
+      roleName + (profile.department ? ' · ' + profile.department : '') + (profile.email ? ' · ' + profile.email : '');
+    document.getElementById('mineAvatar').textContent =
+      String(profile.name || u.name || '?').trim().split(/\s+/).slice(0, 2).map(function (part) { return part.charAt(0); }).join('').toUpperCase();
+
+    var totals = mineData.totals || {};
+    var role = (u && u.role) || '';
+    var cards = role === 'receptionist'
+      ? [
+          { label: 'Patients registered', value: totals.patientsRegistered || totals.testsEntered || 0, cls: 'blue' },
+          { label: 'Receipts printed', value: totals.receiptsPrinted || totals.reportsPrinted || 0, cls: 'green' },
+          { label: 'Reports given out', value: totals.reportsPrinted || 0, cls: 'warn' }
+        ]
+      : [
+          { label: 'Tests entered', value: totals.testsEntered || 0, cls: 'blue' },
+          { label: 'Results validated', value: totals.resultsValidated || 0, cls: 'green' },
+          { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' },
+          { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
+        ];
+    document.getElementById('mineCards').innerHTML = cards.map(function (c) {
+      return '<div class="kpi ' + c.cls + '"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div></div>';
+    }).join('');
+
+    var days = {};
+    (mineData.daily || []).forEach(function (item) { days[item.day] = item; });
+    var labels = [], entered = [], validated = [], printed = [];
+    var day = new Date(from + 'T00:00:00Z');
+    var lastDay = new Date(to + 'T00:00:00Z');
+    for (var count = 0; day <= lastDay && count < 31; count++, day.setUTCDate(day.getUTCDate() + 1)) {
+      var key = day.toISOString().slice(0, 10);
+      labels.push(day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }));
+      entered.push((days[key] && days[key].entered) || 0);
+      validated.push((days[key] && days[key].validated) || 0);
+      printed.push((days[key] && days[key].printed) || 0);
+    }
+    drawChart('mineChart', 'line', labels, [
+      { label: 'Tests entered', data: entered, borderColor: '#3A3577', backgroundColor: 'rgba(58,53,119,0.1)', tension: 0.3, fill: true },
+      { label: 'Results validated', data: validated, borderColor: '#2B7A4B', backgroundColor: 'rgba(45,122,70,0.1)', tension: 0.3, fill: true },
+      { label: 'Reports printed', data: printed, borderColor: '#9A6200', backgroundColor: 'rgba(154,98,0,0.08)', tension: 0.3 }
+    ]);
+
+    var panels = mineData.panels || [];
+    document.getElementById('mineTestsBody').innerHTML = panels.length
+      ? panels.map(function (item) {
+          return '<tr><td>' + esc(item.panel) + '</td><td class="num">' + item.entered + '</td><td class="num">' + item.validated + '</td></tr>';
+        }).join('')
+      : '<tr><td colspan="3" class="empty">No laboratory results attributed to you in this period.</td></tr>';
+
+    var eventLabels = {
+      'lab.result.draft': 'Result saved as draft',
+      'lab.result.preliminary': 'Result entered / updated',
+      'lab.result.submitted': 'Result submitted for validation',
+      'lab.result.validated': 'Result validated',
+      'lab.result.rejected': 'Result rejected',
+      'lab.result.amendment.started': 'Validated result amendment started',
+      'lab.result.change.requested': 'Result change requested',
+      'lab.result.change.authorized': 'Correction authorized',
+      'deletion.request.created': 'Admin request submitted',
+      'report.printed': 'Report printed'
+    };
+    var recent = mineData.recent || [];
+    document.getElementById('mineActivityBody').innerHTML = recent.length
+      ? recent.map(function (item) {
+          return '<tr><td>' + esc(eventLabels[item.event] || String(item.event || '').replace(/[._]/g, ' ')) + '</td>' +
+            '<td>' + esc(item.panel || item.test || '—') + '</td>' +
+            '<td>' + esc(new Date(item.at).toLocaleString()) + '</td></tr>';
+        }).join('')
+      : '<tr><td colspan="3" class="empty">No recorded activity in this period.</td></tr>';
+  }
+
+  // ---------- RENDER: TESTS ----------
+  function renderTests() {
+    var range = getRange();
+    var r = window.lcAnalytics.byTest(range);
+    var totPerf = r.tests.reduce((s, t) => s + t.performed, 0);
+    var totCrit = r.tests.reduce((s, t) => s + t.criticals, 0);
+    var allTat = r.tests.map(t => t.avgTatHours).filter(v => v != null);
+    var avgTat = allTat.length ? (allTat.reduce((a, b) => a + b, 0) / allTat.length) : null;
+
+    document.getElementById('testsCards').innerHTML =
+      kpi('Unique tests', r.tests.length, 'blue') +
+      kpi('Total performed', totPerf, 'green') +
+      kpi('Criticals', totCrit, 'red') +
+      kpi('Avg TAT (all tests)', fmtHours(avgTat), 'warn');
+
+    document.getElementById('testsCount').textContent = r.tests.length + ' tests';
+    var body = document.getElementById('testsBody');
+    if (!r.tests.length) {
+      body.innerHTML = '<tr><td colspan="10" class="empty">No tests performed in this period.</td></tr>';
+      return;
+    }
+    body.innerHTML = r.tests.map(function (t) {
+      return '<tr>' +
+        '<td><strong>' + esc(t.panel) + '</strong></td>' +
+        '<td>' + esc(t.code || '—') + '</td>' +
+        '<td class="num">' + t.performed + '</td>' +
+        '<td class="num">' + t.validated + '</td>' +
+        '<td class="num">' + (t.rejected || 0) + '</td>' +
+        '<td class="num">' + (t.amended || 0) + '</td>' +
+        '<td class="num">' + fmtPct(t.pctAbnormal) + '</td>' +
+        '<td class="num">' + fmtPct(t.pctCritical) + '</td>' +
+        '<td class="num">' + fmtHours(t.avgTatHours) + '</td>' +
+        '<td class="num">' + (t.avgTatHours == null ? '—' : t.avgTatHours.toFixed(1)) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // ---------- RENDER: USERS ----------
+  function renderUsers() {
+    var range = getRange();
+    var r = window.lcAnalytics.allUsers(range);
+    var body = document.getElementById('usersBody');
+    if (!r.users.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">No activity in this period.</td></tr>';
+      return;
+    }
+    body.innerHTML = r.users.sort((a, b) => b.events - a.events).map(function (u) {
+      return '<tr><td><strong>' + esc(u.user) + '</strong></td>' +
+        '<td>' + esc(u.roleLabel || u.role) + '</td>' +
+        '<td class="num">' + u.events + '</td>' +
+        '<td class="num">' + u.entered + '</td>' +
+        '<td class="num">' + u.validated + '</td>' +
+        '<td class="num">' + u.amended + '</td>' +
+        '<td class="num">' + u.rejected + '</td></tr>';
+    }).join('');
+  }
+
+  // ---------- RENDER: TAT ----------
+  function renderTat() {
+    var range = getRange();
+    var t = window.lcAnalytics.tatBreakdown(range);
+    document.getElementById('tatCards').innerHTML =
+      kpi('Receive → Entry', fmtHours(t.receiveToEntry.avg), 'blue', 'n=' + t.receiveToEntry.n) +
+      kpi('Entry → Validated', fmtHours(t.entryToValidated.avg), 'warn', 'n=' + t.entryToValidated.n) +
+      kpi('Receive → Validated', fmtHours(t.receiveToValidated.avg), 'green', 'n=' + t.receiveToValidated.n) +
+      kpi('Validated → Reported', fmtHours(t.validatedToReported.avg), 'blue', 'n=' + t.validatedToReported.n);
+
+    drawChart('tatChart', 'bar',
+      ['Receive → Entry', 'Entry → Validated', 'Receive → Validated', 'Validated → Reported'],
+      [{
+        label: 'Avg hours',
+        data: [
+          t.receiveToEntry.avg || 0,
+          t.entryToValidated.avg || 0,
+          t.receiveToValidated.avg || 0,
+          t.validatedToReported.avg || 0
+        ],
+        backgroundColor: ['#3A3577', '#9A6200', '#2B7A4B', '#8fa0af']
+      }]);
+  }
+
+  // ---------- RENDER: CRITICALS ----------
+  function renderCriticals() {
+    var range = getRange();
+    var c = window.lcAnalytics.criticals(range);
+    var acked = c.criticals.filter(x => x.ackedAt).length;
+    var avgAck = (function () {
+      var v = c.criticals.map(x => x.ackDelayMin).filter(n => n != null);
+      return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+    })();
+
+    document.getElementById('critCards').innerHTML =
+      kpi('Total criticals', c.criticals.length, 'red') +
+      kpi('Acknowledged', acked, 'green') +
+      kpi('Pending ack', c.criticals.length - acked, 'warn') +
+      kpi('Avg ack delay', avgAck == null ? '—' : avgAck + ' min', 'blue');
+
+    var body = document.getElementById('critBody');
+    if (!c.criticals.length) {
+      body.innerHTML = '<tr><td colspan="8" class="empty">No criticals in this period.</td></tr>';
+      return;
+    }
+    body.innerHTML = c.criticals.map(function (x) {
+      return '<tr>' +
+        '<td>' + (x.validatedAt ? new Date(x.validatedAt).toLocaleString() : '—') + '</td>' +
+        '<td><strong>' + esc(x.patientName) + '</strong></td>' +
+        '<td>' + esc(x.panel) + '</td>' +
+        '<td>' + esc(x.param) + '</td>' +
+        '<td><strong>' + esc(x.value) + '</strong> ' + esc(x.unit || '') + '</td>' +
+        '<td><span class="badge badge-red">' + esc(x.flag) + '</span></td>' +
+        '<td>' + esc(x.validatedBy || '—') + '</td>' +
+        '<td>' + (x.ackDelayMin == null ? '<span class="badge badge-warn">pending</span>' : x.ackDelayMin + ' min') + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  // ---------- RENDER: REJECTIONS ----------
+  function renderRejections() {
+    var range = getRange();
+    var r = window.lcAnalytics.rejections(range);
+    document.getElementById('rejCards').innerHTML =
+      kpi('Total rejections', r.total, 'red') +
+      kpi('Distinct users', Object.keys(r.byUser).length, 'blue') +
+      kpi('Top reason', (Object.values(r.byUser)[0] && Object.keys(Object.values(r.byUser)[0].reasons)[0]) || '—', 'warn') +
+      kpi('Period', r.range.label, 'green');
+
+    var body = document.getElementById('rejBody');
+    if (!r.entries.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">No rejections this period.</td></tr>';
+      return;
+    }
+    body.innerHTML = r.entries.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(function (e) {
+      return '<tr><td>' + new Date(e.at).toLocaleString() + '</td>' +
+        '<td>' + esc(e.by) + '</td>' +
+        '<td>' + esc(e.patientName || e.patientId || '—') + '</td>' +
+        '<td>' + esc(e.panel || '—') + '</td>' +
+        '<td>' + esc(e.note || '—') + '</td></tr>';
+    }).join('');
+  }
+
+  // ---------- RENDER: AMENDMENTS ----------
+  function renderAmendments() {
+    var range = getRange();
+    var r = window.lcAnalytics.amendments(range);
+    document.getElementById('amendCards').innerHTML =
+      kpi('Total amendments', r.total, 'warn') +
+      kpi('Distinct users', Object.keys(r.byUser).length, 'blue') +
+      kpi('Period', r.range.label, 'green') +
+      kpi('Reasons logged', r.entries.filter(e => e.note).length, 'blue');
+
+    var body = document.getElementById('amendBody');
+    if (!r.entries.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">No amendments this period.</td></tr>';
+      return;
+    }
+    body.innerHTML = r.entries.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(function (e) {
+      return '<tr><td>' + new Date(e.at).toLocaleString() + '</td>' +
+        '<td>' + esc(e.by) + '</td>' +
+        '<td>' + esc(e.patientName || e.patientId || '—') + '</td>' +
+        '<td>' + esc(e.panel || '—') + '</td>' +
+        '<td>' + esc(e.note || '—') + '</td></tr>';
+    }).join('');
+  }
+
+  // ---------- RENDER: OVERVIEW ----------
+  function renderOverview() {
+    var range = getRange();
+    var o = window.lcAnalytics.overview(range);
+    document.getElementById('ovCards').innerHTML =
+      kpi('Tests performed', o.totalPerformed, 'blue') +
+      kpi('Tests validated', o.totalValidated, 'green') +
+      kpi('Criticals', o.totalCriticals, 'red') +
+      kpi('Avg TAT', fmtHours(o.avgTatHours), 'warn') +
+      kpi('Unique tests', o.uniqueTests, 'blue') +
+      kpi('Active users', o.activeUsers, 'green') +
+      kpi('Rejected', o.totalRejected, 'red') +
+      kpi('Amended', o.totalAmended, 'warn');
+
+    drawChart('ovChart', 'bar',
+      o.topTests.map(t => t.panel),
+      [{
+        label: 'Performed',
+        data: o.topTests.map(t => t.performed),
+        backgroundColor: '#3A3577'
+      }], true);
+  }
+
+  // ---------- HELPERS ----------
+  function kpi(label, value, cls, sub) {
+    return '<div class="kpi ' + (cls || '') + '"><div class="label">' + label + '</div>' +
+      '<div class="value">' + value + '</div>' +
+      (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
+  }
+
+  function drawChart(canvasId, type, labels, datasets, horizontal) {
+    if (charts[canvasId]) { charts[canvasId].destroy(); }
+    var ctx = document.getElementById(canvasId).getContext('2d');
+    charts[canvasId] = new Chart(ctx, {
+      type: type,
+      data: { labels: labels, datasets: datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: horizontal ? 'y' : 'x',
+        plugins: { legend: { display: datasets.length > 1 } },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+          x: { beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  // ---------- TAB SWITCHING ----------
+  document.getElementById('tabBar').addEventListener('click', function (e) {
+    var t = e.target.closest('.tab');
+    if (!t) return;
+    if (t.dataset.admin === '1' && !isAdmin()) return;
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    currentTab = t.dataset.tab;
+    document.getElementById('pane-' + currentTab).classList.add('active');
+    refreshAll();
+  });
+
+  // ---------- EXPORT ----------
+  function exportCurrentTab() {
+    var range = getRange();
+    var wb = XLSX.utils.book_new();
+    if (currentTab === 'mine') {
+      if (!mineData) {
+        if (window.lcToast) window.lcToast('Refresh your personal workspace before exporting.', 'warning');
+        return;
+      }
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([mineData.totals]), 'MySummary');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mineData.panels.length ? mineData.panels : [{ Info: 'No laboratory results' }]), 'MyTests');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mineData.recent.length ? mineData.recent : [{ Info: 'No recorded activity' }]), 'MyActivity');
+    } else if (currentTab === 'tests') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.byTest(range).tests), 'Tests');
+    } else if (currentTab === 'users') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.allUsers(range).users), 'Users');
+    } else if (currentTab === 'criticals') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.criticals(range).criticals), 'Criticals');
+    } else if (currentTab === 'rejections') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.rejections(range).entries), 'Rejections');
+    } else if (currentTab === 'amendments') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.amendments(range).entries), 'Amendments');
+    } else if (currentTab === 'overview') {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([window.lcAnalytics.overview(range)]), 'Overview');
+    } else if (currentTab === 'logistics') {
+      if (typeof window.lgExport === 'function') { window.lgExport(); return; }
+    }
+    var name = 'LabCore_' + currentTab + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    XLSX.writeFile(wb, name);
+    if (window.lcToast) window.lcToast('Exported ' + name, 'success');
+  }
+
+  // ---------- REFRESH ALL ----------
+  function refreshAll() {
+    try {
+      if (currentTab === 'mine') renderMine();
+      else if (currentTab === 'tests') renderTests();
+      else if (currentTab === 'users') renderUsers();
+      else if (currentTab === 'tat') renderTat();
+      else if (currentTab === 'criticals') renderCriticals();
+      else if (currentTab === 'rejections') renderRejections();
+      else if (currentTab === 'amendments') renderAmendments();
+      else if (currentTab === 'overview') renderOverview();
+      else if (currentTab === 'logistics') {
+        if (typeof window.lgLoad === 'function') window.lgLoad();
+      }
+    } catch (err) {
+      console.error('Render error:', err);
+      if (window.lcToast) window.lcToast('Failed to render report: ' + err.message, 'error');
+    }
+  }
+  window.refreshAll = refreshAll;
+  window.exportCurrentTab = exportCurrentTab;
+
+  document.getElementById('rangeSelect').addEventListener('change', refreshAll);
+
+  /* =========================================================
+     LOGISTICS TAB
+     ========================================================= */
+  var LG = { data: null, charts: {}, sort: {}, filter: {} };
+
+  function lgEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function lgMoney(n) {
+    var v = Number(n) || 0;
+    return 'GHS ' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function lgNum(n) { return (Number(n) || 0).toLocaleString(); }
+  function lgPct(n) { return (Number(n) || 0).toFixed(1) + '%'; }
+  function lgHours(h) {
+    if (h == null) return '—';
+    if (h < 1) return Math.round(h * 60) + 'm';
+    if (h < 24) return h.toFixed(1) + 'h';
+    return (h / 24).toFixed(1) + 'd';
+  }
+  function lgIso(d) { return d.toISOString().slice(0, 10); }
+
+  function lgPresetRange(preset) {
+    var now = new Date();
+    var from = new Date(now), to = new Date(now);
+    if (preset === 'today') { /* same */ }
+    else if (preset === 'week') {
+      var day = now.getDay();
+      var diff = day === 0 ? -6 : 1 - day;
+      from.setDate(now.getDate() + diff);
+    } else if (preset === 'last7') {
+      from.setDate(now.getDate() - 6);
+    } else if (preset === 'month') {
+      from = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else if (preset === 'last30') {
+      from.setDate(now.getDate() - 29);
+    }
+    return { from: lgIso(from), to: lgIso(to) };
+  }
+
+  window.lgApplyPreset = function () {
+    var preset = document.getElementById('lgPeriodPreset').value;
+    if (preset === 'custom') return;
+    var r = lgPresetRange(preset);
+    document.getElementById('lgFrom').value = r.from;
+    document.getElementById('lgTo').value = r.to;
+    lgLoad();
+  };
+
+  window.lgLoad = async function () {
+    var from = document.getElementById('lgFrom').value;
+    var to = document.getElementById('lgTo').value;
+    if (!from || !to) { lgApplyPreset(); return; }
+    document.getElementById('lgContent').innerHTML = '<div class="lg-loading">Loading logistics…</div>';
+    try {
+      var res = await fetch(
+        window.LABCORE_API_BASE + '/analytics/logistics?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to),
+        { headers: { Authorization: 'Bearer ' + window.lcGetToken() } }
+      );
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      LG.data = data;
+      LG.sort = {}; LG.filter = {};
+      lgRender();
+    } catch (e) {
+      document.getElementById('lgContent').innerHTML =
+        '<div class="lg-empty" style="color:#B3261E">Could not load logistics: ' + lgEsc(e.message) + '</div>';
+    }
+  };
+
+  function lgKpi(label, value, sub, cls) {
+    return '<div class="lg-kpi ' + (cls || '') + '">' +
+      '<div class="k">' + lgEsc(label) + '</div>' +
+      '<div class="v">' + value + '</div>' +
+      (sub ? '<div class="n">' + sub + '</div>' : '') +
+    '</div>';
+  }
+
+  function lgDiscCard(cls, title, rows) {
+    var body = rows.map(function (r) {
+      return '<div class="dc-row' + (r[2] === 'divider' ? ' divider' : '') + '">' +
+        '<span class="k">' + lgEsc(r[0]) + '</span>' +
+        '<span class="v">' + r[1] + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="lg-disc-card ' + cls + '">' +
+      '<div class="dc-head">' + lgEsc(title) + '</div>' +
+      '<div class="dc-body">' + body + '</div>' +
+    '</div>';
+  }
+
+  function lgRender() {
+    var d = LG.data;
+    if (!d) return;
+    document.getElementById('lgPeriodInfo').textContent =
+      d.period.days + ' day(s) · ' + d.period.from + ' → ' + d.period.to;
+
+    var avgRev = d.totals.encounters ? d.totals.totalBilled / d.totals.encounters : 0;
+
+    var html = '';
+
+    html += '<div class="lg-kpis">';
+    html += lgKpi('Encounters', lgNum(d.totals.encounters),
+      lgNum(d.totals.newPatients) + ' new · ' + lgNum(d.totals.returnPatients) + ' return', 'primary');
+    html += lgKpi('Patients', lgNum(d.totals.patients), 'unique in period', '');
+    html += lgKpi('Billed', lgMoney(d.totals.totalBilled), '', 'primary');
+    html += lgKpi('Collected', lgMoney(d.totals.totalCollected), '', 'success');
+    html += lgKpi('Outstanding', lgMoney(d.totals.totalOutstanding), '', 'danger');
+    html += lgKpi('Avg / encounter', lgMoney(avgRev), '', '');
+    html += '</div>';
+
+    html += '<div class="lg-disc-grid">';
+    html += lgDiscCard('consult', 'Consultation', [
+      ['Encounters', lgNum(d.totals.encounters)],
+      ['New patients', lgNum(d.totals.newPatients)],
+      ['Billed', lgMoney(d.totals.consultsBilled), 'divider'],
+      ['Collected', lgMoney(d.totals.consultsCollected)]
+    ]);
+    html += lgDiscCard('lab', 'Laboratory', [
+      ['Ordered', lgNum(d.totals.labOrdersPlaced)],
+      ['Validated', lgNum(d.totals.labValidated)],
+      ['Pending', lgNum(d.totals.labPending)],
+      ['Rejected', lgNum(d.totals.labRejected)],
+      ['Billed', lgMoney(d.totals.labBilled), 'divider'],
+      ['Collected', lgMoney(d.totals.labCollected)],
+      ['Outstanding', lgMoney(d.totals.labOutstanding)],
+      ['Avg TAT', lgHours(d.totals.labAvgTatHours)]
+    ]);
+    html += lgDiscCard('imaging', 'Imaging', [
+      ['Ordered', lgNum(d.totals.imagingOrdered)],
+      ['Completed', lgNum(d.totals.imagingCompleted)],
+      ['Pending', lgNum(d.totals.imagingPending)],
+      ['Rejected', lgNum(d.totals.imagingRejected)],
+      ['Billed', lgMoney(d.totals.imagingBilled), 'divider'],
+      ['Collected', lgMoney(d.totals.imagingCollected)],
+      ['Outstanding', lgMoney(d.totals.imagingOutstanding)],
+      ['Avg TAT', lgHours(d.totals.imagingAvgTatHours)]
+    ]);
+    html += lgDiscCard('rx', 'Pharmacy', [
+      ['Prescribed', lgNum(d.totals.rxPrescribed)],
+      ['Dispensed', lgNum(d.totals.rxDispensed)],
+      ['Pending', lgNum(d.totals.rxPending)],
+      ['Cancelled', lgNum(d.totals.rxCancelled)],
+      ['Billed', lgMoney(d.totals.rxBilled), 'divider'],
+      ['Collected', lgMoney(d.totals.rxCollected)],
+      ['Outstanding', lgMoney(d.totals.rxOutstanding)]
+    ]);
+    html += '</div>';
+
+    html += '<div class="lg-chart-row">';
+    html += '<div class="lg-chart-card"><h3>💰 Revenue by discipline</h3><div class="chart-wrap"><canvas id="lgRevChart"></canvas></div></div>';
+    html += '<div class="lg-chart-card"><h3>📈 Volume by discipline</h3><div class="chart-wrap"><canvas id="lgVolChart"></canvas></div></div>';
+    html += '</div>';
+
+    html += '<div class="lg-card"><div class="lg-card-head">' +
+      '<div><h3>By doctor</h3><div class="sub">' + d.byDoctor.length + ' doctor(s) · click a row for daily breakdown</div></div>' +
+      '<input class="search-mini" placeholder="Filter doctor…" oninput="lgSetFilter(\'byDoctor\', this.value)">' +
+    '</div>';
+    html += '<div style="overflow:auto"><table class="lg-table" id="lgTable-byDoctor"><thead><tr>' +
+      '<th data-col="name">Doctor</th>' +
+      '<th data-col="department">Department</th>' +
+      '<th class="num" data-col="encounters">Encounters</th>' +
+      '<th class="num" data-col="patients">Patients</th>' +
+      '<th class="num" data-col="consultsBilled">Consults billed</th>' +
+      '<th class="num" data-col="consultsCollected">Consults collected</th>' +
+      '<th class="num" data-col="labOrdered">Lab ordered</th>' +
+      '<th class="num" data-col="labValidated">Lab validated</th>' +
+      '<th class="num" data-col="labBilled">Lab revenue</th>' +
+      '<th class="num" data-col="imagingOrdered">Imaging ordered</th>' +
+      '<th class="num" data-col="imagingCompleted">Imaging done</th>' +
+      '<th class="num" data-col="imagingBilled">Imaging revenue</th>' +
+      '<th class="num" data-col="rxPrescribed">Rx prescribed</th>' +
+      '<th class="num" data-col="rxDispensed">Rx dispensed</th>' +
+      '<th class="num" data-col="rxBilled">Rx revenue</th>' +
+      '<th class="num" data-col="totalBilled">Total billed</th>' +
+      '<th class="num" data-col="totalCollected">Total collected</th>' +
+      '<th class="num" data-col="shareOfTotal">Share</th>' +
+      '</tr></thead><tbody id="lgBody-byDoctor"></tbody></table></div></div>';
+
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>By department</h3></div>';
+    html += '<div style="overflow:auto"><table class="lg-table" id="lgTable-byDepartment"><thead><tr>' +
+      '<th data-col="department">Department</th>' +
+      '<th class="num" data-col="encounters">Encounters</th>' +
+      '<th class="num" data-col="patients">Patients</th>' +
+      '<th class="num" data-col="labOrdered">Lab</th>' +
+      '<th class="num" data-col="imagingOrdered">Imaging</th>' +
+      '<th class="num" data-col="rxPrescribed">Rx</th>' +
+      '<th class="num" data-col="totalBilled">Billed</th>' +
+      '<th class="num" data-col="totalCollected">Collected</th>' +
+      '<th class="num" data-col="outstanding">Outstanding</th>' +
+      '<th class="num" data-col="shareOfTotal">Share</th>' +
+      '</tr></thead><tbody id="lgBody-byDepartment"></tbody></table></div></div>';
+
+    html += '<div class="lg-grid-3">';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>🧪 Top lab tests</h3></div>' +
+      '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
+      '<th>Test</th><th class="num">Ordered</th><th class="num">Validated</th><th class="num">Billed</th><th class="num">Avg TAT</th>' +
+      '</tr></thead><tbody id="lgBody-byLabTest"></tbody></table></div></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>🩻 Top imaging studies</h3></div>' +
+      '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
+      '<th>Study</th><th>Modality</th><th class="num">Ordered</th><th class="num">Billed</th>' +
+      '</tr></thead><tbody id="lgBody-byImagingStudy"></tbody></table></div></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>💊 Top drugs</h3></div>' +
+      '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
+      '<th>Drug</th><th class="num">Prescribed</th><th class="num">Dispensed</th><th class="num">Billed</th>' +
+      '</tr></thead><tbody id="lgBody-byDrug"></tbody></table></div></div>';
+    html += '</div>';
+
+    html += '<div class="lg-grid-4">';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>⚡ By priority</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Priority</th><th class="num">Lab</th><th class="num">Img</th><th class="num">Rx</th><th class="num">Lab TAT</th></tr></thead>' +
+      '<tbody id="lgBody-byPriority"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>🩻 By modality</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Modality</th><th class="num">Studies</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-byModality"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>🧫 Specimen types</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Specimen</th><th class="num">Count</th><th class="num">Avg TAT</th><th class="num">Reject %</th></tr></thead>' +
+      '<tbody id="lgBody-bySpecimenType"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>🏥 Referral source</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Source</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-byReferralSource"></tbody></table></div>';
+    html += '</div>';
+
+    html += '<div class="lg-grid-4">';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>📅 Day of week</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Day</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-byDayOfWeek"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>👥 Age group</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Age</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-byAgeGroup"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>⚥ Sex</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Sex</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-bySex"></tbody></table></div>';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>💳 Payer type</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Type</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<tbody id="lgBody-byPayerType"></tbody></table></div>';
+    html += '</div>';
+
+    html += '<div class="lg-grid-3">';
+    html += '<div class="lg-card"><div class="lg-card-head"><h3>💳 Payments by method</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Method</th><th class="num">Count</th><th class="num">Collected</th></tr></thead>' +
+      '<tbody id="lgBody-byPaymentMethod"></tbody></table></div>';
+    html += '<div class="lg-card" style="grid-column:span 2"><div class="lg-card-head"><h3>📋 Encounters by service</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Service</th><th class="num">Count</th><th class="num">Billed</th><th class="num">Collected</th></tr></thead>' +
+      '<tbody id="lgBody-byService"></tbody></table></div>';
+    html += '</div>';
+
+    document.getElementById('lgContent').innerHTML = html;
+
+    lgFillByDoctor(d.byDoctor);
+    lgFillByDepartment(d.byDepartment);
+    lgFillTopLabTests(d.byLabTest);
+    lgFillTopImaging(d.byImagingStudy);
+    lgFillTopDrugs(d.byDrug);
+    lgFillPriority(d.byPriority);
+    lgFillModality(d.byModality);
+    lgFillSpecimen(d.bySpecimenType);
+    lgFillReferral(d.byReferralSource);
+    lgFillDayOfWeek(d.byDayOfWeek);
+    lgFillAge(d.byAgeGroup);
+    lgFillSex(d.bySex);
+    lgFillPayer(d.byPayerType);
+    lgFillMethods(d.byPaymentMethod);
+    lgFillServices(d.byService);
+
+    lgWireSort('byDoctor');
+    lgWireSort('byDepartment');
+    lgDrawCharts(d);
+  }
+
+  function lgFillByDoctor(rows) {
+    var body = document.getElementById('lgBody-byDoctor');
+    if (!body) return;
+    var f = (LG.filter.byDoctor || '').toLowerCase();
+    var list = rows.filter(function (r) {
+      return !f || (r.name + ' ' + r.department).toLowerCase().indexOf(f) >= 0;
+    });
+    var st = LG.sort.byDoctor;
+    if (st) {
+      list = list.slice().sort(function (a, b) {
+        var av = a[st.col], bv = b[st.col];
+        if (typeof av === 'number' && typeof bv === 'number') return st.dir === 'asc' ? av - bv : bv - av;
+        return st.dir === 'asc' ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+      });
+    }
+    if (!list.length) {
+      body.innerHTML = '<tr><td colspan="18" class="lg-empty">No doctors in period</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(function (r) {
+      return '<tr class="clickable" onclick="lgOpenDrill(\'' + lgEsc(r.name).replace(/'/g, "\\'") + '\')">' +
+        '<td><strong>' + lgEsc(r.name) + '</strong></td>' +
+        '<td>' + lgEsc(r.department) + '</td>' +
+        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.patients) + '</td>' +
+        '<td class="num">' + lgMoney(r.consultsBilled) + '</td>' +
+        '<td class="num">' + lgMoney(r.consultsCollected) + '</td>' +
+        '<td class="num">' + lgNum(r.labOrdered) + '</td>' +
+        '<td class="num">' + lgNum(r.labValidated) + '</td>' +
+        '<td class="num">' + lgMoney(r.labBilled) + '</td>' +
+        '<td class="num">' + lgNum(r.imagingOrdered) + '</td>' +
+        '<td class="num">' + lgNum(r.imagingCompleted) + '</td>' +
+        '<td class="num">' + lgMoney(r.imagingBilled) + '</td>' +
+        '<td class="num">' + lgNum(r.rxPrescribed) + '</td>' +
+        '<td class="num">' + lgNum(r.rxDispensed) + '</td>' +
+        '<td class="num">' + lgMoney(r.rxBilled) + '</td>' +
+        '<td class="num"><strong>' + lgMoney(r.totalBilled) + '</strong></td>' +
+        '<td class="num"><strong>' + lgMoney(r.totalCollected) + '</strong></td>' +
+        '<td class="num">' + lgPct(r.shareOfTotal) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillByDepartment(rows) {
+    var body = document.getElementById('lgBody-byDepartment');
+    if (!body) return;
+    var st = LG.sort.byDepartment;
+    var list = rows.slice();
+    if (st) {
+      list = list.slice().sort(function (a, b) {
+        var av = a[st.col], bv = b[st.col];
+        if (typeof av === 'number' && typeof bv === 'number') return st.dir === 'asc' ? av - bv : bv - av;
+        return st.dir === 'asc' ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+      });
+    }
+    if (!list.length) { body.innerHTML = '<tr><td colspan="10" class="lg-empty">No departments</td></tr>'; return; }
+    body.innerHTML = list.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.department) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.patients) + '</td>' +
+        '<td class="num">' + lgNum(r.labOrdered) + '</td>' +
+        '<td class="num">' + lgNum(r.imagingOrdered) + '</td>' +
+        '<td class="num">' + lgNum(r.rxPrescribed) + '</td>' +
+        '<td class="num">' + lgMoney(r.totalBilled) + '</td>' +
+        '<td class="num">' + lgMoney(r.totalCollected) + '</td>' +
+        '<td class="num">' + lgMoney(r.outstanding) + '</td>' +
+        '<td class="num">' + lgPct(r.shareOfTotal) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillTopLabTests(rows) {
+    var body = document.getElementById('lgBody-byLabTest');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="5" class="lg-empty">No lab tests</td></tr>'; return; }
+    body.innerHTML = rows.slice(0, 20).map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.testName) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.ordered) + '</td>' +
+        '<td class="num">' + lgNum(r.validated) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+        '<td class="num">' + lgHours(r.avgTatHours) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillTopImaging(rows) {
+    var body = document.getElementById('lgBody-byImagingStudy');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="lg-empty">No imaging studies</td></tr>'; return; }
+    body.innerHTML = rows.slice(0, 20).map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.studyName) + '</strong></td>' +
+        '<td>' + lgEsc(r.modality) + '</td>' +
+        '<td class="num">' + lgNum(r.ordered) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillTopDrugs(rows) {
+    var body = document.getElementById('lgBody-byDrug');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="lg-empty">No prescriptions</td></tr>'; return; }
+    body.innerHTML = rows.slice(0, 20).map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.drugName) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.prescribed) + '</td>' +
+        '<td class="num">' + lgNum(r.dispensed) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillPriority(rows) {
+    var body = document.getElementById('lgBody-byPriority');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="5" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.priority) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.labCount) + '</td>' +
+        '<td class="num">' + lgNum(r.imagingCount) + '</td>' +
+        '<td class="num">' + lgNum(r.rxCount) + '</td>' +
+        '<td class="num">' + lgHours(r.labAvgTat) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillModality(rows) {
+    var body = document.getElementById('lgBody-byModality');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.modality) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.studyCount) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillSpecimen(rows) {
+    var body = document.getElementById('lgBody-bySpecimenType');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.specimenType) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.labCount) + '</td>' +
+        '<td class="num">' + lgHours(r.avgTatHours) + '</td>' +
+        '<td class="num">' + lgPct(r.rejectionPct) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillReferral(rows) {
+    var body = document.getElementById('lgBody-byReferralSource');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.source) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgMoney(r.totalBilled) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillDayOfWeek(rows) {
+    var body = document.getElementById('lgBody-byDayOfWeek');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.day) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillAge(rows) {
+    var body = document.getElementById('lgBody-byAgeGroup');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.ageGroup) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.patients) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillSex(rows) {
+    var body = document.getElementById('lgBody-bySex');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.sex) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.patients) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillPayer(rows) {
+    var body = document.getElementById('lgBody-byPayerType');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">—</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.paymentType) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillMethods(rows) {
+    var body = document.getElementById('lgBody-byPaymentMethod');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="lg-empty">No payments</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.method) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.count) + '</td>' +
+        '<td class="num">' + lgMoney(r.collected) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgFillServices(rows) {
+    var body = document.getElementById('lgBody-byService');
+    if (!body) return;
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="4" class="lg-empty">No services</td></tr>'; return; }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><strong>' + lgEsc(r.service) + '</strong></td>' +
+        '<td class="num">' + lgNum(r.count) + '</td>' +
+        '<td class="num">' + lgMoney(r.billed) + '</td>' +
+        '<td class="num">' + lgMoney(r.collected) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function lgDrawCharts(d) {
+    var revEl = document.getElementById('lgRevChart');
+    var volEl = document.getElementById('lgVolChart');
+    if (!revEl || !volEl) return;
+
+    if (LG.charts.rev) LG.charts.rev.destroy();
+    if (LG.charts.vol) LG.charts.vol.destroy();
+
+    var labels = d.byDay.map(function (x) { return x.date.slice(5); });
+
+    LG.charts.rev = new Chart(revEl.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          { label: 'Consult', data: d.byDay.map(x => x.consultBilled), borderColor: '#2A2656', backgroundColor: 'rgba(42,38,86,0.15)', fill: true, tension: 0.3, pointRadius: 2 },
+          { label: 'Lab',     data: d.byDay.map(x => x.labBilled),     borderColor: '#3A3577', backgroundColor: 'rgba(58,53,119,0.15)', fill: true, tension: 0.3, pointRadius: 2 },
+          { label: 'Imaging', data: d.byDay.map(x => x.imagingBilled), borderColor: '#C2410C', backgroundColor: 'rgba(194,65,12,0.15)',  fill: true, tension: 0.3, pointRadius: 2 },
+          { label: 'Rx',      data: d.byDay.map(x => x.rxBilled),      borderColor: '#2B7A4B', backgroundColor: 'rgba(43,122,75,0.15)',  fill: true, tension: 0.3, pointRadius: 2 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+        scales: { x: { ticks: { font: { size: 9 } } }, y: { beginAtZero: true, ticks: { font: { size: 9 } } } }
+      }
+    });
+
+    LG.charts.vol = new Chart(volEl.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          { label: 'Encounters', data: d.byDay.map(x => x.encounters),     borderColor: '#2A2656', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
+          { label: 'Lab',        data: d.byDay.map(x => x.labOrdered),     borderColor: '#3A3577', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
+          { label: 'Imaging',    data: d.byDay.map(x => x.imagingOrdered), borderColor: '#C2410C', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
+          { label: 'Rx',         data: d.byDay.map(x => x.rxPrescribed),   borderColor: '#2B7A4B', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+        scales: { x: { ticks: { font: { size: 9 } } }, y: { beginAtZero: true, ticks: { font: { size: 9 }, precision: 0 } } }
+      }
+    });
+  }
+
+  function lgWireSort(tblName) {
+    var table = document.getElementById('lgTable-' + tblName);
+    if (!table) return;
+    table.querySelectorAll('th[data-col]').forEach(function (th) {
+      th.addEventListener('click', function () {
+        var col = th.dataset.col;
+        var cur = LG.sort[tblName];
+        var dir = cur && cur.col === col && cur.dir === 'desc' ? 'asc' : 'desc';
+        LG.sort[tblName] = { col: col, dir: dir };
+        table.querySelectorAll('th').forEach(function (t) { t.removeAttribute('data-sort-dir'); });
+        th.setAttribute('data-sort-dir', dir);
+        if (tblName === 'byDoctor') lgFillByDoctor(LG.data.byDoctor);
+        else if (tblName === 'byDepartment') lgFillByDepartment(LG.data.byDepartment);
+      });
+    });
+  }
+
+  window.lgSetFilter = function (tblName, value) {
+    LG.filter[tblName] = value;
+    if (tblName === 'byDoctor') lgFillByDoctor(LG.data.byDoctor);
+  };
+
+  window.lgOpenDrill = function (doctorName) {
+    var doc = (LG.data.byDoctor || []).find(function (d) { return d.name === doctorName; });
+    if (!doc) return;
+    var dayRows = LG.data.byDay.map(function (d) {
+      return { date: d.date, encounters: d.encounters, billed: d.totalBilled, collected: d.totalCollected };
+    });
+    var html =
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">' +
+        '<div class="lg-kpi primary"><div class="k">Total billed</div><div class="v">' + lgMoney(doc.totalBilled) + '</div></div>' +
+        '<div class="lg-kpi success"><div class="k">Total collected</div><div class="v">' + lgMoney(doc.totalCollected) + '</div></div>' +
+        '<div class="lg-kpi"><div class="k">Share of total</div><div class="v">' + lgPct(doc.shareOfTotal) + '</div></div>' +
+      '</div>' +
+      '<div class="lg-card"><div class="lg-card-head"><h3>Daily activity in period</h3></div>' +
+      '<table class="lg-table"><thead><tr><th>Date</th><th class="num">Encounters</th><th class="num">Billed (all doctors)</th><th class="num">Collected (all doctors)</th></tr></thead><tbody>';
+    dayRows.forEach(function (r) {
+      html += '<tr><td>' + lgEsc(r.date) + '</td><td class="num">' + lgNum(r.encounters) + '</td><td class="num">' + lgMoney(r.billed) + '</td><td class="num">' + lgMoney(r.collected) + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    document.getElementById('lgDrillTitle').textContent = doctorName + ' — ' + doc.department;
+    document.getElementById('lgDrillBody').innerHTML = html;
+    document.getElementById('lgDrillOverlay').classList.add('active');
+  };
+
+  window.lgCloseDrill = function () {
+    document.getElementById('lgDrillOverlay').classList.remove('active');
+  };
+
+  window.lgExport = function () {
+    if (!LG.data) { if (window.lcToast) window.lcToast('Load the tab first', 'warning'); return; }
+    var d = LG.data;
+    var wb = XLSX.utils.book_new();
+
+    function addSheet(name, rows) {
+      if (!rows || !rows.length) return;
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+    }
+
+    addSheet('Totals', [d.totals]);
+    addSheet('ByDay', d.byDay);
+    addSheet('ByDoctor', d.byDoctor);
+    addSheet('ByDepartment', d.byDepartment);
+    addSheet('ByLabTest', d.byLabTest);
+    addSheet('ByImagingStudy', d.byImagingStudy);
+    addSheet('ByDrug', d.byDrug);
+    addSheet('ByPriority', d.byPriority);
+    addSheet('ByModality', d.byModality);
+    addSheet('BySpecimenType', d.bySpecimenType);
+    addSheet('ByReferralSource', d.byReferralSource);
+    addSheet('ByDayOfWeek', d.byDayOfWeek);
+    addSheet('ByAgeGroup', d.byAgeGroup);
+    addSheet('BySex', d.bySex);
+    addSheet('ByPayerType', d.byPayerType);
+    addSheet('ByPaymentMethod', d.byPaymentMethod);
+    addSheet('ByService', d.byService);
+
+    var name = 'LabCore_Logistics_' + d.period.from + '_to_' + d.period.to + '.xlsx';
+    XLSX.writeFile(wb, name);
+    if (window.lcToast) window.lcToast('Exported ' + name, 'success');
+  };
+
+  // ---------- INIT ----------
+  applyRoleVisibility();
+  refreshAll();
+  setInterval(refreshAll, 60000);
+
+  console.log('📈 Reports & Analytics ready for', user && user.name);
+})();
+</script>
+<script src="shared/labcore-lively.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Summary — LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<link rel="stylesheet" href="shared/labcore-polish.css">
+<style>
+body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; }
+.main { margin-left:244px; padding:24px; max-width:900px; }
+@media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+.card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; margin-bottom:16px; }
+h2 { margin-top:0; font-size:16px; }
+.stat { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #eee; }
+.stat:last-child { border:none; }
+button { padding:8px 14px; background:#0f6e56; color:#fff; border:none; border-radius:8px; cursor:pointer; }
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Daily end-of-day summary</h1>
+  <p class="sub">Your work today. Names are hidden — only totals.</p>
+  <div class="card">
+    <h2>Today's snapshot</h2>
+    <div id="stats">Loading…</div>
+    <button onclick="window.print()">Print summary</button>
+  </div>
+  <div class="card">
+    <h2>Notes</h2>
+    <textarea id="notes" rows="4" style="width:100%;padding:8px;" placeholder="Anything to hand over…"></textarea>
+    <button onclick="saveNotes()">Save notes</button>
+  </div>
+</div>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+function money(n) { return 'GHS ' + (Number(n) || 0).toFixed(2); }
+function row(label, value) { return '<div class="stat"><span>' + label + '</span><strong>' + value + '</strong></div>'; }
+async function load() {
+  var today = new Date().toISOString().slice(0, 10);
+  var patients = 0, lab = 0, imaging = 0, validated = 0, billed = 0, paid = 0;
+  try {
+    var list = await window.lcApiGetPatients();
+    (list || []).forEach(function (p) {
+      (p.encounters || []).forEach(function (e) {
+        if ((e.date || e.createdAt || '').slice(0, 10) !== today) return;
+        patients++;
+        (e.orders || []).forEach(function (o) {
+          if (o.type === 'Laboratory') lab++;
+          else imaging++;
+          if (o.resultStatus === 'Validated' || o.status === 'Validated') validated++;
+        });
+        (e.billing || []).forEach(function (b) {
+          billed += Number(b.amount) || 0;
+          if (b.paid || b.status === 'Paid') paid += Number(b.amount) || 0;
+        });
+      });
+    });
+  } catch (e) {}
+  try {
+    var moneyData = await window.lcApiFetch('/activity/money');
+    if (moneyData && moneyData.today) { billed = moneyData.today.billed || billed; paid = moneyData.today.paid || paid; }
+  } catch (e) {}
+  document.getElementById('stats').innerHTML =
+    row('Patients registered today', patients) +
+    row('Lab tests requested', lab) +
+    row('Scans / x-rays requested', imaging) +
+    row('Results validated', validated) +
+    row('Billed today', money(billed)) +
+    row('Money received', money(paid)) +
+    row('Outstanding', money(billed - paid));
+}
+function saveNotes() {
+  localStorage.setItem('lc_daily_notes_' + new Date().toISOString().slice(0, 10), document.getElementById('notes').value);
+  if (window.lcToast) window.lcToast('Notes saved', 'success');
+  else alert('Notes saved');
+}
+var saved = localStorage.getItem('lc_daily_notes_' + new Date().toISOString().slice(0, 10));
+if (saved) document.getElementById('notes').value = saved;
+load();
+</script>
+</body>
+</html>

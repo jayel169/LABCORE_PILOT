@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Report Templates | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); }
+.main { margin-left: 245px; min-height: 100vh; padding: 24px 28px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+.card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tab { padding: 8px 14px; border: 1px solid var(--lc-border); border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+.tab.active { background: #1d5a80; color: #fff; border-color: #1d5a80; }
+label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }
+input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-family: inherit; font-size: 13px; }
+textarea { min-height: 80px; }
+.btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; font-size: 13px; }
+.btn-primary { background: #1d5a80; color: #fff; border-color: #1d5a80; }
+.list { margin-top: 12px; }
+.item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13px; }
+.item button { font-size: 11px; }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1>Report Templates</h1>
+      <p style="font-size:13px;color:#666;margin-top:4px;">Manage templates for sonographer and radiologist</p>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-role="sonographer">Sonographer</button>
+    <button class="tab" data-role="radiologist">Radiologist</button>
+  </div>
+  <div class="card">
+    <h3 id="formTitle">Add Sonographer Template</h3>
+    <label>Template name</label>
+    <input id="tName" placeholder="e.g. Obstetric Ultrasound">
+    <label>Findings</label>
+    <textarea id="tFindings" placeholder="Default findings text…"></textarea>
+    <label>Impression</label>
+    <textarea id="tImpression" placeholder="Default impression…"></textarea>
+    <div style="margin-top:12px;display:flex;gap:8px;">
+      <button class="btn btn-primary" id="saveBtn">Save Template</button>
+      <button class="btn" id="clearBtn">Clear</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Existing templates</h3>
+    <div class="list" id="list"></div>
+  </div>
+</div>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-lively.js"></script>
+<script>
+(function () {
+  var KEY = 'labcore_report_templates';
+  var role = 'sonographer';
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function save(data) { localStorage.setItem(KEY, JSON.stringify(data)); }
+  function render() {
+    var data = load();
+    var items = data[role] || [];
+    var host = document.getElementById('list');
+    if (!items.length) { host.innerHTML = '<div style="color:#888;padding:8px 0;">No templates yet.</div>'; return; }
+    host.innerHTML = items.map(function (t, i) {
+      return '<div class="item"><span>' + t.name + '</span>' +
+        '<button class="btn" data-del="' + i + '">Delete</button></div>';
+    }).join('');
+    host.querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var d = load();
+        d[role].splice(Number(b.getAttribute('data-del')), 1);
+        save(d);
+        render();
+      });
+    });
+  }
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+      tab.classList.add('active');
+      role = tab.getAttribute('data-role');
+      document.getElementById('formTitle').textContent = 'Add ' + (role === 'sonographer' ? 'Sonographer' : 'Radiologist') + ' Template';
+      render();
+    });
+  });
+  document.getElementById('saveBtn').addEventListener('click', function () {
+    var name = document.getElementById('tName').value.trim();
+    var findings = document.getElementById('tFindings').value.trim();
+    var impression = document.getElementById('tImpression').value.trim();
+    if (!name) { alert('Name is required'); return; }
+    var d = load();
+    if (!d[role]) d[role] = [];
+    d[role].push({ name: name, findings: findings, impression: impression });
+    save(d);
+    document.getElementById('tName').value = '';
+    document.getElementById('tFindings').value = '';
+    document.getElementById('tImpression').value = '';
+    render();
+  });
+  document.getElementById('clearBtn').addEventListener('click', function () {
+    document.getElementById('tName').value = '';
+    document.getElementById('tFindings').value = '';
+    document.getElementById('tImpression').value = '';
+  });
+  render();
+})();
+</script>
+</body>
+</html>

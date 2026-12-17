@@ -1,0 +1,25 @@
+LabCore update: Referral Lab Tracking + Activity Data & Exports
+
+New pages:
+- referral-tracking.html
+- activity-reports.html
+
+New backend:
+- labcore-backend/routes/referrals.js
+- labcore-backend/db/schema-referrals.sql
+
+Database migration is additive and runs during normal startup for SQLite and PostgreSQL. Existing patients, orders, imaging studies, and results are not intentionally deleted or overwritten.
+
+IMPORTANT CONFIGURATION:
+The private labcore-backend/.env file was intentionally not included in this archive. Before starting the updated project, copy your existing labcore-backend/.env file from your previous working project into this updated project's labcore-backend folder. Do not replace it with .env.example unless you intend to configure a new environment. Keep your DATABASE_URL, JWT_SECRET, storage and backup settings unchanged.
+
+After extracting:
+1. Restore your existing labcore-backend/.env file.
+2. Run npm install in the project root if dependencies are not already installed.
+3. Start with npm start.
+4. Sign in and open Referral Lab Tracking or Activity Data & Exports from the Laboratory menu.
+
+Exports:
+- Excel: real .xlsx workbook.
+- Word: Word-compatible .doc file.
+- PDF: browser print dialog; choose Save as PDF.

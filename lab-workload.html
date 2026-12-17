@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workload & Test Volume | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
+.main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
+.pg-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.pg-head h1{margin:0;font-size:28px;letter-spacing:-.025em;color:var(--lc-brand-primary)}
+.pg-head p{margin:4px 0 0;color:var(--lc-text-muted);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+.tile{background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:16px 18px;box-shadow:var(--lc-shadow-sm)}
+.tile small{display:block;color:var(--lc-text-muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.tile b{display:block;font-size:30px;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums;font-family:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif}
+.tile span{font-size:12px;color:var(--lc-text-subtle)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}.main{margin-left:0;padding:70px 16px 40px}}
+.card{background:#fff;border:1px solid var(--lc-border);border-radius:14px;box-shadow:var(--lc-shadow-sm);overflow:hidden}
+.card h2{margin:0;font-size:15px;padding:14px 18px;border-bottom:1px solid var(--lc-rule)}
+.card .body{padding:14px 18px}
+table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
+.bar-row{display:grid;grid-template-columns:150px 1fr 56px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.bar-row .track{height:12px;background:#ECEAF3;border-radius:99px;overflow:hidden}
+.bar-row .fill{height:100%;background:linear-gradient(90deg,#4A43A6,#8A84D6);border-radius:99px}
+.bar-row .fill.warn{background:linear-gradient(90deg,#C98A12,#E6B450)}
+.bar-row .fill.bad{background:linear-gradient(90deg,#B3261E,#E0645C)}
+.bar-row span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.cols{display:flex;align-items:flex-end;gap:8px;height:140px;padding-top:8px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;color:var(--lc-text-muted);height:100%}
+.cols i{display:block;width:100%;max-width:34px;background:linear-gradient(180deg,#5B54B8,#3E3891);border-radius:6px 6px 0 0;min-height:2px}
+.cols b{font-size:12px;color:var(--lc-text)}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:#EFEDF7;color:#2B2660}
+.pill.stat{background:#D8372E;color:#fff}.pill.urgent{background:#FBF0DA;color:#8A5600}
+.pill.ok{background:#E5F1EA;color:#23714c}.pill.wait{background:#EEF3F8;color:#35506B}.pill.bad{background:#FBE9E7;color:#B3261E}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tools input,.tools select{height:38px;padding:0 12px;border:1px solid var(--lc-border-strong);border-radius:9px;font:inherit;background:#fff}
+.tools input{flex:1;min-width:220px}
+.seg{display:inline-flex;border:1px solid var(--lc-border-strong);border-radius:9px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:0 14px;height:36px;font:600 13px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
+.seg button.on{background:#3E3891;color:#fff}
+.hint{color:var(--lc-text-muted);font-size:13px;padding:30px;text-align:center}
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+
+<div class="pg-head"><div><h1>Workload & Test Volume</h1><p>How busy the lab is, how long tests take, and where results are getting stuck.</p></div>
+  <div><a class="btn" href="test-volume.html" style="display:inline-block;padding:10px 16px;background:#4A43A6;color:#fff;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px">View Test Volume Report →</a></div>
+<span class="seg" id="range"><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button><button data-d="90">90 days</button></span></div>
+<div class="tiles" id="tiles"></div>
+<div class="grid2">
+  <div class="card"><h2>Tests requested per day</h2><div class="body"><div class="cols" id="daily"></div></div></div>
+  <div class="card"><h2>Where tests are right now</h2><div class="body" id="funnel"></div></div>
+</div>
+<div class="grid2">
+  <div class="card"><h2>Busiest tests</h2><div class="body" id="topTests"></div></div>
+  <div class="card"><h2>By department</h2><div class="body" id="depts"></div></div>
+</div>
+<div class="card"><h2>Median turnaround per test <span style="font-weight:400;color:var(--lc-text-muted);font-size:12px">· specimen received to validated, validated tests only</span></h2>
+<table><thead><tr><th>Test</th><th>Validated</th><th>Median</th><th>Slowest</th><th>Still open</th><th>Oldest open</th></tr></thead><tbody id="tat"></tbody></table></div>
+
+</div>
+<script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+
+var ALL=[],DAYS=7;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmt(h){if(h==null||isNaN(h))return'—';return h<1?Math.max(1,Math.round(h*60))+' min':h<48?h.toFixed(1)+' h':(h/24).toFixed(1)+' d';}
+function med(a){if(!a.length)return null;a=a.slice().sort(function(x,y){return x-y});var m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2;}
+function stage(o){var r=o.resultStatus;if(r==='Validated'||o.status==='Completed')return'Validated';if(r==='Awaiting Validation')return'To validate';if(r==='Preliminary')return'In review';if(r==='Rejected')return'Rejected';if(!o.specimenId)return'Awaiting specimen';return'Ready to enter';}
+function bars(el,pairs,cls){var mx=Math.max.apply(null,pairs.map(function(p){return p[1]}).concat([1]));
+ el.innerHTML=pairs.length?pairs.map(function(p){return'<div class="bar-row"><span>'+esc(p[0])+'</span><div class="track"><div class="fill '+(cls&&cls[p[0]]||'')+'" style="width:'+Math.max(2,p[1]/mx*100)+'%"></div></div><span>'+p[1]+'</span></div>'}).join(''):'<div class="hint">Nothing in this period.</div>';}
+function render(){
+ var since=Date.now()-DAYS*864e5;
+ var rows=ALL.filter(function(o){var t=new Date(o.orderedAt).getTime();return !isNaN(t)&&t>=since;});
+ var val=rows.filter(function(o){return stage(o)==='Validated'&&o.validatedAt});
+ var tats=val.map(function(o){var s=o.specimenReceivedDate?new Date(o.specimenReceivedDate+'T'+(o.specimenReceivedTime||'00:00')):new Date(o.orderedAt);return(new Date(o.validatedAt)-s)/36e5}).filter(function(x){return x>=0&&isFinite(x)});
+ var open=rows.filter(function(o){return stage(o)!=='Validated'});
+ var stat=rows.filter(function(o){return String(o.priority).toLowerCase()==='stat'}).length;
+ var rej=rows.filter(function(o){return stage(o)==='Rejected'}).length;
+ document.getElementById('tiles').innerHTML=[['Tests requested',rows.length,'last '+DAYS+' days'],['Validated',val.length,Math.round(rows.length?val.length/rows.length*100:0)+'% of requests'],['Still open',open.length,'not yet validated'],['Median turnaround',fmt(med(tats)),'received to validated'],['STAT tests',stat,'priority requests'],['Rejected',rej,'sent back by a validator']].map(function(t){return'<div class="tile"><small>'+t[0]+'</small><b>'+t[1]+'</b><span>'+t[2]+'</span></div>'}).join('');
+ var days={};for(var i=DAYS-1;i>=0&&i<31;i--){var d=new Date(Date.now()-i*864e5).toISOString().slice(5,10);days[d]=0;}
+ rows.forEach(function(o){var d=String(o.orderedAt).slice(5,10);if(d in days)days[d]++;});
+ var mx=Math.max.apply(null,Object.keys(days).map(function(k){return days[k]}).concat([1]));
+ document.getElementById('daily').innerHTML=Object.keys(days).map(function(k){return'<div title="'+k+': '+days[k]+'"><b>'+days[k]+'</b><i style="height:'+Math.max(2,days[k]/mx*100)+'%"></i><span>'+k.slice(3)+'</span></div>'}).join('');
+ var f={};rows.forEach(function(o){var s=stage(o);f[s]=(f[s]||0)+1});
+ var order=['Awaiting specimen','Ready to enter','In review','To validate','Rejected','Validated'];
+ bars(document.getElementById('funnel'),order.filter(function(k){return f[k]}).map(function(k){return[k,f[k]]}),{'Rejected':'bad','Awaiting specimen':'warn'});
+ var t={},dp={};rows.forEach(function(o){t[o.item]=(t[o.item]||0)+1;var d=o.department||o.service||'Laboratory';dp[d]=(dp[d]||0)+1});
+ var srt=function(m){return Object.keys(m).map(function(k){return[k,m[k]]}).sort(function(a,b){return b[1]-a[1]})};
+ bars(document.getElementById('topTests'),srt(t).slice(0,8));bars(document.getElementById('depts'),srt(dp).slice(0,8));
+ var by={};rows.forEach(function(o){(by[o.item]=by[o.item]||{v:[],o:[]});if(stage(o)==='Validated'&&o.validatedAt){var s=o.specimenReceivedDate?new Date(o.specimenReceivedDate+'T'+(o.specimenReceivedTime||'00:00')):new Date(o.orderedAt);var h=(new Date(o.validatedAt)-s)/36e5;if(h>=0)by[o.item].v.push(h);}else if(stage(o)!=='Validated'){by[o.item].o.push((Date.now()-new Date(o.orderedAt))/36e5)}});
+ var names=Object.keys(by).sort(function(a,b){return(by[b].v.length+by[b].o.length)-(by[a].v.length+by[a].o.length)});
+ document.getElementById('tat').innerHTML=names.length?names.map(function(n){var x=by[n];return'<tr><td><strong>'+esc(n)+'</strong></td><td>'+x.v.length+'</td><td>'+fmt(med(x.v))+'</td><td>'+fmt(x.v.length?Math.max.apply(null,x.v):null)+'</td><td>'+x.o.length+'</td><td>'+fmt(x.o.length?Math.max.apply(null,x.o):null)+'</td></tr>'}).join(''):'<tr><td colspan="6" class="hint">No data in this period.</td></tr>';
+}
+document.getElementById('range').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;DAYS=+b.dataset.d;[].forEach.call(this.children,function(x){x.classList.toggle('on',x===b)});render();});
+(async function(){try{ALL=await window.lcApiGetLabOrders(5000);}catch(e){document.getElementById('tat').innerHTML='<tr><td colspan="6" class="hint">Could not load data: '+esc(e.message)+'</td></tr>';return;}render();})();
+
+</script>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</body>
+</html>

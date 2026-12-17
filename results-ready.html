@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<link rel="stylesheet" href="shared/labcore-polish.css">
+<style>
+  body{margin:0;background:var(--lc-bg,#F5F4FB);color:var(--lc-text,#1E1B4B)}
+  .main{margin-left:var(--lc-sidebar-w,244px);padding:24px 28px 60px;max-width:1200px}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  h1{margin:0;font-size:24px}
+  .sub{color:#6B6890;margin:4px 0 16px;font-size:14px}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+  .seg{display:inline-flex;flex-wrap:wrap;background:#fff;border:1px solid #E7E6F2;border-radius:12px;padding:3px}
+  .seg button{border:none;background:none;font:inherit;font-size:13px;font-weight:700;color:#6B6890;padding:7px 12px;border-radius:9px;cursor:pointer}
+  .seg button.on{background:#3E3891;color:#fff}
+  .bar input{flex:1;min-width:180px;font:inherit;font-size:14px;padding:10px 12px;border:1px solid #E7E6F2;border-radius:12px;background:#fff}
+  .card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;background:#fff;border:1px solid #E7E6F2;border-radius:16px;padding:14px 16px;margin-bottom:10px}
+  .ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:11px;font-weight:800;background:#EEF0FB;color:#3A3577}
+  .ico.scan{background:#FDF1E3;color:#9A5A0E}
+  .nm{font-weight:800;font-size:15px}
+  .it{font-size:13px;color:#46436E;margin-top:2px}
+  .meta{font-size:12px;color:#6B6890;margin-top:3px}
+  .tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:20px;margin-left:6px}
+  .tag.registered{background:#EEF0FB;color:#3A3577}
+  .tag.collected{background:#FFF4E5;color:#9A5A0E}
+  .tag.progress{background:#E8F4FD;color:#1A5F8A}
+  .tag.ready{background:#E6F5EC;color:#1F7A4D}
+  .tag.given{background:#F0EEF6;color:#5F5B75}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .b{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;border-radius:10px;border:1px solid #D9D8EA;background:#fff;color:#2B2766;cursor:pointer}
+  .b.p{background:#3E3891;border-color:#3E3891;color:#fff}
+  .b:disabled{opacity:.45;cursor:not-allowed}
+  .empty{text-align:center;color:#6B6890;padding:50px 10px;background:#fff;border:1px solid #E7E6F2;border-radius:16px}
+  .modal{position:fixed;inset:0;background:rgba(20,16,40,.45);display:none;align-items:center;justify-content:center;z-index:80;padding:16px}
+  .modal.on{display:flex}
+  .box{background:#fff;border-radius:16px;width:100%;max-width:480px;padding:18px}
+  .box h3{margin:0 0 10px}
+  .chk{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #eee;font-size:14px}
+  .chk.dim{color:#9a96b0}
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Reports</h1>
+  <p class="sub">Every lab, scan and x-ray — from registration through to validated. Print or send only what is ready. Nothing can be edited.</p>
+  <div class="bar">
+    <div class="seg" id="seg">
+      <button data-s="all" class="on">All</button>
+      <button data-s="registered">Registered</button>
+      <button data-s="collected">Specimen collected</button>
+      <button data-s="progress">In progress</button>
+      <button data-s="ready">Ready</button>
+      <button data-s="given">Given out</button>
+    </div>
+    <input id="q" placeholder="Search patient, test, visit..." />
+  </div>
+  <div id="list"></div>
+</div>
+
+<div class="modal" id="printModal">
+  <div class="box">
+    <h3>Print ready results</h3>
+    <p id="printSub" style="color:#6B6890;font-size:13px;margin:0 0 10px"></p>
+    <div id="printChecks"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="b" onclick="closePrint()">Cancel</button>
+      <button class="b p" onclick="doPrint()">Print selected</button>
+    </div>
+  </div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-staff.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-print.js"></script>
+<script src="shared/labcore-delivery.js"></script>
+<script src="shared/labcore-report-centre.js"></script>
+<script src="shared/labcore-lively.js"></script>
+<script>
+(function () {
+  var filter = 'all', q = '', rows = [], printTarget = null;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&', '<': '<', '>': '>', '"': '"' }[c]; }); }
+  function ago(iso) {
+    if (!iso) return '';
+    var t = new Date(iso).getTime();
+    if (isNaN(t)) return '';
+    var d = Date.now() - t;
+    if (d < 60000) return 'just now';
+    if (d < 3600000) return Math.floor(d / 60000) + 'm ago';
+    if (d < 86400000) return Math.floor(d / 3600000) + 'h ago';
+    return Math.floor(d / 86400000) + 'd ago';
+  }
+
+  function stageOf(o) {
+    var rs = (o.resultStatus || o.status || '').toLowerCase();
+    if (rs === 'validated' || rs === 'completed' || rs === 'final' || rs === 'verified' || rs === 'released') return 'ready';
+    if (rs === 'preliminary' || rs === 'awaiting validation' || rs === 'in progress' || rs === 'processing' || rs === 'acquired' || rs === 'with radiologist' || rs === 'reported') return 'progress';
+    if (rs === 'received' || rs === 'specimen collected' || rs === 'collected' || o.specimenReceivedAt) return 'collected';
+    return 'registered';
+  }
+
+  async function load() {
+    var el = document.getElementById('list');
+    el.innerHTML = '<div class="empty">Loading…</div>';
+    try {
+      var orders = [];
+      try { orders = await window.lcApiGetLabOrders(800) || []; } catch (e) { orders = []; }
+      var patients = [];
+      try { patients = await window.lcApiGetPatients() || []; } catch (e) {}
+      var pmap = {};
+      patients.forEach(function (p) { if (p && p.id) pmap[p.id] = p; });
+
+      rows = orders.map(function (o) {
+        var p = pmap[o.patientId] || {};
+        var st = stageOf(o);
+        return {
+          kind: 'lab',
+          patientId: o.patientId,
+          patient: p.fullName || o.patientName || 'Unknown',
+          visitId: o.encounterId || o.visitId,
+          item: o.item || 'Test',
+          stage: st,
+          at: o.validatedAt || o.orderedAt || o.encounterDate,
+          by: o.validatedBy || '',
+          order: o,
+          released: false
+        };
+      });
+
+      // Imaging
+      try {
+        var studies = await window.lcApiFetch('/imaging/studies/all');
+        (Array.isArray(studies) ? studies : []).forEach(function (s) {
+          var st = stageOf(s);
+          rows.push({
+            kind: 'scan',
+            patientId: s.patientId,
+            patient: s.patientName || 'Unknown',
+            visitId: s.visitId,
+            studyId: s.id,
+            item: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
+            stage: st,
+            at: s.verifiedAt || s.reportedAt || s.createdAt,
+            by: s.verifiedByName || s.reportedByName || '',
+            order: s,
+            released: false
+          });
+        });
+      } catch (e) {}
+
+      // Mark given-out from activity results
+      try {
+        var r = await window.lcApiFetch('/activity/results?status=released&days=90');
+        var released = {};
+        (r.results || []).forEach(function (x) { if (x.released) released[x.visitId + '|' + (x.studyId || '')] = true; });
+        rows.forEach(function (x) {
+          if (released[x.visitId + '|' + (x.studyId || '')]) { x.stage = 'given'; x.released = true; }
+        });
+      } catch (e) {}
+
+      render();
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Could not load reports: ' + esc(e.message) + '</div>';
+    }
+  }
+
+  function render() {
+    var el = document.getElementById('list');
+    var qq = q.toLowerCase();
+    var list = rows.filter(function (x) {
+      if (filter !== 'all' && x.stage !== filter) return false;
+      if (!qq) return true;
+      return (x.patient + ' ' + x.item + ' ' + (x.visitId || '')).toLowerCase().indexOf(qq) !== -1;
+    });
+    if (!list.length) { el.innerHTML = '<div class="empty">Nothing matches this filter.</div>'; return; }
+    var labels = { registered: 'Registered', collected: 'Specimen collected', progress: 'In progress', ready: 'Ready', given: 'Given out' };
+    var cls = { registered: 'registered', collected: 'collected', progress: 'progress', ready: 'ready', given: 'given' };
+    el.innerHTML = list.map(function (x, i) {
+      var canPrint = x.stage === 'ready' || x.stage === 'given';
+      return '<div class="card"><div class="ico ' + (x.kind === 'scan' ? 'scan' : '') + '">' + (x.kind === 'scan' ? 'SCAN' : 'LAB') + '</div>' +
+        '<div><div class="nm">' + esc(x.patient) + '<span class="tag ' + cls[x.stage] + '">' + labels[x.stage] + '</span></div>' +
+        '<div class="it">' + esc(x.item) + '</div>' +
+        '<div class="meta">' + esc(x.visitId || '') + (x.by ? ' · ' + esc(x.by) : '') + ' · ' + esc(ago(x.at)) + '</div></div>' +
+        '<div class="acts">' +
+          (canPrint ? '<button class="b" data-i="' + rows.indexOf(x) + '" data-a="read">Read</button>' : '') +
+          (x.stage === 'ready' ? '<button class="b" data-i="' + rows.indexOf(x) + '" data-a="collect">Record collection</button>' : '') +
+          '<button class="b p" data-i="' + rows.indexOf(x) + '" data-a="print"' + (canPrint ? '' : ' disabled') + '>' + (canPrint ? 'Print or send' : 'Not ready') + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function openPrint(x) {
+    if (x.stage !== 'ready' && x.stage !== 'given') return;
+    // Checklist: all ready items for the same visit
+    var siblings = rows.filter(function (r) { return r.visitId === x.visitId && r.kind === x.kind && (r.stage === 'ready' || r.stage === 'given'); });
+    printTarget = { base: x, items: siblings };
+    document.getElementById('printSub').textContent = x.patient + ' · ' + (x.visitId || '') + ' — tick only the ones to print';
+    document.getElementById('printChecks').innerHTML = siblings.map(function (s, i) {
+      return '<label class="chk"><input type="checkbox" class="pc" data-i="' + i + '" checked> ' + esc(s.item) + '</label>';
+    }).join('') || '<div>Nothing ready to print on this visit yet.</div>';
+    document.getElementById('printModal').classList.add('on');
+  }
+  window.closePrint = function () { document.getElementById('printModal').classList.remove('on'); printTarget = null; };
+  window.doPrint = function () {
+    if (!printTarget) return;
+    var selected = [];
+    document.querySelectorAll('.pc').forEach(function (c) { if (c.checked) selected.push(printTarget.items[Number(c.dataset.i)]); });
+    if (!selected.length) { if (window.lcToast) window.lcToast('Select at least one', 'warning'); return; }
+    var first = selected[0];
+    if (first.kind === 'scan' && window.lcReportCentre) {
+      window.lcReportCentre.open({ kind: 'scan', patientId: first.patientId, visitId: first.visitId, studyId: first.studyId, patientName: first.patient });
+    } else if (window.lcPrintOpen) {
+      window.lcPrintOpen('lab-report', { patient: { id: first.patientId, fullName: first.patient }, visitId: first.visitId, orders: selected.map(function (s) { return s.order; }) });
+    } else if (window.lcReportCentre) {
+      window.lcReportCentre.open({ kind: 'lab', patientId: first.patientId, visitId: first.visitId, patientName: first.patient });
+    }
+    closePrint();
+  };
+
+  document.getElementById('list').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-i]'); if (!b || b.disabled) return;
+    var x = rows[Number(b.dataset.i)]; if (!x) return;
+    if (b.dataset.a === 'print') openPrint(x);
+    else if (b.dataset.a === 'collect') {
+      var name = prompt('Who is collecting the report?');
+      if (!name) return;
+      fetch('/api/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('lc_token') || '') },
+        body: JSON.stringify({ patientId: x.patientId, visitId: x.visitId, studyId: x.studyId || null, collectedBy: name, relation: 'Self' })
+      }).then(function () { x.stage = 'given'; x.released = true; render(); }).catch(function () { if (window.lcToast) window.lcToast('Could not record collection', 'error'); });
+    } else if (window.lcReportCentre) {
+      window.lcReportCentre.open({ kind: x.kind, patientId: x.patientId, visitId: x.visitId, studyId: x.studyId, patientName: x.patient });
+    }
+  });
+
+  document.getElementById('seg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-s]'); if (!b) return;
+    filter = b.dataset.s;
+    document.querySelectorAll('#seg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    render();
+  });
+  document.getElementById('q').addEventListener('input', function () { q = this.value; render(); });
+
+  load();
+})();
+</script>
+</body>
+</html>

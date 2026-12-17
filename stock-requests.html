@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock Requests — LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; color:#1c1b1a; }
+  .main { margin-left:244px; padding:24px; }
+  @media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:#6b6864; font-size:13px; margin-bottom:16px; }
+  .card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #eee; }
+  th { color:#6b6864; font-size:12px; }
+  button.btn { padding:6px 10px; border-radius:8px; border:1px solid #e6e4e0; background:#fff; cursor:pointer; margin-right:4px; }
+  button.ok { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+  button.no { background:#fff; color:#b3261e; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#f0eeeb; }
+  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Stock Requests</h1>
+  <div class="sub">Requests from Laboratory, Radiography and Sonography</div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Date</th><th>Department</th><th>Item</th><th>Qty</th><th>By</th><th>Note</th><th>Status</th><th></th></tr></thead>
+      <tbody id="reqBody"></tbody>
+    </table>
+  </div>
+</div>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+function loadRequests() { try { return JSON.parse(localStorage.getItem('labcore_stock_requests')||'[]'); } catch(e){ return []; } }
+function saveRequests(list) { localStorage.setItem('labcore_stock_requests', JSON.stringify(list)); }
+function setStatus(id, status) {
+  var list = loadRequests();
+  var r = list.find(function(x){ return x.id===id; });
+  if (!r) return;
+  r.status = status;
+  r.handledAt = new Date().toISOString();
+  saveRequests(list);
+  render();
+}
+function render() {
+  var rows = loadRequests().slice().reverse();
+  if (!rows.length) {
+    document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#888">No requests yet</td></tr>';
+    return;
+  }
+  document.getElementById('reqBody').innerHTML = rows.map(function(r){
+    var actions = r.status==='pending'
+      ? '<button class="btn ok" onclick="setStatus(\''+r.id+'\',\'approved\')">Approve</button><button class="btn no" onclick="setStatus(\''+r.id+'\',\'rejected\')">Reject</button>'
+      : '';
+    return '<tr><td>'+r.createdAt.slice(0,10)+'</td><td>'+r.department+'</td><td>'+r.itemName+'</td><td>'+r.quantity+' '+(r.unit||'')+'</td><td>'+(r.requestedBy||'')+'</td><td>'+(r.note||'')+'</td><td><span class="badge '+r.status+'">'+r.status+'</span></td><td>'+actions+'</td></tr>';
+  }).join('');
+}
+render();
+</script>
+</body>
+</html>

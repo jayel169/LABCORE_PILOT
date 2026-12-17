@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Cash-up</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
+  .main{margin-left:244px;padding:24px}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+  .card{background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:14px}
+  .card .v{font-size:22px;font-weight:700}
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
+  button{padding:8px 12px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Daily cash-up</h1>
+  <p style="color:#666">Cash, MoMo and card collected, by staff</p>
+  <input type="date" id="day" onchange="render()">
+  <div class="cards" id="cards"></div>
+  <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
+  <p><button onclick="exportCsv()">Export Excel</button></p>
+</div>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+document.getElementById('day').value = new Date().toISOString().slice(0,10);
+function patients(){ try{return JSON.parse(localStorage.getItem('hms_patients_v3')||'[]')}catch(e){return[]} }
+function money(n){ return (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function methodGroup(m){
+  m = (m||'').toLowerCase();
+  if (m.indexOf('momo')>=0 || m.indexOf('mobile')>=0) return 'MoMo';
+  if (m.indexOf('card')>=0) return 'Card';
+  if (m.indexOf('bank')>=0) return 'Bank';
+  return 'Cash';
+}
+function collect(day){
+  var out = [];
+  patients().forEach(function(p){
+    (p.encounters||[]).forEach(function(e){
+      (e.payments||[]).forEach(function(pay){
+        var d = (pay.at||'').slice(0,10);
+        if (d !== day) return;
+        out.push({ time:(pay.at||'').slice(11,16), patient:p.fullName, method:pay.method||'Cash', amount:Number(pay.amount)||0, by:pay.by||'' });
+      });
+    });
+  });
+  return out;
+}
+function render(){
+  var day = document.getElementById('day').value;
+  var rows = collect(day);
+  var totals = { Cash:0, MoMo:0, Card:0, Bank:0 };
+  var byStaff = {};
+  rows.forEach(function(r){
+    var g = methodGroup(r.method);
+    totals[g] = (totals[g]||0) + r.amount;
+    var who = r.by || 'Unknown';
+    byStaff[who] = (byStaff[who]||0) + r.amount;
+  });
+  var grand = totals.Cash+totals.MoMo+totals.Card+totals.Bank;
+  document.getElementById('cards').innerHTML =
+    card('Cash', totals.Cash)+card('MoMo', totals.MoMo)+card('Card', totals.Card)+card('Bank', totals.Bank)+card('Total', grand);
+  var staff = Object.keys(byStaff).map(function(k){ return '<div>'+k+': GHS '+money(byStaff[k])+'</div>'; }).join('');
+  document.getElementById('cards').innerHTML += '<div class="card"><div>By staff</div>'+(staff||'<div>—</div>')+'</div>';
+  document.getElementById('rows').innerHTML = rows.map(function(r){
+    return '<tr><td>'+r.time+'</td><td>'+r.patient+'</td><td>'+r.method+'</td><td>GHS '+money(r.amount)+'</td><td>'+r.by+'</td></tr>';
+  }).join('') || '<tr><td colspan="5">No payments this day</td></tr>';
+}
+function card(l,v){ return '<div class="card"><div>'+l+'</div><div class="v">GHS '+money(v)+'</div></div>'; }
+function exportCsv(){
+  var day = document.getElementById('day').value;
+  var rows = collect(day);
+  var lines = ['Time,Patient,Method,Amount,By'];
+  rows.forEach(function(r){ lines.push([r.time,r.patient,r.method,r.amount.toFixed(2),r.by].join(',')); });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+  a.download = 'cash-up-'+day+'.csv';
+  a.click();
+}
+render();
+</script>
+</body>
+</html>

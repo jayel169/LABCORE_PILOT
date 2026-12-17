@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sample Rejection Report — LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
+.main{margin-left:244px;padding:24px}
+@media(max-width:960px){.main{margin-left:0;padding:16px}}
+.card{background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:16px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
+.tools{margin-bottom:12px}
+.tools button{padding:8px 12px;border:1px solid #0f6e56;background:#0f6e56;color:#fff;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Sample Rejection Report</h1>
+  <p>See which clinics or collectors send the most rejected samples.</p>
+  <div class="tools">
+    <button onclick="load()">Refresh</button>
+    <button onclick="exportCSV()">Export CSV</button>
+  </div>
+  <div class="card" id="report">Loading…</div>
+</div>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script>
+async function load(){
+  try {
+    var orders = await window.lcApiGetLabOrders(5000);
+    var rejected = orders.filter(function(o){ return /reject/i.test(o.status||'') || /reject/i.test(o.notes||''); });
+    var byClinic = {};
+    rejected.forEach(function(o){
+      var c = o.clinic || o.source || o.requested_by || 'Unknown';
+      byClinic[c] = (byClinic[c]||0) + 1;
+    });
+    var rows = Object.keys(byClinic).sort().map(function(c){ return '<tr><td>'+c+'</td><td>'+byClinic[c]+'</td></tr>'; }).join('');
+    document.getElementById('report').innerHTML = rows
+      ? '<table><thead><tr><th>Clinic / Collector</th><th>Rejected</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      : '<p>No rejected samples found in recent orders.</p>';
+  } catch(e) {
+    document.getElementById('report').innerHTML = '<p>Could not load data. Make sure you are logged in.</p>';
+  }
+}
+function exportCSV(){
+  var t = document.querySelector('#report table');
+  if(!t) return;
+  var csv = Array.from(t.rows).map(function(r){ return Array.from(r.cells).map(function(c){ return '"'+c.innerText.replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='sample-rejections.csv'; a.click();
+}
+load();
+</script>
+</body>
+</html>
