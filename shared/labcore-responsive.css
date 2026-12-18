@@ -70,7 +70,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 img, svg, canvas, video { max-width: 100%; height: auto; }
 
 /* Common fixed widths that break small screens */
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
   .main { margin-left: 0 !important; padding: 16px !important; }
   .sidebar { position: fixed; z-index: 1000; }
 }
