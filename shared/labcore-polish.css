@@ -296,3 +296,28 @@ html[data-radius="sharp"] { --lc-radius: 4px; }
 html[data-radius="pill"] { --lc-radius: 16px; }
 html[data-sidebar="custom"] .sidebar { background: var(--lc-sidebar, #072925) !important; }
 h1,h2,.pg-head h1 { color: var(--lc-heading, inherit); }
+
+/* ---- Phone layout: compact stat cards and a tidy action-button grid ---- */
+@media (max-width: 600px) {
+  /* stat cards: two per row instead of one tall card per row */
+  .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .dashboard-grid .dashboard-card { padding: 10px 8px !important; }
+  .dashboard-grid .dashboard-card .number { font-size: 20px !important; line-height: 1.1; }
+  .dashboard-grid .dashboard-card .label { font-size: 11px !important; }
+  .dashboard-grid .dashboard-card .icon { font-size: 15px !important; margin-bottom: 2px !important; }
+
+  /* Registered Patients actions: Register first (full width), then Create Invoice + Invoices, then Stats + Export */
+  .toolbar-right:has(#btnCreateInvoice) {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .toolbar-right:has(#btnCreateInvoice) .btn { width: 100%; justify-content: center; margin: 0; }
+  .toolbar-right:has(#btnCreateInvoice) .btn-primary { order: -3; grid-column: 1 / -1; }
+  .toolbar-right:has(#btnCreateInvoice) #btnCreateInvoice { order: -2; }
+  .toolbar-right:has(#btnCreateInvoice) #btnInvoices { order: -1; }
+
+  /* search filters: full-width fields, quick filters scroll sideways instead of wrapping into many rows */
+  .search-bar input, .search-bar select, .search-bar .btn { width: 100%; min-width: 0; box-sizing: border-box; }
+}
