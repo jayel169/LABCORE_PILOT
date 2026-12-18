@@ -1490,3 +1490,14 @@ body.lc-dark .card, body.lc-dark .stat-card, body.lc-dark .tile { background:#25
 body.lc-dark .sidebar { background:#15132a; }
 body.lc-dark h1, body.lc-dark h2, body.lc-dark h3 { color:#f0eef8; }
 body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252238; color:#e8e6f0; border-color:#3a3658; }
+
+/* Tablet / "Desktop site" widths (961px and up): the sidebar is a fixed column here, so page content
+   must always sit to its right. Several pages had their own 900-1100px breakpoints that removed this
+   margin, which left the content hidden under the sidebar. */
+@media (min-width: 961px) {
+  html body .main, html body main.content, html body .app > main, html body > main { margin-left: var(--lc-sidebar-w) !important; }
+  html.lc-nav-collapsed body .main,
+  html.lc-nav-collapsed body main.content,
+  html.lc-nav-collapsed body .app > main,
+  html.lc-nav-collapsed body > main { margin-left: 0 !important; }
+}
