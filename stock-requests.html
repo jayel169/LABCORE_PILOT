@@ -20,7 +20,12 @@
   button.ok { background:#0f6e56; color:#fff; border-color:#0f6e56; }
   button.no { background:#fff; color:#b3261e; }
   .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#f0eeeb; }
-  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; }
+  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; } .fulfilled { background:#dfe9f6; }
+  .urgent { color:#b3261e; font-weight:700; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button { padding:6px 12px; border:1px solid #e6e4e0; background:#fff; border-radius:16px; cursor:pointer; }
+  .tabs button.active { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+  .tbl { overflow-x:auto; }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
@@ -30,44 +35,69 @@
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
   <h1>Stock Requests</h1>
-  <div class="sub">Requests from Laboratory, Radiography and Sonography</div>
-  <div class="card">
+  <div class="sub" id="sub">Requests from Laboratory, Radiography and Sonography</div>
+  <div class="tabs" id="tabs"></div>
+  <div class="card tbl">
     <table>
       <thead><tr><th>Date</th><th>Department</th><th>Item</th><th>Qty</th><th>By</th><th>Note</th><th>Status</th><th></th></tr></thead>
       <tbody id="reqBody"></tbody>
     </table>
   </div>
 </div>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script>
-function loadRequests() { try { return JSON.parse(localStorage.getItem('labcore_stock_requests')||'[]'); } catch(e){ return []; } }
-function saveRequests(list) { localStorage.setItem('labcore_stock_requests', JSON.stringify(list)); }
-function setStatus(id, status) {
-  var list = loadRequests();
-  var r = list.find(function(x){ return x.id===id; });
-  if (!r) return;
-  r.status = status;
-  r.handledAt = new Date().toISOString();
-  saveRequests(list);
-  render();
-}
-function render() {
-  var rows = loadRequests().slice().reverse();
-  if (!rows.length) {
-    document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#888">No requests yet</td></tr>';
-    return;
-  }
-  document.getElementById('reqBody').innerHTML = rows.map(function(r){
-    var actions = r.status==='pending'
-      ? '<button class="btn ok" onclick="setStatus(\''+r.id+'\',\'approved\')">Approve</button><button class="btn no" onclick="setStatus(\''+r.id+'\',\'rejected\')">Reject</button>'
-      : '';
-    return '<tr><td>'+r.createdAt.slice(0,10)+'</td><td>'+r.department+'</td><td>'+r.itemName+'</td><td>'+r.quantity+' '+(r.unit||'')+'</td><td>'+(r.requestedBy||'')+'</td><td>'+(r.note||'')+'</td><td><span class="badge '+r.status+'">'+r.status+'</span></td><td>'+actions+'</td></tr>';
+var rows = [], filter = 'pending', isAdmin = false;
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function role() { try { return (JSON.parse(localStorage.getItem('labcore_current_user') || '{}').role || ''); } catch (e) { return ''; } }
+function renderTabs() {
+  var names = isAdmin ? ['pending','approved','fulfilled','rejected','all'] : ['all','pending','approved','fulfilled','rejected'];
+  document.getElementById('tabs').innerHTML = names.map(function(n){
+    var count = n === 'all' ? rows.length : rows.filter(function(r){ return r.status === n; }).length;
+    return '<button class="' + (n === filter ? 'active' : '') + '" onclick="setFilter(\'' + n + '\')">' + n.charAt(0).toUpperCase() + n.slice(1) + ' (' + count + ')</button>';
   }).join('');
 }
-render();
+function setFilter(f) { filter = f; render(); }
+async function load() {
+  try {
+    rows = await window.lcApiFetch('/stock-requests');
+    isAdmin = role() === 'admin';
+    if (!isAdmin) { filter = 'all'; document.getElementById('sub').textContent = 'Your requests to the administrator'; }
+    render();
+  } catch (e) {
+    document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#b3261e">Could not load requests: ' + esc(e.message) + '</td></tr>';
+  }
+}
+async function setStatus(id, status) {
+  var note = '';
+  if (status === 'rejected') { note = prompt('Reason for rejecting (optional):') || ''; }
+  try {
+    await window.lcApiFetch('/stock-requests/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status: status, adminNote: note }) });
+    if (window.lcToast) window.lcToast('Request ' + status, 'success');
+    load();
+  } catch (e) { alert('Could not update: ' + e.message); }
+}
+function render() {
+  renderTabs();
+  var list = rows.filter(function(r){ return filter === 'all' || r.status === filter; });
+  if (!list.length) { document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#888">No requests here</td></tr>'; return; }
+  document.getElementById('reqBody').innerHTML = list.map(function(r){
+    var actions = '';
+    if (isAdmin && r.status === 'pending') actions = '<button class="btn ok" onclick="setStatus(\'' + esc(r.id) + '\',\'approved\')">Approve</button><button class="btn no" onclick="setStatus(\'' + esc(r.id) + '\',\'rejected\')">Reject</button>';
+    else if (isAdmin && r.status === 'approved') actions = '<button class="btn ok" onclick="setStatus(\'' + esc(r.id) + '\',\'fulfilled\')">Mark fulfilled</button>';
+    var note = esc(r.note) + (r.adminNote ? '<br><small>Admin: ' + esc(r.adminNote) + '</small>' : '');
+    return '<tr><td>' + esc(String(r.createdAt).slice(0,10)) + '</td><td>' + esc(r.department) + '</td><td>' + esc(r.itemName) +
+      (r.urgency === 'urgent' ? ' <span class="urgent">URGENT</span>' : '') + '</td><td>' + esc(r.quantity) + ' ' + esc(r.unit) +
+      '</td><td>' + esc(r.requestedBy) + '</td><td>' + note + '</td><td><span class="badge ' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>' + actions + '</td></tr>';
+  }).join('');
+}
+load();
+setInterval(load, 60000);
 </script>
 </body>
 </html>
