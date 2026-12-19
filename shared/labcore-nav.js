@@ -75,6 +75,7 @@
     ['results',      'Quality Control',     'quality-control.html',        'lab',  ['scientist', 'admin']],
     ['critical',     'Critical Values',     'critical-followup.html',      'lab',  ['scientist', 'doctor', 'admin']],
     ['specimens',    'Stock',               'stock.html',                  'lab',  ['scientist', 'radiographer', 'sonographer', 'admin']],
+    ['requests',     'Stock Requests',      'stock-requests.html',         'lab',  ['scientist', 'radiographer', 'sonographer', 'radiologist', 'admin']],
     ['reports',      'Turnaround Time',     'turnaround-monitor.html',     'lab',  ['scientist', 'admin']],
     ['reports',      'Lab Workload',        'lab-workload.html',           'lab',  ['scientist', 'admin']],
     ['reports',      'Referral Tracking',   'referral-tracking.html',      'lab',  ['scientist', 'admin']],
