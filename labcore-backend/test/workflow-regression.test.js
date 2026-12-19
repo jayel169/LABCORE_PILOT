@@ -48,6 +48,7 @@ app.use('/api/patients', require('../routes/patients'));
 app.use('/api/encounters', require('../routes/encounters'));
 app.use('/api/deletion-requests', require('../routes/deletion-requests'));
 app.use('/api/billing', require('../routes/billing'));
+app.use('/api/stock-requests', require('../routes/stock-requests'));
 app.use('/api/staff', require('../routes/staff'));
 app.use('/api/settings', require('../routes/settings'));
 app.use('/api/analytics', require('../routes/analytics'));
@@ -1298,4 +1299,37 @@ test.after(async () => {
     fs.rmSync(process.env.IMAGING_DISK_ROOT, { recursive: true, force: true });
   }
   fs.rmdirSync(tempDir);
+});
+
+
+test('stock requests: staff raise them, only the admin sees all and decides', async () => {
+  const mine = await request('POST', '/api/stock-requests', { role: 'scientist', user: 'sci-1', body: { itemName: 'EDTA tubes', quantity: 200, unit: 'pcs', note: 'running low' } });
+  assert.equal(mine.status, 201);
+  assert.equal(mine.body.department, 'Laboratory');
+  assert.equal(mine.body.status, 'pending');
+  const other = await request('POST', '/api/stock-requests', { role: 'sonographer', user: 'son-1', body: { itemName: 'Ultrasound gel', quantity: 5, urgency: 'urgent' } });
+  assert.equal(other.status, 201);
+  assert.equal(other.body.department, 'Sonography');
+
+  const bad = await request('POST', '/api/stock-requests', { role: 'scientist', user: 'sci-1', body: { itemName: '', quantity: 1 } });
+  assert.equal(bad.status, 400);
+  const zero = await request('POST', '/api/stock-requests', { role: 'scientist', user: 'sci-1', body: { itemName: 'Gloves', quantity: 0 } });
+  assert.equal(zero.status, 400);
+
+  const scientistView = await request('GET', '/api/stock-requests', { role: 'scientist', user: 'sci-1' });
+  assert.equal(scientistView.status, 200);
+  assert.ok(scientistView.body.every(r => r.requestedBy === 'Test scientist'));
+  assert.ok(!scientistView.body.some(r => r.itemName === 'Ultrasound gel'));
+  const adminView = await request('GET', '/api/stock-requests', { role: 'admin' });
+  assert.ok(adminView.body.some(r => r.itemName === 'EDTA tubes') && adminView.body.some(r => r.itemName === 'Ultrasound gel'));
+  assert.ok((await request('GET', '/api/stock-requests/summary', { role: 'admin' })).body.pending >= 2);
+
+  assert.equal((await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'scientist', user: 'sci-1', body: { status: 'approved' } })).status, 403);
+  assert.equal((await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'fulfilled' } })).status, 409);
+  const approved = await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'approved' } });
+  assert.equal(approved.status, 200);
+  assert.equal(approved.body.status, 'approved');
+  const done = await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'fulfilled' } });
+  assert.equal(done.body.status, 'fulfilled');
+  assert.equal((await request('GET', '/api/stock-requests', { role: 'receptionist' })).status, 403);
 });
