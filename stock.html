@@ -72,6 +72,9 @@
     </table>
   </div>
 </div>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
@@ -133,41 +136,37 @@ function renderStock() {
       '<td><button class="btn" onclick="adjustQty(\''+i.id+'\',-1)">−</button> <button class="btn" onclick="adjustQty(\''+i.id+'\',1)">+</button> <button class="btn" onclick="removeItem(\''+i.id+'\')">Remove</button></td></tr>';
   }).join('');
 }
-function submitRequest() {
+var myRequests = [];
+async function submitRequest() {
   var name = document.getElementById('reqName').value.trim();
-  var qty = Number(document.getElementById('reqQty').value)||1;
-  var unit = document.getElementById('reqUnit').value.trim()||'pcs';
+  var qty = Number(document.getElementById('reqQty').value) || 1;
+  var unit = document.getElementById('reqUnit').value.trim() || 'pcs';
   var note = document.getElementById('reqNote').value.trim();
   if (!name) { alert('Enter what you need'); return; }
-  var list = loadRequests();
-  list.push({
-    id:'req-'+Date.now().toString(36),
-    department: currentDept,
-    itemName: name,
-    quantity: qty,
-    unit: unit,
-    note: note,
-    status: 'pending',
-    requestedBy: currentUser(),
-    createdAt: new Date().toISOString()
-  });
-  saveRequests(list);
-  document.getElementById('reqName').value='';
-  document.getElementById('reqNote').value='';
-  renderMyRequests();
-  alert('Request sent to admin');
+  try {
+    await window.lcApiFetch('/stock-requests', { method: 'POST', body: JSON.stringify({ department: currentDept, itemName: name, quantity: qty, unit: unit, note: note }) });
+    document.getElementById('reqName').value = '';
+    document.getElementById('reqNote').value = '';
+    alert('Request sent to admin');
+    await loadMyRequests();
+  } catch (e) { alert('Could not send request: ' + e.message); }
 }
+async function loadMyRequests() {
+  try { myRequests = await window.lcApiFetch('/stock-requests'); } catch (e) { myRequests = []; }
+  renderMyRequests();
+}
+function escH(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function renderMyRequests() {
-  var rows = loadRequests().filter(function(r){ return r.department===currentDept; }).reverse();
+  var rows = myRequests.filter(function(r){ return r.department === currentDept; });
   if (!rows.length) {
     document.getElementById('myRequests').innerHTML = '<tr><td colspan="4" style="color:#888">No requests yet</td></tr>';
     return;
   }
   document.getElementById('myRequests').innerHTML = rows.map(function(r){
-    return '<tr><td>'+r.itemName+'</td><td>'+r.quantity+' '+r.unit+'</td><td><span class="badge '+r.status+'">'+r.status+'</span></td><td>'+r.createdAt.slice(0,10)+'</td></tr>';
+    return '<tr><td>' + escH(r.itemName) + '</td><td>' + escH(r.quantity) + ' ' + escH(r.unit) + '</td><td><span class="badge ' + escH(r.status) + '">' + escH(r.status) + '</span></td><td>' + escH(String(r.createdAt).slice(0,10)) + '</td></tr>';
   }).join('');
 }
-renderTabs(); renderStock(); renderMyRequests();
+renderTabs(); renderStock(); loadMyRequests();
 </script>
 </body>
 </html>
