@@ -114,6 +114,7 @@ app.use('/api/analytics',    require('./routes/analytics'));
 app.use('/api/reports/public', require('./routes/public-reports'));
 app.use('/api/imaging',      require('./routes/imaging'));
 app.use('/api/pharmacy',     require('./routes/pharmacy'));
+app.use('/api/stock-requests', require('./routes/stock-requests'));
 app.use('/api/billing',      require('./routes/billing'));
 app.use('/api',              require('./routes/misc'));
 
