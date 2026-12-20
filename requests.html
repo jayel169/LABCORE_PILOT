@@ -51,7 +51,7 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
 
-<div class="pg-head"><div><h1>Diagnostic Requests</h1><p>Every laboratory, radiography and sonography request in one place.</p></div>
+<div class="pg-head"><div><h1>Diagnostic Requests</h1><p>Every laboratory test, X-ray and scan request in one place — all treated as diagnostic requests.</p></div>
 <div style="display:flex;gap:8px" id="roleActions"></div></div>
 <div class="tiles" id="tiles"></div>
 <div class="tools">
@@ -68,24 +68,49 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 
 var ALL=[],FILTER='all';
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function stateOf(o){var r=o.resultStatus;
- if(r==='Validated'||o.status==='Completed')return['done','Validated','ok'];
- if(r==='Awaiting Validation')return['review','To validate','wait'];
- if(r==='Preliminary')return['review','In review','wait'];
- if(r==='Rejected')return['rejected','Rejected','bad'];
- if(o.status==='Specimen Rejected')return['rejected','Specimen rejected','bad'];
- if(!o.specimenId)return['waiting','Awaiting specimen','wait'];
- return['entry','Ready to enter','wait'];}
+function isImaging(o){return o._kind==='imaging'||o._type==='Scan'||o._type==='X-ray'||o._type==='Imaging';}
+function stateOf(o){
+  // Imaging (X-ray / scan) — own status machine
+  if(isImaging(o)){
+    var st=String(o.status||'').toLowerCase();
+    if(st==='verified'||st==='released'||st==='reported')return['done','Reported','ok'];
+    if(st==='cancelled')return['rejected','Cancelled','bad'];
+    if(st==='with radiologist'||st==='acquired'||st==='in progress')return['review','In progress','wait'];
+    return['waiting','Requested','wait'];
+  }
+  // Laboratory
+  var r=o.resultStatus;
+  if(r==='Validated'||o.status==='Completed')return['done','Validated','ok'];
+  if(r==='Awaiting Validation')return['review','To validate','wait'];
+  if(r==='Preliminary')return['review','In review','wait'];
+  if(r==='Rejected')return['rejected','Rejected','bad'];
+  if(o.status==='Specimen Rejected')return['rejected','Specimen rejected','bad'];
+  if(!o.specimenId)return['waiting','Awaiting specimen','wait'];
+  return['entry','Ready to enter','wait'];
+}
+function typeBadge(o){
+  var t=o._type||'Lab';
+  var cls=t==='Scan'?'scan':(t==='X-ray'||t==='Imaging'?'xray':'lab');
+  return '<span class="pill" style="margin-right:6px;font-size:11px">'+(t==='Laboratory'?'Lab':t)+'</span>';
+}
 function ago(t){if(!t)return'—';var h=(Date.now()-new Date(t).getTime())/36e5;if(isNaN(h))return'—';return h<1?Math.max(1,Math.round(h*60))+' min ago':h<48?h.toFixed(1)+' h ago':Math.round(h/24)+' d ago';}
 function render(){
  var q=document.getElementById('q').value.toLowerCase().trim();
  var rows=ALL.filter(function(o){var s=stateOf(o)[0];if(FILTER!=='all'&&s!==FILTER)return false;
-  return !q||[o.patientName,o.patientId,o.encounterId,o.item,o.specimenId,o.consultant].join(' ').toLowerCase().indexOf(q)>=0;});
+  return !q||[o.patientName,o.patientId,o.encounterId,o.item,o.specimenId,o.consultant,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
  rows.sort(function(a,b){return String(b.orderedAt||'').localeCompare(String(a.orderedAt||''));});
- var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,done:0};ALL.forEach(function(o){cnt[stateOf(o)[0]]++});
- var names={all:'All',waiting:'Awaiting specimen',entry:'Ready to enter',review:'In review / validate',rejected:'Rejected',done:'Validated'};
+ var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,done:0,lab:0,imaging:0};
+ ALL.forEach(function(o){cnt[stateOf(o)[0]]++; if(isImaging(o))cnt.imaging++; else cnt.lab++;});
+ var names={all:'All',waiting:'Awaiting / Requested',entry:'Ready to enter',review:'In progress / review',rejected:'Rejected',done:'Done'};
  document.getElementById('seg').innerHTML=Object.keys(names).map(function(k){return'<button class="'+(FILTER===k?'on':'')+'" data-k="'+k+'">'+names[k]+' '+cnt[k]+'</button>'}).join('');
- document.getElementById('tiles').innerHTML=[['Awaiting specimen',cnt.waiting,'go to Sample Registration'],['Ready to enter',cnt.entry,'type the results'],['In review / validate',cnt.review,'waiting for a second look'],['Validated',cnt.done,'locked and final']].map(function(t){return'<div class="tile"><small>'+t[0]+'</small><b>'+t[1]+'</b><span>'+t[2]+'</span></div>'}).join('');
+ document.getElementById('tiles').innerHTML=[
+   ['All diagnostic requests',cnt.all,'Lab + X-ray + Scan'],
+   ['Laboratory',cnt.lab,'tests & panels'],
+   ['Imaging (X-ray / Scan)',cnt.imaging,'radiography & ultrasound'],
+   ['Awaiting / Requested',cnt.waiting,'not started yet'],
+   ['In progress / review',cnt.review+cnt.entry,'being worked'],
+   ['Completed',cnt.done,'validated or reported']
+ ].map(function(t){return'<div class="tile"><small>'+t[0]+'</small><b>'+t[1]+'</b><span>'+t[2]+'</span></div>'}).join('');
  var byVisit = {};
  rows.forEach(function (o) {
   var key = (o.patientId || '') + '|' + (o.encounterId || o.visitId || '');
@@ -98,15 +123,22 @@ function render(){
   var st = stateOf(o);
   var unpaid = list.some(function (x) { return x._paid === false; });
   var pay = unpaid ? '<span class="pill bad">Unpaid</span>' : '<span class="pill ok">Paid</span>';
-  var items = list.map(function (x) { return esc(x.item || x._type); }).join(', ');
+  var items = list.map(function (x) {
+    return typeBadge(x) + esc(x.item || x._type);
+  }).join('<br>');
   var role = (window.lcGetUser && window.lcGetUser() || {}).role || '';
   var isDesk = role === 'receptionist' || role === 'billing';
   var go = '';
   if (!isDesk && unpaid) go = '<span class="pill bad">Cannot register — bill not paid</span>';
-  else if (!isDesk) go = '<a class="btn btn-sm" href="result-entry.html">Enter results</a>';
+  else if (!isDesk) {
+    var hasLab = list.some(function (x) { return !isImaging(x); });
+    var hasImg = list.some(function (x) { return isImaging(x); });
+    if (hasLab) go += '<a class="btn btn-sm" href="result-entry.html">Lab results</a> ';
+    if (hasImg) go += '<a class="btn btn-sm" href="radiographer.html">Imaging</a> ';
+  }
   go += ' <a class="btn btn-sm" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">View patient</a>';
   return '<tr><td>' + ago(o.orderedAt) + '</td><td><strong>' + esc(o.patientName) + '</strong><div style="font-size:12px;color:var(--lc-text-subtle)">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + '</div></td><td colspan="2">' + items + '</td><td>' + pay + '</td><td><span class="pill ' + st[2] + '">' + st[1] + '</span></td><td style="text-align:right">' + go + '</td></tr>';
- }).join('') : '<tr><td colspan="7" class="hint">No requests match.</td></tr>';
+ }).join('') : '<tr><td colspan="7" class="hint">No diagnostic requests match.</td></tr>';
 }
 document.getElementById('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(b){FILTER=b.dataset.k;render();}});
 document.getElementById('q').addEventListener('input',render);
@@ -119,10 +151,16 @@ document.getElementById('q').addEventListener('input',render);
 (async function(){
   try {
     var lab = await window.lcApiGetLabOrders(1000).catch(function(){ return []; });
-    var imaging = await window.lcApiGetImagingStudies({ limit: 1000 }).catch(function(){ return []; });
-    if (!imaging || !imaging.length) {
-      try { imaging = await window.lcApiFetch('/imaging/studies/all'); } catch (e) { imaging = []; }
+    // Prefer the unfiltered "all" endpoint so every role sees every diagnostic request
+    var imaging = [];
+    try {
+      imaging = await window.lcApiFetch('/imaging/studies/all');
+      if (!Array.isArray(imaging)) imaging = (imaging && imaging.studies) || [];
+    } catch (e1) {
+      imaging = await window.lcApiGetImagingStudies({ limit: 1000 }).catch(function(){ return []; });
     }
+    if (!Array.isArray(imaging)) imaging = [];
+
     ALL = [];
     var payMap = {};
     try {
@@ -137,23 +175,25 @@ document.getElementById('q').addEventListener('input',render);
       });
     } catch (e) {}
     (lab || []).forEach(function(o) {
+      o._kind = 'lab';
       o._type = 'Laboratory';
       o.item = o.item || o.testName || o.panelName || 'Lab test';
       o._paid = payMap[o.encounterId] !== false;
       ALL.push(o);
     });
     (imaging || []).forEach(function(s) {
-      var mod = (s.modality || '').toUpperCase();
+      var mod = String(s.modality || '').toUpperCase();
+      s._kind = 'imaging';
       s._type = mod === 'US' ? 'Scan' : (mod ? 'X-ray' : 'Imaging');
-      s.item = s.studyDescription || s.procedureName || s.studyName || s.description || 'Imaging study';
-      s.orderedAt = s.orderedAt || s.createdAt || s.scheduledAt;
-      s.patientName = s.patientName || (s.patient && s.patient.fullName);
-      s.patientId = s.patientId || (s.patient && s.patient.id);
-      s.encounterId = s.encounterId || s.visitId;
+      s.item = s.studyDescription || s.procedureName || s.studyName || s.description || (s._type + ' study');
+      s.orderedAt = s.orderedAt || s.createdAt || s.scheduledAt || s.created_at;
+      s.patientName = s.patientName || s.patient_name || (s.patient && s.patient.fullName);
+      s.patientId = s.patientId || s.patient_id || (s.patient && s.patient.id);
+      s.encounterId = s.encounterId || s.visitId || s.visit_id;
       s.consultant = s.referringDoctor || s.consultant;
       s.priority = s.priority || 'Routine';
-      s.status = s.status || 'Pending';
-      s._paid = payMap[s.encounterId || s.visitId] !== false;
+      s.status = s.status || 'Requested';
+      s._paid = payMap[s.encounterId || s.visitId || s.visit_id] !== false;
       ALL.push(s);
     });
   } catch(e) {
