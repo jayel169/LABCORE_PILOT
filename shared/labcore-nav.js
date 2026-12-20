@@ -68,6 +68,7 @@
     ['account',      'My Account',          'my-account.html',             'main', null],
     ['patients',     'Register Patient',    'patient-registration.html',   'main', ['receptionist', 'admin', 'scientist', 'nurse', 'doctor']],
     ['billing',      'Billing & Receipts',  'billing.html',                'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'Income & Payments',   'income-list.html',            'main', ['billing', 'receptionist', 'admin']],
     ['requests',     'Diagnostic Requests', 'requests.html',               'main', null],
     ['reports',      'Validated Results',   'diagnostic-reports.html',     'main', null],
     ['specimens',    'Sample Registration', 'lab-reception.html',          'lab',  ['scientist', 'nurse', 'admin']],
