@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Income & Payments | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<script src="shared/vendor/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
+.main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
+.pg-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.pg-head h1{margin:0;font-size:28px;letter-spacing:-.025em;color:var(--lc-brand-primary)}
+.pg-head p{margin:4px 0 0;color:var(--lc-text-muted);font-size:14px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.tools input,.tools select{height:38px;padding:0 12px;border:1px solid var(--lc-border-strong);border-radius:9px;font:inherit;background:#fff}
+.tools input[type="date"]{min-width:140px}
+.tools input[type="search"]{flex:1;min-width:200px}
+.btn{height:38px;padding:0 14px;border-radius:9px;border:1px solid var(--lc-border-strong);background:#fff;font:600 13px var(--lc-font);cursor:pointer;color:var(--lc-text)}
+.btn-primary{background:var(--lc-brand-primary,#3E3891);color:#fff;border-color:var(--lc-brand-primary,#3E3891)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.tile{background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:14px 16px;box-shadow:var(--lc-shadow-sm)}
+.tile small{display:block;color:var(--lc-text-muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tile b{display:block;font-size:22px;margin-top:4px;font-variant-numeric:tabular-nums}
+.card{background:#fff;border:1px solid var(--lc-border);border-radius:14px;box-shadow:var(--lc-shadow-sm);overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--lc-rule)}
+th{background:#F8F7FB;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5F5B75;position:sticky;top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.pill.ok{background:#E5F1EA;color:#23714c}.pill.partial{background:#FBF0DA;color:#8A5600}.pill.bad{background:#FBE9E7;color:#B3261E}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;margin-right:4px;background:#EFEDF7;color:#2B2660}
+.tag.lab{background:#E8E6F5;color:#3E3891}.tag.xray{background:#FDE8D8;color:#9A3412}.tag.scan{background:#E0F2FE;color:#0369A1}
+.hint{color:var(--lc-text-muted);font-size:13px;padding:36px;text-align:center}
+.subline{font-size:12px;color:var(--lc-text-subtle)}
+@media(max-width:1000px){.main{margin-left:0;padding:70px 16px 40px}}
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu"></button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <div class="pg-head">
+    <div>
+      <h1>Income &amp; Payments</h1>
+      <p>Every paid visit — patient, tests / scans / X-rays, amount paid, and when.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="income-report.html">Full income report</a>
+      <a class="btn" href="billing.html">Billing desk</a>
+      <button class="btn btn-primary" onclick="exportExcel()">Export Excel</button>
+    </div>
+  </div>
+
+  <div class="tools">
+    <select id="rangeSelect" onchange="onRangeChange()">
+      <option value="today">Today</option>
+      <option value="week">This week</option>
+      <option value="month" selected>This month</option>
+      <option value="last30">Last 30 days</option>
+      <option value="custom">Custom dates</option>
+    </select>
+    <span id="customRange" style="display:none;gap:8px;align-items:center">
+      <input type="date" id="fromDate" onchange="render()">
+      <input type="date" id="toDate" onchange="render()">
+    </span>
+    <input type="search" id="q" placeholder="Search ID, patient, test, visit…" oninput="render()">
+    <select id="payFilter" onchange="render()">
+      <option value="all">All payments</option>
+      <option value="paid">Fully paid</option>
+      <option value="partial">Partial</option>
+      <option value="unpaid">Unpaid</option>
+    </select>
+    <button class="btn" onclick="loadAndRender()">Refresh</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <div style="overflow:auto;max-height:calc(100vh - 280px)">
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Visit / ID</th>
+            <th>Patient</th>
+            <th>Tests / Scans / X-rays</th>
+            <th class="num">Billed</th>
+            <th class="num" style="color:#1B5E3B">Amount paid</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="7" class="hint">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+(function () {
+  var ROWS = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function money(n) {
+    return (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function startOfDay(d) {
+    var x = new Date(d); x.setHours(0, 0, 0, 0); return x;
+  }
+  function endOfDay(d) {
+    var x = new Date(d); x.setHours(23, 59, 59, 999); return x;
+  }
+  function startOfWeek(d) {
+    var x = startOfDay(d);
+    var day = x.getDay();
+    var diff = day === 0 ? -6 : 1 - day;
+    x.setDate(x.getDate() + diff);
+    return x;
+  }
+  function startOfMonth(d) {
+    var x = startOfDay(d); x.setDate(1); return x;
+  }
+
+  function getRange() {
+    var now = new Date();
+    var sel = document.getElementById('rangeSelect').value;
+    if (sel === 'custom') {
+      var from = document.getElementById('fromDate').value;
+      var to = document.getElementById('toDate').value;
+      return {
+        from: from ? startOfDay(new Date(from)) : startOfDay(now),
+        to: to ? endOfDay(new Date(to)) : endOfDay(now)
+      };
+    }
+    if (sel === 'today') return { from: startOfDay(now), to: endOfDay(now) };
+    if (sel === 'week') return { from: startOfWeek(now), to: endOfDay(now) };
+    if (sel === 'last30') {
+      var f = new Date(now); f.setDate(f.getDate() - 29);
+      return { from: startOfDay(f), to: endOfDay(now) };
+    }
+    return { from: startOfMonth(now), to: endOfDay(now) };
+  }
+
+  function onRangeChange() {
+    var on = document.getElementById('rangeSelect').value === 'custom';
+    document.getElementById('customRange').style.display = on ? 'inline-flex' : 'none';
+    render();
+  }
+
+  function itemTag(name, service) {
+    var s = String(service || name || '').toLowerCase();
+    var cls = 'lab';
+    if (s.indexOf('x-ray') >= 0 || s.indexOf('xray') >= 0 || s.indexOf('xr') === 0 || s.indexOf('radio') >= 0) cls = 'xray';
+    else if (s.indexOf('ultra') >= 0 || s.indexOf('sono') >= 0 || s.indexOf('scan') >= 0 || s.indexOf('us ') >= 0) cls = 'scan';
+    return '<span class="tag ' + cls + '">' + esc(name || 'Item') + '</span>';
+  }
+
+  function classifyService(item, encService) {
+    var s = String((item && (item.service || item.category || item.type)) || encService || item && item.item || '').toLowerCase();
+    if (s.indexOf('x-ray') >= 0 || s.indexOf('xray') >= 0 || s.indexOf('radio') >= 0 || s.indexOf('xr') === 0) return 'xray';
+    if (s.indexOf('ultra') >= 0 || s.indexOf('sono') >= 0 || s.indexOf('scan') >= 0) return 'scan';
+    return 'lab';
+  }
+
+  async function loadPatients() {
+    if (window.lcApiGetPatients) {
+      try { return await window.lcApiGetPatients() || []; } catch (e) {}
+    }
+    try {
+      var r = await window.lcApiFetch('/patients');
+      return Array.isArray(r) ? r : (r && r.patients) || [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async function loadAndRender() {
+    document.getElementById('rows').innerHTML = '<tr><td colspan="7" class="hint">Loading…</td></tr>';
+    try {
+      if (window.lcEnsurePricesLoaded) await window.lcEnsurePricesLoaded().catch(function () {});
+      var patients = await loadPatients();
+      ROWS = [];
+      var byVisit = {};
+
+      (patients || []).forEach(function (p) {
+        (p.encounters || []).forEach(function (e) {
+          var billed = 0;
+          var items = [];
+          (e.billing || []).forEach(function (b) {
+            var amt = Number(b.amount);
+            if (!Number.isFinite(amt) || amt === 0) {
+              if (window.lcResolvePrice && b.item) amt = Number(window.lcResolvePrice(b.item)) || 0;
+              else amt = 0;
+            }
+            billed += amt;
+            items.push({
+              name: b.item || b.name || b.testName || 'Service',
+              amount: amt,
+              service: classifyService(b, e.service)
+            });
+          });
+          if (!items.length && Array.isArray(e.orders)) {
+            e.orders.forEach(function (o) {
+              items.push({
+                name: o.testName || o.panelName || o.item || 'Lab test',
+                amount: 0,
+                service: 'lab'
+              });
+            });
+          }
+          // Amount paid: always a real number from the encounter
+          var paid = Number(e.amountPaid);
+          if (!Number.isFinite(paid)) paid = 0;
+          if (paid === 0 && Number(e.totalPaid)) paid = Number(e.totalPaid) || 0;
+          if (paid === 0 && Number(e.paidAmount)) paid = Number(e.paidAmount) || 0;
+
+          var status = e.paymentStatus;
+          if (!status) {
+            if (billed <= 0 && paid <= 0) status = 'unpaid';
+            else if (paid + 0.001 >= billed && billed > 0) status = 'paid';
+            else if (paid > 0) status = 'partial';
+            else status = 'unpaid';
+          }
+          var ts = e.paidAt || e.paymentDate || e.closedAt || e.createdAt || e.visitDate || e.date || null;
+          var visitId = e.visitId || e.id || '';
+          var row = {
+            id: visitId,
+            patientId: p.id || e.patientId || '',
+            patientName: p.fullName || p.name || e.patientName || '—',
+            items: items,
+            billed: billed,
+            paid: paid,
+            status: status,
+            timestamp: ts,
+            service: e.service || ''
+          };
+          ROWS.push(row);
+          if (visitId) byVisit[visitId] = row;
+        });
+      });
+
+      // Overlay successful payments so Amount paid is never missing when money was taken
+      try {
+        var payments = await window.lcApiFetch('/billing/payments?status=successful').catch(function () { return null; });
+        if (!payments) payments = await window.lcApiFetch('/billing/payments').catch(function () { return []; });
+        var list = Array.isArray(payments) ? payments : (payments && payments.payments) || [];
+        var paidByVisit = {};
+        var timeByVisit = {};
+        list.forEach(function (pay) {
+          if (!pay) return;
+          var st = String(pay.status || '').toLowerCase();
+          if (st && st !== 'successful' && st !== 'paid' && st !== 'completed') return;
+          var visit = pay.visit_id || pay.visitId;
+          if (!visit) return;
+          var amt = Number(pay.amount);
+          if (!Number.isFinite(amt)) amt = 0;
+          paidByVisit[visit] = (paidByVisit[visit] || 0) + amt;
+          var t = pay.received_at || pay.receivedAt || pay.created_at || pay.createdAt;
+          if (t) timeByVisit[visit] = t;
+        });
+        Object.keys(paidByVisit).forEach(function (visit) {
+          var row = byVisit[visit];
+          if (row) {
+            // Use the higher of encounter.amountPaid and sum of successful payments
+            row.paid = Math.max(Number(row.paid) || 0, paidByVisit[visit]);
+            if (timeByVisit[visit]) row.timestamp = timeByVisit[visit];
+            if (row.billed > 0) {
+              if (row.paid + 0.001 >= row.billed) row.status = 'paid';
+              else if (row.paid > 0) row.status = 'partial';
+            } else if (row.paid > 0) {
+              row.status = 'paid';
+            }
+          }
+        });
+      } catch (e) {}
+
+      // Receipts are another source of amount_paid
+      try {
+        var receipts = [];
+        if (window.lcApiGetReceipts) {
+          receipts = await window.lcApiGetReceipts().catch(function () { return []; });
+        } else {
+          receipts = await window.lcApiFetch('/receipts').catch(function () { return []; });
+        }
+        if (!Array.isArray(receipts)) receipts = (receipts && receipts.receipts) || [];
+        receipts.forEach(function (rc) {
+          if (!rc) return;
+          var visit = rc.visit_id || rc.visitId;
+          if (!visit) return;
+          var amt = Number(rc.amount_paid != null ? rc.amount_paid : rc.amountPaid);
+          if (!Number.isFinite(amt)) amt = 0;
+          var row = byVisit[visit];
+          if (row) {
+            row.paid = Math.max(Number(row.paid) || 0, amt);
+            var t = rc.printed_at || rc.printedAt || rc.created_at || rc.createdAt;
+            if (t) row.timestamp = t;
+            if (row.billed > 0) {
+              if (row.paid + 0.001 >= row.billed) row.status = 'paid';
+              else if (row.paid > 0) row.status = 'partial';
+            } else if (row.paid > 0) {
+              row.status = 'paid';
+            }
+          }
+        });
+      } catch (e) {}
+
+      render();
+    } catch (err) {
+      document.getElementById('rows').innerHTML =
+        '<tr><td colspan="7" class="hint">Could not load income list: ' + esc(err.message || err) + '</td></tr>';
+    }
+  }
+
+  function inRange(ts, range) {
+    if (!ts) return true; // include undated so nothing is silently lost
+    var t = new Date(ts).getTime();
+    if (isNaN(t)) return true;
+    return t >= range.from.getTime() && t <= range.to.getTime();
+  }
+
+  function fmtTs(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return esc(String(ts));
+    return d.toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: '2-digit',
+      hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function render() {
+    var range = getRange();
+    var q = (document.getElementById('q').value || '').toLowerCase().trim();
+    var pf = document.getElementById('payFilter').value;
+
+    var rows = ROWS.filter(function (r) {
+      if (!inRange(r.timestamp, range)) return false;
+      if (pf === 'paid' && r.status !== 'paid') return false;
+      if (pf === 'partial' && r.status !== 'partial') return false;
+      if (pf === 'unpaid' && r.status !== 'unpaid') return false;
+      if (!q) return true;
+      var blob = [r.id, r.patientId, r.patientName]
+        .concat(r.items.map(function (i) { return i.name; }))
+        .join(' ')
+        .toLowerCase();
+      return blob.indexOf(q) >= 0;
+    });
+
+    rows.sort(function (a, b) {
+      return String(b.timestamp || '').localeCompare(String(a.timestamp || ''));
+    });
+
+    var totalPaid = 0, totalBilled = 0, fully = 0, partial = 0, unpaid = 0;
+    rows.forEach(function (r) {
+      totalPaid += r.paid;
+      totalBilled += r.billed;
+      if (r.status === 'paid') fully++;
+      else if (r.status === 'partial') partial++;
+      else unpaid++;
+    });
+
+    document.getElementById('tiles').innerHTML = [
+      ['Visits', rows.length],
+      ['Amount paid', money(totalPaid)],
+      ['Billed', money(totalBilled)],
+      ['Fully paid', fully],
+      ['Partial', partial],
+      ['Unpaid', unpaid]
+    ].map(function (t) {
+      return '<div class="tile"><small>' + t[0] + '</small><b>' + t[1] + '</b></div>';
+    }).join('');
+
+    if (!rows.length) {
+      document.getElementById('rows').innerHTML =
+        '<tr><td colspan="7" class="hint">No visits match this period / filter.</td></tr>';
+      return;
+    }
+
+    document.getElementById('rows').innerHTML = rows.map(function (r) {
+      var tests = r.items.length
+        ? r.items.map(function (i) { return itemTag(i.name, i.service); }).join(' ')
+        : '<span class="subline">No line items</span>';
+      var stCls = r.status === 'paid' ? 'ok' : (r.status === 'partial' ? 'partial' : 'bad');
+      var stLabel = r.status === 'paid' ? 'Paid' : (r.status === 'partial' ? 'Partial' : 'Unpaid');
+      var paidNum = Number(r.paid);
+      if (!Number.isFinite(paidNum)) paidNum = 0;
+      return '<tr>' +
+        '<td>' + fmtTs(r.timestamp) + '</td>' +
+        '<td><strong>' + esc(r.id || '—') + '</strong><div class="subline">' + esc(r.patientId) + '</div></td>' +
+        '<td>' + esc(r.patientName) + '</td>' +
+        '<td style="max-width:360px">' + tests + '</td>' +
+        '<td class="num">' + money(r.billed) + '</td>' +
+        '<td class="num" style="font-size:15px;font-weight:700;color:#1B5E3B">' + money(paidNum) + '</td>' +
+        '<td><span class="pill ' + stCls + '">' + stLabel + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function exportExcel() {
+    var range = getRange();
+    var q = (document.getElementById('q').value || '').toLowerCase().trim();
+    var pf = document.getElementById('payFilter').value;
+    var rows = ROWS.filter(function (r) {
+      if (!inRange(r.timestamp, range)) return false;
+      if (pf === 'paid' && r.status !== 'paid') return false;
+      if (pf === 'partial' && r.status !== 'partial') return false;
+      if (pf === 'unpaid' && r.status !== 'unpaid') return false;
+      if (!q) return true;
+      var blob = [r.id, r.patientId, r.patientName].concat(r.items.map(function (i) { return i.name; })).join(' ').toLowerCase();
+      return blob.indexOf(q) >= 0;
+    });
+    var data = rows.map(function (r) {
+      return {
+        Timestamp: r.timestamp ? new Date(r.timestamp).toISOString() : '',
+        VisitId: r.id,
+        PatientId: r.patientId,
+        PatientName: r.patientName,
+        Tests: r.items.map(function (i) { return i.name; }).join('; '),
+        Billed: r.billed,
+        AmountPaid: r.paid,
+        Status: r.status
+      };
+    });
+    if (window.XLSX) {
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Income');
+      XLSX.writeFile(wb, 'labcore-income-list.xlsx');
+    } else {
+      var csv = 'Timestamp,VisitId,PatientId,PatientName,Tests,Billed,AmountPaid,Status\n' +
+        data.map(function (d) {
+          return [d.Timestamp, d.VisitId, d.PatientId, d.PatientName, '"' + d.Tests + '"', d.Billed, d.AmountPaid, d.Status].join(',');
+        }).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'labcore-income-list.csv';
+      a.click();
+    }
+  }
+
+  window.onRangeChange = onRangeChange;
+  window.render = render;
+  window.loadAndRender = loadAndRender;
+  window.exportExcel = exportExcel;
+
+  if (window.lcRequireAuth) window.lcRequireAuth(['admin', 'billing', 'receptionist']);
+  loadAndRender();
+})();
+</script>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</body>
+</html>
