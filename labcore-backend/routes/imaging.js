@@ -1205,4 +1205,135 @@ router.delete('/procedures/:id', requireRole('admin'), async (req, res) => {
   res.json({ ok: true });
 });
 
+/* =========================================================
+   MACHINE RETRIEVE (future DICOM / modality worklist bridge)
+   UI is live on radiographer + sonographer pages.
+   Real X-ray / ultrasound connections plug in here later.
+   ========================================================= */
+
+const MACHINE_REGISTRY = {
+  xray: [
+    { id: 'xr-demo-1', name: 'Demo X-ray Unit', vendor: 'LabCore Demo', protocol: 'demo' },
+    { id: 'xr-carestream', name: 'Carestream DRX', vendor: 'Carestream', protocol: 'dicom' },
+    { id: 'xr-ge-definium', name: 'GE Definium', vendor: 'GE Healthcare', protocol: 'dicom' },
+    { id: 'xr-siemens-y', name: 'Siemens Ysio', vendor: 'Siemens Healthineers', protocol: 'dicom' },
+    { id: 'xr-fuji', name: 'Fujifilm FDR', vendor: 'Fujifilm', protocol: 'dicom' }
+  ],
+  ultrasound: [
+    { id: 'us-demo-1', name: 'Demo Ultrasound Unit', vendor: 'LabCore Demo', protocol: 'demo' },
+    { id: 'us-ge-voluson', name: 'GE Voluson', vendor: 'GE Healthcare', protocol: 'dicom' },
+    { id: 'us-philips-epi', name: 'Philips EPIQ', vendor: 'Philips', protocol: 'dicom' },
+    { id: 'us-mindray', name: 'Mindray DC / Resona', vendor: 'Mindray', protocol: 'dicom' },
+    { id: 'us-samsung', name: 'Samsung HS / RS', vendor: 'Samsung Medison', protocol: 'dicom' }
+  ]
+};
+
+router.get('/machines', requireRole(...PERFORMER_ROLES.concat('radiologist', 'admin')), async (req, res) => {
+  const modality = String(req.query.modality || '').toLowerCase();
+  const list = modality === 'us' || modality === 'ultrasound' || modality === 'scan'
+    ? MACHINE_REGISTRY.ultrasound
+    : modality === 'xr' || modality === 'xray' || modality === 'x-ray'
+      ? MACHINE_REGISTRY.xray
+      : MACHINE_REGISTRY.xray.concat(MACHINE_REGISTRY.ultrasound);
+  res.json({
+    configured: false,
+    message: 'Machine retrieve is ready in the UI. Connect DICOM / vendor gateway to enable live pull.',
+    machines: list
+  });
+});
+
+router.post('/retrieve', requireRole(...PERFORMER_ROLES.concat('radiologist', 'admin')), async (req, res) => {
+  const body = req.body || {};
+  const machineId = String(body.machineId || '').trim();
+  const accession = String(body.accessionNumber || body.accession || '').trim();
+  const patientId = String(body.patientId || '').trim();
+  const studyId = String(body.studyId || '').trim();
+  const modality = String(body.modality || '').toUpperCase();
+
+  if (!machineId) {
+    return res.status(400).json({ error: 'missing_machine', message: 'Select a machine.' });
+  }
+  if (!accession && !patientId && !studyId) {
+    return res.status(400).json({
+      error: 'missing_query',
+      message: 'Enter an accession number, patient ID, or study ID to search the machine.'
+    });
+  }
+
+  const allMachines = MACHINE_REGISTRY.xray.concat(MACHINE_REGISTRY.ultrasound);
+  const machine = allMachines.find(m => m.id === machineId);
+  if (!machine) {
+    return res.status(404).json({ error: 'unknown_machine', message: 'Machine not found in registry.' });
+  }
+
+  const isUS = machineId.startsWith('us-') || modality === 'US';
+  const queryKey = accession || patientId || studyId;
+  const now = new Date().toISOString();
+
+  const series = [
+    {
+      seriesId: 'SER-DEMO-1',
+      description: (isUS ? 'Primary cine / stills' : 'PA / primary view') + ' — ' + queryKey,
+      modality: isUS ? 'US' : (modality || 'XR'),
+      instanceCount: isUS ? 6 : 2,
+      acquiredAt: now,
+      demo: true
+    },
+    {
+      seriesId: 'SER-DEMO-2',
+      description: (isUS ? 'Secondary views' : 'Lateral / additional view') + ' — ' + queryKey,
+      modality: isUS ? 'US' : (modality || 'XR'),
+      instanceCount: isUS ? 3 : 1,
+      acquiredAt: now,
+      demo: true
+    }
+  ];
+
+  await writeAudit(req, 'imaging.machine.retrieve_search', {
+    entity: 'imaging_machine',
+    entityId: machineId,
+    note: 'Search ' + machine.name + ' for ' + queryKey + ' (demo)'
+  });
+
+  res.json({
+    mode: 'demo',
+    machine: { id: machine.id, name: machine.name, vendor: machine.vendor, protocol: machine.protocol },
+    query: { accessionNumber: accession || null, patientId: patientId || null, studyId: studyId || null },
+    series,
+    message: 'Demo series returned. Wire DICOM C-FIND/C-MOVE or vendor SDK for live machine data.'
+  });
+});
+
+router.post('/retrieve/import', requireRole(...PERFORMER_ROLES.concat('admin')), async (req, res) => {
+  const body = req.body || {};
+  const studyId = String(body.studyId || '').trim();
+  const seriesIds = Array.isArray(body.seriesIds) ? body.seriesIds.filter(s => typeof s === 'string') : [];
+  const machineId = String(body.machineId || '').trim();
+
+  if (!studyId) {
+    return res.status(400).json({ error: 'missing_study', message: 'studyId is required.' });
+  }
+  if (!seriesIds.length) {
+    return res.status(400).json({ error: 'missing_series', message: 'Select at least one series to import.' });
+  }
+
+  const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(studyId);
+  if (!study) return res.status(404).json({ error: 'not_found', message: 'Study not found.' });
+
+  await writeAudit(req, 'imaging.machine.retrieve_import', {
+    entity: 'imaging_study',
+    entityId: studyId,
+    note: 'Import ' + seriesIds.length + ' series from machine ' + (machineId || 'unknown') + ' (demo)'
+  });
+
+  res.json({
+    ok: true,
+    mode: 'demo',
+    studyId,
+    importedSeries: seriesIds,
+    filesCreated: 0,
+    message: 'Series marked for import. Connect the machine gateway to pull image files. Until then, upload manually from the gallery.'
+  });
+});
+
 module.exports = router;
