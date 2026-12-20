@@ -24,10 +24,10 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .btn-primary:hover{background:#2A2656}
 .btn-success{background:var(--lc-green);border-color:var(--lc-green);color:#fff}
 .btn-sm{padding:4px 10px;font-size:11px}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:16px;border-bottom:2px solid var(--lc-border)}
-.tab{padding:10px 16px;font-size:13px;font-weight:600;color:var(--lc-muted);cursor:pointer;border-bottom:3px solid transparent;background:none;border-top:none;border-left:none;border-right:none;transition:.2s;white-space:nowrap}
-.tab:hover{color:var(--lc-text)}
-.tab.active{color:var(--lc-blue);border-bottom-color:var(--lc-blue)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;background:#fff;border:1px solid #e6e4e0;border-radius:10px;padding:8px}
+.tabs .tab{border:1px solid transparent;background:transparent;padding:8px 14px;border-radius:8px;font:600 13px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
+.tabs .tab.active{background:var(--lc-brand-primary,#3E3891);color:#fff;border-color:var(--lc-brand-primary,#3E3891)}
+.tabs .tab:not(.active):hover{background:#F4F3F9;color:var(--lc-text)}
 .pane{display:none}
 .pane.active{display:block}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
@@ -91,7 +91,12 @@ tr:hover{background:#F8F7FB}
         <option value="last7">Last 7 days</option>
         <option value="month">This month</option>
         <option value="last30">Last 30 days</option>
+        <option value="custom">Custom dates</option>
       </select>
+      <span id="customRange" style="display:none;gap:6px;align-items:center">
+        <input type="date" id="fromDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
+        <input type="date" id="toDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
+      </span>
       <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
       <button class="btn btn-sm btn-primary" onclick="exportCurrentTab()">📊 Export</button>
     </div>
@@ -350,20 +355,69 @@ tr:hover{background:#F8F7FB}
   var mineData = null;
 
   // ---------- ROLE GATE ----------
-  function isAdmin() {
+  // Admin sees everything. Scientist / radiographer / sonographer see department
+  // analytics (tests, TAT, criticals, etc). Receptionist & billing only see
+  // personal + logistics-style desk metrics — never "lab" KPIs as if they worked the bench.
+  function currentRole() {
     var u = window.lcGetUser();
-    return u && u.role === 'admin';
+    return (u && u.role) || '';
+  }
+  function isAdmin() {
+    return currentRole() === 'admin';
+  }
+  function canSeeLabAnalytics() {
+    var r = currentRole();
+    return r === 'admin' || r === 'scientist';
+  }
+  function canSeeImagingAnalytics() {
+    var r = currentRole();
+    return r === 'admin' || r === 'radiographer' || r === 'sonographer' || r === 'radiologist';
+  }
+  function canSeeLogistics() {
+    var r = currentRole();
+    return r === 'admin' || r === 'billing' || r === 'scientist';
   }
 
   function applyRoleVisibility() {
+    var role = currentRole();
     document.querySelectorAll('[data-admin="1"]').forEach(function (el) {
-      el.style.display = isAdmin() ? '' : 'none';
+      var tab = el.getAttribute('data-tab');
+      var show = false;
+      if (isAdmin()) show = true;
+      else if (tab === 'logistics') show = canSeeLogistics();
+      else if (tab === 'tests' || tab === 'tat' || tab === 'criticals' || tab === 'rejections' || tab === 'amendments' || tab === 'overview' || tab === 'users') {
+        show = canSeeLabAnalytics();
+      }
+      el.style.display = show ? '' : 'none';
     });
+    // Personal analytics is always visible; label it by role
+    var mineBtn = document.querySelector('#tabBar [data-tab="mine"]');
+    if (mineBtn) {
+      var labels = {
+        receptionist: 'My desk analytics',
+        billing: 'My billing analytics',
+        scientist: 'My lab analytics',
+        radiographer: 'My X-ray analytics',
+        sonographer: 'My scan analytics',
+        radiologist: 'My reporting analytics',
+        admin: 'My analytics'
+      };
+      mineBtn.textContent = labels[role] || 'My Analytics';
+    }
   }
 
   // ---------- RANGE ----------
   function getRange() {
     var sel = document.getElementById('rangeSelect').value;
+    var customEl = document.getElementById('customRange');
+    if (customEl) customEl.style.display = sel === 'custom' ? 'inline-flex' : 'none';
+    if (sel === 'custom') {
+      var fromVal = (document.getElementById('fromDate') || {}).value;
+      var toVal = (document.getElementById('toDate') || {}).value;
+      var from = fromVal || new Date().toISOString().slice(0, 10);
+      var to = toVal || new Date().toISOString().slice(0, 10);
+      return { from: from, to: to, label: from + ' → ' + to };
+    }
     return window.lcRangePreset(sel);
   }
 
@@ -414,18 +468,41 @@ tr:hover{background:#F8F7FB}
 
     var totals = mineData.totals || {};
     var role = (u && u.role) || '';
-    var cards = role === 'receptionist'
-      ? [
-          { label: 'Patients registered', value: totals.patientsRegistered || totals.testsEntered || 0, cls: 'blue' },
-          { label: 'Receipts printed', value: totals.receiptsPrinted || totals.reportsPrinted || 0, cls: 'green' },
-          { label: 'Reports given out', value: totals.reportsPrinted || 0, cls: 'warn' }
-        ]
-      : [
-          { label: 'Tests entered', value: totals.testsEntered || 0, cls: 'blue' },
-          { label: 'Results validated', value: totals.resultsValidated || 0, cls: 'green' },
-          { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' },
-          { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
-        ];
+    var cards;
+    if (role === 'receptionist') {
+      cards = [
+        { label: 'Patients registered', value: totals.patientsRegistered || totals.registrations || 0, cls: 'blue' },
+        { label: 'Receipts printed', value: totals.receiptsPrinted || 0, cls: 'green' },
+        { label: 'Reports given out', value: totals.reportsPrinted || totals.reportsGiven || 0, cls: 'warn' },
+        { label: 'Payments taken', value: totals.paymentsTaken || totals.paymentsCollected || 0, cls: 'green' }
+      ];
+    } else if (role === 'billing') {
+      cards = [
+        { label: 'Payments collected', value: totals.paymentsTaken || totals.paymentsCollected || 0, cls: 'green' },
+        { label: 'Receipts printed', value: totals.receiptsPrinted || 0, cls: 'blue' },
+        { label: 'Claims processed', value: totals.claimsProcessed || 0, cls: 'warn' }
+      ];
+    } else if (role === 'radiographer' || role === 'sonographer') {
+      cards = [
+        { label: 'Studies acquired', value: totals.studiesAcquired || totals.testsEntered || 0, cls: 'blue' },
+        { label: 'Studies reported', value: totals.studiesReported || totals.resultsValidated || 0, cls: 'green' },
+        { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' }
+      ];
+    } else if (role === 'radiologist') {
+      cards = [
+        { label: 'Reports verified', value: totals.resultsValidated || totals.studiesVerified || 0, cls: 'green' },
+        { label: 'Studies reviewed', value: totals.testsEntered || totals.studiesReviewed || 0, cls: 'blue' },
+        { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
+      ];
+    } else {
+      // scientist, admin, doctor — lab-facing personal metrics
+      cards = [
+        { label: 'Tests entered', value: totals.testsEntered || 0, cls: 'blue' },
+        { label: 'Results validated', value: totals.resultsValidated || 0, cls: 'green' },
+        { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' },
+        { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
+      ];
+    }
     document.getElementById('mineCards').innerHTML = cards.map(function (c) {
       return '<div class="kpi ' + c.cls + '"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div></div>';
     }).join('');
@@ -758,6 +835,10 @@ tr:hover{background:#F8F7FB}
   window.exportCurrentTab = exportCurrentTab;
 
   document.getElementById('rangeSelect').addEventListener('change', refreshAll);
+  var fromDateEl = document.getElementById('fromDate');
+  var toDateEl = document.getElementById('toDate');
+  if (fromDateEl) fromDateEl.addEventListener('change', refreshAll);
+  if (toDateEl) toDateEl.addEventListener('change', refreshAll);
 
   /* =========================================================
      LOGISTICS TAB
