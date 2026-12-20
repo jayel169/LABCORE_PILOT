@@ -806,13 +806,14 @@
       '  <div class="panel">' +
       '    <div class="gallery-section-title">' +
       '      <h4>Image Gallery</h4>' +
-      '      <div style="display:flex; gap:8px; align-items:center;">' +
+      '      <div style="display:flex; gap:8px; align-items:center;flex-wrap:wrap;">' +
       '        <span class="gallery-count-pill">' + imageFiles.length + ' image' + (imageFiles.length === 1 ? '' : 's') + '</span>' +
+      '        <button class="btn btn-sm" id="btnRetrieveMachine" type="button">📡 Retrieve from X-ray machine</button>' +
       '        <button class="btn btn-sm btn-primary" id="btnAddMore">+ Add More</button>' +
       '      </div>' +
       '    </div>' +
       '    <div class="dropzone" id="dropzoneImages">' +
-      '      📤 Drag &amp; drop images or click to choose · JPG · PNG · WebP · DICOM' +
+      '      📤 Drag &amp; drop images or click to choose · JPG · PNG · WebP · DICOM · or retrieve from the X-ray machine' +
       '      <input type="file" id="inputImages" accept="image/*,application/dicom" multiple>' +
       '    </div>' +
       '    <div class="gallery-grid" id="galleryGrid"></div>' +
@@ -889,6 +890,8 @@
     wireDrop($('dropzoneImages'), $('inputImages'), 'image');
     wireDrop($('dropzoneDocs'), $('inputDocs'), 'report');
     $('btnAddMore').addEventListener('click', function () { $('inputImages').click(); });
+    var retBtn = $('btnRetrieveMachine');
+    if (retBtn) retBtn.addEventListener('click', openMachineRetrieveModal);
 
     // render viewer
     renderViewer(imageFiles);
@@ -1294,8 +1297,163 @@
       });
     });
   }
+
+  // ---------- Retrieve from X-ray machine (future DICOM bridge) ----------
+  var machineRetrieveState = { machines: [], series: [], machineId: '' };
+
+  function openMachineRetrieveModal() {
+    if (!state.activeStudy || !state.activeStudy.id) {
+      toast('Open a study first', 'err');
+      return;
+    }
+    var modal = $('machineRetrieveModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    $('mrResults').innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0;">Search the machine for this study.</div>';
+    $('mrAccession').value = state.activeStudy.accessionNumber || state.activeStudy.accession || '';
+    $('mrPatientId').value = state.activeStudy.patientId || state.activeStudy.patient_id || '';
+    $('mrHint').textContent = 'Study: ' + (state.activeStudy.studyDescription || state.activeStudy.id) +
+      ' · Demo mode until the X-ray unit is connected (DICOM).';
+    loadXrayMachines();
+  }
+
+  function closeMachineRetrieveModal() {
+    var modal = $('machineRetrieveModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  function loadXrayMachines() {
+    var sel = $('mrMachine');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">Loading machines…</option>';
+    var call = window.lcApiFetch
+      ? window.lcApiFetch('/imaging/machines?modality=xray')
+      : Promise.reject(new Error('API unavailable'));
+    call.then(function (data) {
+      machineRetrieveState.machines = (data && data.machines) || [];
+      if (!machineRetrieveState.machines.length) {
+        sel.innerHTML = '<option value="xr-demo-1">Demo X-ray Unit</option>';
+        return;
+      }
+      sel.innerHTML = machineRetrieveState.machines.map(function (m) {
+        return '<option value="' + esc(m.id) + '">' + esc(m.name) + (m.vendor ? ' (' + esc(m.vendor) + ')' : '') + '</option>';
+      }).join('');
+    }).catch(function () {
+      sel.innerHTML = '<option value="xr-demo-1">Demo X-ray Unit</option>';
+    });
+  }
+
+  function searchXrayMachine() {
+    var machineId = ($('mrMachine') && $('mrMachine').value) || '';
+    var accession = ($('mrAccession') && $('mrAccession').value.trim()) || '';
+    var patientId = ($('mrPatientId') && $('mrPatientId').value.trim()) || '';
+    if (!machineId) { toast('Select a machine', 'err'); return; }
+    if (!accession && !patientId) { toast('Enter accession or patient ID', 'err'); return; }
+    $('mrResults').innerHTML = '<div style="padding:12px;color:var(--muted);">Searching machine…</div>';
+    machineRetrieveState.machineId = machineId;
+    window.lcApiFetch('/imaging/retrieve', {
+      method: 'POST',
+      body: JSON.stringify({
+        machineId: machineId,
+        accessionNumber: accession,
+        patientId: patientId,
+        studyId: state.activeStudy && state.activeStudy.id,
+        modality: 'XR'
+      })
+    }).then(function (data) {
+      machineRetrieveState.series = (data && data.series) || [];
+      if (!machineRetrieveState.series.length) {
+        $('mrResults').innerHTML = '<div style="padding:12px;color:var(--muted);">No series found on the machine for this query.</div>';
+        return;
+      }
+      var modeNote = data.mode === 'demo'
+        ? '<div style="font-size:12px;color:#8A5600;background:#FBF0DA;padding:8px 10px;border-radius:8px;margin-bottom:10px;">Demo series — live pull starts when the X-ray unit / DICOM gateway is connected.</div>'
+        : '';
+      $('mrResults').innerHTML = modeNote + machineRetrieveState.series.map(function (s, i) {
+        return '<label style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--lc-border,#e6e4e0);cursor:pointer;">' +
+          '<input type="checkbox" class="mr-series-chk" data-idx="' + i + '" checked style="margin-top:3px;">' +
+          '<div><strong>' + esc(s.description || s.seriesId) + '</strong>' +
+          '<div style="font-size:12px;color:var(--muted);">' + esc(s.modality || 'XR') +
+          ' · ' + (s.instanceCount || 0) + ' image(s)' +
+          (s.acquiredAt ? ' · ' + esc(String(s.acquiredAt).slice(0, 19).replace('T', ' ')) : '') +
+          '</div></div></label>';
+      }).join('');
+      toast('Found ' + machineRetrieveState.series.length + ' series', 'ok');
+    }).catch(function (err) {
+      $('mrResults').innerHTML = '<div style="padding:12px;color:#B3261E;">Search failed: ' + esc(err.message || err) + '</div>';
+    });
+  }
+
+  function importXrayMachineSeries() {
+    if (!state.activeStudy || !state.activeStudy.id) {
+      toast('Open a study first', 'err');
+      return;
+    }
+    var checks = document.querySelectorAll('.mr-series-chk:checked');
+    if (!checks.length) { toast('Select at least one series', 'err'); return; }
+    var seriesIds = [];
+    checks.forEach(function (cb) {
+      var idx = Number(cb.getAttribute('data-idx'));
+      if (machineRetrieveState.series[idx]) seriesIds.push(machineRetrieveState.series[idx].seriesId);
+    });
+    window.lcApiFetch('/imaging/retrieve/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        studyId: state.activeStudy.id,
+        machineId: machineRetrieveState.machineId,
+        seriesIds: seriesIds
+      })
+    }).then(function (data) {
+      toast((data && data.message) || ('Imported ' + seriesIds.length + ' series'), 'ok');
+      closeMachineRetrieveModal();
+      if (typeof loadStudyIntoWorkspace === 'function') loadStudyIntoWorkspace(state.activeStudy.id);
+      else if (typeof loadWorklist === 'function') loadWorklist();
+    }).catch(function (err) {
+      toast('Import failed: ' + (err.message || err), 'err');
+    });
+  }
+
+  window.openMachineRetrieveModal = openMachineRetrieveModal;
+  window.closeMachineRetrieveModal = closeMachineRetrieveModal;
+  window.searchXrayMachine = searchXrayMachine;
+  window.importXrayMachineSeries = importXrayMachineSeries;
 })();
 </script>
+
+<!-- Retrieve from X-ray machine -->
+<div id="machineRetrieveModal" class="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:14px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px;border-bottom:1px solid #e6e4e0;">
+      <div>
+        <h2 style="margin:0;font-size:18px;">Retrieve from X-ray machine</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:#6b6864;" id="mrHint">Pull images from the modality — same idea as Retrieve from Analyser for lab.</p>
+      </div>
+      <button type="button" onclick="closeMachineRetrieveModal()" style="border:0;background:none;font-size:22px;cursor:pointer;line-height:1;">×</button>
+    </div>
+    <div style="padding:18px 20px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+        <div>
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">X-ray machine</label>
+          <select id="mrMachine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;"></select>
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">Accession number</label>
+          <input id="mrAccession" type="text" placeholder="Accession / order ID" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
+        </div>
+        <div style="grid-column:1/-1;">
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">Patient ID (optional)</label>
+          <input id="mrPatientId" type="text" placeholder="Patient ID on the machine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" onclick="searchXrayMachine()">🔍 Search machine</button>
+      <div id="mrResults" style="margin-top:14px;"></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #e6e4e0;">
+      <button type="button" class="btn btn-sm" onclick="closeMachineRetrieveModal()">Cancel</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="importXrayMachineSeries()">Import selected series</button>
+    </div>
+  </div>
+</div>
 
 <script src="shared/labcore-print.js"></script>
 <script src="shared/labcore-imaging-print.js"></script>
