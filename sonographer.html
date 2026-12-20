@@ -1394,6 +1394,9 @@
         '</div>';
     });
     galleryHtml +=
+      '<div class="gallery-add" id="btnRetrieveUS" style="border-style:solid;background:#F4F3F9;">' +
+      '  <span class="plus" style="font-size:18px;">📡</span><span>Retrieve from ultrasound</span>' +
+      '</div>' +
       '<div class="gallery-add" id="addImagesBtn">' +
       '  <span class="plus">+</span><span>Add Images</span>' +
       '</div></div>';
@@ -1462,8 +1465,10 @@
       loadThumb(f);
     });
 
-    // Add images
+    // Add images + retrieve from ultrasound machine
     $('addImagesBtn').addEventListener('click', function () { $('imageInput').click(); });
+    var usRet = $('btnRetrieveUS');
+    if (usRet) usRet.addEventListener('click', openUSMachineRetrieveModal);
     $('imageInput').addEventListener('change', function () {
       if (this.files && this.files.length) uploadFiles(Array.from(this.files), 'image');
       this.value = '';
@@ -1925,6 +1930,124 @@
     renderRegistry(e.target.value);
   });
 
+  /* ---------- Retrieve from ultrasound machine ---------- */
+  var usMachineState = { machines: [], series: [], machineId: '' };
+
+  function openUSMachineRetrieveModal() {
+    if (!state.activeStudy || !state.activeStudy.id) {
+      toast('Open a study first', 'err');
+      return;
+    }
+    var modal = $('usMachineRetrieveModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    $('usrResults').innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0;">Search the ultrasound unit for this study.</div>';
+    $('usrAccession').value = state.activeStudy.accessionNumber || state.activeStudy.accession || '';
+    $('usrPatientId').value = state.activeStudy.patientId || state.activeStudy.patient_id || '';
+    $('usrHint').textContent = 'Study: ' + (state.activeStudy.studyDescription || state.activeStudy.id) +
+      ' · Demo mode until the ultrasound unit is connected (DICOM).';
+    loadUSMachines();
+  }
+
+  function closeUSMachineRetrieveModal() {
+    var modal = $('usMachineRetrieveModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  function loadUSMachines() {
+    var sel = $('usrMachine');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">Loading machines…</option>';
+    var call = window.lcApiFetch
+      ? window.lcApiFetch('/imaging/machines?modality=ultrasound')
+      : Promise.reject(new Error('API unavailable'));
+    call.then(function (data) {
+      usMachineState.machines = (data && data.machines) || [];
+      if (!usMachineState.machines.length) {
+        sel.innerHTML = '<option value="us-demo-1">Demo Ultrasound Unit</option>';
+        return;
+      }
+      sel.innerHTML = usMachineState.machines.map(function (m) {
+        return '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.name) +
+          (m.vendor ? ' (' + escapeHtml(m.vendor) + ')' : '') + '</option>';
+      }).join('');
+    }).catch(function () {
+      sel.innerHTML = '<option value="us-demo-1">Demo Ultrasound Unit</option>';
+    });
+  }
+
+  function searchUSMachine() {
+    var machineId = ($('usrMachine') && $('usrMachine').value) || '';
+    var accession = ($('usrAccession') && $('usrAccession').value.trim()) || '';
+    var patientId = ($('usrPatientId') && $('usrPatientId').value.trim()) || '';
+    if (!machineId) { toast('Select a machine', 'err'); return; }
+    if (!accession && !patientId) { toast('Enter accession or patient ID', 'err'); return; }
+    $('usrResults').innerHTML = '<div style="padding:12px;color:var(--muted);">Searching machine…</div>';
+    usMachineState.machineId = machineId;
+    window.lcApiFetch('/imaging/retrieve', {
+      method: 'POST',
+      body: JSON.stringify({
+        machineId: machineId,
+        accessionNumber: accession,
+        patientId: patientId,
+        studyId: state.activeStudy && state.activeStudy.id,
+        modality: 'US'
+      })
+    }).then(function (data) {
+      usMachineState.series = (data && data.series) || [];
+      if (!usMachineState.series.length) {
+        $('usrResults').innerHTML = '<div style="padding:12px;color:var(--muted);">No series found on the machine.</div>';
+        return;
+      }
+      var modeNote = data.mode === 'demo'
+        ? '<div style="font-size:12px;color:#8A5600;background:#FBF0DA;padding:8px 10px;border-radius:8px;margin-bottom:10px;">Demo series — live pull starts when the ultrasound unit / DICOM gateway is connected.</div>'
+        : '';
+      $('usrResults').innerHTML = modeNote + usMachineState.series.map(function (s, i) {
+        return '<label style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #e6e4e0;cursor:pointer;">' +
+          '<input type="checkbox" class="usr-series-chk" data-idx="' + i + '" checked style="margin-top:3px;">' +
+          '<div><strong>' + escapeHtml(s.description || s.seriesId) + '</strong>' +
+          '<div style="font-size:12px;color:var(--muted);">' + escapeHtml(s.modality || 'US') +
+          ' · ' + (s.instanceCount || 0) + ' image(s)</div></div></label>';
+      }).join('');
+      toast('Found ' + usMachineState.series.length + ' series', 'ok');
+    }).catch(function (err) {
+      $('usrResults').innerHTML = '<div style="padding:12px;color:#B3261E;">Search failed: ' + escapeHtml(err.message || err) + '</div>';
+    });
+  }
+
+  function importUSMachineSeries() {
+    if (!state.activeStudy || !state.activeStudy.id) {
+      toast('Open a study first', 'err');
+      return;
+    }
+    var checks = document.querySelectorAll('.usr-series-chk:checked');
+    if (!checks.length) { toast('Select at least one series', 'err'); return; }
+    var seriesIds = [];
+    checks.forEach(function (cb) {
+      var idx = Number(cb.getAttribute('data-idx'));
+      if (usMachineState.series[idx]) seriesIds.push(usMachineState.series[idx].seriesId);
+    });
+    window.lcApiFetch('/imaging/retrieve/import', {
+      method: 'POST',
+      body: JSON.stringify({
+        studyId: state.activeStudy.id,
+        machineId: usMachineState.machineId,
+        seriesIds: seriesIds
+      })
+    }).then(function (data) {
+      toast((data && data.message) || ('Imported ' + seriesIds.length + ' series'), 'ok');
+      closeUSMachineRetrieveModal();
+      if (typeof loadStudyIntoWorkspace === 'function') loadStudyIntoWorkspace(state.activeStudy.id);
+    }).catch(function (err) {
+      toast('Import failed: ' + (err.message || err), 'err');
+    });
+  }
+
+  window.openUSMachineRetrieveModal = openUSMachineRetrieveModal;
+  window.closeUSMachineRetrieveModal = closeUSMachineRetrieveModal;
+  window.searchUSMachine = searchUSMachine;
+  window.importUSMachineSeries = importUSMachineSeries;
+
   /* ---------- Boot ---------- */
   function boot() {
     // Header date
@@ -1947,6 +2070,42 @@
   else boot();
 })();
 </script>
+
+<!-- Retrieve from ultrasound machine -->
+<div id="usMachineRetrieveModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;align-items:center;justify-content:center;">
+  <div style="background:#fff;border-radius:14px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.25);">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px;border-bottom:1px solid #e6e4e0;">
+      <div>
+        <h2 style="margin:0;font-size:18px;">Retrieve from ultrasound machine</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:#6b6864;" id="usrHint">Pull stills / cine from the scanner — same idea as lab Retrieve from Analyser.</p>
+      </div>
+      <button type="button" onclick="closeUSMachineRetrieveModal()" style="border:0;background:none;font-size:22px;cursor:pointer;line-height:1;">×</button>
+    </div>
+    <div style="padding:18px 20px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+        <div>
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">Ultrasound machine</label>
+          <select id="usrMachine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;"></select>
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">Accession number</label>
+          <input id="usrAccession" type="text" placeholder="Accession / order ID" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
+        </div>
+        <div style="grid-column:1/-1;">
+          <label style="display:block;font-size:11px;font-weight:700;color:#5F5B75;margin-bottom:4px;">Patient ID (optional)</label>
+          <input id="usrPatientId" type="text" placeholder="Patient ID on the machine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" onclick="searchUSMachine()">🔍 Search machine</button>
+      <div id="usrResults" style="margin-top:14px;"></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #e6e4e0;">
+      <button type="button" class="btn btn-sm" onclick="closeUSMachineRetrieveModal()">Cancel</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="importUSMachineSeries()">Import selected series</button>
+    </div>
+  </div>
+</div>
+
 <script src="shared/labcore-print.js"></script>
 <script src="shared/labcore-imaging-print.js"></script>
 <link rel="stylesheet" href="shared/labcore-report.css">
