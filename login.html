@@ -104,11 +104,11 @@ input[type=email]:focus {
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 <style>
-body{background:radial-gradient(900px 520px at 15% 10%,rgba(209,54,111,.28),transparent 60%),radial-gradient(800px 520px at 90% 90%,rgba(94,86,200,.35),transparent 60%),linear-gradient(160deg,#1B1840,#2B2660)!important;background-attachment:fixed}
+body{background:#0f2e2a!important;background-image:none!important}
 .login-card{border-radius:22px!important;box-shadow:0 30px 80px -24px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.08)!important;animation:lcModalIn .5s var(--lc-ease)}
-.brand-mark{background:linear-gradient(135deg,#E04C84,#B02A5B)!important;box-shadow:0 8px 18px -6px rgba(209,54,111,.7)}
-.login-card .btn{background:linear-gradient(180deg,#4A43A6,#362F82)!important;color:#fff!important;border-color:#2B2660!important;box-shadow:0 10px 22px -10px rgba(54,47,130,.8)!important}
-.login-card .btn:hover{background:linear-gradient(180deg,#554EB6,#3E3891)!important}
+.brand-mark{background:#0E6B61!important;box-shadow:none!important;border-radius:8px!important}
+.login-card .btn{background:#0E6B61!important;color:#fff!important;border-color:#0E6B61!important;box-shadow:none!important}
+.login-card .btn:hover{background:#0a564e!important}
 .pin-digit{border-radius:12px!important}
 </style>
 </head>
@@ -130,6 +130,10 @@ body{background:radial-gradient(900px 520px at 15% 10%,rgba(209,54,111,.28),tran
 
   <label for="credential">Password or temporary setup PIN</label>
   <input type="password" id="credential" autocomplete="current-password" style="width:100%;padding:11px 12px;border:1px solid var(--lc-border-strong);border-radius:var(--lc-radius);font-size:15px;margin-bottom:16px">
+  <div id="mfaBox" style="display:none">
+    <label for="mfaCode">Authenticator code (or recovery code)</label>
+    <input type="text" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" style="width:100%;padding:11px 12px;border:1px solid var(--lc-border-strong);border-radius:var(--lc-radius);font-size:15px;margin-bottom:16px">
+  </div>
   <button class="btn" id="loginBtn" onclick="doLogin()" disabled>Sign in</button>
 
   <div class="hint">
@@ -177,7 +181,23 @@ async function doLogin() {
   btn.textContent = 'Signing in…';
 
   try {
+    var mfaBox = document.getElementById('mfaBox');
+    if (mfaBox.style.display !== 'none') {
+      var code = document.getElementById('mfaCode').value.trim();
+      if (!code) { showError('Enter your authenticator code.'); btn.disabled = false; btn.textContent = originalText; return; }
+      await window.lcApiFetch('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: code }) })
+        .then(function (data) { if (data && data.user) window.lcStoreUserFromLogin(data.user); });
+      window.location.href = 'dashboard.html';
+      return;
+    }
     var result = await window.lcApiLogin(email, credential);
+    if (result.mfaRequired) {
+      mfaBox.style.display = 'block';
+      document.getElementById('mfaCode').focus();
+      btn.disabled = false;
+      btn.textContent = 'Verify code';
+      return;
+    }
     window.location.href = result.setupRequired ? 'security-setup.html' : 'dashboard.html';
   } catch (err) {
     var msg = 'Login failed.';

@@ -421,7 +421,7 @@
           ]);
         });
         var csv = rows.map(function (row) {
-          return row.map(function (cell) { return '"' + String(cell == null ? '' : cell).replace(/"/g, '""') + '"'; }).join(',');
+          return row.map(function (cell) { return window.lcCsvCell(cell); }).join(',');
         }).join('\r\n');
         var link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));

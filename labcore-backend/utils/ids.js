@@ -1,45 +1,8 @@
-// routes/ids.js
-// ID preview endpoint.
-// Phase 1: only /preview — read-only, does not touch the counter.
+// utils/ids.js
+// Backend access to the shared ID-format helpers used by Settings
+// (validatePattern, periodKey, render, generate, DEFAULT_FORMATS).
+// The implementation lives in shared/labcore-ids.js so the browser
+// and backend always agree on ID formats.
 'use strict';
 
-const express = require('express');
-const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
-const lcIds = require('../../shared/labcore-ids.js');
-
-const router = express.Router();
-
-// POST /api/ids/preview
-// Body: { type, pattern, reset, facilityShort }
-// Returns: { nextId, nextSeq, period }
-router.post('/preview', requireAuth, requireRole('admin'), async (req, res) => {
-  const body = req.body || {};
-  const type = String(body.type || '').trim();
-  const pattern = String(body.pattern || '').trim();
-  const reset = String(body.reset || 'daily').trim();
-
-  if (!type) return res.status(400).json({ error: 'type_required' });
-  const v = lcIds.validatePattern(pattern);
-  if (!v.ok) return res.status(400).json({ error: 'invalid_pattern', message: v.error });
-
-  const counterKey = 'idCounter:' + type;
-  const row = await db.prepare('SELECT value FROM settings WHERE key = ?').get(counterKey);
-  let state = { period: '', value: 0 };
-  if (row && row.value) {
-    try { state = JSON.parse(row.value); } catch (e) {}
-  }
-
-  const now = new Date();
-  const period = lcIds.periodKey(reset, now);
-  const currentSeq = state.period === period ? Number(state.value) || 0 : 0;
-  const nextSeq = currentSeq + 1;
-  const nextId = lcIds.render(pattern, nextSeq, {
-    facilityShort: String(body.facilityShort || 'LC'),
-    date: now
-  });
-
-  res.json({ nextId, nextSeq, period });
-});
-
-module.exports = router;
+module.exports = require('../../shared/labcore-ids.js');

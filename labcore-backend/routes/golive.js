@@ -1,0 +1,107 @@
+// routes/golive.js — go-live checklist, CSV import, backups,
+// connectivity and end-of-day close (v7).
+// Checklist/import/backup/mode: admin only. Day close: admin + billing
+// (reopen admin only; commission liability is admin-only and stripped
+// for billing). Connectivity: any signed-in role, counts only.
+const express = require('express');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const golive = require('../utils/golive');
+const dayClose = require('../utils/day-close');
+
+const router = express.Router();
+router.use(requireAuth);
+
+router.get('/connectivity', async (req, res) => {
+  const data = await golive.connectivity();
+  if (!['admin', 'billing', 'receptionist'].includes(req.user.role)) {
+    delete data.pendingRefunds;
+  }
+  res.json(data);
+});
+
+router.get('/checklist', requireRole('admin'), async (req, res) => {
+  res.json(await golive.checklist());
+});
+
+router.post('/mode', requireRole('admin'), async (req, res) => {
+  const body = req.body || {};
+  res.json(await golive.setGoLiveMode({
+    live: Boolean(body.live), overrideReason: body.overrideReason, actor: req.user
+  }));
+});
+
+router.post('/import/prices/preview', requireRole('admin'), async (req, res) => {
+  res.json(await golive.previewPrices((req.body || {}).csv || ''));
+});
+router.post('/import/prices/apply', requireRole('admin'), async (req, res) => {
+  res.json(await golive.applyPrices((req.body || {}).csv || '', req.user));
+});
+router.post('/import/ranges/preview', requireRole('admin'), async (req, res) => {
+  res.json(await golive.previewRanges((req.body || {}).csv || ''));
+});
+router.post('/import/ranges/apply', requireRole('admin'), async (req, res) => {
+  res.json(await golive.applyRanges((req.body || {}).csv || '', req.user));
+});
+router.get('/import/samples', requireRole('admin'), (req, res) => {
+  res.json({ prices: golive.SAMPLE_PRICES_CSV, ranges: golive.SAMPLE_RANGES_CSV });
+});
+
+router.get('/backup/status', requireRole('admin', 'billing'), async (req, res) => {
+  res.json(await golive.backupStatus());
+});
+router.put('/backup/config', requireRole('admin'), async (req, res) => {
+  res.json(await golive.saveBackupConfig(req.body || {}, req.user));
+});
+router.post('/backup/run', requireRole('admin'), async (req, res) => {
+  res.json(await golive.runManualBackup(req.user));
+});
+router.post('/backup/restore-test', requireRole('admin'), async (req, res) => {
+  res.json(await golive.restoreTest(req.user));
+});
+
+/* ---- end-of-day close ---- */
+function stripCommission(req, payload) {
+  if (req.user.role === 'admin' || !payload || typeof payload !== 'object') return payload;
+  const copy = Object.assign({}, payload);
+  delete copy.commission;
+  delete copy.commissionLiability;
+  return copy;
+}
+
+router.get('/day-close/list', requireRole('admin', 'billing'), async (req, res) => {
+  const closes = await dayClose.listCloses(req.query.limit);
+  res.json(closes.map(c => stripCommission(req, c)));
+});
+
+router.get('/day-close', requireRole('admin', 'billing'), async (req, res) => {
+  const date = req.query.date || dayClose.today();
+  if (!dayClose.isValidDay(date)) return res.status(400).json({ error: 'invalid_date' });
+  const [totals, close] = await Promise.all([
+    dayClose.getDayTotals(date), dayClose.getClose(date)
+  ]);
+  const out = { date, totals, close: stripCommission(req, close), locked: Boolean(close && close.status === 'closed') };
+  if (req.user.role === 'admin') {
+    out.commission = await dayClose.commissionLiability(date);
+  }
+  res.json(out);
+});
+
+router.post('/day-close', requireRole('admin', 'billing'), async (req, res) => {
+  const body = req.body || {};
+  const closed = await dayClose.closeDay({
+    date: body.date || dayClose.today(),
+    counted: body.counted || {},
+    explanation: body.explanation,
+    actor: req.user
+  });
+  res.status(201).json(stripCommission(req, closed));
+});
+
+router.post('/day-close/reopen', requireRole('admin'), async (req, res) => {
+  const body = req.body || {};
+  res.json(await dayClose.reopenDay({
+    date: body.date, reason: body.reason, actor: req.user
+  }));
+});
+
+module.exports = router;

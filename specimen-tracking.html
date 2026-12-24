@@ -61,6 +61,14 @@
     <section class="panel history" id="historyPanel" aria-live="polite">
       <h2 id="historyTitle">Specimen history</h2><div id="historyRows"></div>
     </section>
+    <section class="panel" id="rejectionPanel">
+      <h2 style="margin:0 0 10px;font-size:17px">Specimen rejections &amp; recollections</h2>
+      <p style="margin-bottom:10px">Rejecting a specimen creates a linked recollection specimen and order,
+      notifies the requesting doctor, and restarts turnaround time from the recollection receipt.</p>
+      <div id="rejectionSummary"></div>
+      <div class="table-wrap"><table><thead><tr><th>Rejected</th><th>Specimen / patient</th><th>Reason</th><th>Recollection</th><th>Status</th></tr></thead>
+      <tbody id="rejectionRows"></tbody></table></div>
+    </section>
   </main>
   <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
@@ -118,6 +126,9 @@
           availableTransitions(status).forEach(function (transition) {
             wrap.appendChild(button(transition[1], function () { changeStatus(s, transition[0]); }));
           });
+          if (status !== 'rejected' && status !== 'dispatched') {
+            wrap.appendChild(button('Custody transfer', function () { custodyTransfer(s); }));
+          }
           wrap.appendChild(button('History', function () { showHistory(s); }));
           actions.appendChild(wrap); row.appendChild(actions); body.appendChild(row);
         });
@@ -127,11 +138,43 @@
         try { specimens = await window.lcApiGetSpecimens(); render(); notice('', false); }
         catch (err) { notice('Could not load specimens: ' + err.message, true); }
       }
+      async function custodyTransfer(specimen) {
+        var location = window.prompt('New location for specimen ' + specimen.specimenId + ' (e.g. Haematology bench):') || '';
+        if (!location.trim()) return;
+        try {
+          await window.lcApiFetch('/labpower/specimens/' + encodeURIComponent(specimen.specimenId) + '/custody',
+            { method: 'POST', body: JSON.stringify({ location: location.trim() }) });
+          notice('Custody recorded: ' + specimen.specimenId + ' → ' + location.trim() + '.', false);
+          await load();
+          if ($('historyPanel').style.display === 'block') await showHistory(specimen);
+        } catch (err) { notice('Custody was not recorded: ' + err.message, true); }
+      }
       async function changeStatus(specimen, status) {
         var note = '';
         if (status === 'rejected') {
-          note = window.prompt('Enter the reason for rejecting this specimen:') || '';
-          if (!note.trim()) { notice('A rejection reason is required; no status was changed.', true); return; }
+          var reasons = ['Haemolysed', 'Clotted', 'Insufficient volume', 'Wrong container',
+            'Unlabelled / mislabelled', 'Leaking / broken container', 'Too old / delayed',
+            'Contaminated', 'Wrong specimen type', 'Other'];
+          try { reasons = await window.lcApiFetch('/labpower/rejection-reasons'); } catch (e) {}
+          note = window.prompt('Reason for rejecting this specimen:\n' +
+            reasons.map(function (r, i) { return (i + 1) + '. ' + r; }).join('\n') +
+            '\nType the number or the reason:') || '';
+          note = note.trim();
+          if (/^\d+$/.test(note) && reasons[Number(note) - 1]) note = reasons[Number(note) - 1];
+          if (!note) { notice('A rejection reason is required; no status was changed.', true); return; }
+          var detail = window.prompt('Detail (optional):') || '';
+          try {
+            var result = await window.lcApiFetch('/labpower/specimens/' +
+              encodeURIComponent(specimen.specimenId) + '/reject',
+              { method: 'POST', body: JSON.stringify({ reason: note, detail: detail }) });
+            notice('Specimen ' + specimen.specimenId + ' rejected (' + note + ').' +
+              (result.recollectionSpecimenId
+                ? ' Recollection specimen ' + result.recollectionSpecimenId + ' created; requesting doctor notified.'
+                : ''), false);
+            await load(); await loadRejections();
+            if ($('historyPanel').style.display === 'block') await showHistory(specimen);
+          } catch (err) { notice('Rejection failed: ' + err.message, true); }
+          return;
         }
         try {
           await window.lcApiAddSpecimenEvent(specimen.specimenId, { status: status, note: note });
@@ -148,7 +191,9 @@
           events.forEach(function (event) {
             var item = document.createElement('div'); item.className = 'event';
             var title = document.createElement('strong'); title.textContent = event.status; item.appendChild(title);
-            var details = document.createElement('p'); details.textContent = facilityTime(event.at) + ' · ' + (event.by || '—') + (event.note ? ' · ' + event.note : '');
+            var details = document.createElement('p'); details.textContent = facilityTime(event.at) + ' · ' + (event.by || '—') +
+              (event.location ? ' · ' + (event.fromLocation ? event.fromLocation + ' → ' : '') + event.location : '') +
+              (event.note ? ' · ' + event.note : '');
             item.appendChild(details); target.appendChild(item);
           });
           if (!events.length) { var empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = 'No status events recorded.'; target.appendChild(empty); }
@@ -156,10 +201,33 @@
           $('historyPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         } catch (err) { notice('Could not load specimen history: ' + err.message, true); }
       }
-      $('refreshButton').addEventListener('click', load);
+      async function loadRejections() {
+        try {
+          var data = await window.lcApiFetch('/labpower/rejections');
+          $('rejectionSummary').innerHTML = data.byReason.length
+            ? '<p style="margin-bottom:8px">' + data.byReason.map(function (r) {
+                return '<span class="badge status-rejected" style="margin-right:6px">' +
+                  r.reason.replace(/</g, '&lt;') + ': ' + r.count + '</span>';
+              }).join('') + '</p>' : '';
+          var body = $('rejectionRows'); body.replaceChildren();
+          data.rejections.forEach(function (r) {
+            var row = document.createElement('tr');
+            addCell(row, facilityTime(r.createdAt), 'by ' + (r.rejectedBy || '—'));
+            addCell(row, r.specimenId, (r.patientName || r.patientId || '—') + ' · ' + (r.visitId || '—'));
+            addCell(row, r.reason, r.detail || '');
+            addCell(row, r.recollectionSpecimenId || '—', r.notified ? 'Doctor notified' : '');
+            addCell(row, r.status);
+            body.appendChild(row);
+          });
+          if (!data.rejections.length) {
+            body.innerHTML = '<tr><td class="empty" colspan="5">No specimen rejections recorded.</td></tr>';
+          }
+        } catch (err) { /* panel is supplementary */ }
+      }
+      $('refreshButton').addEventListener('click', function () { load(); loadRejections(); });
       $('query').addEventListener('input', render);
       $('statusFilter').addEventListener('change', render);
-      load();
+      load(); loadRejections();
     }());
   </script>
 </body>

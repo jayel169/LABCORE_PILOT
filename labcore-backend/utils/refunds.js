@@ -1,0 +1,532 @@
+// utils/refunds.js
+// Refund / void lifecycle (v7). Money only ever moves on admin approval;
+// the request itself reserves the amount so two pending requests can
+// never over-refund a visit.
+//
+//   request  (billing / receptionist / admin, reason required)
+//     -> pending   (amount reserved against the refundable balance)
+//   approve  (admin; a different admin when the facility's second-person
+//             deletion rule is on) -> completed, in one transaction:
+//             payment rows get refunded_amount (and voided_at/status
+//             'voided' for a full settled void), the encounter's
+//             amountPaid/paymentStatus are recomputed, a credit-note
+//             number is issued, everything is audit-logged.
+//   reject   (admin) -> rejected, reservation released.
+//
+// Kinds:
+//   refund  money back to the patient, partial or full, by the ORIGINAL
+//           payment method. With no paymentId it allocates across the
+//           visit's settled payments oldest-first (legacy visits with
+//           amountPaid but no payment rows refund by encounter method).
+//   void    - of a PENDING payment (e.g. unreconciled bank transfer):
+//             cancels it, no money moves.
+//           - of a SETTLED payment: full remaining amount back, the
+//             payment is marked voided.
+//           - of an UNPAID bill (no paymentId, nothing paid): every
+//             live billing line is voided, no money moves.
+// Refunded money stops accruing doctor commission automatically:
+// utils/commission.js treats each completed refund/void as a negative
+// collection on its completion date (see the allocation rule there), so
+// a doctor already paid out shows as overpaid/liability there.
+'use strict';
+
+const { v4: uuid } = require('uuid');
+const db = require('../db');
+const { writeAudit } = require('./audit');
+const deletionPolicy = require('./deletion-policy');
+const dayClose = require('./day-close');
+
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const EPS = 0.005;
+
+function fail(message, status, error, extra) {
+  return Object.assign(new Error(message), { status: status || 400, error: error || 'refund_error' }, extra || {});
+}
+function parseJson(s, fallback) {
+  try { return JSON.parse(s || ''); } catch (e) { return fallback; }
+}
+
+async function loadVisit(patientId, visitId) {
+  const prow = await db.prepare('SELECT data_json, full_name, mobile FROM patients WHERE id = ?').get(patientId);
+  if (!prow) throw fail('Patient not found', 404, 'patient_not_found');
+  const patient = parseJson(prow.data_json, {});
+  const encounter = (patient.encounters || []).find(e => e.visitId === visitId);
+  if (!encounter) throw fail('Encounter not found', 404, 'encounter_not_found');
+  if (encounter.deleted || encounter.deletedAt || encounter.status === 'Deleted') {
+    throw fail('Encounter has been deleted', 409, 'encounter_deleted');
+  }
+  return { patient, encounter, patientName: prow.full_name || patient.fullName || '' };
+}
+
+function billedTotal(encounter) {
+  return round2((encounter.billing || []).filter(l => l && !l.voided)
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0));
+}
+
+async function visitPayments(visitId) {
+  return db.prepare(
+    'SELECT * FROM billing_payments WHERE visit_id = ? ORDER BY COALESCE(received_at, created_at), created_at'
+  ).all(visitId);
+}
+async function visitRefunds(visitId) {
+  try {
+    return await db.prepare(
+      'SELECT * FROM refund_requests WHERE visit_id = ? ORDER BY created_at'
+    ).all(visitId);
+  } catch (e) { return []; }
+}
+
+// Money still refundable on a visit, and per settled payment.
+// Reserved = pending + approved (approved is transient here, but counted
+// defensively). excludeRequestId ignores one request (its own approval).
+function refundableState(encounter, payments, refunds, excludeRequestId) {
+  const settled = payments.filter(p => p.status === 'successful' || p.status === 'voided');
+  const grossSettled = settled.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const paid = Number(encounter.amountPaid) || 0;
+  // Legacy visits recorded amountPaid with no payment rows; refund
+  // against that. With payment rows, gross settled is the ceiling
+  // (amountPaid is already net of completed refunds).
+  const ceiling = settled.length ? grossSettled : paid +
+    refunds.filter(r => r.status === 'completed' &&
+      !parseJson(r.data_json, {}).voidUnpaidBill && !parseJson(r.data_json, {}).voidPendingPayment)
+      .reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  let completed = 0;
+  let reserved = 0;
+  const perPayment = new Map();
+  refunds.forEach(r => {
+    if (r.id === excludeRequestId) return;
+    const amt = Number(r.amount) || 0;
+    const data = parseJson(r.data_json, {});
+    if (data.voidUnpaidBill || data.voidPendingPayment) return; // no money moved
+    const allocs = Array.isArray(data.allocations) ? data.allocations
+      : (r.payment_id ? [{ paymentId: r.payment_id, amount: amt }] : []);
+    if (r.status === 'completed') {
+      completed += amt;
+      allocs.forEach(a => perPayment.set(a.paymentId, (perPayment.get(a.paymentId) || 0) + (Number(a.amount) || 0)));
+    } else if (r.status === 'pending' || r.status === 'approved') {
+      reserved += amt;
+      allocs.forEach(a => perPayment.set(a.paymentId, (perPayment.get(a.paymentId) || 0) + (Number(a.amount) || 0)));
+    }
+  });
+  return {
+    ceiling: round2(ceiling),
+    completed: round2(completed),
+    reserved: round2(reserved),
+    refundable: round2(Math.max(0, ceiling - completed - reserved)),
+    perPayment,
+    settled
+  };
+}
+
+function presentPayment(p, state) {
+  const used = state ? (state.perPayment.get(p.id) || 0) : (Number(p.refunded_amount) || 0);
+  return {
+    id: p.id, amount: round2(p.amount), method: p.method, status: p.status,
+    reference: p.reference || '', receivedAt: p.received_at || p.created_at,
+    receivedBy: p.received_by || '',
+    refundedAmount: round2(p.refunded_amount),
+    refundable: round2(Math.max(0, (Number(p.amount) || 0) - used)),
+    voidedAt: p.voided_at || null
+  };
+}
+
+async function getVisitMoney(patientId, visitId) {
+  const { encounter, patientName } = await loadVisit(patientId, visitId);
+  const payments = await visitPayments(visitId);
+  const refunds = await visitRefunds(visitId);
+  const state = refundableState(encounter, payments, refunds);
+  const billed = billedTotal(encounter);
+  const paid = round2(encounter.amountPaid);
+  return {
+    patientId, visitId, patientName,
+    service: encounter.service || '', date: encounter.date || '',
+    billed, paid, balance: round2(Math.max(0, billed - paid)),
+    paymentStatus: encounter.paymentStatus || (paid > 0 ? 'partial' : 'unpaid'),
+    refundable: state.refundable, refundedTotal: state.completed, reservedTotal: state.reserved,
+    payments: payments.map(p => presentPayment(p, state)),
+    refunds: refunds.map(presentRequest)
+  };
+}
+
+// Recent visits with money on them, for the refunds page picker.
+async function searchVisits(query) {
+  const q = '%' + String(query || '').trim().toLowerCase() + '%';
+  const rows = await db.prepare(
+    'SELECT e.visit_id, e.patient_id, e.date, e.service, e.data_json, p.full_name, p.mobile ' +
+    'FROM encounters e JOIN patients p ON p.id = e.patient_id ' +
+    'WHERE (LOWER(p.full_name) LIKE ? OR LOWER(e.visit_id) LIKE ? OR LOWER(COALESCE(p.mobile,\'\')) LIKE ?) ' +
+    'ORDER BY e.created_at DESC LIMIT 200'
+  ).all(q, q, q);
+  const out = [];
+  for (const row of rows) {
+    const enc = parseJson(row.data_json, {});
+    if (enc.deleted || enc.deletedAt || enc.status === 'Deleted') continue;
+    const paid = Number(enc.amountPaid) || 0;
+    const billed = billedTotal(enc);
+    if (paid <= 0 && billed <= 0) continue;
+    out.push({
+      patientId: row.patient_id, visitId: row.visit_id,
+      patientName: row.full_name || '', mobile: row.mobile || '',
+      date: enc.date || row.date || '', service: enc.service || row.service || '',
+      billed, paid, balance: round2(Math.max(0, billed - paid))
+    });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+function presentRequest(r) {
+  const data = parseJson(r.data_json, {});
+  return {
+    id: r.id, patientId: r.patient_id, visitId: r.visit_id, paymentId: r.payment_id || null,
+    kind: r.kind, amount: round2(r.amount), method: r.method || '', reason: r.reason,
+    status: r.status,
+    requestedBy: r.requested_by_name || '', requestedById: r.requested_by_id || '',
+    requestedByRole: r.requested_by_role || '',
+    reviewedBy: r.reviewed_by_name || '', reviewNote: r.review_note || '',
+    creditNoteNumber: r.credit_note_number || null,
+    patientName: data.patientName || '', allocations: data.allocations || [],
+    voidUnpaidBill: Boolean(data.voidUnpaidBill),
+    createdAt: r.created_at, reviewedAt: r.reviewed_at || null, completedAt: r.completed_at || null
+  };
+}
+
+async function listRequests({ status, from, to, visitId, limit } = {}) {
+  const where = [];
+  const args = [];
+  if (status) { where.push('status = ?'); args.push(status); }
+  if (visitId) { where.push('visit_id = ?'); args.push(visitId); }
+  if (from) { where.push('substr(created_at,1,10) >= ?'); args.push(from); }
+  if (to) { where.push('substr(created_at,1,10) <= ?'); args.push(to); }
+  const rows = await db.prepare(
+    'SELECT * FROM refund_requests' + (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+    ' ORDER BY created_at DESC LIMIT ?'
+  ).all(...args, Math.min(500, Math.max(1, Number(limit) || 200)));
+  return rows.map(presentRequest);
+}
+
+async function getRequest(id) {
+  const row = await db.prepare('SELECT * FROM refund_requests WHERE id = ?').get(id);
+  return row ? presentRequest(row) : null;
+}
+
+async function createRequest({ patientId, visitId, paymentId, kind, amount, reason, actor }) {
+  const cleanReason = String(reason || '').trim();
+  if (cleanReason.length < 5) {
+    throw fail('Give a reason (at least 5 characters) for the refund/void', 400, 'reason_required');
+  }
+  const cleanKind = kind === 'void' ? 'void' : 'refund';
+  const { encounter, patientName } = await loadVisit(patientId, visitId);
+  const payments = await visitPayments(visitId);
+  const refunds = await visitRefunds(visitId);
+  const state = refundableState(encounter, payments, refunds);
+  const billed = billedTotal(encounter);
+  const paid = Number(encounter.amountPaid) || 0;
+
+  let value = round2(amount);
+  let method = '';
+  let voidUnpaidBill = false;
+  let voidPendingPayment = false;
+
+  if (paymentId) {
+    const payment = payments.find(p => p.id === paymentId);
+    if (!payment) throw fail('Payment not found on this visit', 404, 'payment_not_found');
+    method = payment.method;
+    if (payment.status === 'pending') {
+      if (cleanKind !== 'void') {
+        throw fail('That payment has not settled; void it instead of refunding', 409, 'payment_not_settled');
+      }
+      const clash = refunds.some(r => r.payment_id === paymentId &&
+        (r.status === 'pending' || r.status === 'approved'));
+      if (clash) throw fail('A void is already pending for that payment', 409, 'already_pending');
+      value = round2(payment.amount);
+      voidPendingPayment = true;
+    } else if (payment.status === 'successful' || payment.status === 'voided') {
+      const perPaymentRefundable = round2(Math.max(0,
+        (Number(payment.amount) || 0) - (state.perPayment.get(payment.id) || 0)));
+      if (cleanKind === 'void') {
+        // A settled void always takes the full remaining amount.
+        value = perPaymentRefundable;
+        if (value <= EPS) throw fail('Nothing left to void on that payment', 409, 'nothing_refundable');
+      } else {
+        if (!Number.isFinite(value) || value <= 0) throw fail('Enter a refund amount above zero', 400, 'invalid_amount');
+        if (value > perPaymentRefundable + EPS) {
+          throw fail('Refund exceeds what is refundable on that payment (GHS ' +
+            perPaymentRefundable.toFixed(2) + '), counting refunds already completed or pending',
+            409, 'over_refund', { refundable: perPaymentRefundable });
+        }
+      }
+    } else {
+      throw fail('That payment cannot be refunded or voided (status ' + payment.status + ')', 409, 'payment_not_refundable');
+    }
+  } else if (cleanKind === 'void' && paid <= EPS && state.ceiling <= EPS) {
+    // Void an unpaid bill: no money has moved.
+    if (billed <= EPS) throw fail('This visit has no unpaid bill to void', 409, 'nothing_to_void');
+    const clash = refunds.some(r => (r.status === 'pending' || r.status === 'approved') &&
+      parseJson(r.data_json, {}).voidUnpaidBill);
+    if (clash) throw fail('A void of this bill is already pending', 409, 'already_pending');
+    value = billed;
+    method = 'No payment taken';
+    voidUnpaidBill = true;
+  } else {
+    if (cleanKind === 'void') {
+      throw fail('Choose the settled payment to void', 400, 'payment_required');
+    }
+    if (!Number.isFinite(value) || value <= 0) throw fail('Enter a refund amount above zero', 400, 'invalid_amount');
+    if (value > state.refundable + EPS) {
+      throw fail('Refund exceeds the refundable amount (GHS ' + state.refundable.toFixed(2) +
+        '), counting refunds already completed or pending', 409, 'over_refund',
+        { refundable: state.refundable });
+    }
+    const lastSettled = state.settled[state.settled.length - 1];
+    method = lastSettled ? lastSettled.method : (encounter.paymentMethod || 'Cash');
+  }
+
+  const id = uuid();
+  const now = new Date().toISOString();
+  const data = { patientName, voidUnpaidBill, voidPendingPayment, allocations: [] };
+  await db.prepare(
+    'INSERT INTO refund_requests (id, patient_id, visit_id, payment_id, kind, amount, method, reason, status, ' +
+    'requested_by_id, requested_by_name, requested_by_role, data_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+  ).run(id, patientId, visitId, paymentId || null, cleanKind, value, method, cleanReason, 'pending',
+    actor.id || null, actor.name, actor.role, JSON.stringify(data), now);
+  await writeAudit({ user: actor }, cleanKind === 'void' ? 'refund.void_requested' : 'refund.requested', {
+    entity: 'refund_request', entityId: id, patientId, patientName, visitId,
+    after: { kind: cleanKind, amount: value, method, paymentId: paymentId || null },
+    note: (cleanKind === 'void' ? 'Void' : 'Refund') + ' requested: GHS ' + value.toFixed(2) +
+      ' by ' + method + ' — ' + cleanReason
+  });
+  return getRequest(id);
+}
+
+async function nextCreditNoteNumber(now) {
+  const day = now.slice(0, 10).replace(/-/g, '');
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS n FROM refund_requests WHERE credit_note_number LIKE ?"
+  ).get('CN-' + day + '-%');
+  let seq = Number(row.n) + 1;
+  // Defensive uniqueness loop (concurrent completions).
+  for (;;) {
+    const candidate = 'CN-' + day + '-' + String(seq).padStart(4, '0');
+    const clash = await db.prepare(
+      'SELECT id FROM refund_requests WHERE credit_note_number = ?'
+    ).get(candidate);
+    if (!clash) return candidate;
+    seq++;
+  }
+}
+
+async function commissionSnapshot(encounter) {
+  try {
+    const commission = require('./commission');
+    const name = String(encounter.referringDoctorName || '').split('·')[0].trim();
+    if (!encounter.referringDoctorId && (!name || /^walk-?in$/i.test(name))) return null;
+    const data = await commission.computeIncome({ from: '0001-01-01', to: dayClose.today() });
+    const doc = data.doctors.find(d =>
+      (encounter.referringDoctorId && d.id === encounter.referringDoctorId) ||
+      d.name.toLowerCase() === name.toLowerCase());
+    return doc ? { doctorId: doc.id, doctorName: doc.name, due: doc.due, overpaid: doc.overpaid } : null;
+  } catch (e) { return null; }
+}
+
+async function reviewRequest({ id, action, note, overrideReason, actor }) {
+  const row = await db.prepare('SELECT * FROM refund_requests WHERE id = ?').get(id);
+  if (!row) throw fail('Refund request not found', 404, 'not_found');
+  if (row.status !== 'pending') {
+    throw fail('This request has already been ' + row.status, 409, 'already_reviewed');
+  }
+  const data = parseJson(row.data_json, {});
+  const now = new Date().toISOString();
+
+  if (action === 'reject') {
+    const cas = await db.prepare(
+      "UPDATE refund_requests SET status = 'rejected', reviewed_by_id = ?, reviewed_by_name = ?, " +
+      "review_note = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'"
+    ).run(actor.id || null, actor.name, String(note || '').trim().slice(0, 300), now, id);
+    if (!cas.changes) throw fail('This request has already been reviewed', 409, 'already_reviewed');
+    await writeAudit({ user: actor }, 'refund.rejected', {
+      entity: 'refund_request', entityId: id, patientId: row.patient_id,
+      patientName: data.patientName || '', visitId: row.visit_id,
+      note: 'Refund/void request rejected' + (note ? ': ' + String(note).trim() : '')
+    });
+    return getRequest(id);
+  }
+  if (action !== 'approve') throw fail('Choose approve or reject', 400, 'invalid_action');
+
+  // Second-person rule, consistent with the deletion policy setting.
+  const policy = await deletionPolicy.getPolicy();
+  if (policy.secondPerson && row.requested_by_id &&
+      String(row.requested_by_id) === String(actor.id)) {
+    throw fail('A different administrator must approve this refund (second-person rule is on)',
+      403, 'second_admin_required');
+  }
+
+  // Money moves today: a locked day blocks completion unless an admin
+  // overrides with a reason (audited below).
+  const override = await dayClose.assertDayOpen(dayClose.today(),
+    { role: actor.role, reason: overrideReason });
+
+  const { patient, encounter, patientName } = await loadVisit(row.patient_id, row.visit_id);
+  const commissionBefore = await commissionSnapshot(encounter);
+  const amount = round2(row.amount);
+  const allocations = [];
+
+  await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
+  try {
+    // Re-read inside the transaction and re-validate against other
+    // completed/pending requests (excluding this one).
+    const fresh = await db.prepare(`SELECT * FROM refund_requests WHERE id = ?${db.postgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!fresh || fresh.status !== 'pending') {
+      throw fail('This request has already been reviewed', 409, 'already_reviewed');
+    }
+    const freshVisit = await loadVisit(row.patient_id, row.visit_id);
+    const payments = await visitPayments(row.visit_id);
+    const refunds = await visitRefunds(row.visit_id);
+    const state = refundableState(freshVisit.encounter, payments, refunds, id);
+    const enc = freshVisit.encounter;
+
+    if (data.voidPendingPayment) {
+      const payment = payments.find(p => p.id === row.payment_id);
+      if (!payment || payment.status !== 'pending') {
+        throw fail('That payment is no longer pending', 409, 'payment_not_pending');
+      }
+      await db.prepare(
+        "UPDATE billing_payments SET status = 'voided', voided_at = ? WHERE id = ?"
+      ).run(now, payment.id);
+      allocations.push({ paymentId: payment.id, amount, method: payment.method });
+    } else if (data.voidUnpaidBill) {
+      if ((Number(enc.amountPaid) || 0) > EPS) {
+        throw fail('Money has since been taken on this visit; refund it instead of voiding the bill',
+          409, 'visit_now_paid');
+      }
+      (enc.billing || []).forEach(line => {
+        if (line && !line.voided) {
+          line.voided = true;
+          line.voidReason = row.reason;
+          line.voidedAt = now;
+          line.voidedBy = actor.name;
+        }
+      });
+      enc.voidedAt = now;
+      enc.paymentStatus = 'unpaid';
+    } else {
+      if (amount > state.refundable + EPS) {
+        throw fail('Refund exceeds the refundable amount (GHS ' + state.refundable.toFixed(2) + ')',
+          409, 'over_refund', { refundable: state.refundable });
+      }
+      // Allocate: the named payment first, else oldest settled first.
+      let remaining = amount;
+      const ordered = row.payment_id
+        ? payments.filter(p => p.id === row.payment_id)
+        : state.settled;
+      for (const payment of ordered) {
+        if (remaining <= EPS) break;
+        const room = round2(Math.max(0,
+          (Number(payment.amount) || 0) - (state.perPayment.get(payment.id) || 0)));
+        const take = round2(Math.min(room, remaining));
+        if (take <= EPS) continue;
+        const newRefunded = round2((Number(payment.refunded_amount) || 0) + take);
+        const fullyVoided = row.kind === 'void' &&
+          newRefunded >= (Number(payment.amount) || 0) - EPS;
+        await db.prepare(
+          'UPDATE billing_payments SET refunded_amount = ?, voided_at = ?, status = ? WHERE id = ?'
+        ).run(newRefunded, fullyVoided ? now : (payment.voided_at || null),
+          fullyVoided ? 'voided' : payment.status, payment.id);
+        allocations.push({ paymentId: payment.id, amount: take, method: payment.method });
+        remaining = round2(remaining - take);
+      }
+      if (remaining > EPS && state.settled.length) {
+        throw fail('Refund exceeds the refundable amount on the settled payments', 409, 'over_refund');
+      }
+      // Legacy visit (no payment rows): remaining is covered by
+      // amountPaid itself; the encounter adjustment below is the record.
+      enc.amountPaid = round2(Math.max(0, (Number(enc.amountPaid) || 0) - amount));
+      const billed = billedTotal(enc);
+      enc.paymentStatus = billed > 0 && enc.amountPaid + EPS >= billed ? 'paid'
+        : enc.amountPaid > EPS ? 'partial' : 'unpaid';
+      if (enc.overpayment && enc.amountPaid <= billed + EPS) delete enc.overpayment;
+    }
+
+    const creditNoteNumber = await nextCreditNoteNumber(now);
+    enc.refunds = Array.isArray(enc.refunds) ? enc.refunds : [];
+    enc.refunds.push({
+      id, creditNoteNumber, kind: row.kind, amount, method: row.method,
+      reason: row.reason, at: now, by: actor.name,
+      requestedBy: row.requested_by_name || ''
+    });
+    freshVisit.patient.encounters = freshVisit.patient.encounters.map(e =>
+      e.visitId === row.visit_id ? enc : e);
+    await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(freshVisit.patient), now, row.patient_id);
+    await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
+      .run(JSON.stringify(enc), row.visit_id);
+
+    const newData = Object.assign({}, data, {
+      allocations, patientName,
+      history: (data.history || []).concat([{ action: 'approved', at: now, by: actor.name }]),
+      dayLockOverride: override || undefined
+    });
+    const cas = await db.prepare(
+      "UPDATE refund_requests SET status = 'completed', reviewed_by_id = ?, reviewed_by_name = ?, " +
+      "review_note = ?, reviewed_at = ?, completed_at = ?, credit_note_number = ?, data_json = ? " +
+      "WHERE id = ? AND status = 'pending'"
+    ).run(actor.id || null, actor.name, String(note || '').trim().slice(0, 300), now, now,
+      creditNoteNumber, JSON.stringify(newData), id);
+    if (!cas.changes) throw fail('This request has already been reviewed', 409, 'already_reviewed');
+    await db.exec('COMMIT');
+
+    await writeAudit({ user: actor }, row.kind === 'void' ? 'refund.voided' : 'refund.completed', {
+      entity: 'refund_request', entityId: id, patientId: row.patient_id,
+      patientName, visitId: row.visit_id,
+      after: { kind: row.kind, amount, method: row.method, creditNoteNumber, allocations },
+      note: (row.kind === 'void' ? 'Void' : 'Refund') + ' completed: GHS ' + amount.toFixed(2) +
+        ' by ' + row.method + ' · credit note ' + creditNoteNumber + ' — ' + row.reason +
+        (override ? ' · day-lock override: ' + override.reason : '')
+    });
+    const result = await getRequest(id);
+    const commissionAfter = await commissionSnapshot(enc);
+    if (commissionBefore || commissionAfter) {
+      result.commissionEffect = {
+        doctorName: (commissionAfter || commissionBefore).doctorName,
+        dueBefore: commissionBefore ? commissionBefore.due : 0,
+        dueAfter: commissionAfter ? commissionAfter.due : 0,
+        overpaidAfter: commissionAfter ? commissionAfter.overpaid : 0
+      };
+    }
+    const money = await getVisitMoney(row.patient_id, row.visit_id);
+    result.visit = { billed: money.billed, paid: money.paid, balance: money.balance, refundable: money.refundable };
+    return result;
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch (e) { /* already closed */ }
+    throw error;
+  }
+}
+
+// Completed refunds/voids in a period (income report / cash-up / day close).
+async function summaryForPeriod(from, to) {
+  let rows = [];
+  try {
+    rows = await db.prepare(
+      "SELECT * FROM refund_requests WHERE status = 'completed' " +
+      'AND substr(completed_at,1,10) >= ? AND substr(completed_at,1,10) <= ? ORDER BY completed_at'
+    ).all(from, to);
+  } catch (e) { rows = []; }
+  // Voids of unpaid bills / pending payments move no money.
+  rows = rows.filter(r => { const d = parseJson(r.data_json, {}); return !d.voidUnpaidBill && !d.voidPendingPayment; });
+  const byMethod = {};
+  const byDay = {};
+  let total = 0;
+  rows.forEach(r => {
+    const amt = Number(r.amount) || 0;
+    total += amt;
+    byMethod[r.method || 'Other'] = round2((byMethod[r.method || 'Other'] || 0) + amt);
+    const day = String(r.completed_at || '').slice(0, 10);
+    byDay[day] = round2((byDay[day] || 0) + amt);
+  });
+  return { total: round2(total), count: rows.length, byMethod, byDay, rows: rows.map(presentRequest) };
+}
+
+module.exports = {
+  createRequest, reviewRequest, listRequests, getRequest,
+  getVisitMoney, searchVisits, summaryForPeriod, presentRequest, round2
+};

@@ -17,11 +17,35 @@ if (process.env.NODE_ENV === 'production' &&
     (!process.env.BACKUP_S3_BUCKET || !process.env.AWS_REGION)) {
   throw new Error('Production requires BACKUP_S3_BUCKET and AWS_REGION for automated backups.');
 }
+if (process.env.NODE_ENV === 'production') {
+  if (!process.env.BACKUP_ENCRYPTION_KEY &&
+      process.env.ALLOW_UNENCRYPTED_BACKUP !== 'true') {
+    throw new Error('Production requires BACKUP_ENCRYPTION_KEY so backups are encrypted ' +
+      '(or set ALLOW_UNENCRYPTED_BACKUP=true to accept the risk explicitly).');
+  }
+  if (process.env.PUBLIC_APP_URL &&
+      !/^https:\/\//i.test(process.env.PUBLIC_APP_URL)) {
+    throw new Error('PUBLIC_APP_URL must be https:// in production.');
+  }
+  if ((process.env.CORS_ORIGIN || '').split(',').map(x => x.trim()).includes('*')) {
+    throw new Error('CORS_ORIGIN must not be * in production.');
+  }
+  if (process.env.ADMIN_PIN) {
+    console.warn('[security] ADMIN_PIN is still set — remove ADMIN_* variables after first admin creation.');
+  }
+}
 const db = require('./db');
 const criticalAlertsRouter = require('./routes/critical-alerts');
 
 const app = express();
-app.set('trust proxy', 1); // behind Render's proxy: real client IPs for rate limiting
+app.disable('x-powered-by');
+// Trust proxy ONLY when explicitly configured (Render/nginx). Blindly
+// trusting X-Forwarded-For lets direct clients spoof IPs and bypass
+// login/PIN rate limits. Set TRUST_PROXY=1 behind a known proxy.
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set('trust proxy', /^\d+$/.test(tp) ? Number(tp) : tp);
+}
 const PORT = process.env.PORT || 4000;
 const frontendRoot = path.resolve(__dirname, '..');
 const frontendPages = new Set(
@@ -31,22 +55,49 @@ const frontendPages = new Set(
 );
 
 /* ---------- SECURITY & MIDDLEWARE ---------- */
+// Per-request CSP nonce: inline <script> blocks in our own pages get the
+// nonce injected at serve time; injected markup without it cannot run.
+// script-src-attr stays 'unsafe-inline' for legacy onclick handlers —
+// documented residual risk in SECURITY.md; stored-XSS sinks are escaped
+// and the session cookie is HttpOnly so script cannot steal it.
+const crypto = require('crypto');
+app.use((req, res, next) => {
+  res.locals.cspNonce = crypto.randomBytes(16).toString('base64');
+  next();
+});
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
-      'script-src': ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://cdnjs.cloudflare.com'],
+      'default-src': ["'self'"],
+      'script-src': ["'self'", (req, res) => `'nonce-${res.locals.cspNonce}'`],
       'script-src-attr': ["'unsafe-inline'"],
-      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      'style-src': ["'self'", "'unsafe-inline'"],
       'style-src-attr': ["'unsafe-inline'"],
       'img-src': ["'self'", 'data:', 'blob:'],
-      'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com']
+      'font-src': ["'self'", 'data:'],
+      'worker-src': ["'self'", 'blob:'],
+      'connect-src': ["'self'"],
+      'object-src': ["'none'"],
+      'base-uri': ["'self'"],
+      'form-action': ["'self'"],
+      'frame-ancestors': ["'none'"]
     }
-  }
+  },
+  hsts: process.env.NODE_ENV === 'production'
+    ? { maxAge: 31536000, includeSubDomains: true } : false,
+  referrerPolicy: { policy: 'no-referrer' },
+  crossOriginOpenerPolicy: { policy: 'same-origin' },
+  crossOriginResourcePolicy: { policy: 'same-origin' }
 }));
+app.use((req, res, next) => {
+  res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+  res.set('X-Request-Id', crypto.randomUUID());
+  next();
+});
 const allowedOrigins = (process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
-  : ['http://localhost:5500', 'http://127.0.0.1:5500']
-).concat([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
+  : (process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5500', 'http://127.0.0.1:5500'])
+).concat(process.env.NODE_ENV === 'production' ? [] : [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
 
 app.use(cors({
   origin: function (origin, callback) {
@@ -55,17 +106,37 @@ app.use(cors({
       return callback(null, true);
     }
     console.warn('[cors] blocked origin:', origin);
-    return callback(new Error('Not allowed by CORS: ' + origin));
+    return callback(null, false); // no CORS headers for unknown origins
   },
   credentials: true
 }));
-app.use(express.json({
-  limit: '25mb',
+// Body-size limits: small by default, larger only where attachments /
+// imports legitimately need it.
+const jsonSmall = express.json({ limit: '1mb' });
+const jsonLarge = express.json({
+  limit: '12mb',
   verify: (req, res, buffer) => {
-    if (req.originalUrl === '/api/billing/paystack/webhook') req.rawBody = Buffer.from(buffer);
+    if (req.path === '/api/billing/paystack/webhook' || req.path === '/api/whatsapp/webhook') req.rawBody = Buffer.from(buffer);
   }
-}));   // lab results + attachments can be big
-app.use(morgan('dev'));
+});
+const LARGE_BODY_PATHS = ['/api/encounters', '/api/patients', '/api/labpower', '/api/golive', '/api/settings', '/api/whatsapp/webhook', '/api/billing/paystack/webhook'];
+app.use((req, res, next) => {
+  const large = LARGE_BODY_PATHS.some(p => req.path === p || req.path.startsWith(p + '/'));
+  (large ? jsonLarge : jsonSmall)(req, res, next);
+});
+app.use(require('./utils/security').prototypeGuard);
+// Validate embedded data-URL attachments anywhere in API payloads
+// (result attachments, logo, signature): type allowlist + sniff + caps.
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && req.body && typeof req.body === 'object') {
+    const err = require('./utils/security').validateDataUrlsDeep(req.body);
+    if (err) return res.status(400).json({ error: err, message: 'Attachment must be a PNG/JPEG/WebP image or PDF within size limits.' });
+  }
+  next();
+});
+// Access log without query strings (patient IDs / tokens never logged).
+morgan.token('path-only', req => String(req.path || '').slice(0, 200));
+app.use(morgan(':method :path-only :status :response-time ms'));
 app.use(db.requestContext);
 
 /* ---------- NO-CACHE FOR API RESPONSES ---------- */
@@ -81,6 +152,14 @@ const { moneyPolicy } = require('./middleware/money-policy');
 app.use('/api', moneyPolicy);
 
 /* ---------- RATE LIMIT LOGIN ---------- */
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.API_RATE_LIMIT_PER_MINUTE || 600),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'too_many_requests', message: 'Try again shortly.' }
+});
+app.use('/api', apiLimiter);
 const loginLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
   max: 20,
@@ -90,7 +169,31 @@ const loginLimiter = rateLimit({
 });
 
 /* ---------- ROUTES ---------- */
-app.use('/api/auth',         loginLimiter, require('./routes/auth'));
+// Limiter guards credential guessing on the login endpoint only. It used
+// to wrap the whole auth router, so first-time password setup for several
+// staff (plus normal logins from one facility IP) exhausted the budget
+// and locked everyone out for 5 minutes.
+app.use('/api/auth/login',   loginLimiter);
+// Default-deny: every /api route requires a session except the explicit
+// public allowlist (login/setup/MFA challenges, PIN delivery viewer,
+// signed webhooks, health). A new router that forgets requireAuth is
+// still protected.
+const PUBLIC_API = [
+  /^\/auth\/login$/,
+  /^\/auth\/security-setup$/,
+  /^\/auth\/security\/setup$/,
+  /^\/auth\/mfa\/verify$/,
+  /^\/auth\/mfa\/enroll\/(start|confirm)$/,
+  /^\/deliveries\/public\//,
+  /^\/billing\/paystack\/webhook$/,
+  /^\/whatsapp\/webhook$/,
+  /^\/health$/
+];
+app.use('/api', (req, res, next) => {
+  if (PUBLIC_API.some(re => re.test(req.path))) return next();
+  return require('./middleware/auth').requireAuth(req, res, next);
+});
+app.use('/api/auth',         require('./routes/auth'));
 app.use('/api/patients',     require('./routes/patients'));
 app.use('/api/encounters',   require('./routes/encounters'));
 app.use('/api/appointments', require('./routes/appointments'));
@@ -115,7 +218,16 @@ app.use('/api/reports/public', require('./routes/public-reports'));
 app.use('/api/imaging',      require('./routes/imaging'));
 app.use('/api/pharmacy',     require('./routes/pharmacy'));
 app.use('/api/stock-requests', require('./routes/stock-requests'));
+app.use('/api/stock',        require('./routes/stock'));
 app.use('/api/billing',      require('./routes/billing'));
+app.use('/api',              require('./routes/commission')); // income, commission, referring doctors
+app.use('/api/refunds',      require('./routes/refunds'));
+app.use('/api/golive',       require('./routes/golive'));
+app.use('/api/whatsapp',     require('./routes/whatsapp'));
+app.use('/api/labpower',     require('./routes/labpower'));
+app.use('/api/dicom',        require('./routes/dicom'));
+app.use('/api/management',   require('./routes/management-reports'));
+app.use('/api/security',     require('./routes/security'));
 app.use('/api',              require('./routes/misc'));
 
 /* ---------- HEALTH ---------- */
@@ -129,29 +241,45 @@ app.get('/', async (req, res) => res.redirect('/login.html'));
 app.get('/:page.html', async (req, res, next) => {
   const page = `${req.params.page}.html`;
   if (!frontendPages.has(page)) return next();
-  res.sendFile(path.join(frontendRoot, page));
+  try {
+    let html = await fs.promises.readFile(path.join(frontendRoot, page), 'utf8');
+    const nonce = res.locals.cspNonce;
+    html = html.replace(/<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)/gi, `<script nonce="${nonce}"`);
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').send(html);
+  } catch (e) { next(e); }
 });
 app.get('/manifest.json', (req, res) => res.sendFile(path.join(frontendRoot, 'manifest.json')));
 app.get('/service-worker.js', (req, res) => {
   res.set('Service-Worker-Allowed', '/');
   res.sendFile(path.join(frontendRoot, 'service-worker.js'));
 });
-app.use('/shared/vendor/qrcode-generator', express.static(
-  path.join(__dirname, 'node_modules', 'qrcode-generator'),
-  { index: false }
-));
-app.use('/shared', express.static(path.join(frontendRoot, 'shared'), { index: false }));
+app.get('/shared/vendor/qrcode-generator/qrcode.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'node_modules', 'qrcode-generator', 'qrcode.js'));
+});
+app.use('/shared', express.static(path.join(frontendRoot, 'shared'), { index: false, dotfiles: 'deny', maxAge: '1h' }));
 
 /* ---------- 404 & ERRORS ---------- */
 app.use(async (req, res) => res.status(404).json({ error: 'not_found', path: req.path }));
 app.use((err, req, res, next) => {
-  console.error('[error]', err);
-  res.status(err.status || err.statusCode || 500).json({ error: 'server_error', message: err.message });
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('[error]', req.method, req.path, err.message);
+  const expose = status < 500 || process.env.NODE_ENV !== 'production';
+  res.status(status).json({
+    error: status === 413 ? 'payload_too_large' : 'server_error',
+    message: expose ? err.message : 'An unexpected error occurred. Quote the request ID if reporting this.',
+    requestId: res.get('X-Request-Id')
+  });
 });
 
-db.ready.then(() => require('./utils/auto-bootstrap').bootstrapFirstAdmin()).then(() => {
+db.ready
+  .then(() => require('./utils/auto-bootstrap').bootstrapFirstAdmin())
+  .then(() => require('./utils/seed-catalogue').seedDefaultCatalogue())
+  .then(() => {
   const server = app.listen(PORT, () => {
     require('./utils/backup-scheduler').startBackupScheduler();
+    try { require('./utils/whatsapp').startWorker(); } catch (e) { console.error('[whatsapp] worker failed:', e.message); }
+    try { require('./utils/labpower').startEscalationSweep(); } catch (e) { console.error('[labpower] sweep failed:', e.message); }
     // escalate unacknowledged critical results even when nobody has the page open
     setInterval(function () {
       criticalAlertsRouter.notifyOverdueAlerts().catch(function (e) { console.error('[critical] escalation sweep failed:', e.message); });

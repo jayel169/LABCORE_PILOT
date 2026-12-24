@@ -1,0 +1,28 @@
+# Secrets / environment
+.env
+.env.*
+!.env.example
+labcore-backend/.env
+labcore-backend/.env.*
+!labcore-backend/.env.example
+
+# Dependencies
+node_modules/
+
+# Databases (SQLite + WAL sidecars)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Patient / clinical files — never in code archives
+labcore-backend/imaging-files/
+labcore-backend/storage/imaging/
+labcore-backend/db/storage/
+uploads/
+backups/
+
+# Logs / OS noise
+*.log
+.DS_Store

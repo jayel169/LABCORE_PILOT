@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go-Live Checklist</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
+  .main{margin-left:244px;padding:24px;max-width:1050px}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  .card{background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:16px;margin:14px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{font-size:12px;font-weight:600;color:#666;display:block;margin-bottom:4px}
+  input,textarea{padding:8px 10px;border:1px solid #ddd;border-radius:8px;font:inherit}
+  textarea{width:100%;font-family:monospace;font-size:12px}
+  button{padding:8px 14px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+  button.primary{background:#0f766e;color:#fff;border-color:#0f766e}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+  .muted{color:#666;font-size:12px}
+  .err{color:#b3261e}.ok{color:#15803d}.warn{color:#b45309}
+  .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700}
+  .badge.ok{background:#dcfce7}.badge.warn{background:#fef3c7}.badge.fail{background:#fee2e2}
+  .alert{background:#fee2e2;border:1px solid #e5b4b0;border-radius:12px;padding:14px;margin:14px 0}
+  pre{background:#f6f5f3;padding:10px;border-radius:8px;overflow:auto;font-size:12px}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Go-live checklist</h1>
+  <p class="muted">Everything that must be true before the centre runs on LabCore for real.
+  Critical items block go-live mode unless an administrator overrides with a reason (audit-logged).
+  Prices and reference ranges are never invented by the system — import the centre's own values below.</p>
+  <div id="msg"></div>
+  <div id="backupAlert"></div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Readiness</h2>
+      <span id="modeState"></span>
+    </div>
+    <div id="checklist"><p class="muted">Loading…</p></div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="modeBtn" onclick="toggleMode()">…</button>
+      <button onclick="loadAll()">Re-check</button>
+    </div>
+  </div>
+
+  <div class="card" id="import-prices">
+    <h2>Import real prices (CSV)</h2>
+    <p class="muted">One row per price. Categories: <code>services</code>, <code>labTests</code>,
+    <code>imaging</code>, <code>pharmacy</code>. Preview shows every change before anything is
+    written; applying is all-or-nothing — one bad row and nothing changes. Imported prices replace
+    the seeded placeholders.</p>
+    <pre id="samplePrices"></pre>
+    <label for="pricesFile">Upload CSV file</label>
+    <input type="file" id="pricesFile" accept=".csv,text/csv" onchange="readFile('pricesFile','pricesCsv')">
+    <label for="pricesCsv" style="margin-top:10px">…or paste CSV</label>
+    <textarea id="pricesCsv" rows="7" placeholder="category,key,price"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button onclick="previewImport('prices')">Preview changes</button>
+      <button class="primary" onclick="applyImport('prices')">Apply prices</button>
+    </div>
+    <div id="pricesPreview"></div>
+  </div>
+
+  <div class="card" id="import-ranges">
+    <h2>Import reference ranges (CSV)</h2>
+    <p class="muted">One row per analyte. <code>panel</code> is the panel name or code;
+    <code>ageGroup</code> and <code>sex</code> default to <code>all</code>. Give at least one of
+    min/max. Preview first; applying is all-or-nothing.</p>
+    <pre id="sampleRanges"></pre>
+    <label for="rangesFile">Upload CSV file</label>
+    <input type="file" id="rangesFile" accept=".csv,text/csv" onchange="readFile('rangesFile','rangesCsv')">
+    <label for="rangesCsv" style="margin-top:10px">…or paste CSV</label>
+    <textarea id="rangesCsv" rows="7" placeholder="panel,analyte,ageGroup,sex,min,max,unit,criticalLow,criticalHigh"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button onclick="previewImport('ranges')">Preview changes</button>
+      <button class="primary" onclick="applyImport('ranges')">Apply ranges</button>
+    </div>
+    <div id="rangesPreview"></div>
+  </div>
+
+  <div class="card" id="backups">
+    <h2>Backups</h2>
+    <div id="backupStatus"><p class="muted">Loading…</p></div>
+    <div class="row">
+      <div><label for="bkTime">Daily schedule (UTC)</label><input id="bkTime" type="time" value="02:00"></div>
+      <div><label for="bkRetention">Keep backups (days)</label><input id="bkRetention" type="number" min="1" max="3650" value="30" style="width:110px"></div>
+      <div style="flex:1;min-width:220px"><label for="bkDestination">Local destination folder (blank = server storage/backups)</label>
+      <input id="bkDestination" style="width:100%" placeholder="/path/to/backups"></div>
+      <button onclick="saveBackupConfig()">Save schedule</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="runBackup()">Run backup now</button>
+      <button onclick="restoreTest()">Restore-test latest backup</button>
+    </div>
+    <div id="backupResult"></div>
+    <h3>Restore procedure (documented)</h3>
+    <ol class="muted" style="font-size:13px;color:#444">
+      <li>Stop the LabCore server so nobody writes while restoring.</li>
+      <li>Take a copy of the current (broken) database first — never overwrite your only copy.</li>
+      <li><strong>SQLite:</strong> replace the database file (DB_PATH) with the chosen
+        <code>labcore-backup-….db</code> file, delete any <code>-wal</code>/<code>-shm</code> files beside it,
+        then start the server and sign in.</li>
+      <li><strong>PostgreSQL:</strong> restore from the JSON snapshot
+        (<code>labcore-backup-….json.gz</code>) by loading each table in the snapshot into a fresh
+        database, or use your host's point-in-time restore; then point DATABASE_URL at it.</li>
+      <li><strong>S3 backups</strong> (when configured) hold the same snapshots under the backup
+        bucket/prefix with a <code>.sha256</code> checksum file — verify the checksum after download.</li>
+      <li>After restoring, check the dashboard, run a restore-test here, and record what was done
+        (the audit log inside the restored backup ends at backup time).</li>
+    </ol>
+    <p class="muted">A restore-test never touches live data: it opens a copy of the newest backup,
+    checks its integrity and counts its tables.</p>
+  </div>
+
+  <div class="card">
+    <h2>Connectivity &amp; queues</h2>
+    <div id="connectivity"><p class="muted">Loading…</p></div>
+  </div>
+</div>
+
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-connectivity.js"></script>
+<script>
+if (window.lcRequireAuth) window.lcRequireAuth();
+var user = window.lcGetUser ? window.lcGetUser() : null;
+var role = user && (user.role || user.id);
+var checklistData = null;
+if (role !== 'admin') {
+  document.querySelector('.main').innerHTML =
+    '<h1>Go-live checklist</h1><p class="err">The go-live checklist is available to administrators.</p>';
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function money(n){return 'GHS '+(Number(n)||0).toFixed(2);}
+function showMsg(text, ok){
+  document.getElementById('msg').innerHTML = text
+    ? '<div class="card '+(ok?'ok':'err')+'">'+esc(text)+'</div>' : '';
+}
+
+async function loadAll(){
+  try {
+    checklistData = await window.lcApiFetch('/golive/checklist');
+    renderChecklist();
+  } catch(e){ showMsg(e.message); }
+  try {
+    var samples = await window.lcApiFetch('/golive/import/samples');
+    document.getElementById('samplePrices').textContent = samples.prices;
+    document.getElementById('sampleRanges').textContent = samples.ranges;
+  } catch(e) { /* samples are a convenience */ }
+  loadBackup();
+  loadConnectivity();
+}
+
+function renderChecklist(){
+  var d = checklistData;
+  document.getElementById('modeState').innerHTML = d.mode.live
+    ? '<span class="badge ok">GO-LIVE MODE ON</span> <span class="muted">since ' +
+      esc(String(d.mode.at||'').slice(0,10)) + ' by ' + esc(d.mode.by) +
+      (d.mode.overrideReason ? ' (override: ' + esc(d.mode.overrideReason) + ')' : '') + '</span>'
+    : '<span class="badge warn">Not live yet</span>';
+  document.getElementById('modeBtn').textContent = d.mode.live
+    ? 'Switch go-live mode off' : 'Switch go-live mode on';
+  document.getElementById('checklist').innerHTML =
+    '<table><thead><tr><th></th><th>Item</th><th>Detail</th></tr></thead><tbody>' +
+    d.items.map(function(i){
+      return '<tr><td><span class="badge '+i.status+'">'+i.status.toUpperCase()+'</span>' +
+        (i.critical ? '<div class="muted">critical</div>' : '') + '</td>' +
+        '<td><strong>'+esc(i.label)+'</strong></td><td>'+esc(i.detail)+'</td></tr>';
+    }).join('') + '</tbody></table>' +
+    (d.ready
+      ? '<p class="ok"><strong>All critical items pass — ready for go-live.</strong></p>'
+      : '<p class="err"><strong>Blocked by:</strong> ' + esc(d.criticalFailures.join(', ')) + '</p>');
+}
+
+async function toggleMode(){
+  var live = !(checklistData && checklistData.mode.live);
+  var body = { live: live };
+  if (live && checklistData && !checklistData.ready) {
+    var reason = prompt('Critical items are not done (' + checklistData.criticalFailures.join(', ') +
+      ').\n\nAdmin override reason (audit-logged), or Cancel:');
+    if (!reason || reason.trim().length < 5) { showMsg('Go-live cancelled — finish the critical items or give an override reason.'); return; }
+    body.overrideReason = reason.trim();
+  }
+  try {
+    await window.lcApiFetch('/golive/mode', { method:'POST', body: JSON.stringify(body) });
+    showMsg(live ? 'Go-live mode is ON.' : 'Go-live mode switched off.', true);
+    loadAll();
+  } catch(e){ showMsg(e.message); }
+}
+
+function readFile(fileId, textId){
+  var file = document.getElementById(fileId).files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){ document.getElementById(textId).value = reader.result; };
+  reader.readAsText(file);
+}
+
+function previewHtml(kind, data){
+  var html = '';
+  if (data.errors && data.errors.length) {
+    html += '<p class="err"><strong>' + data.errors.length + ' error(s) — nothing will be applied until fixed:</strong></p><ul>' +
+      data.errors.map(function(e){ return '<li>Line ' + e.line + ': ' + esc(e.message) + '</li>'; }).join('') + '</ul>';
+  }
+  if (data.warnings && data.warnings.length) {
+    html += '<ul>' + data.warnings.map(function(w){
+      return '<li class="warn">Line ' + w.line + ': ' + esc(w.message) + '</li>'; }).join('') + '</ul>';
+  }
+  if (kind === 'prices' && data.changes) {
+    html += '<table><thead><tr><th>Category</th><th>Item</th><th>Old</th><th>New</th><th></th></tr></thead><tbody>' +
+      data.changes.map(function(c){
+        return '<tr><td>'+esc(c.category)+'</td><td>'+esc(c.key)+'</td><td>' +
+          (c.oldPrice == null ? '—' : money(c.oldPrice)) + (c.wasPlaceholder ? ' <span class="badge warn">placeholder</span>' : '') +
+          '</td><td><strong>'+money(c.price)+'</strong></td><td>' +
+          (c.isNew ? 'new' : c.unchanged ? 'unchanged' : 'changed') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  if (kind === 'ranges' && data.changes) {
+    html += '<table><thead><tr><th>Panel</th><th>Analyte</th><th>Group</th><th>Old range</th><th>New range</th></tr></thead><tbody>' +
+      data.changes.map(function(c){
+        var fmt = function(min, max){ return (min == null ? '—' : min) + ' – ' + (max == null ? '—' : max); };
+        return '<tr><td>'+esc(c.panel)+'</td><td>'+esc(c.analyte)+'</td><td>'+esc(c.ageGroup)+' / '+esc(c.sex)+
+          '</td><td>'+fmt(c.oldMin, c.oldMax)+'</td><td><strong>'+fmt(c.min, c.max)+'</strong> '+esc(c.unit)+'</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  return html;
+}
+
+async function previewImport(kind){
+  var csv = document.getElementById(kind + 'Csv').value;
+  try {
+    var data = await window.lcApiFetch('/golive/import/' + kind + '/preview', {
+      method:'POST', body: JSON.stringify({ csv: csv })
+    });
+    document.getElementById(kind + 'Preview').innerHTML = previewHtml(kind, data) +
+      (data.valid ? '<p class="ok">Valid — review the changes, then Apply.</p>' : '');
+  } catch(e){ showMsg(e.message); }
+}
+
+async function applyImport(kind){
+  var csv = document.getElementById(kind + 'Csv').value;
+  if (!confirm('Apply this ' + kind + ' import now? It is all-or-nothing and audit-logged.')) return;
+  try {
+    var data = await window.lcApiFetch('/golive/import/' + kind + '/apply', {
+      method:'POST', body: JSON.stringify({ csv: csv })
+    });
+    document.getElementById(kind + 'Preview').innerHTML = previewHtml(kind, data);
+    showMsg('Applied ' + data.applied + ' ' + kind + ' row(s).', true);
+    loadAll();
+  } catch(e){
+    showMsg(e.message);
+    if (e.data && e.data.errors) {
+      document.getElementById(kind + 'Preview').innerHTML = previewHtml(kind, e.data);
+    }
+  }
+}
+
+async function loadBackup(){
+  try {
+    var b = await window.lcApiFetch('/golive/backup/status');
+    document.getElementById('backupAlert').innerHTML = b.alert
+      ? '<div class="alert"><strong>Backup warning:</strong> ' +
+        (!b.lastSuccess ? 'no successful backup is recorded yet.'
+          : b.lastRun && b.lastRun.status === 'failed' ? 'the last backup run failed — ' + esc(b.lastRun.detail)
+          : 'the last successful backup is more than 48 hours old.') +
+        ' <a href="#backups">Open backups</a></div>'
+      : '';
+    document.getElementById('bkTime').value = b.config.timeUtc || '02:00';
+    document.getElementById('bkRetention').value = b.config.retentionDays;
+    document.getElementById('bkDestination').value = b.config.destination || '';
+    document.getElementById('backupStatus').innerHTML =
+      '<p>Engine: <strong>' + esc(b.config.engine) + '</strong> · Remote (S3) backup: <strong>' +
+      (b.remoteConfigured ? 'configured' : 'not configured') + '</strong> · Schedule: daily ' +
+      esc(b.config.timeUtc) + ' UTC · Retention: ' + b.config.retentionDays + ' days</p>' +
+      '<p>Last successful backup: <strong>' +
+      (b.lastSuccess ? esc(String(b.lastSuccess.finishedAt||'').slice(0,16).replace('T',' ')) +
+        ' · ' + b.lastSuccess.sizeBytes.toLocaleString() + ' bytes · ' + esc(b.lastSuccess.destination)
+        : 'none recorded') + '</strong>' +
+      (b.recentFailures ? ' · <span class="err">' + b.recentFailures + ' recent failure(s)</span>' : '') + '</p>' +
+      (b.lastRestoreTest
+        ? '<p>Last restore-test: ' + esc(String(b.lastRestoreTest.finishedAt||'').slice(0,16).replace('T',' ')) +
+          ' — ' + esc(b.lastRestoreTest.status) + ' · ' + esc(b.lastRestoreTest.detail) + '</p>' : '') +
+      (b.runs.length
+        ? '<table><thead><tr><th>Started</th><th>Kind</th><th>Status</th><th>Size</th><th>Detail</th></tr></thead><tbody>' +
+          b.runs.slice(0, 8).map(function(r){
+            return '<tr><td>'+esc(String(r.startedAt||'').slice(0,16).replace('T',' '))+'</td><td>'+esc(r.kind)+
+              '</td><td><span class="badge '+(r.status==='success'?'ok':r.status==='failed'?'fail':'warn')+'">'+esc(r.status)+
+              '</span></td><td>'+(r.sizeBytes ? r.sizeBytes.toLocaleString() + ' B' : '—')+'</td><td>'+esc(r.detail)+'</td></tr>';
+          }).join('') + '</tbody></table>' : '');
+  } catch(e){ showMsg(e.message); }
+}
+
+async function saveBackupConfig(){
+  try {
+    await window.lcApiFetch('/golive/backup/config', {
+      method:'PUT',
+      body: JSON.stringify({
+        enabled: true,
+        timeUtc: document.getElementById('bkTime').value,
+        retentionDays: Number(document.getElementById('bkRetention').value),
+        destination: document.getElementById('bkDestination').value.trim()
+      })
+    });
+    showMsg('Backup schedule saved.', true);
+    loadBackup();
+  } catch(e){ showMsg(e.message); }
+}
+
+async function runBackup(){
+  try {
+    var r = await window.lcApiFetch('/golive/backup/run', { method:'POST', body:'{}' });
+    document.getElementById('backupResult').innerHTML =
+      '<p class="ok">Backup written: ' + esc(r.file) + ' (' + r.sizeBytes.toLocaleString() +
+      ' bytes, sha256 ' + esc(String(r.checksum).slice(0,16)) + '…)</p>';
+    loadAll();
+  } catch(e){ showMsg(e.message); }
+}
+
+async function restoreTest(){
+  try {
+    var r = await window.lcApiFetch('/golive/backup/restore-test', { method:'POST', body:'{}' });
+    var counts = Object.keys(r.counts).map(function(t){
+      return t + ': backup ' + r.counts[t].backup + ' / live ' + r.counts[t].live;
+    }).join(' · ');
+    document.getElementById('backupResult').innerHTML =
+      '<p class="' + (r.ok ? 'ok' : 'err') + '">Restore-test ' + (r.ok ? 'passed' : 'FAILED') +
+      ' on ' + esc(r.file) + (r.freshSnapshot ? ' (fresh snapshot — no earlier backup file)' : '') +
+      '<br>Integrity: ' + esc(r.integrity) + ' · ' + r.tableCount + ' tables<br>' + esc(counts) + '</p>';
+    loadBackup();
+  } catch(e){ showMsg(e.message); }
+}
+
+async function loadConnectivity(){
+  try {
+    var c = await window.lcApiFetch('/golive/connectivity');
+    document.getElementById('connectivity').innerHTML =
+      '<p>Server: <strong class="' + (c.ok ? 'ok' : 'err') + '">' + (c.ok ? 'reachable' : 'database problem') +
+      '</strong> · Database: ' + esc(c.database) + ' · Server time ' + esc(String(c.serverTime).slice(0,19).replace('T',' ')) + '</p>' +
+      '<p>WhatsApp queue: ' + (c.whatsappQueued == null ? 'not set up' : c.whatsappQueued + ' queued, ' + c.whatsappFailed + ' failed') +
+      ' · Analyser results waiting: ' + (c.analyserPending == null ? 'not set up' : c.analyserPending) +
+      ' · Refund requests pending: ' + (c.pendingRefunds == null ? '—' : c.pendingRefunds) +
+      ' · Today\'s day close: ' + esc(c.dayCloseToday || 'open') + '</p>';
+  } catch(e){
+    document.getElementById('connectivity').innerHTML = '<p class="err">Could not reach the server: ' + esc(e.message) + '</p>';
+  }
+}
+
+loadAll();
+</script>
+</body>
+</html>

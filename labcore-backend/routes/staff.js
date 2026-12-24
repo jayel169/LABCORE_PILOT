@@ -3,7 +3,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
 const router = express.Router();
@@ -73,7 +73,13 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
     return res.status(400).json({ error: 'name, role, pin, email required' });
   }
   if (!ALLOWED_ROLES.has(p.role)) return res.status(400).json({ error: 'invalid_role' });
-  if (!/^\d{4,}$/.test(String(p.pin))) return res.status(400).json({ error: 'pin must contain at least 4 digits' });
+  if (p.role === 'admin') {
+    // Creating another administrator requires fresh re-authentication.
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+  }
+  if (!/^\d{6,12}$/.test(String(p.pin))) return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
   const email = String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
   const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=?').get(email);
@@ -85,14 +91,16 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
 
   const id = uuid();
   const now = new Date().toISOString();
-  const hash = bcrypt.hashSync(String(p.pin), 10);
+  const hash = bcrypt.hashSync(String(p.pin), 12);
 
   await db.prepare(`
     INSERT INTO staff (id, employee_id, name, role, department, ward_ids, email, phone,
-                       pin_hash, status, notes, created_at, created_by)
-    VALUES (?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)
+                       pin_hash, pin_expires_at, status, notes, created_at, created_by)
+    VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)
   `).run(id, employeeId, p.name, p.role, p.department || '', JSON.stringify(p.wardIds || []),
-         email, p.phone || '', hash, p.notes || '', now, req.user.name);
+         email, p.phone || '', hash,
+         new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+         p.notes || '', now, req.user.name);
 
   await writeAudit(req, 'staff.created', { entity: 'staff', entityId: id, note: `Created ${p.name} (${employeeId})` });
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
@@ -105,6 +113,16 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
   if (p.role && !ALLOWED_ROLES.has(p.role)) return res.status(400).json({ error: 'invalid_role' });
+  if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
+  // Never demote/disable the last active admin (lockout / takeover guard).
+  if (row.role === 'admin' && row.status === 'active' &&
+      ((p.role && p.role !== 'admin') || p.status === 'disabled')) {
+    const others = await db.prepare(
+      "SELECT COUNT(*) AS n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(id);
+    if (Number(others.n) === 0) return res.status(400).json({ error: 'last_admin' });
+  }
+  // Role/status changes revoke sessions so new privileges apply at once.
+  const privilegeChanged = (p.role && p.role !== row.role) || (p.status && p.status !== row.status);
   const email = p.email == null ? row.email : String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
   const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=? AND id!=?').get(email, id);
@@ -133,22 +151,37 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     id
   );
 
-  await writeAudit(req, 'staff.updated', { entity: 'staff', entityId: id, note: 'Updated ' + (p.name || row.name) });
+  if (privilegeChanged) {
+    await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(id);
+  }
+  await writeAudit(req, 'staff.updated', {
+    entity: 'staff', entityId: id,
+    before: { role: row.role, status: row.status, email: row.email },
+    after: { role: p.role ?? row.role, status: p.status ?? row.status, email },
+    note: 'Updated ' + (p.name || row.name) +
+      ((p.role && p.role !== row.role) ? ` · role ${row.role} -> ${p.role}` : '')
+  });
   res.json(rowToStaff(await db.prepare('SELECT * FROM staff WHERE id = ?').get(id)));
 });
 
 router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res) => {
   const id = req.params.id;
   const { newPin } = req.body || {};
-  if (!/^\d{4,}$/.test(String(newPin || ''))) {
-    return res.status(400).json({ error: 'pin must contain at least 4 digits' });
+  if (!/^\d{6,12}$/.test(String(newPin || ''))) {
+    return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
   }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
-  const hash = bcrypt.hashSync(String(newPin), 10);
+  const hash = bcrypt.hashSync(String(newPin), 12);
+  if (row.role === 'admin' && row.id !== req.user.id) {
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+  }
   await db.prepare(`
-    UPDATE staff SET pin_hash=?, password_hash=NULL WHERE id=?
-  `).run(hash, id);
+    UPDATE staff SET pin_hash=?, password_hash=NULL, pin_expires_at=?,
+      failed_login_count=0, locked_until=NULL WHERE id=?
+  `).run(hash, new Date(Date.now() + 72 * 3600 * 1000).toISOString(), id);
   await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(id);
   await writeAudit(req, 'staff.pin_reset', { entity: 'staff', entityId: id, note: 'Reset temporary security setup PIN for ' + row.name + '; revoked existing sessions' });
   res.json({ ok: true });
@@ -182,6 +215,12 @@ router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) =
 router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.id === req.user.id) return res.status(400).json({ error: 'cannot_delete_self' });
+  if (row.role === 'admin' && row.status === 'active') {
+    const others = await db.prepare(
+      "SELECT COUNT(*) AS n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(row.id);
+    if (Number(others.n) === 0) return res.status(400).json({ error: 'last_admin' });
+  }
   if ((row.login_count || 0) > 0) return res.status(400).json({ error: 'has_history' });
   await db.prepare('DELETE FROM staff WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'staff.deleted', { entity: 'staff', entityId: req.params.id, note: 'Deleted ' + row.name });

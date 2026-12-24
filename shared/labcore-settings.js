@@ -70,11 +70,22 @@
     autoPrintReceipt: true,
     showQrOnReports: true,
     defaultPriority: 'Routine',
-    receiptPaper: '80mm',
+    receiptPaper: 'a4-2up',
     receiptFooter: '',
     taxRate: 0,
     openingHours: '',
-    allowPartialPrint: true
+    allowPartialPrint: true,
+
+    // Diagnostic payment controls
+    payEnforce: true,
+    payRequireBeforeSpecimens: true,
+    payRequireBeforeResults: true,
+    payRequireBeforeImaging: true,
+    payAllowStat: false,
+    payAllowEmergency: false,
+    payAllowInsured: false,
+    payZeroBilledIsPaid: false,
+    payListDays: 30
   };
 
   /* =========================================================
@@ -131,7 +142,14 @@
      ========================================================= */
   function current() {
     var stored = readRaw() || {};
-    return Object.assign({}, DEFAULTS, stored);
+    var merged = Object.assign({}, DEFAULTS, stored);
+    if (merged.idFormats && merged.idFormats.visit &&
+        /\-ENC\-|\{?ENC\}?/i.test(String(merged.idFormats.visit.pattern || ''))) {
+      merged.idFormats.visit.pattern =
+        '{facilityShort}-{YYYY}{MM}{DD}-{seq:4}';
+      writeRaw(merged);
+    }
+    return merged;
   }
 
   function set(key, value) {

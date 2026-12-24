@@ -21,7 +21,7 @@ const { getConfiguredPrice } = require('../utils/pricing');
 
 const router = express.Router();
 
-const PHARMACY_ROLES = ['admin', 'pharmacist', 'receptionist', 'billing', 'nurse'];
+const PHARMACY_ROLES = ['admin', 'pharmacist', 'nurse']; // v8: cashier roles cannot dispense
 const CATALOG_ROLES = ['admin', 'pharmacist'];
 const DRUG_READ_ROLES = PHARMACY_ROLES.concat('doctor', 'scientist');
 
@@ -113,7 +113,7 @@ router.get('/drugs', requireRole(...DRUG_READ_ROLES), async (req, res) => {
   const where = [];
   const args = [];
   if (!includeInactive) where.push('active = 1');
-  if (q) { where.push('LOWER(name) LIKE ?'); args.push('%' + q + '%'); }
+  if (q) { where.push("LOWER(name) LIKE ? ESCAPE '\\'"); args.push('%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%'); }
 
   const rows = await db.prepare(
     'SELECT * FROM pharmacy_drugs' +
@@ -201,7 +201,11 @@ router.get('/drugs/:id/batches', async (req, res) => {
   const rows = await db.prepare(
     'SELECT * FROM pharmacy_batches WHERE drug_id = ? ORDER BY expiry_date IS NULL, expiry_date ASC, received_at ASC'
   ).all(req.params.id);
-  res.json(rows.map(batchDto));
+  res.json(rows.map(r => {
+    const dto = batchDto(r);
+    if (!['admin', 'pharmacist'].includes(req.user.role)) delete dto.unitCost;
+    return dto;
+  }));
 });
 
 router.post('/batches', requireRole(...CATALOG_ROLES), async (req, res) => {
@@ -263,6 +267,11 @@ router.post('/batches', requireRole(...CATALOG_ROLES), async (req, res) => {
 // Body: { patientId, visitId, orderId?, drugId, quantity, doseInstructions?, notes? }
 router.post('/dispenses', async (req, res) => {
   const p = req.body || {};
+  // Nurses may dispense only against a pending prescription order;
+  // unlinked (walk-in) dispensing is pharmacist/admin only.
+  if (req.user.role === 'nurse' && !p.orderId) {
+    return res.status(403).json({ error: 'prescription_order_required' });
+  }
   const qty = Math.floor(Number(p.quantity));
   if (!p.patientId || !p.visitId || !p.drugId || !Number.isFinite(qty) || qty <= 0) {
     return res.status(400).json({
@@ -319,11 +328,13 @@ router.post('/dispenses', async (req, res) => {
     }
 
     // FEFO: earliest non-null expiry first, null-expiry batches last.
+    const today = new Date().toISOString().slice(0, 10);
     const batches = await db.prepare(`
       SELECT * FROM pharmacy_batches
       WHERE drug_id = ? AND quantity > 0
+        AND (expiry_date IS NULL OR expiry_date >= ?)
       ORDER BY expiry_date IS NULL, expiry_date ASC, received_at ASC
-    `).all(drug.id);
+    `).all(drug.id, today);
 
     let remaining = qty;
     for (const b of batches) {
@@ -332,9 +343,12 @@ router.post('/dispenses', async (req, res) => {
       if (take <= 0) continue;
 
       // Decrement the cached quantity.
-      await db.prepare(
-        'UPDATE pharmacy_batches SET quantity = quantity - ? WHERE id = ?'
-      ).run(take, b.id);
+      const dec = await db.prepare(
+        'UPDATE pharmacy_batches SET quantity = quantity - ? WHERE id = ? AND quantity >= ?'
+      ).run(take, b.id, take);
+      if (!dec.changes) {
+        throw Object.assign(new Error('insufficient_stock'), { status: 409 });
+      }
 
       // Write the movement.
       await db.prepare(`

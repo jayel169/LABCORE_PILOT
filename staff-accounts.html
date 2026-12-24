@@ -501,7 +501,7 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-sm lc-btn-outline" onclick="downloadStaffTemplate()">Template</button>
       <button class="btn btn-sm lc-btn-outline" onclick="document.getElementById('staffImportFile').click()">Import</button>
-      <input type="file" id="staffImportFile" accept=".csv,.xlsx,.xls" style="display:none" onchange="importStaff(event)">
+      <input type="file" id="staffImportFile" accept=".csv,text/csv" style="display:none" onchange="importStaff(event)">
       <button class="btn btn-sm lc-btn-outline" onclick="exportStaff()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round" stroke-linejoin="round" width="13" height="13">
@@ -703,7 +703,7 @@
           <label>Temporary setup PIN <span class="req">*</span></label>
           <input type="text" inputmode="numeric" id="f_pin" placeholder="4+ digits"
                  autocomplete="off" maxlength="8">
-          <div class="sa-err" id="err_pin">PIN must be at least 4 digits</div>
+          <div class="sa-err" id="err_pin">Temporary PIN must be 6-12 digits</div>
         </div>
         <div class="sa-form-group">
           <label>Confirm PIN <span class="req">*</span></label>
@@ -1226,7 +1226,7 @@
     if (currentFormMode === 'create') {
       pin = $('f_pin').value.trim();
       pin2 = $('f_pin2').value.trim();
-      if (!pin || pin.length < 4) { showFormError('err_pin', 'PIN must be at least 4 digits'); ok = false; }
+      if (!pin || pin.length < 6) { showFormError('err_pin', 'Temporary PIN must be 6-12 digits'); ok = false; }
       if (pin !== pin2) { showFormError('err_pin2', 'PINs do not match'); ok = false; }
     }
 
@@ -1346,7 +1346,7 @@
     var err = $('err_resetPin');
 
     if (!p1 || p1.length < 4) {
-      err.textContent = 'PIN must be at least 4 digits';
+      err.textContent = 'Temporary PIN must be 6-12 digits';
       err.classList.add('show');
       return;
     }
@@ -1701,10 +1701,35 @@
     if (!file) return;
     var roles = ['admin','doctor','nurse','scientist','receptionist','billing','sonographer','radiographer'];
     try {
-      var buf = await file.arrayBuffer();
-      var wb = XLSX.read(buf, { type: 'array' });
-      var sheet = wb.Sheets[wb.SheetNames[0]];
-      var rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      // v8: CSV only (vendored SheetJS parser had known CVEs), size/row caps.
+      if (file.size > 1024 * 1024) { window.lcToast('Import file too large (max 1 MB CSV)', 'warning'); return; }
+      var text = await file.text();
+      var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
+      if (lines.length > 501) { window.lcToast('Too many rows (max 500 staff per import)', 'warning'); return; }
+      function parseCsvLine(line) {
+        var out = [], cur = '', quoted = false;
+        for (var i = 0; i < line.length; i++) {
+          var ch = line[i];
+          if (quoted) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') quoted = false;
+            else cur += ch;
+          } else if (ch === '"') quoted = true;
+          else if (ch === ',') { out.push(cur); cur = ''; }
+          else cur += ch;
+        }
+        out.push(cur);
+        return out.map(function (v) { return v.trim(); });
+      }
+      var headers = parseCsvLine(lines[0] || '');
+      var rows = lines.slice(1).map(function (line) {
+        var cells = parseCsvLine(line), obj = {};
+        headers.forEach(function (h, idx) { obj[h] = cells[idx] || ''; });
+        return obj;
+      });
+      var adminRows = rows.filter(function (r) { return String(r.Role || r.role || '').trim().toLowerCase() === 'admin'; }).length;
+      if (!confirm('Import ' + rows.length + ' staff account(s)' +
+          (adminRows ? ', including ' + adminRows + ' ADMINISTRATOR(s)' : '') + '?')) return;
       if (!rows.length) { window.lcToast('The file is empty', 'warning'); return; }
       var ok = 0, fail = [];
       for (var i = 0; i < rows.length; i++) {
@@ -1717,7 +1742,7 @@
         var department = String(r.Department || r.department || '').trim();
         if (!name || !email || !role || !pin) { fail.push('Row ' + (i + 2) + ': missing name, email, role or PIN'); continue; }
         if (roles.indexOf(role) < 0) { fail.push('Row ' + (i + 2) + ': unknown role "' + role + '"'); continue; }
-        if (!/^\d{4,}$/.test(pin)) { fail.push('Row ' + (i + 2) + ': PIN must be at least 4 digits'); continue; }
+        if (!/^\d{6,12}$/.test(pin)) { fail.push('Row ' + (i + 2) + ': Temporary PIN must be 6-12 digits'); continue; }
         try {
           await window.lcApiFetch('/staff', {
             method: 'POST',

@@ -1,173 +1,467 @@
+// routes/auth.js — v8 hardened authentication.
+// Password + optional TOTP MFA (required for admins in production),
+// per-account + per-IP throttling, HttpOnly cookie sessions, step-up
+// re-authentication, session listing/revocation.
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { v4: uuid } = require('uuid');
+const crypto = require('crypto');
 const db = require('../db');
-const { issueToken, requireAuth, JWT_SECRET } = require('../middleware/auth');
+const {
+  issueToken, requireAuth, JWT_SECRET, hashToken,
+  setSessionCookies, clearSessionCookies, extractToken
+} = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
-// TOTP / authenticator removed — email + password only
+const totp = require('../utils/totp');
+const { passwordProblem, clientIp } = require('../utils/security');
 
 const router = express.Router();
 const SESSION_MS = 12 * 60 * 60 * 1000;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+// Dummy hash so unknown-email logins take the same bcrypt time as real
+// ones (no username-enumeration timing oracle).
+const DUMMY_HASH = bcrypt.hashSync('labcore-dummy-credential-for-timing', 12);
 
-function sessionExpiry() {
-  return new Date(Date.now() + SESSION_MS).toISOString();
+function sessionExpiry() { return new Date(Date.now() + SESSION_MS).toISOString(); }
+function adminMfaRequired(staff) {
+  if (staff.role !== 'admin' || staff.mfa_enabled) return false;
+  if (process.env.REQUIRE_ADMIN_MFA === 'true') return true;
+  if (process.env.REQUIRE_ADMIN_MFA === 'false') return false;
+  return IS_PROD;
 }
 
-async function createSession(staff, token, now) {
-  await db.prepare('INSERT INTO sessions (token, staff_id, issued_at, expires_at) VALUES (?,?,?,?)')
-    .run(token, staff.id, now, sessionExpiry());
-}
-
-async function issueSetupSession(staff, res) {
-  const token = jwt.sign({ sub: staff.id, setup: true }, JWT_SECRET, { expiresIn: '15m' });
-  await createSession(staff, token, new Date().toISOString());
-  return res.json({
-    ok: true,
-    setupRequired: true,
-    token,
-    user: { id: staff.id, name: staff.name, role: staff.role, email: staff.email }
-  });
-}
-
-function passwordIsStrong(password) {
-  return typeof password === 'string' && password.length >= 12 && password.length <= 128 &&
-    /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password);
-}
-
-async function verifySetupSession(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!token) return res.status(401).json({ error: 'Missing setup token' });
-  let payload;
-  try {
-    payload = jwt.verify(token, JWT_SECRET);
-  } catch (error) {
-    return res.status(401).json({ error: 'Invalid setup session' });
-  }
-  if (!payload.setup || !payload.sub) return res.status(401).json({ error: 'Invalid setup session' });
-  const session = await db.prepare('SELECT revoked, expires_at FROM sessions WHERE token=? AND staff_id=?').get(token, payload.sub);
-  const staff = await db.prepare('SELECT * FROM staff WHERE id=? AND status=?').get(payload.sub, 'active');
-  if (!session || session.revoked || Date.parse(session.expires_at) <= Date.now() || !staff) {
-    return res.status(401).json({ error: 'Setup session expired' });
-  }
-  req.setupToken = token;
-  req.user = staff;
-  next();
-}
-
-router.post('/login', async (req, res) => {
-  const { email, password, pin } = req.body || {};
-  const credential = String(password || pin || '');
-  if (!email || !credential) return res.status(400).json({ error: 'Email and password required' });
-
-  const staff = await db.prepare('SELECT * FROM staff WHERE LOWER(email) = ?').get(String(email).trim().toLowerCase());
-  if (!staff) return res.status(401).json({ error: 'invalid_credentials', message: 'Email or password is incorrect.' });
-  if (staff.status !== 'active') return res.status(403).json({ error: 'disabled', message: 'Account disabled.' });
-
-  if (!staff.password_hash) {
-    if (!bcrypt.compareSync(credential, staff.pin_hash)) {
-      await writeAudit({ user: { name: staff.name, role: staff.role } }, 'session.login_failed', {
-        entity: 'staff', entityId: staff.id, note: 'Invalid initial credential'
-      });
-      return res.status(401).json({ error: 'invalid_credentials', message: 'Email or password is incorrect.' });
-    }
-    await writeAudit({ user: { name: staff.name, role: staff.role } }, 'session.security_setup_required', {
-      entity: 'staff', entityId: staff.id, note: 'Initial one-time credential used'
-    });
-    return await issueSetupSession(staff, res);
-  }
-
-  if (!bcrypt.compareSync(credential, staff.password_hash)) {
-    await writeAudit({ user: { name: staff.name, role: staff.role } }, 'session.login_failed', {
-      entity: 'staff', entityId: staff.id, note: 'Invalid credentials'
-    });
-    return res.status(401).json({ error: 'invalid_credentials', message: 'Email or password is incorrect.' });
-  }
+async function createSession(req, staff, token) {
+  const tokenHash = hashToken(token);
   const now = new Date().toISOString();
-  const token = issueToken(staff);
-  await createSession(staff, token, now);
-  await db.prepare('UPDATE staff SET last_login_at=?, login_count=COALESCE(login_count,0)+1 WHERE id=?')
-    .run(now, staff.id);
-  await writeAudit({ user: staff }, 'session.login', { entity: 'staff', entityId: staff.id, note: 'Password login' });
-  res.json({
-    ok: true,
-    token,
-    expiresAt: sessionExpiry(),
-    user: {
-      id: staff.id, name: staff.name, role: staff.role, email: staff.email,
-      department: staff.department, employeeId: staff.employee_id,
-      wardIds: staff.ward_ids ? JSON.parse(staff.ward_ids) : []
-    }
-  });
-});
+  // Single active session per staff.
+  await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ? AND revoked = 0').run(staff.id);
+  await db.prepare(
+    'INSERT INTO sessions (token, staff_id, issued_at, expires_at, last_seen_at, ip, user_agent) VALUES (?,?,?,?,?,?,?)'
+  ).run(tokenHash, staff.id, now, sessionExpiry(), now,
+    clientIp(req), String(req.headers['user-agent'] || '').slice(0, 256));
+  return tokenHash;
+}
 
-router.post('/security/setup', verifySetupSession, async (req, res) => {
-  const { password } = req.body || {};
-  if (!passwordIsStrong(password)) {
-    return res.status(400).json({
-      error: 'weak_password',
-      message: 'Use 12–128 characters with uppercase and lowercase letters and at least one number.'
-    });
-  }
-
-  const now = new Date().toISOString();
-  const passwordHash = bcrypt.hashSync(password, 12);
-  await db.exec('BEGIN IMMEDIATE');
-  try {
-    await db.prepare('UPDATE staff SET password_hash=? WHERE id=?').run(passwordHash, req.user.id);
-    await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(req.user.id);
-    const token = issueToken(req.user);
-    await createSession(req.user, token, now);
-    await db.prepare('UPDATE staff SET last_login_at=?, login_count=COALESCE(login_count,0)+1 WHERE id=?')
-      .run(now, req.user.id);
-    await db.exec('COMMIT');
-    await writeAudit({ user: req.user }, 'account.security_enrolled', {
-      entity: 'staff', entityId: req.user.id, note: 'Strong password enrolled'
-    });
-    res.json({
-      ok: true, token, expiresAt: sessionExpiry(),
-      user: { id: req.user.id, name: req.user.name, role: req.user.role, email: req.user.email }
-    });
-  } catch (error) {
-    await db.exec('ROLLBACK');
-    console.error('[auth] security enrollment failed:', error);
-    res.status(500).json({ error: 'security_setup_failed' });
-  }
-});
-
-router.get('/me', requireAuth, async (req, res) => {
-  const staff = req.user;
-  res.json({
+function userDto(staff) {
+  return {
     id: staff.id, name: staff.name, role: staff.role, email: staff.email,
     department: staff.department, employeeId: staff.employee_id,
     wardIds: staff.ward_ids ? JSON.parse(staff.ward_ids) : [],
+    mfaEnabled: Boolean(staff.mfa_enabled)
+  };
+}
+
+async function finishLogin(req, res, staff, note) {
+  await clearFailedLogin(staff.id);
+  const token = issueToken(staff);
+  await createSession(req, staff, token);
+  const now = new Date().toISOString();
+  await db.prepare('UPDATE staff SET last_login_at=?, login_count=COALESCE(login_count,0)+1 WHERE id=?')
+    .run(now, staff.id);
+  await writeAudit({ user: staff, ip: clientIp(req) }, 'session.login',
+    { entity: 'staff', entityId: staff.id, note: note || 'Password login' });
+  setSessionCookies(req, res, token, SESSION_MS);
+  // Token is also returned for API clients; the web UI must not store it
+  // (cookie session). See shared/labcore-api.js.
+  return res.json({ ok: true, token, expiresAt: sessionExpiry(), user: userDto(staff) });
+}
+
+/* ---------- throttling ---------- */
+async function throttleState(key) {
+  const row = await db.prepare('SELECT * FROM auth_throttle WHERE throttle_key = ?').get(key).catch(() => null);
+  if (!row) return { count: 0, lockedUntil: 0 };
+  const windowAge = Date.now() - Date.parse(row.window_start);
+  if (windowAge > 15 * 60 * 1000 && (!row.locked_until || Date.parse(row.locked_until) <= Date.now())) {
+    return { count: 0, lockedUntil: 0 };
+  }
+  return { count: row.fail_count || 0, lockedUntil: row.locked_until ? Date.parse(row.locked_until) : 0 };
+}
+async function throttleFail(key, max, lockMs) {
+  const now = new Date();
+  const state = await throttleState(key);
+  const count = state.count + 1;
+  const lockedUntil = count >= max ? new Date(Date.now() + lockMs).toISOString() : null;
+  await db.prepare(`
+    INSERT INTO auth_throttle (throttle_key, window_start, fail_count, locked_until, updated_at)
+    VALUES (?,?,?,?,?)
+    ON CONFLICT(throttle_key) DO UPDATE SET
+      window_start = excluded.window_start, fail_count = excluded.fail_count,
+      locked_until = excluded.locked_until, updated_at = excluded.updated_at
+  `).run(key, state.count === 0 ? now.toISOString() : (await db.prepare(
+    'SELECT window_start FROM auth_throttle WHERE throttle_key = ?').get(key)).window_start,
+    count, lockedUntil, now.toISOString()).catch(() => {});
+  return lockedUntil ? Date.parse(lockedUntil) : 0;
+}
+async function throttleClear(key) {
+  await db.prepare('DELETE FROM auth_throttle WHERE throttle_key = ?').run(key).catch(() => {});
+}
+
+async function recordFailedLogin(staff) {
+  // Atomic increment (no read-modify-write race) with lock decay: once a
+  // lock has expired the counter restarts instead of re-locking on 1 typo.
+  const nowIso = new Date().toISOString();
+  const lockIso = new Date(Date.now() + LOCKOUT_MS).toISOString();
+  await db.prepare(
+    'UPDATE staff SET ' +
+    'failed_login_count = CASE WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1 ' +
+    'ELSE COALESCE(failed_login_count, 0) + 1 END, ' +
+    'locked_until = CASE WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1 ' +
+    'ELSE COALESCE(failed_login_count, 0) + 1 END) >= ? THEN ? ELSE locked_until END ' +
+    'WHERE id = ?'
+  ).run(nowIso, nowIso, MAX_FAILED_ATTEMPTS, lockIso, staff.id).catch(() => {});
+  const row = await db.prepare('SELECT locked_until FROM staff WHERE id = ?').get(staff.id).catch(() => null);
+  return row && row.locked_until ? Date.parse(row.locked_until) : 0;
+}
+async function clearFailedLogin(staffId) {
+  await db.prepare('UPDATE staff SET failed_login_count = 0, locked_until = NULL WHERE id = ?')
+    .run(staffId).catch(() => {});
+}
+
+function genericFail(res) {
+  return res.status(401).json({ error: 'invalid_credentials', message: 'Email or password is incorrect.' });
+}
+function lockedFail(res, until) {
+  const mins = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+  return res.status(429).json({
+    error: 'account_locked',
+    message: 'Too many failed attempts. Try again in about ' + mins + ' minute(s).'
+  });
+}
+
+/* ---------- challenge sessions (setup / MFA) ---------- */
+async function issueChallenge(req, res, staff, kind) {
+  const payload = { sub: staff.id };
+  payload[kind] = true; // setup:true or mfa:true
+  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '10m', algorithm: 'HS256' });
+  await createSession(req, staff, token);
+  setSessionCookies(req, res, token, 10 * 60 * 1000);
+  return token;
+}
+
+function verifyChallenge(kind) {
+  return async (req, res, next) => {
+    const { token } = extractToken(req);
+    if (!token) return res.status(401).json({ error: 'Missing session' });
+    let payload;
+    try { payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }); }
+    catch (e) { return res.status(401).json({ error: 'Invalid session' }); }
+    if (!payload[kind] || !payload.sub) return res.status(401).json({ error: 'Invalid session' });
+    const session = await db.prepare(
+      'SELECT revoked, expires_at FROM sessions WHERE token=? AND staff_id=?'
+    ).get(hashToken(token), payload.sub);
+    const staff = await db.prepare('SELECT * FROM staff WHERE id=? AND status=?').get(payload.sub, 'active');
+    if (!session || session.revoked || Date.parse(session.expires_at) <= Date.now() || !staff) {
+      return res.status(401).json({ error: 'Session expired' });
+    }
+    req.challengeToken = token;
+    req.user = staff;
+    next();
+  };
+}
+
+/* ---------- login ---------- */
+router.post('/login', async (req, res) => {
+  const { email, password, pin } = req.body || {};
+  const credential = String(password || pin || '');
+  if (!email || !credential || credential.length > 256) {
+    return res.status(400).json({ error: 'Email and password required' });
+  }
+  const ip = clientIp(req);
+  const ipKey = 'login-ip:' + ip;
+  const ipState = await throttleState(ipKey);
+  if (ipState.lockedUntil > Date.now()) return lockedFail(res, ipState.lockedUntil);
+
+  const staff = await db.prepare('SELECT * FROM staff WHERE LOWER(email) = ?')
+    .get(String(email).trim().toLowerCase());
+  if (!staff || staff.status !== 'active') {
+    bcrypt.compareSync(credential, DUMMY_HASH); // equalise timing
+    await throttleFail(ipKey, 30, LOCKOUT_MS);
+    await writeAudit({ user: { name: 'Unknown', role: '' }, ip }, 'session.login_failed',
+      { entity: 'staff', note: 'Invalid credentials (unknown/disabled account)' });
+    return genericFail(res);
+  }
+  if (staff.locked_until && Date.parse(staff.locked_until) > Date.now()) {
+    bcrypt.compareSync(credential, DUMMY_HASH);
+    await writeAudit({ user: staff, ip }, 'session.login_locked',
+      { entity: 'staff', entityId: staff.id, note: 'Attempt while locked' });
+    return lockedFail(res, Date.parse(staff.locked_until));
+  }
+
+  const hash = staff.password_hash || staff.pin_hash || '';
+  const ok = hash ? bcrypt.compareSync(credential, hash) : false;
+  if (!ok) {
+    const until = await recordFailedLogin(staff);
+    await throttleFail(ipKey, 30, LOCKOUT_MS);
+    await writeAudit({ user: staff, ip }, 'session.login_failed',
+      { entity: 'staff', entityId: staff.id, note: 'Invalid credentials' });
+    if (until > Date.now()) return lockedFail(res, until);
+    return genericFail(res);
+  }
+
+  // First sign-in with temporary PIN: force strong-password setup.
+  if (!staff.password_hash) {
+    if (staff.pin_expires_at && Date.parse(staff.pin_expires_at) <= Date.now()) {
+      await writeAudit({ user: staff, ip }, 'session.setup_pin_expired',
+        { entity: 'staff', entityId: staff.id, note: 'Temporary setup PIN expired; admin must reset' });
+      return res.status(401).json({
+        error: 'setup_pin_expired',
+        message: 'This temporary PIN has expired. Ask an administrator to reset it.'
+      });
+    }
+    await clearFailedLogin(staff.id);
+    const token = await issueChallenge(req, res, staff, 'setup');
+    await writeAudit({ user: staff, ip }, 'session.security_setup_required',
+      { entity: 'staff', entityId: staff.id, note: 'Initial one-time credential used' });
+    return res.json({ ok: true, setupRequired: true, token, user: userDto(staff) });
+  }
+
+  // MFA step-up.
+  if (staff.mfa_enabled) {
+    const token = await issueChallenge(req, res, staff, 'mfa');
+    return res.json({ ok: true, mfaRequired: true, token, user: { id: staff.id, name: staff.name, role: staff.role } });
+  }
+  // Admin without MFA in production: force enrolment before full session.
+  if (adminMfaRequired(staff)) {
+    const token = await issueChallenge(req, res, staff, 'setup');
+    await writeAudit({ user: staff, ip }, 'security.mfa_enrolment_required',
+      { entity: 'staff', entityId: staff.id, note: 'Admin MFA required in production' });
+    return res.json({
+      ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: userDto(staff)
+    });
+  }
+  return finishLogin(req, res, staff, 'Password login');
+});
+
+/* ---------- MFA verify (login challenge) ---------- */
+async function checkMfaCode(staff, code) {
+  const submitted = String(code || '').trim();
+  if (/^\d{6}$/.test(submitted) && staff.mfa_secret_enc) {
+    let secret;
+    try { secret = totp.decryptSecret(staff.mfa_secret_enc); } catch (e) { return false; }
+    const step = totp.verifyCode(secret, submitted);
+    if (step != null && step > (Number(staff.mfa_last_step) || 0)) {
+      await db.prepare('UPDATE staff SET mfa_last_step = ? WHERE id = ?').run(step, staff.id);
+      return true;
+    }
+    return false;
+  }
+  // Recovery code: single-use, stored hashed.
+  if (submitted && staff.mfa_recovery_hashes) {
+    let hashes = [];
+    try { hashes = JSON.parse(staff.mfa_recovery_hashes); } catch (e) { hashes = []; }
+    for (let i = 0; i < hashes.length; i++) {
+      if (bcrypt.compareSync(submitted.toUpperCase(), hashes[i])) {
+        hashes.splice(i, 1);
+        await db.prepare('UPDATE staff SET mfa_recovery_hashes = ? WHERE id = ?')
+          .run(JSON.stringify(hashes), staff.id);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+router.post('/mfa/verify', verifyChallenge('mfa'), async (req, res) => {
+  const ip = clientIp(req);
+  const key = 'mfa:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+  const ok = await checkMfaCode(req.user, (req.body || {}).code);
+  if (!ok) {
+    const until = await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit({ user: req.user, ip }, 'session.login_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Invalid MFA code' });
+    if (until > Date.now()) return lockedFail(res, until);
+    return res.status(401).json({ error: 'invalid_mfa_code', message: 'That code is incorrect.' });
+  }
+  await throttleClear(key);
+  const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
+  return finishLogin(req, res, staff, 'Password + MFA login');
+});
+
+/* ---------- security setup (password enrolment) ---------- */
+router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), async (req, res) => {
+  const { password } = req.body || {};
+  const staff = req.user;
+  // Admin MFA enrolment path: password already set, only MFA missing.
+  if (staff.password_hash && adminMfaRequired(staff) && !password) {
+    return res.json({ ok: true, mfaEnrolmentRequired: true, user: userDto(staff) });
+  }
+  const problem = passwordProblem(password, staff);
+  if (problem) return res.status(400).json({ error: 'weak_password', message: problem });
+  try {
+    await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
+    // Temporary PIN is destroyed once the password is enrolled.
+    await db.prepare('UPDATE staff SET password_hash=?, password_changed_at=?, pin_hash=?, pin_expires_at=NULL WHERE id=?')
+      .run(bcrypt.hashSync(password, 12), new Date().toISOString(),
+        bcrypt.hashSync(require('crypto').randomBytes(24).toString('hex'), 10), staff.id);
+    await db.exec('COMMIT');
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch (e) {}
+    console.error('[auth] security enrollment failed:', error.message);
+    return res.status(500).json({ error: 'security_setup_failed' });
+  }
+  await writeAudit({ user: staff, ip: clientIp(req) }, 'account.security_enrolled',
+    { entity: 'staff', entityId: staff.id, note: 'Strong password enrolled' });
+  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(staff.id);
+  if (adminMfaRequired(fresh)) {
+    const token = await issueChallenge(req, res, fresh, 'setup');
+    return res.json({ ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: userDto(fresh) });
+  }
+  return finishLogin(req, res, fresh, 'Login after security setup');
+});
+
+/* ---------- MFA enrolment / management ---------- */
+// Allowed with a full session OR a setup challenge (forced admin enrolment).
+async function requireAuthOrSetup(req, res, next) {
+  const { token } = extractToken(req);
+  if (token) {
+    try {
+      const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+      if (payload.setup) return verifyChallenge('setup')(req, res, next);
+    } catch (e) { /* fall through */ }
+  }
+  return requireAuth(req, res, next);
+}
+
+router.post('/mfa/enroll/start', requireAuthOrSetup, async (req, res) => {
+  const secret = totp.generateSecret();
+  await db.prepare('UPDATE staff SET mfa_secret_enc = ?, mfa_enabled = 0 WHERE id = ?')
+    .run(totp.encryptSecret(secret), req.user.id);
+  const label = encodeURIComponent('LabCore:' + (req.user.email || req.user.name));
+  res.json({
+    ok: true,
+    secret,
+    otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=LabCore&digits=6&period=30`
   });
 });
 
+router.post('/mfa/enroll/confirm', requireAuthOrSetup, async (req, res) => {
+  const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
+  if (!staff.mfa_secret_enc) return res.status(400).json({ error: 'mfa_enrolment_not_started' });
+  let secret;
+  try { secret = totp.decryptSecret(staff.mfa_secret_enc); }
+  catch (e) { return res.status(500).json({ error: 'mfa_secret_unreadable', message: 'MFA secret cannot be decrypted (JWT_SECRET changed?). Restart enrolment.' }); }
+  const step = totp.verifyCode(secret, String((req.body || {}).code || ''));
+  if (step == null) return res.status(401).json({ error: 'invalid_mfa_code', message: 'That code is incorrect.' });
+  const recoveryCodes = Array.from({ length: 8 }, () =>
+    crypto.randomBytes(5).toString('hex').toUpperCase().replace(/(.{5})/, '$1-'));
+  await db.prepare(
+    'UPDATE staff SET mfa_enabled = 1, mfa_last_step = ?, mfa_recovery_hashes = ? WHERE id = ?'
+  ).run(step, JSON.stringify(recoveryCodes.map(c => bcrypt.hashSync(c, 10))), staff.id);
+  await writeAudit({ user: staff, ip: clientIp(req) }, 'security.mfa_enabled',
+    { entity: 'staff', entityId: staff.id, note: 'TOTP MFA enabled' });
+  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(staff.id);
+  // If this was a forced-enrolment challenge, complete the login now.
+  const { token } = extractToken(req);
+  let challenge = false;
+  try { challenge = Boolean(jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }).setup); } catch (e) {}
+  if (challenge) {
+    // Complete login but still show the one-time recovery codes.
+    const token = issueToken(fresh);
+    await createSession(req, fresh, token);
+    setSessionCookies(req, res, token, SESSION_MS);
+    await writeAudit({ user: fresh, ip: clientIp(req) }, 'session.login',
+      { entity: 'staff', entityId: fresh.id, note: 'Login after MFA enrolment' });
+    return res.json({ ok: true, mfaEnabled: true, recoveryCodes, token, user: userDto(fresh) });
+  }
+  return res.json({ ok: true, mfaEnabled: true, recoveryCodes });
+});
+
+router.post('/mfa/disable', requireAuth, async (req, res) => {
+  const { password, code } = req.body || {};
+  if (adminMfaRequired({ ...req.user, mfa_enabled: 0 })) {
+    return res.status(403).json({ error: 'mfa_required_for_admin', message: 'Administrators must keep MFA enabled in production.' });
+  }
+  if (!bcrypt.compareSync(String(password || ''), req.user.password_hash || '')) {
+    return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is incorrect.' });
+  }
+  if (req.user.mfa_enabled && !(await checkMfaCode(req.user, code))) {
+    return res.status(401).json({ error: 'invalid_mfa_code', message: 'Enter a valid MFA or recovery code to disable MFA.' });
+  }
+  await db.prepare(
+    'UPDATE staff SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL WHERE id = ?'
+  ).run(req.user.id);
+  await writeAudit(req, 'security.mfa_disabled', { entity: 'staff', entityId: req.user.id, note: 'TOTP MFA disabled' });
+  res.json({ ok: true, mfaEnabled: false });
+});
+
+/* ---------- session management ---------- */
+router.get('/me', requireAuth, async (req, res) => { res.json(userDto(req.user)); });
+
+router.get('/sessions', requireAuth, async (req, res) => {
+  const rows = await db.prepare(
+    'SELECT token, issued_at, expires_at, last_seen_at, ip, user_agent, revoked FROM sessions WHERE staff_id = ? ORDER BY issued_at DESC LIMIT 20'
+  ).all(req.user.id);
+  res.json(rows.map(r => ({
+    id: r.token.slice(0, 12),
+    current: r.token === req.tokenHash,
+    issuedAt: r.issued_at, expiresAt: r.expires_at, lastSeenAt: r.last_seen_at,
+    ip: r.ip, userAgent: r.user_agent, revoked: Boolean(r.revoked)
+  })));
+});
+
+router.post('/sessions/revoke-others', requireAuth, async (req, res) => {
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=? AND token!=?')
+    .run(req.user.id, req.tokenHash);
+  await writeAudit(req, 'session.others_revoked', { entity: 'staff', entityId: req.user.id, note: 'Other sessions revoked' });
+  res.json({ ok: true });
+});
+
+router.post('/step-up', requireAuth, async (req, res) => {
+  const { password, code } = req.body || {};
+  const ip = clientIp(req);
+  const key = 'stepup:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+  const passwordOk = password && bcrypt.compareSync(String(password), req.user.password_hash || '');
+  const codeOk = code ? await checkMfaCode(req.user, code) : false;
+  if (!passwordOk && !codeOk) {
+    await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit({ user: req.user, ip }, 'security.step_up_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Step-up re-authentication failed' });
+    return res.status(401).json({ error: 'invalid_credentials', message: 'Password or code is incorrect.' });
+  }
+  await throttleClear(key);
+  await db.prepare('UPDATE sessions SET step_up_at = ? WHERE token = ?')
+    .run(new Date().toISOString(), req.tokenHash);
+  await writeAudit(req, 'security.step_up', { entity: 'staff', entityId: req.user.id, note: 'Step-up re-authentication' });
+  res.json({ ok: true, stepUpValidMinutes: 10 });
+});
+
 router.post('/logout', requireAuth, async (req, res) => {
-  await db.prepare('UPDATE sessions SET revoked=1 WHERE token=?').run(req.token);
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE token=?').run(req.tokenHash);
   await writeAudit(req, 'session.logout', { entity: 'staff', entityId: req.user.id, note: 'Logout' });
+  clearSessionCookies(req, res);
   res.json({ ok: true });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
+  const key = 'changepw:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
   if (!bcrypt.compareSync(String(currentPassword || ''), req.user.password_hash || '')) {
+    await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit(req, 'account.password_change_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Wrong current password' });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is incorrect.' });
   }
-  if (!passwordIsStrong(newPassword)) {
-    return res.status(400).json({
-      error: 'weak_password',
-      message: 'Use 12–128 characters with uppercase and lowercase letters and at least one number.'
-    });
+  await throttleClear(key);
+  const problem = passwordProblem(newPassword, req.user);
+  if (problem) return res.status(400).json({ error: 'weak_password', message: problem });
+  if (bcrypt.compareSync(String(newPassword), req.user.password_hash || '')) {
+    return res.status(400).json({ error: 'weak_password', message: 'New password must differ from the current one.' });
   }
-  const now = new Date().toISOString();
-  await db.prepare('UPDATE staff SET password_hash=? WHERE id=?')
-    .run(bcrypt.hashSync(newPassword, 12), req.user.id);
-  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=? AND token!=?').run(req.user.id, req.token);
-  await writeAudit(req, 'account.password_changed', { entity: 'staff', entityId: req.user.id, note: 'Password changed; other sessions revoked' });
-  res.json({ ok: true, changedAt: now });
+  await db.prepare('UPDATE staff SET password_hash=?, password_changed_at=? WHERE id=?')
+    .run(bcrypt.hashSync(newPassword, 12), new Date().toISOString(), req.user.id);
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=? AND token!=?')
+    .run(req.user.id, req.tokenHash);
+  await writeAudit(req, 'account.password_changed',
+    { entity: 'staff', entityId: req.user.id, note: 'Password changed; other sessions revoked' });
+  res.json({ ok: true, changedAt: new Date().toISOString() });
 });
 
 module.exports = router;

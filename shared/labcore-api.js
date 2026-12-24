@@ -6,10 +6,58 @@
 
   window.LABCORE_API_BASE = window.LABCORE_API_BASE || window.__LABCORE_API_BASE__ || window.location.origin + '/api';
 
-  /* ---------- TOKEN ---------- */
-  window.lcGetToken   = function () { return localStorage.getItem('labcore_token'); };
-  window.lcSetToken   = function (t) { localStorage.setItem('labcore_token', t); };
-  window.lcClearToken = function () { localStorage.removeItem('labcore_token'); };
+  /* ---------- SESSION (v8: HttpOnly cookie, no token in localStorage) ---------- */
+  // The real session token lives in an HttpOnly cookie that page script
+  // cannot read, so XSS cannot steal it. lcGetToken() returns a sentinel
+  // purely as a "signed in" flag for legacy page checks; the server
+  // ignores non-JWT bearer values and authenticates via the cookie.
+  try { localStorage.removeItem('labcore_token'); } catch (e) {}
+  window.lcGetToken = function () {
+    try { return localStorage.getItem('labcore_current_user') ? 'cookie-session' : null; }
+    catch (e) { return null; }
+  };
+  window.lcSetToken = function () {
+    try { localStorage.removeItem('labcore_token'); } catch (e) {}
+  };
+  window.lcClearToken = function () {
+    try { localStorage.removeItem('labcore_token'); } catch (e) {}
+  };
+  window.lcCsrfToken = function () {
+    var m = document.cookie.match(/(?:^|; )labcore_csrf=([^;]*)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  };
+  // HTML escaping helper for every page (stored-XSS defence).
+  window.lcEsc = function (v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
+  // CSV cell: quote + neutralise spreadsheet formula injection.
+  window.lcCsvCell = function (v) {
+    var s = String(v == null ? '' : v);
+    if (/^[\s]*[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  // Attach the CSRF header to same-origin API calls made with raw fetch()
+  // anywhere in the app (cookie auth is ambient and requires it).
+  if (window.fetch && !window.__lcFetchWrapped) {
+    window.__lcFetchWrapped = true;
+    var nativeFetch = window.fetch.bind(window);
+    window.fetch = function (input, opts) {
+      opts = opts || {};
+      try {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        var method = String(opts.method || (input && input.method) || 'GET').toUpperCase();
+        var sameOrigin = url.indexOf(window.location.origin) === 0 || url.charAt(0) === '/';
+        if (sameOrigin && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+          var headers = new Headers(opts.headers || (input && input.headers) || {});
+          if (!headers.has('x-csrf-token')) headers.set('x-csrf-token', window.lcCsrfToken());
+          opts = Object.assign({}, opts, { headers: headers, credentials: opts.credentials || 'same-origin' });
+        }
+      } catch (e) { /* never break a request for the wrapper */ }
+      return nativeFetch(input, opts);
+    };
+  }
 
   /* ---------- STORE USER AFTER LOGIN ---------- */
   window.lcStoreUserFromLogin = function (apiUser) {
@@ -30,12 +78,10 @@
   /* ---------- FETCH WRAPPER ---------- */
   window.lcApiFetch = async function (path, opts) {
     opts = opts || {};
-    var token = window.lcGetToken();
     var headers = Object.assign(
-      { 'Content-Type': 'application/json' },
+      { 'Content-Type': 'application/json', 'x-csrf-token': window.lcCsrfToken() },
       opts.headers || {}
     );
-    if (token) headers['Authorization'] = 'Bearer ' + token;
 
     var res;
     try {
@@ -121,7 +167,7 @@
       method: 'POST',
       body: JSON.stringify({ email: email, password: password })
     });
-    if (data && data.token) {
+    if (data && data.token && !data.mfaRequired) {
       window.lcSetToken(data.token);
       window.lcStoreUserFromLogin(data.user);
     }
@@ -174,9 +220,12 @@
   };
 
   window.lcApiAcknowledgeCriticalAlert = async function (alertId, note) {
-    return await window.lcApiFetch('/critical-alerts/' + encodeURIComponent(alertId) + '/acknowledge', {
+    var result = await window.lcApiFetch('/critical-alerts/' + encodeURIComponent(alertId) + '/acknowledge', {
       method: 'POST', body: JSON.stringify({ note: note || '' })
     });
+    // Stop local notifications for this alert immediately
+    if (window.lcMarkCriticalSeen) window.lcMarkCriticalSeen(alertId);
+    return result;
   };
 
   window.lcApiGetTurnaround = async function () {
@@ -186,6 +235,15 @@
   window.lcApiSetTurnaroundTarget = async function (panel, targetHours) {
     return await window.lcApiFetch('/turnaround/targets/' + encodeURIComponent(panel), {
       method: 'PUT', body: JSON.stringify({ targetHours: targetHours })
+    });
+  };
+
+  /* ---------- STEP-UP (sensitive actions) ---------- */
+  window.lcStepUp = async function () {
+    var password = window.prompt('Re-enter your password to confirm this sensitive action:');
+    if (!password) throw new Error('Cancelled');
+    return window.lcApiFetch('/auth/step-up', {
+      method: 'POST', body: JSON.stringify({ password: password })
     });
   };
 
@@ -238,11 +296,44 @@
   window.lcApiSavePatients = async function (list) {
     if (!Array.isArray(list)) throw new Error('Expected an array');
     if (!list.length) return { ok: true, count: 0 };
-    return await window.lcApiFetch('/patients', {
+    const res = await window.lcApiFetch('/patients', {
       method: 'POST',
       body: JSON.stringify({ patients: list })
     });
+    if (res && res.renamed && res.renamed.length) applyRenamed(list, res.renamed);
+    return res;
   };
+
+  // The server gives a new number when another computer already used one.
+  // Update this browser's copy so the next save sends the new number.
+  function applyRenamed(list, renamed) {
+    const fix = function (patients) {
+      renamed.forEach(function (r) {
+        patients.forEach(function (p) {
+          if (r.type === 'patient' && p.id === r.from && p.createdAt === r.createdAt) {
+            p.id = r.to;
+            (p.encounters || []).forEach(function (e) { if (e.patientId === r.from) e.patientId = r.to; });
+          }
+          if (r.type === 'visit' && p.id === r.patientId) {
+            (p.encounters || []).forEach(function (e) {
+              if (e.visitId === r.from && e.createdAt === r.createdAt) {
+                e.visitId = r.to;
+                (e.orders || []).forEach(function (o) { if (o.encounterId) o.encounterId = r.to; });
+              }
+            });
+          }
+        });
+      });
+      return patients;
+    };
+    fix(list);
+    try {
+      const stored = JSON.parse(localStorage.getItem('hms_patients_v3') || 'null');
+      if (stored) localStorage.setItem('hms_patients_v3', JSON.stringify(fix(stored)));
+    } catch (e) {}
+    const text = renamed.map(function (r) { return r.from + ' is now ' + r.to; }).join(', ');
+    if (window.lcToast) window.lcToast('Number already in use: ' + text + '. Reprint any label or receipt.', 'warning');
+  }
 
   window.lcApiUpdateOrder = function (visitId, orderId, order) {
     return window.lcApiFetch('/encounters/' + encodeURIComponent(visitId) +
@@ -682,6 +773,7 @@
     if (opts.status)   qs.push('status=' + encodeURIComponent(opts.status));
     if (opts.from)     qs.push('from=' + encodeURIComponent(opts.from));
     if (opts.to)       qs.push('to=' + encodeURIComponent(opts.to));
+    if (opts.limit)    qs.push('limit=' + encodeURIComponent(opts.limit));
     var path = '/imaging/studies' + (qs.length ? '?' + qs.join('&') : '');
     var data = await window.lcApiFetch(path);
     return Array.isArray(data) ? data : [];
@@ -718,7 +810,7 @@
       var xhr = new XMLHttpRequest();
       xhr.open('POST', window.LABCORE_API_BASE +
         '/imaging/studies/' + encodeURIComponent(studyId) + '/files');
-      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+      xhr.setRequestHeader('x-csrf-token', window.lcCsrfToken()); xhr.withCredentials = true;
       if (onProgress && xhr.upload) {
         xhr.upload.onprogress = function (e) {
           if (e.lengthComputable) onProgress(e.loaded / e.total);
@@ -763,6 +855,12 @@
     );
   };
 
+  window.lcApiSaveSafetyChecklist = function (studyId, checklist) {
+    return window.lcApiFetch('/imaging/studies/' + encodeURIComponent(studyId) + '/safety-checklist', {
+      method: 'PUT', body: JSON.stringify(checklist || {})
+    });
+  };
+
   window.lcApiSaveImagingReport = function (studyId, report) {
     return window.lcApiFetch('/imaging/studies/' + encodeURIComponent(studyId) + '/reports', {
       method: 'POST', body: JSON.stringify(report)
@@ -778,6 +876,7 @@
     opts = opts || {};
     var qs = [];
     if (opts.modality) qs.push('modality=' + encodeURIComponent(opts.modality));
+    if (opts.all) qs.push('all=1');
     var path = '/imaging/pending' + (qs.length ? '?' + qs.join('&') : '');
     var data = await window.lcApiFetch(path);
     return Array.isArray(data) ? data : [];

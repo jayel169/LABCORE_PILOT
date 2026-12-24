@@ -343,49 +343,64 @@
     .report-actions button.primary { flex-basis:100%; }
     .toast { left:12px; right:12px; max-width:none; }
   }
+  /* ===== v6 imaging redesign (radiologist) ===== */
+  main { padding:16px 20px 32px; }
+  .rad-head { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+  .rad-head h1 { font-size:21px; margin:0; }
+  .rad-head .sub { margin:2px 0 0; }
+  .kpi-row { display:flex; gap:8px; flex-wrap:wrap; margin:0; }
+  .kpi { padding:8px 13px; border-radius:11px; gap:10px; }
+  .kpi .icon { width:32px; height:32px; font-size:15px; }
+  .kpi .k-value { font-size:18px; display:inline; margin-left:6px; }
+  .kpi .k-label { display:inline; }
+  .kpi .k-sub { display:none; }
+  .layout { grid-template-columns:300px minmax(0,1fr) 384px; gap:14px; }
+  .layout > .col-right { grid-column:auto; display:flex; }
+  .worklist-search input { flex:1 1 auto; width:auto; min-width:0; }
+  .worklist-search select { flex:0 0 122px; }
+  @media (max-width:1279px) {
+    .layout { grid-template-columns:288px minmax(0,1fr); }
+    .layout > .col-right { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; }
+  }
+  @media (max-width:900px) {
+    .layout { grid-template-columns:minmax(0,1fr); }
+    .layout > .col-right { grid-template-columns:minmax(0,1fr); }
+    .study-list { max-height:min(340px,46vh); }
+  }
+  .card { border-radius:12px; }
+  .study-list { max-height:calc(100vh - 300px); }
+  button.study-row { width:100%; font:inherit; text-align:left; background:#fff; border:0; border-bottom:1px solid var(--lc-img-line); }
+  .study-row { grid-template-columns:52px minmax(0,1fr); }
+  .study-thumb { width:52px; height:52px; border-radius:8px; }
+  .viewer-tab { border:0; background:none; font-family:inherit; }
+  .worklist-tab { border:0; background:none; font-family:inherit; }
+  .actions-bar { background:#fff; border-color:var(--lc-img-line); }
+  .actions-bar .a-label { color:var(--lc-img-muted); }
+  #viewerContext { padding:12px 14px 0; }
+  #viewerContext .lc-patient-banner { border:0; box-shadow:none; padding:2px 2px 12px; border-top:0; border-bottom:1px solid var(--lc-img-line); border-radius:0; }
+  .col-right { position:sticky; top:14px; }
+  @media (max-width:1279px) { .col-right { position:static; } }
+  details.lc-upload-doc { border:1px dashed #A9C6BF; border-radius:10px; padding:10px 12px; margin:12px 0; background:#F7FAF9; }
+  details.lc-upload-doc summary { font-weight:700; font-size:12.5px; cursor:pointer; }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-imaging.css">
 </head>
-<body>
+<body class="lc-imaging lc-radiologist">
 
 <aside class="sidebar"></aside>
 
 <main id="root">
-  <h1>Radiologist Workbench</h1>
-  <p class="sub">Review studies, interpret findings and finalize reports</p>
-
-  <div class="kpi-row">
-    <div class="kpi blue">
-      <div class="icon">📁</div>
-      <div>
-        <div class="k-label">Pending Review</div>
-        <div class="k-value" id="kpiPending">0</div>
-        <div class="k-sub">Studies awaiting interpretation</div>
-      </div>
+  <div class="rad-head">
+    <div>
+      <h1>Radiologist Workbench</h1>
+      <p class="sub">Queue, images and structured report side by side. <span class="lc-keys"><kbd>/</kbd> search · <kbd>←</kbd><kbd>→</kbd> images · <kbd>Ctrl</kbd>+<kbd>S</kbd> save draft</span></p>
     </div>
-    <div class="kpi amber">
-      <div class="icon">⏱</div>
-      <div>
-        <div class="k-label">Awaiting Verification</div>
-        <div class="k-value" id="kpiAwaiting">0</div>
-        <div class="k-sub">Submitted for sign-off</div>
-      </div>
-    </div>
-    <div class="kpi green">
-      <div class="icon">✓</div>
-      <div>
-        <div class="k-label">Verified Today</div>
-        <div class="k-value" id="kpiVerified">0</div>
-        <div class="k-sub">Signed by radiologists</div>
-      </div>
-    </div>
-    <div class="kpi purple">
-      <div class="icon">⏳</div>
-      <div>
-        <div class="k-label">Avg. Turnaround</div>
-        <div class="k-value" id="kpiTAT">—</div>
-        <div class="k-sub">Reported → verified</div>
-      </div>
+    <div class="kpi-row" aria-label="Workbench counters">
+      <div class="kpi blue"><div class="icon">📁</div><div><span class="k-label">Pending review</span><span class="k-value" id="kpiPending">0</span><div class="k-sub">Studies awaiting interpretation</div></div></div>
+      <div class="kpi amber"><div class="icon">⏱</div><div><span class="k-label">Awaiting verification</span><span class="k-value" id="kpiAwaiting">0</span><div class="k-sub">Submitted for sign-off</div></div></div>
+      <div class="kpi green"><div class="icon">✓</div><div><span class="k-label">Signed today</span><span class="k-value" id="kpiVerified">0</span><div class="k-sub">Signed by radiologists</div></div></div>
+      <div class="kpi purple"><div class="icon">⏳</div><div><span class="k-label">Avg. turnaround</span><span class="k-value" id="kpiTAT">—</span><div class="k-sub">Reported → verified</div></div></div>
     </div>
   </div>
 
@@ -396,17 +411,20 @@
         <h2>Study Worklist<span class="badge" id="worklistCount">0</span></h2>
       </div>
       <div class="worklist-tabs" id="worklistTabs">
-        <div class="worklist-tab active" data-filter="all">All <span class="c" id="cAll">0</span></div>
-        <div class="worklist-tab" data-filter="pending">Pending <span class="c" id="cPending">0</span></div>
-        <div class="worklist-tab" data-filter="draft">Draft <span class="c" id="cDraft">0</span></div>
-        <div class="worklist-tab" data-filter="verify">Verify <span class="c" id="cVerify">0</span></div>
-        <div class="worklist-tab" data-filter="verified">Verified <span class="c" id="cVerified">0</span></div>
+        <button type="button" class="worklist-tab active" data-filter="all">All <span class="c" id="cAll">0</span></button>
+        <button type="button" class="worklist-tab" data-filter="pending">Pending <span class="c" id="cPending">0</span></button>
+        <button type="button" class="worklist-tab" data-filter="radiography">In Radiography <span class="c" id="cDraft">0</span></button>
+        <button type="button" class="worklist-tab" data-filter="verify">Verify <span class="c" id="cVerify">0</span></button>
+        <button type="button" class="worklist-tab" data-filter="verified">Verified <span class="c" id="cVerified">0</span></button>
       </div>
-      <div class="worklist-search">
-        <input id="worklistSearch" type="search" placeholder="Search patient, ID or study…">
+      <div class="worklist-search" style="display:flex;gap:6px;">
+        <input id="worklistSearch" type="search" placeholder="Search name, ID, accession, doctor…" aria-label="Search worklist" style="flex:1;min-width:0;">
+        <select id="filterPriorityRad" aria-label="Priority" style="border:1px solid var(--lc-img-line);border-radius:8px;padding:0 6px;font-size:12px;background:#fff;">
+          <option value="">Any priority</option><option value="STAT">STAT</option><option value="Urgent">Urgent</option><option value="Routine">Routine</option>
+        </select>
       </div>
       <div class="study-list" id="studyList">
-        <div class="empty">Loading studies…</div>
+        <div class="lc-skeleton" aria-label="Loading studies"><i></i><i></i><i></i></div>
       </div>
     </section>
 
@@ -423,26 +441,30 @@
           <div id="viewerStatus"></div>
         </div>
 
-        <div class="viewer-tabs" id="viewerTabs">
-          <div class="viewer-tab active" data-tab="images">🖼 Images <span class="c" id="tabImageCount">(0)</span></div>
-          <div class="viewer-tab" data-tab="report">📝 Report</div>
-          <div class="viewer-tab" data-tab="history">⏱ History</div>
-          <div class="viewer-tab" data-tab="previous">📅 Previous Studies</div>
+        <div id="viewerContext"></div>
+        <div class="viewer-tabs" id="viewerTabs" role="tablist">
+          <button type="button" role="tab" class="viewer-tab active" data-tab="images">Images <span class="c" id="tabImageCount">(0)</span></button>
+          <button type="button" role="tab" class="viewer-tab" data-tab="report">Report</button>
+          <button type="button" role="tab" class="viewer-tab" data-tab="history">History</button>
+          <button type="button" role="tab" class="viewer-tab" data-tab="previous">Previous Studies</button>
         </div>
 
         <div id="viewerTabContent"></div>
       </div>
 
-      <div class="card" id="viewerEmpty" style="padding:64px 24px;text-align:center;color:var(--muted);">
-        <div style="font-size:48px;">🩻</div>
-        <div style="font-size:14px;margin-top:12px;">Select a study from the worklist to begin reading.</div>
+      <div class="card lc-empty" id="viewerEmpty">
+        <span class="lc-empty-icon">🩻</span>
+        <strong>No study selected</strong>
+        Pick a study from the queue — images open here and the report editor stays beside them.
       </div>
 
       <div class="actions-bar" id="actionsBar" style="display:none;">
-        <span class="a-label">⚡ Study Actions</span>
+        <span class="a-label">Study actions</span>
         <button id="btnRequestImages">📷 Request More Images</button>
         <button id="btnAmend">✏️ Amend Report</button>
         <button id="btnCancel" class="danger">🗑 Cancel Study</button>
+        <button id="btnOpenDicom">🩻 Open DICOM</button>
+        <button id="btnClaimStudy">✋ Claim study</button>
         <button id="btnPrint">🖨 Print Report</button>
         <button id="btnExport">⬇ Export PDF</button>
       </div>
@@ -459,7 +481,7 @@
           </div>
         </div>
         <div id="reportEditor" style="padding:14px;">
-          <div class="empty">Select a study to open its report.</div>
+          <div class="lc-empty"><strong>No study selected</strong>Select a study to open its report.</div>
         </div>
       </div>
 
@@ -491,6 +513,7 @@
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-imaging-ui.js"></script>
 
 <script>
 (function () {
@@ -515,15 +538,78 @@
     activeTab: 'images',
     viewer: { index: 0, zoom: 1, rotation: 0, panX: 0, panY: 0,
               brightness: 100, contrast: 100, blobUrls: {} },
-    draftTimer: null
+    draftTimer: null,
+    amending: false,
+    amendReason: ''
   };
 
   var $ = function (id) { return document.getElementById(id); };
 
   var TEMPLATES = {
+    // Exact catalogue names — the studyDescription values studies arrive with.
+    'X-Ray Chest PA': {
+      technique: 'PA erect chest radiograph.',
+      findings: 'Lungs clear. No focal consolidation, effusion or pneumothorax.\nCardiomediastinal silhouette normal.\nBony thorax intact.',
+      impression: 'Normal chest radiograph.',
+      recommendation: 'Clinical correlation.'
+    },
+    'X-Ray Chest AP': {
+      technique: 'AP chest radiograph.',
+      findings: 'Lungs clear. No focal consolidation, effusion or pneumothorax.\nCardiomediastinal silhouette within normal limits for AP projection.\nBony thorax intact.',
+      impression: 'No acute cardiopulmonary abnormality.',
+      recommendation: 'Clinical correlation.'
+    },
+    'X-Ray Chest Lateral': {
+      technique: 'Lateral chest radiograph.',
+      findings: 'Lungs clear. No focal consolidation or effusion.\nRetrosternal and retrocardiac clear spaces preserved.\nVertebral bodies intact.',
+      impression: 'Normal lateral chest radiograph.',
+      recommendation: 'Correlate with PA view.'
+    },
+    'CT Scan Head': {
+      technique: 'Non-contrast CT of the head, axial acquisition with multiplanar reformats.',
+      findings: 'No acute intracranial haemorrhage.\nVentricular system and basal cisterns normal.\nNo midline shift or mass effect.\nBony calvarium intact.',
+      impression: 'No acute intracranial abnormality.',
+      recommendation: 'Clinical correlation.'
+    },
+    'CT Scan Chest': {
+      technique: 'CT of the chest.',
+      findings: 'Lungs clear. No consolidation, effusion or pneumothorax.\nMediastinum and hila normal.\nNo enlarged lymph nodes.',
+      impression: 'Normal CT chest.',
+      recommendation: 'Clinical correlation.'
+    },
+    'CT Scan Abdomen': {
+      technique: 'CT of the abdomen and pelvis.',
+      findings: 'Liver, spleen, pancreas and kidneys normal.\nNo free fluid or free air.\nBowel loops normal calibre.',
+      impression: 'No acute abdominal abnormality.',
+      recommendation: 'Clinical correlation.'
+    },
+    'Abdominopelvic Ultrasound': {
+      technique: 'Transabdominal ultrasound of the abdomen and pelvis.',
+      findings: 'Liver, gallbladder, spleen and kidneys normal.\nUterus and ovaries normal. No free fluid.\nBladder normal.',
+      impression: 'Normal abdominopelvic ultrasound.',
+      recommendation: 'Clinical correlation.'
+    },
     'Chest X-ray 2-view': {
       technique: 'PA and lateral chest radiographs.',
       findings: 'Lungs and pleural spaces:\nCardiomediastinal silhouette:\nBones and soft tissues:',
+      impression: '',
+      recommendation: 'Clinical correlation.'
+    },
+    'X-Ray Spine Lumbar': {
+      technique: 'AP and lateral radiographs of the lumbar spine.',
+      findings: 'Alignment:\nVertebral bodies and disc spaces:\nPosterior elements:\nSoft tissues:',
+      impression: '',
+      recommendation: 'Clinical correlation.'
+    },
+    'X-Ray Upper Limb': {
+      technique: 'AP and lateral radiographs of the upper limb.',
+      findings: 'Bones:\nJoints:\nSoft tissues:',
+      impression: '',
+      recommendation: 'Clinical correlation.'
+    },
+    'X-Ray Lower Limb': {
+      technique: 'AP and lateral radiographs of the lower limb.',
+      findings: 'Bones:\nJoints:\nSoft tissues:',
       impression: '',
       recommendation: 'Clinical correlation.'
     },
@@ -540,6 +626,29 @@
       recommendation: ''
     }
   };
+  // Match a template to an exam name (imaging workstream logic): exact
+  // catalogue name first, then normalised equality, then a strong token
+  // overlap (>=2 tokens and >=60%) so a different exam never silently
+  // gets the wrong template. Returns the template key for the UI picker.
+  function matchTemplate(examName) {
+    if (!examName) return null;
+    if (TEMPLATES[examName]) return examName;
+    var want = normExamName(examName);
+    var keys = Object.keys(TEMPLATES);
+    for (var i = 0; i < keys.length; i++) {
+      if (normExamName(keys[i]) === want) return keys[i];
+    }
+    var wantTokens = want.split(' ').filter(Boolean);
+    var best = null, bestScore = 0;
+    keys.forEach(function (k) {
+      var kt = normExamName(k).split(' ').filter(Boolean);
+      var score = kt.filter(function (tok) { return wantTokens.indexOf(tok) >= 0; }).length;
+      if (score >= 2 && score / Math.max(kt.length, wantTokens.length) >= 0.6 && score > bestScore) {
+        best = k; bestScore = score;
+      }
+    });
+    return best;
+  }
 
   // ============ HELPERS ============
   function esc(v) {
@@ -587,14 +696,26 @@
     if (status === 'Cancelled') return 'grey';
     return 'grey';
   }
+  function normExamName(name) {
+    return String(name || '').toLowerCase()
+      .replace(/x[\s-]?ray/g, 'xray')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function templateForStudy(name) {
+    var key = matchTemplate(name);
+    return key ? TEMPLATES[key] : null;
+  }
+
   function currentReport() {
     var reports = (state.detail && state.detail.reports) || [];
     return reports.find(function (r) { return r.isCurrent; }) || null;
   }
 
   // ============ LOAD ============
-  function loadStudies() {
-    $('studyList').innerHTML = '<div class="empty">Loading studies…</div>';
+  function loadStudies(background) {
+    if (!background || !state.studies.length) {
+      $('studyList').innerHTML = '<div class="empty">Loading studies…</div>';
+    }
     if (!window.lcApiGetImagingStudies) {
       $('studyList').innerHTML = '<div class="empty">Imaging API unavailable.</div>';
       return;
@@ -604,13 +725,25 @@
       computeKPIs();
       renderTabsCounts();
       renderWorklist();
+      if (!state.linkHandled) {
+        state.linkHandled = true;
+        var linkId = new URLSearchParams(window.location.search).get('study');
+        if (linkId) selectStudy(linkId);
+      }
       if (state.selected) {
         var found = state.studies.find(function (s) { return s.id === state.selected.id; });
-        if (found) selectStudy(found.id);
-        else clearWorkspace();
+        if (found) {
+          state.selected = found;
+          // Background refresh updates the queue/KPIs only: reselecting
+          // would reset the viewer tab, amendment state and editor.
+          if (!background) selectStudy(found.id);
+          else renderWorklist();
+        } else if (!background) clearWorkspace();
       }
     }).catch(function (err) {
-      $('studyList').innerHTML = '<div class="empty">Could not load studies: ' + esc(err.message) + '</div>';
+      $('studyList').innerHTML = '<div class="lc-error">Could not load studies: ' + esc(err.message) +
+        '<br><button type="button" class="lc-btn lc-btn--sm" style="margin-top:8px" id="retryLoad">Retry</button></div>';
+      var rb = $('retryLoad'); if (rb) rb.addEventListener('click', loadStudies);
     });
   }
 
@@ -621,10 +754,15 @@
     var awaiting = state.studies.filter(function (s) {
       return s.status === 'Reported';
     }).length;
-    var today = new Date().toISOString().slice(0, 10);
+    var isLocalToday = function (iso) {
+      if (!iso) return false;
+      var d = new Date(iso), t = new Date();
+      return !isNaN(d.getTime()) && d.getFullYear() === t.getFullYear() &&
+        d.getMonth() === t.getMonth() && d.getDate() === t.getDate();
+    };
     var verifiedToday = state.studies.filter(function (s) {
       return (s.status === 'Verified' || s.status === 'Released') &&
-             s.verifiedAt && String(s.verifiedAt).slice(0, 10) === today;
+             isLocalToday(s.verifiedAt || s.reportedAt);
     }).length;
     // Simple TAT average from Reported→Verified
     var tats = state.studies.filter(function (s) {
@@ -648,6 +786,7 @@
     state.studies.forEach(function (s) {
       if (s.status === 'With Radiologist') counts.pending++;
       else if (s.status === 'Reported') counts.verify++;
+      else if (['Requested', 'In Progress', 'Acquired'].indexOf(s.status) >= 0) counts.draft++;
       else if (s.status === 'Verified' || s.status === 'Released') counts.verified++;
     });
     $('cAll').textContent = counts.all;
@@ -659,59 +798,68 @@
 
   // ============ WORKLIST ============
   function renderWorklist() {
+    var L = window.LcImaging;
     var q = ($('worklistSearch').value || '').toLowerCase().trim();
     var filter = state.filter;
+    var pri = $('filterPriorityRad') ? $('filterPriorityRad').value : '';
 
     state.filtered = state.studies.filter(function (s) {
       if (filter === 'pending' && s.status !== 'With Radiologist') return false;
-      if (filter === 'draft' && s.status !== 'Reported') return false;
+      if (filter === 'radiography' && ['Requested', 'In Progress', 'Acquired'].indexOf(s.status) < 0) return false;
       if (filter === 'verify' && s.status !== 'Reported') return false;
       if (filter === 'verified' && s.status !== 'Verified' && s.status !== 'Released') return false;
-
+      if (pri && L.priority(s) !== pri) return false;
       if (q) {
-        var blob = (s.patientName + ' ' + (s.patientId || '') + ' ' +
-                    (s.studyDescription || '') + ' ' + (s.modality || '')).toLowerCase();
+        var blob = [s.patientName, s.patientId, s.studyDescription, s.modality,
+          L.accession(s), s.visitId, L.requestingDoctor(s), L.indication(s), s.status]
+          .join(' ').toLowerCase();
         if (blob.indexOf(q) < 0) return false;
       }
       return true;
     });
+    // Reading queue order: awaiting-report first, STAT/urgent ahead, oldest first.
+    state.filtered.sort(function (a, b) {
+      var rank = function (s) { return s.status === 'With Radiologist' ? 0 : s.status === 'Reported' ? 1 : 2; };
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+      var d = L.priorityRank(a) - L.priorityRank(b);
+      if (d) return d;
+      return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+    });
 
     var host = $('studyList');
     if (!state.filtered.length) {
-      host.innerHTML = '<div class="empty">No studies match this view.</div>';
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">🩻</span>' +
+        '<strong>No studies in this view</strong>' +
+        (q ? 'Nothing matches "' + esc(q) + '".' : 'Studies sent by the radiographer will appear here for reporting.') + '</div>';
       return;
     }
 
     host.innerHTML = state.filtered.map(function (s) {
       var active = state.selected && state.selected.id === s.id ? 'active' : '';
-      var sex = s.sex ? ' · ' + s.sex : '';
-      var ag = s.dob ? ' · ' + age(s.dob) : '';
-      return '<div class="study-row ' + active + '" data-id="' + esc(s.id) + '">' +
-        '<div class="study-thumb" data-thumb="' + esc(s.id) + '">' + esc(s.modality || '') + '</div>' +
-        '<div class="study-main">' +
-        '  <div class="s-name">' + esc(s.patientId || '—') + '</div>' +
-        '  <div class="s-meta">' + esc(s.patientName || 'Patient') + ag + sex + '</div>' +
-        '  <div class="s-study">' + esc(s.studyDescription || '—') + '</div>' +
-        '  <div class="s-time">' + fmtTime(s.createdAt) + '</div>' +
-        '</div>' +
-        '<div class="study-status">' +
-        '  <span class="pill ' + pillClass(s.status) + '">' + esc(s.status) + '</span>' +
-        '</div>' +
-        '</div>';
+      var acc = L.accession(s), doctor = L.requestingDoctor(s), ind = L.indication(s);
+      var meta = [esc(s.patientId || ''), L.ageSex(s), acc ? 'Acc ' + esc(acc) : '',
+                  doctor ? 'Req: ' + esc(doctor) : ''].filter(Boolean).join(' · ');
+      return '<button type="button" class="study-row lc-row--' + L.priority(s).toLowerCase() + ' ' + active +
+        '" data-id="' + esc(s.id) + '" aria-current="' + (active ? 'true' : 'false') + '">' +
+        '<span class="study-thumb" data-thumb="' + esc(s.id) + '">' + esc(s.modality || '') + '</span>' +
+        '<span class="study-main">' +
+        '  <span class="lc-row-top"><span class="lc-row-name">' + esc(s.patientName || 'Patient') + '</span></span>' +
+        '  <span class="lc-row-exam">' + L.modalityChip(s) + esc(s.studyDescription || '—') + '</span>' +
+        '  <span class="lc-row-meta">' + meta + '</span>' +
+        (ind ? '  <span class="lc-row-indication">' + esc(ind) + '</span>' : '') +
+        '  <span class="lc-row-badges">' + L.statusBadge(s.status) + L.priorityBadge(s) + L.safetyBadge(s) +
+        (s.createdAt ? '<span class="lc-badge lc-badge--routine">' + esc(fmtTime(s.createdAt)) +
+        (s.status === 'With Radiologist' && L.waitLabel(s.createdAt) ? ' · ' + esc(L.waitLabel(s.createdAt)) : '') +
+        '</span>' : '') + '</span>' +
+        '</span></button>';
     }).join('');
 
     host.querySelectorAll('.study-row').forEach(function (row) {
-      row.addEventListener('click', function () {
-        selectStudy(row.getAttribute('data-id'));
-      });
+      row.addEventListener('click', function () { selectStudy(row.getAttribute('data-id')); });
     });
-
-    // Try to load the first image as thumbnail
     state.filtered.forEach(function (s) {
       window.lcApiGetImagingStudy(s.id).then(function (detail) {
-        var firstImage = (detail.files || []).find(function (f) {
-          return (f.category || 'image') === 'image';
-        });
+        var firstImage = (detail.files || []).find(function (f) { return (f.category || 'image') === 'image'; });
         if (!firstImage) return;
         var thumb = host.querySelector('[data-thumb="' + s.id.replace(/["\\]/g, '\\$&') + '"]');
         if (!thumb) return;
@@ -724,6 +872,7 @@
 
   // ============ SELECT STUDY ============
   function selectStudy(id) {
+    if (!state.selected || state.selected.id !== id) { state.amending = false; state.amendReason = ''; }
     state.selected = state.studies.find(function (s) { return s.id === id; });
     if (!state.selected) return;
     renderWorklist();
@@ -736,6 +885,8 @@
       state.viewer = { index: 0, zoom: 1, rotation: 0, panX: 0, panY: 0,
                        brightness: 100, contrast: 100, blobUrls: {} };
       state.detail = detail;
+      state.amending = false;
+      state.amendReason = '';
       state.activeTab = 'images';
       renderViewer();
       renderReportEditor();
@@ -752,35 +903,66 @@
     $('viewerCard').style.display = 'none';
     $('viewerEmpty').style.display = 'block';
     $('actionsBar').style.display = 'none';
-    $('reportEditor').innerHTML = '<div class="empty">Select a study to open its report.</div>';
+    $('reportEditor').innerHTML = '<div class="lc-empty"><strong>No study selected</strong>Select a study to open its report.</div>';
+    var ctx = $('viewerContext'); if (ctx) ctx.innerHTML = '';
   }
 
   // ============ VIEWER ============
   function renderViewer() {
     $('viewerEmpty').style.display = 'none';
     $('viewerCard').style.display = 'block';
-
+    var L = window.LcImaging;
     var s = state.detail.study;
     $('viewerName').textContent = s.patientName || s.patientId;
-    $('viewerMeta').textContent = s.patientId + ' · ' + age(s.dob) + ' · ' +
-                                  (s.sex || '—') + ' · ' + s.studyDescription +
-                                  ' · ' + fmtTime(s.createdAt);
-    $('viewerStatus').innerHTML =
-      '<span class="sh-badge" style="background:' +
-      (s.status === 'With Radiologist' ? '#b54708' :
-       s.status === 'Reported' ? '#b54708' :
-       (s.status === 'Verified' || s.status === 'Released') ? '#067647' : '#3446a8') +
-      '">' + esc(s.status) + '</span>';
+    $('viewerMeta').textContent = [s.patientId, L.ageSex(s), s.studyDescription, fmtTime(s.createdAt),
+      'Requested by: ' + (L.requestingDoctor(s) || '—'),
+      L.accession(s) ? 'Acc ' + L.accession(s) : '',
+      L.indication(s) ? 'Indication: ' + L.indication(s) : '',
+      s.safetyOverrideReason ? 'Safety override: ' + s.safetyOverrideReason
+        : (s.safetyChecklist && s.safetyChecklist.pregnancyStatus
+            ? 'Pregnancy: ' + String(s.safetyChecklist.pregnancyStatus).replace(/_/g, ' ') : '')]
+      .filter(Boolean).join(' · ');
+    $('viewerStatus').innerHTML = L.statusBadge(s.status);
 
-    var imageFiles = (state.detail.files || []).filter(function (f) {
-      return (f.category || 'image') === 'image';
-    });
+    var acc = L.accession(s), doctor = L.requestingDoctor(s), ind = L.indication(s);
+    var report = currentReport() || {};
+    var facts = [
+      ['Exam', L.modalityChip(s) + ' ' + esc(s.studyDescription || '—')],
+      ['Accession', acc ? '<span class="mono">' + esc(acc) + '</span>' : '<span style="color:var(--lc-img-muted)">Not assigned yet</span>'],
+      ['Visit', s.visitId ? '<span class="mono">' + esc(s.visitId) + '</span>' : '—'],
+      ['Requesting doctor', doctor ? esc(doctor) : '<span style="color:var(--lc-img-muted)">Not recorded</span>'],
+      ['Priority', L.priorityBadge(s)],
+      ['Safety', L.safetyBadge(s) + (s.safetyOverrideReason
+        ? ' <span style="color:var(--lc-img-warn)">Override: ' + esc(s.safetyOverrideReason) + '</span>'
+        : (s.safetyChecklist && s.safetyChecklist.pregnancyStatus
+            ? ' Pregnancy: ' + esc(String(s.safetyChecklist.pregnancyStatus).replace(/_/g, ' ')) : ''))],
+      ['Acquired by', s.performedByName ? esc(s.performedByName) : '—'],
+      ['Assigned to', s.assignedToName ? esc(s.assignedToName) : 'Unassigned'],
+      ['Images', String((state.detail.files || []).filter(function (f) { return (f.category || 'image') === 'image'; }).length)]
+    ];
+    $('viewerContext').innerHTML =
+      '<section class="lc-patient-banner" aria-label="Patient and study">' +
+      '<div class="lc-pb-top"><div class="lc-avatar" aria-hidden="true">' + esc(L.initials(s.patientName)) + '</div>' +
+      '<div class="lc-pb-id"><div class="lc-pb-name">' + esc(s.patientName || 'Patient') + '</div>' +
+      '<div class="lc-pb-meta">' + esc(s.patientId || '') + (L.ageSex(s) ? ' · ' + esc(L.ageSex(s)) : '') +
+      (s.dob ? ' · DOB ' + esc(L.fmtDate(s.dob)) : '') + ' · ' + esc(fmtTime(s.createdAt)) + '</div></div>' +
+      L.statusBadge(s.status) + '</div>' +
+      '<div class="lc-pb-facts">' +
+      facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
+      '</div>' +
+      (ind ? '<div class="lc-pb-indication"><b>Clinical indication:</b> ' + esc(ind) + '</div>' : '') +
+      (report.criticalFlag ? '<div class="lc-pb-indication" style="background:var(--lc-img-danger-bg);border-color:#F2C4C0;color:var(--lc-img-danger)"><b>⚠ Critical finding:</b> ' + esc(report.criticalNote || '') + '</div>' : '') +
+      '</section>';
+    // the dark header bar duplicates the banner; hide it
+    var bar = document.querySelector('.study-header-bar');
+    if (bar) bar.style.display = 'none';
+
+    var imageFiles = (state.detail.files || []).filter(function (f) { return (f.category || 'image') === 'image'; });
     $('tabImageCount').textContent = '(' + imageFiles.length + ')';
-
     document.querySelectorAll('#viewerTabs .viewer-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === state.activeTab);
     });
-
+    updateActionStates();
     var content = $('viewerTabContent');
     if (state.activeTab === 'images') renderImagesTab(content, imageFiles);
     else if (state.activeTab === 'report') renderReportTab(content);
@@ -788,9 +970,31 @@
     else if (state.activeTab === 'previous') renderPreviousTab(content);
   }
 
+  function updateActionStates() {
+    if (!state.detail) return;
+    var st = state.detail.study.status;
+    var released = st === 'Released' || st === 'Verified' || st === 'Reported';
+    var amend = $('btnAmend'), req = $('btnRequestImages'), cancel = $('btnCancel');
+    if (amend) {
+      amend.disabled = !released;
+      amend.title = released ? 'Create a corrected version — the original stays on record'
+                             : 'Available after the report is signed and released';
+    }
+    if (req) {
+      req.disabled = st !== 'With Radiologist';
+      req.title = st === 'With Radiologist' ? 'Send back to the radiographer for more images'
+                                            : 'Only while the study is with the radiologist';
+    }
+    if (cancel) {
+      cancel.disabled = released || st === 'Cancelled';
+      cancel.title = cancel.disabled ? 'A released report cannot be cancelled' : 'Cancel this study (admin/doctor)';
+    }
+  }
+
   function renderImagesTab(host, imageFiles) {
     if (!imageFiles.length) {
-      host.innerHTML = '<div class="empty">No images uploaded for this study. Ask the radiographer to upload images.</div>';
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">🖼</span>' +
+        '<strong>No images uploaded</strong>Ask the radiographer to upload images, or use “Request More Images” below.</div>';
       return;
     }
     var i = Math.max(0, Math.min(state.viewer.index, imageFiles.length - 1));
@@ -798,90 +1002,122 @@
     var active = imageFiles[i];
 
     host.innerHTML =
-      '<div class="viewer-body">' +
-      '  <div class="thumb-strip" id="thumbStrip">' +
-      imageFiles.map(function (f, idx) {
-        return '<div class="t' + (idx === i ? ' active' : '') + '" data-tidx="' + idx + '">' +
-          '<span>loading</span></div>';
-      }).join('') +
+      '<div class="lc-stage" style="border-radius:0;">' +
+      '  <div class="lc-stage-view" id="mainStage">' +
+      '    <button type="button" class="lc-stage-nav lc-stage-prev" id="btnPrevImg" aria-label="Previous image" ' + (i === 0 ? 'disabled' : '') + '>‹</button>' +
+      '    <img id="mainImg" alt="Study image ' + (i + 1) + ' of ' + imageFiles.length + ': ' + esc(active.filename || '') + '">' +
+      '    <span class="lc-stage-count" id="viewerInfo">' + (i + 1) + ' / ' + imageFiles.length + '</span>' +
+      '    <button type="button" class="lc-stage-nav lc-stage-next" id="btnNextImg" aria-label="Next image" ' + (i === imageFiles.length - 1 ? 'disabled' : '') + '>›</button>' +
       '  </div>' +
-      '  <div class="main-stage" id="mainStage">' +
-      '    <img id="mainImg" alt="" style="filter:brightness(' + state.viewer.brightness +
-      '%) contrast(' + state.viewer.contrast + '%);transform:scale(' + state.viewer.zoom +
-      ') rotate(' + state.viewer.rotation + 'deg) translate(' + state.viewer.panX + 'px,' +
-      state.viewer.panY + 'px);">' +
-      '    <div class="viewer-info" id="viewerInfo">' + (i + 1) + ' / ' + imageFiles.length + '</div>' +
-      '    <div class="viewer-tools">' +
-      '      <button class="viewer-btn" id="btnZoomIn" title="Zoom in">＋<span class="lbl">Zoom</span></button>' +
-      '      <button class="viewer-btn" id="btnZoomOut" title="Zoom out">－<span class="lbl">Zoom</span></button>' +
-      '      <button class="viewer-btn" id="btnFit" title="Fit to screen">▣<span class="lbl">Fit</span></button>' +
-      '      <button class="viewer-btn" id="btnRotL" title="Rotate left">↺<span class="lbl">Rotate L</span></button>' +
-      '      <button class="viewer-btn" id="btnRotR" title="Rotate right">↻<span class="lbl">Rotate R</span></button>' +
-      '      <button class="viewer-btn" id="btnBrighter" title="Brighter">☀<span class="lbl">Bright</span></button>' +
-      '      <button class="viewer-btn" id="btnDarker" title="Darker">🌙<span class="lbl">Dark</span></button>' +
-      '      <button class="viewer-btn" id="btnFull" title="Fullscreen">⛶<span class="lbl">Full</span></button>' +
-      '    </div>' +
+      '  <div class="lc-stage-bar" role="toolbar" aria-label="Image tools">' +
+      '    <button type="button" class="lc-tool" id="btnZoomOut" title="Zoom out">− Zoom</button>' +
+      '    <span class="lc-zoom-label" id="zoomLabel">' + Math.round(state.viewer.zoom * 100) + '%</span>' +
+      '    <button type="button" class="lc-tool" id="btnZoomIn" title="Zoom in">+ Zoom</button>' +
+      '    <button type="button" class="lc-tool" id="btnFit" title="Fit / reset">Fit</button>' +
+      '    <button type="button" class="lc-tool" id="btnRotL" title="Rotate left">↺</button>' +
+      '    <button type="button" class="lc-tool" id="btnRotR" title="Rotate right">↻</button>' +
+      '    <button type="button" class="lc-tool" id="btnBrighter" title="Brighter">☀ Bright</button>' +
+      '    <button type="button" class="lc-tool" id="btnDarker" title="Darker">◐ Dark</button>' +
+      '    <button type="button" class="lc-tool" id="btnContrast" title="Toggle contrast">Contrast</button>' +
+      '    <button type="button" class="lc-tool" id="btnInvert" title="Invert">Invert</button>' +
+      '    <span style="flex:1"></span>' +
+      '    <span style="font-size:11px;color:#9DB8B1;">Drag to pan · scroll to zoom</span>' +
+      '    <button type="button" class="lc-tool" id="btnFull" title="Fullscreen">⛶ Full</button>' +
       '  </div>' +
+      (imageFiles.length > 1
+        ? '  <div class="lc-thumbs" id="thumbStrip">' +
+          imageFiles.map(function (f, idx) {
+            return '<button type="button" class="lc-thumb' + (idx === i ? ' active' : '') + '" data-tidx="' + idx +
+              '" aria-label="Image ' + (idx + 1) + '"><span style="height:56px;display:flex;align-items:center;justify-content:center;">loading…</span>' +
+              '<span>' + (idx + 1) + ' · ' + esc(f.filename || '') + '</span></button>';
+          }).join('') + '</div>'
+        : '') +
       '</div>';
 
-    // Load images
     imageFiles.forEach(function (f, idx) {
       loadBlob(state.detail.study.id, f.id, function (url) {
         var thumb = host.querySelector('[data-tidx="' + idx + '"]');
-        if (thumb && url) thumb.innerHTML = '<img src="' + url + '" alt="">';
+        if (thumb && url) {
+          var ph = thumb.querySelector('span');
+          if (ph) ph.outerHTML = '<img src="' + url + '" alt="">';
+        }
       });
     });
     loadBlob(state.detail.study.id, active.id, function (url) {
       var img = $('mainImg');
       if (img && url) img.src = url;
+      else if (img) img.alt = 'Preview unavailable for this file';
     });
+    applyTransform();
 
-    // Wire thumbs
+    function step(d) {
+      var n = state.viewer.index + d;
+      if (n < 0 || n >= imageFiles.length) return;
+      state.viewer.index = n; state.viewer.zoom = 1; state.viewer.rotation = 0;
+      state.viewer.panX = 0; state.viewer.panY = 0;
+      renderImagesTab(host, imageFiles);
+    }
+    state.viewerStep = step;
     host.querySelectorAll('[data-tidx]').forEach(function (el) {
       el.addEventListener('click', function () {
         state.viewer.index = Number(el.getAttribute('data-tidx'));
-        state.viewer.zoom = 1; state.viewer.rotation = 0;
-        state.viewer.panX = 0; state.viewer.panY = 0;
+        state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0;
         renderImagesTab(host, imageFiles);
       });
     });
-
-    // Wire tools
+    $('btnPrevImg').addEventListener('click', function () { step(-1); });
+    $('btnNextImg').addEventListener('click', function () { step(1); });
     $('btnZoomIn').addEventListener('click', function () { state.viewer.zoom = Math.min(6, state.viewer.zoom + 0.2); applyTransform(); });
     $('btnZoomOut').addEventListener('click', function () { state.viewer.zoom = Math.max(0.2, state.viewer.zoom - 0.2); applyTransform(); });
-    $('btnFit').addEventListener('click', function () { state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0; applyTransform(); });
+    $('btnFit').addEventListener('click', function () {
+      state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0;
+      state.viewer.brightness = 100; state.viewer.contrast = 100; state.viewer.invert = false;
+      applyTransform();
+    });
     $('btnRotL').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation - 90) % 360; applyTransform(); });
     $('btnRotR').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation + 90) % 360; applyTransform(); });
     $('btnBrighter').addEventListener('click', function () { state.viewer.brightness = Math.min(200, state.viewer.brightness + 10); applyTransform(); });
     $('btnDarker').addEventListener('click', function () { state.viewer.brightness = Math.max(20, state.viewer.brightness - 10); applyTransform(); });
+    $('btnContrast').addEventListener('click', function () {
+      state.viewer.contrast = state.viewer.contrast >= 160 ? 100 : state.viewer.contrast + 30; applyTransform();
+    });
+    $('btnInvert').addEventListener('click', function () { state.viewer.invert = !state.viewer.invert; applyTransform(); });
     $('btnFull').addEventListener('click', function () {
       var stage = $('mainStage');
       if (stage && stage.requestFullscreen) stage.requestFullscreen();
     });
 
-    // Pan via drag
-    var stage = $('mainStage');
-    var dragging = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
-    stage.addEventListener('mousedown', function (e) {
-      dragging = true; stage.classList.add('grabbing');
-      startX = e.clientX; startY = e.clientY;
-      startPanX = state.viewer.panX; startPanY = state.viewer.panY;
+    var stage = $('mainStage'), dragging = false, sx = 0, sy = 0, px = 0, py = 0;
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      dragging = true; sx = e.clientX; sy = e.clientY;
+      px = state.viewer.panX; py = state.viewer.panY;
+      stage.classList.add('grabbing');
+      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
     });
-    window.addEventListener('mousemove', function (e) {
+    stage.addEventListener('pointermove', function (e) {
       if (!dragging) return;
-      state.viewer.panX = startPanX + (e.clientX - startX);
-      state.viewer.panY = startPanY + (e.clientY - startY);
+      state.viewer.panX = px + (e.clientX - sx);
+      state.viewer.panY = py + (e.clientY - sy);
       applyTransform();
     });
-    window.addEventListener('mouseup', function () {
-      dragging = false; if (stage) stage.classList.remove('grabbing');
+    ['pointerup', 'pointercancel'].forEach(function (ev) {
+      stage.addEventListener(ev, function () { dragging = false; stage.classList.remove('grabbing'); });
     });
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      state.viewer.zoom = Math.max(0.2, Math.min(6, state.viewer.zoom + (e.deltaY < 0 ? 0.12 : -0.12)));
+      applyTransform();
+    }, { passive: false });
   }
 
   function applyTransform() {
     var img = $('mainImg');
     if (!img) return;
-    img.style.filter = 'brightness(' + state.viewer.brightness + '%) contrast(' + state.viewer.contrast + '%)';
+    img.style.filter = 'brightness(' + state.viewer.brightness + '%) contrast(' + state.viewer.contrast + '%)' +
+      (state.viewer.invert ? ' invert(1)' : '');
+    var zl = $('zoomLabel');
+    if (zl) zl.textContent = Math.round(state.viewer.zoom * 100) + '%';
     img.style.transform = 'scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation +
       'deg) translate(' + state.viewer.panX + 'px,' + state.viewer.panY + 'px)';
   }
@@ -890,44 +1126,38 @@
   function renderReportTab(host) {
     var s = state.detail.study;
     var report = currentReport() || {};
-    var locked = ['Reported', 'Verified', 'Released', 'Cancelled'].indexOf(s.status) >= 0;
-
+    var locked = (['Reported', 'Verified', 'Released', 'Cancelled'].indexOf(s.status) >= 0) && !state.amending;
     var lines = ['clinicalHistory', 'technique', 'findings', 'impression', 'recommendation'];
-    var labels = {
-      clinicalHistory: 'Clinical History',
-      technique: 'Technique',
-      findings: 'Findings',
-      impression: 'Impression',
-      recommendation: 'Recommendation'
-    };
-
+    var labels = { clinicalHistory: 'Clinical Indication', technique: 'Technique', findings: 'Findings',
+                   impression: 'Impression', recommendation: 'Recommendation' };
     host.innerHTML =
-      '<div style="padding:16px 20px;">' +
+      '<div style="padding:16px 18px;">' +
+      '<p style="font-size:12px;color:var(--lc-img-muted);margin:0 0 14px;">Same structured report as the editor on the right — use whichever is closer to the image.</p>' +
       lines.map(function (k) {
         var v = report[k] || (k === 'clinicalHistory' ? s.clinicalIndication : '') || '';
-        return '<div class="form-field">' +
-          '<label>' + esc(labels[k]) + '</label>' +
-          '<textarea id="rpt-' + k + '" ' + (locked ? 'disabled' : '') + '>' + esc(v) + '</textarea>' +
-          '</div>';
+        return '<div class="lc-field"><label for="rpt-' + k + '">' + esc(labels[k]) +
+          (k !== 'recommendation' ? ' <span class="req">*</span>' : '') + '</label>' +
+          '<textarea id="rpt-' + k + '"' + (k === 'findings' ? ' class="lc-tall"' : '') +
+          (locked ? ' disabled' : '') + '>' + esc(v) + '</textarea></div>';
       }).join('') +
-      '<div class="critical-block">' +
-      '  <input type="checkbox" id="rpt-criticalFlag" ' +
-      (report.criticalFlag ? 'checked' : '') + (locked ? ' disabled' : '') + '>' +
-      '  <span>Critical Finding</span>' +
+      '<div class="lc-critical' + (report.criticalFlag ? ' open' : '') + '">' +
+      '  <label class="lc-critical-toggle"><input type="checkbox" id="rpt-criticalFlag" ' +
+      (report.criticalFlag ? 'checked' : '') + (locked ? ' disabled' : '') + '> ⚠ Critical finding</label>' +
+      '  <div class="lc-critical-body"><div class="lc-field"><label for="rpt-criticalNote">Critical note <span class="req">*</span></label>' +
+      '  <textarea id="rpt-criticalNote" ' + (locked ? 'disabled' : '') + '>' + esc(report.criticalNote || '') + '</textarea></div></div>' +
       '</div>' +
-      '<div class="form-field">' +
-      '  <label>Critical Note</label>' +
-      '  <textarea id="rpt-criticalNote" ' + (locked ? 'disabled' : '') + '>' +
-      esc(report.criticalNote || '') + '</textarea>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px;margin-top:12px;">' +
       (locked
-        ? '<div class="notice" style="width:100%;">This study is locked. Reopen or amend to make changes.</div>'
-        : '<button id="btnSaveRpt" class="primary" style="background:var(--brand);color:#fff;border:none;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;">Save Draft</button>' +
-          '<button id="btnVerifRpt" style="background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;">Sign & Release</button>') +
-      '</div>' +
+        ? '<div class="lc-locked-note">Locked after signing/release. Use Amend Report to create a corrected version.</div>'
+        : '<div class="lc-editor-actions">' +
+          '<button type="button" class="lc-btn" id="btnSaveRpt">Save Draft</button>' +
+          '<span></span>' +
+          '<button type="button" class="lc-btn lc-btn--sign" id="btnVerifRpt">' +
+          (state.amending ? 'Sign Amendment & Release →' : 'Sign & Release →') + '</button></div>') +
       '</div>';
-
+    var cf = $('rpt-criticalFlag');
+    if (cf) cf.addEventListener('change', function () {
+      cf.closest('.lc-critical').classList.toggle('open', cf.checked);
+    });
     if (!locked) {
       $('btnSaveRpt').addEventListener('click', function () { saveReport(false); });
       $('btnVerifRpt').addEventListener('click', function () { saveReport(true); });
@@ -943,6 +1173,7 @@
     });
     report.criticalFlag = $('rpt-criticalFlag').checked;
     report.criticalNote = $('rpt-criticalNote').value.trim();
+    if (state.amending) report.amendedReason = state.amendReason;
 
     if (!report.findings || !report.impression) {
       toast('Findings and Impression are required', 'error');
@@ -953,14 +1184,21 @@
       return;
     }
 
+    if (state.amending && !submitForVerification) {
+      toast('An amendment is signed and re-released in one step — use Sign Amendment & Release. Draft save is blocked while amending so the signed original stays current.', 'error');
+      return;
+    }
+    if (submitForVerification && !confirm((state.amending ? 'Sign this amendment and re-release it?' : 'Sign and release this report?') +
+      '\n\nAfter signing, the report is locked and ready for delivery.')) return;
     try {
       if (submitForVerification) report.release = true;
+      if (state.amending) report.amendedReason = state.amendReason;
+      var wasAmending = !!state.amending;
       await window.lcApiSaveImagingReport(s.id, report);
-      if (submitForVerification) {
-        toast('Report signed and released', 'success');
-      } else {
-        toast('Report saved as draft', 'success');
-      }
+      clearLocalDraft(s.id);
+      state.amending = false; state.amendReason = '';
+      toast(wasAmending ? 'Report amended and re-released'
+        : (submitForVerification ? 'Report signed and released' : 'Report saved as draft'), 'success');
       loadStudies();
     } catch (err) {
       toast('Save failed: ' + err.message, 'error');
@@ -971,176 +1209,355 @@
   function renderHistoryTab(host) {
     var reports = state.detail.reports || [];
     if (!reports.length) {
-      host.innerHTML = '<div class="empty">No report versions yet.</div>';
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">⏱</span><strong>No report versions yet</strong>Drafts and signed versions will be listed here.</div>';
       return;
     }
-    host.innerHTML = '<div style="padding:16px 20px;">' +
+    host.innerHTML = '<div style="padding:16px 18px;">' +
       reports.map(function (r) {
-        return '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;">' +
+        return '<div style="border:1px solid var(--lc-img-line);border-radius:11px;padding:13px 15px;margin-bottom:10px;">' +
           '<strong>Version ' + esc(r.version) + '</strong>' +
-          (r.isCurrent ? ' <span class="pill green">current</span>' : '') +
-          ' · ' + esc(r.writtenByName || 'Unknown') +
-          ' · ' + fmtTime(r.writtenAt) +
-          (r.signedAt ? '<div style="color:var(--green);font-weight:700;margin-top:4px;">✓ Signed by ' +
-            esc(r.signedByName) + ' · ' + fmtTime(r.signedAt) + '</div>' : '') +
-          '<div style="margin-top:6px;"><strong>Impression:</strong> ' + esc(r.impression || '—') + '</div>' +
-        '</div>';
-      }).join('') +
-      '</div>';
+          (r.isCurrent ? ' <span class="lc-badge lc-badge--paid">current</span>' : '') +
+          (r.criticalFlag ? ' <span class="lc-badge lc-badge--unpaid">⚠ critical</span>' : '') +
+          '<div style="font-size:12px;color:var(--lc-img-muted);margin-top:3px;">Written by ' +
+          esc(r.writtenByName || 'Unknown') + ' · ' + esc(fmtTime(r.writtenAt)) + '</div>' +
+          (r.signedAt ? '<div style="color:var(--lc-img-ok);font-weight:700;margin-top:5px;font-size:12.5px;">✓ Signed by ' +
+            esc(r.signedByName || '') + ' · ' + esc(fmtTime(r.signedAt)) + '</div>' : '') +
+          (r.amendedReason ? '<div style="margin-top:6px;font-size:12.5px;"><strong>Amendment reason:</strong> ' + esc(r.amendedReason) + '</div>' : '') +
+          '<div style="margin-top:7px;font-size:13px;"><strong>Impression:</strong> ' + esc(r.impression || '—') + '</div>' +
+          '</div>';
+      }).join('') + '</div>';
   }
 
   // ============ PREVIOUS STUDIES TAB ============
   function renderPreviousTab(host) {
+    var L = window.LcImaging;
     var s = state.detail.study;
-    host.innerHTML = '<div style="padding:16px 20px;color:var(--muted);">Loading previous studies…</div>';
+    host.innerHTML = '<div class="lc-skeleton" aria-label="Loading previous studies"><i></i><i></i></div>';
     window.lcApiGetPatientImaging(s.patientId).then(function (rows) {
       var others = (rows || []).filter(function (r) { return r.id !== s.id; });
       if (!others.length) {
-        host.innerHTML = '<div class="empty" style="padding:24px;">No previous imaging studies for this patient.</div>';
+        host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">📅</span><strong>No previous imaging</strong>This is the first recorded study for this patient.</div>';
         return;
       }
-      host.innerHTML = '<div class="previous-wrap"><h4>Previous studies (' + others.length + ')</h4>' +
+      host.innerHTML = '<div class="previous-wrap"><h4>Previous studies for comparison (' + others.length + ') — select one to open it</h4>' +
         '<div class="previous-grid">' +
         others.map(function (r) {
-          return '<div class="prev-card" data-prev="' + esc(r.id) + '">' +
-            '<div class="p-study">' + esc(r.studyDescription) + '</div>' +
-            '<div class="p-date">' + fmtTime(r.createdAt) + ' · ' + esc(r.modality) + '</div>' +
-            '<div class="p-impression">' + esc(r.impression || 'No impression recorded') + '</div>' +
-          '</div>';
-        }).join('') +
-        '</div></div>';
+          var acc = L.accession(r);
+          return '<button type="button" class="prev-card" data-prev="' + esc(r.id) + '" style="text-align:left;font:inherit;">' +
+            '<span class="p-study">' + L.modalityChip(r) + ' ' + esc(r.studyDescription || 'Study') + '</span>' +
+            '<span class="p-date" style="display:block;">' + esc(fmtTime(r.createdAt)) +
+            (acc ? ' · Acc ' + esc(acc) : '') + ' · ' + esc(r.status || '') + '</span>' +
+            '<span class="p-impression" style="display:block;">' + esc(r.impression || 'No impression recorded') + '</span>' +
+            '</button>';
+        }).join('') + '</div></div>';
       host.querySelectorAll('[data-prev]').forEach(function (card) {
-        card.addEventListener('click', function () {
-          selectStudy(card.getAttribute('data-prev'));
-        });
+        card.addEventListener('click', function () { selectStudy(card.getAttribute('data-prev')); });
       });
     }).catch(function (err) {
-      host.innerHTML = '<div class="empty">Could not load previous studies: ' + esc(err.message) + '</div>';
+      host.innerHTML = '<div class="lc-error">Could not load previous studies: ' + esc(err.message) + '</div>';
     });
   }
 
   // ============ REPORT EDITOR (right column) ============
+  var REPORT_FIELDS = ['clinicalHistory', 'technique', 'findings', 'impression', 'recommendation'];
+  function draftKey(studyId) { return 'labcore_rad_editor_draft:' + studyId; }
+  function readLocalDraft(studyId) {
+    try { return JSON.parse(localStorage.getItem(draftKey(studyId)) || 'null'); } catch (e) { return null; }
+  }
+  function clearLocalDraft(studyId) { try { localStorage.removeItem(draftKey(studyId)); } catch (e) {} }
+  function editorValues() {
+    var v = {};
+    REPORT_FIELDS.forEach(function (k) { var el = $('ed-' + k); v[k] = el ? el.value : ''; });
+    var cf = $('ed-criticalFlag'); v.criticalFlag = !!(cf && cf.checked);
+    var cn = $('ed-criticalNote'); v.criticalNote = cn ? cn.value : '';
+    return v;
+  }
+
   function renderReportEditor() {
     var host = $('reportEditor');
     if (!state.detail) {
-      host.innerHTML = '<div class="empty">Select a study to open its report.</div>';
+      host.innerHTML = '<div class="lc-empty"><strong>No study selected</strong>Select a study to open its report.</div>';
       return;
     }
+    var L = window.LcImaging;
     var s = state.detail.study;
     var report = currentReport() || {};
-    var locked = ['Reported', 'Verified', 'Released', 'Cancelled'].indexOf(s.status) >= 0;
+    var released = ['Verified', 'Released', 'Reported'].indexOf(s.status) >= 0;
+    var locked = (released || s.status === 'Cancelled' || s.status === 'Reported') && !state.amending;
+    var matched = matchTemplate(s.studyDescription);
+    var local = readLocalDraft(s.id);
+    var showRestore = !locked && local && local.savedAt &&
+      REPORT_FIELDS.some(function (k) { return (local[k] || '') !== (report[k] || (k === 'clinicalHistory' ? (s.clinicalIndication || '') : '')); });
 
     host.innerHTML =
-      formField('clinicalHistory', 'Clinical Indication', report.clinicalHistory || s.clinicalIndication || '', locked) +
-      formField('technique', 'Technique', report.technique || '', locked) +
+      (state.amending
+        ? '<div class="lc-amend"><h4>✏️ Amending signed report</h4>' +
+          '<p>You are creating a new version. The signed original stays on record. Reason: <strong>' +
+          esc(state.amendReason) + '</strong></p>' +
+          '<button type="button" class="lc-btn lc-btn--sm" id="btnCancelAmend">Cancel amendment</button></div>'
+        : '') +
+      (released && !state.amending
+        ? '<div class="lc-locked-note">✓ Signed and released' +
+          (report.signedByName ? ' by ' + esc(report.signedByName) : '') +
+          (report.signedAt ? ' · ' + esc(fmtTime(report.signedAt)) : '') +
+          (report.version ? ' · version ' + esc(report.version) : '') +
+          '.<br>To correct it, use <strong>Amend Report</strong> below — a new version is created and the original is kept.</div>' +
+          '<div class="lc-amend"><h4>Amend this report</h4>' +
+          '<p>Give a reason, then edit and sign again. The amendment is recorded with your name and the reason.</p>' +
+          '<div class="lc-field"><label for="amendReason">Reason for amendment <span class="req">*</span></label>' +
+          '<textarea id="amendReason" placeholder="e.g. Corrected side: left, not right"></textarea></div>' +
+          '<button type="button" class="lc-btn lc-btn--primary" id="btnStartAmend">Start amendment</button></div>'
+        : '') +
+      (showRestore
+        ? '<div class="lc-restore"><span>💾 A draft typed on this device at ' +
+          esc(new Date(local.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) +
+          ' differs from the saved report.</span><span class="spacer"></span>' +
+          '<button type="button" class="lc-btn lc-btn--sm lc-btn--primary" id="btnRestoreDraft">Restore it</button>' +
+          '<button type="button" class="lc-btn lc-btn--sm" id="btnDiscardDraft">Discard</button></div>'
+        : '') +
+      (!locked
+        ? '<div class="lc-template-bar"><label for="templatePicker" style="font-size:12px;font-weight:750;">Template</label>' +
+          '<select id="templatePicker">' +
+          Object.keys(TEMPLATES).map(function (k) {
+            return '<option value="' + esc(k) + '"' + (k === matched ? ' selected' : '') + '>' + esc(k) + '</option>';
+          }).join('') + '</select>' +
+          '<button type="button" class="lc-btn lc-btn--sm" id="btnApplyTemplate">Apply</button>' +
+          (matched
+            ? '<span class="lc-template-match">✓ Template matched to “' + esc(s.studyDescription) + '”</span>'
+            : '<span class="lc-template-match" style="color:var(--lc-img-muted)">No exact template for this exam — pick the closest.</span>') +
+          '</div>'
+        : '') +
+      formField('clinicalHistory', 'Clinical Indication', report.clinicalHistory || s.clinicalIndication || '', locked, true) +
+      formField('technique', 'Technique', report.technique || '', locked, true) +
       formField('findings', 'Findings', report.findings || '', locked, true) +
-      formField('impression', 'Impression', report.impression || '', locked) +
-      formField('recommendation', 'Recommendation', report.recommendation || '', locked) +
-      '<div style="margin:14px 0;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">' +
-      '  <div style="font-weight:600;font-size:13px;margin-bottom:4px;">📎 Or upload a finished report (Word / PDF)</div>' +
-      '  <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Type in Word on your PC, save, then upload the file here.</div>' +
-      '  <input type="file" id="radReportFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />' +
-      '  <button type="button" class="btn btn-sm" id="radUploadReportBtn" style="margin-top:8px;">Upload Report File</button>' +
-      '  <div id="radReportFileList" style="margin-top:8px;font-size:12px;"></div>' +
-      '</div>' +
-      '<div class="critical-block">' +
-      '  <input type="checkbox" id="ed-criticalFlag" ' +
-      (report.criticalFlag ? 'checked' : '') + (locked ? ' disabled' : '') + '>' +
-      '  <span>Critical Finding</span>' +
-      '</div>' +
+      formField('impression', 'Impression', report.impression || '', locked, true) +
+      formField('recommendation', 'Recommendation', report.recommendation || '', locked, false) +
+      '<details class="lc-upload-doc"><summary>Or upload a finished report (Word / PDF)</summary>' +
+      '  <div style="font-size:12px;color:var(--lc-img-muted);margin:8px 0;">Type in Word on your PC, save, then upload the file here.</div>' +
+      '  <input type="file" id="radReportFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" ' + (locked ? 'disabled' : '') + '>' +
+      '  <button type="button" class="lc-btn lc-btn--sm" id="radUploadReportBtn" style="margin-top:8px;" ' + (locked ? 'disabled' : '') + '>Upload Report File</button>' +
+      '  <div id="radReportFileList" style="margin-top:8px;font-size:12px;"></div></details>' +
+      '<div class="lc-critical' + (report.criticalFlag ? ' open' : '') + '" id="criticalBlock">' +
+      '  <label class="lc-critical-toggle"><input type="checkbox" id="ed-criticalFlag" ' +
+      (report.criticalFlag ? 'checked' : '') + (locked ? ' disabled' : '') + '> ⚠ Critical finding — needs urgent communication</label>' +
+      '  <div class="lc-critical-body">' +
+      '    <div class="lc-field"><label for="ed-criticalNote">Critical note <span class="req">*</span></label>' +
+      '    <textarea id="ed-criticalNote" placeholder="What is critical, and what must happen now?" ' + (locked ? 'disabled' : '') + '>' +
+      esc(report.criticalNote || '') + '</textarea></div>' +
+      '    <div class="lc-critical-grid">' +
+      '      <div class="lc-field"><label for="ed-criticalContactedWho">Communicated to</label>' +
+      '      <input type="text" id="ed-criticalContactedWho" placeholder="Name / role" value="' +
+      esc(report.criticalContactedWho || report.criticalCommunicatedTo || '') + '" ' + (locked ? 'disabled' : '') + '></div>' +
+      '      <div class="lc-field"><label for="ed-criticalContactMethod">Method</label>' +
+      '      <select id="ed-criticalContactMethod" ' + (locked ? 'disabled' : '') + '>' +
+      ['Phone', 'In person', 'WhatsApp', 'Written note'].map(function (m) {
+        return '<option' + ((report.criticalContactMethod === m) ? ' selected' : '') + '>' + m + '</option>';
+      }).join('') + '</select></div>' +
+      '    </div>' +
+      '    <p style="font-size:11.5px;color:var(--lc-img-muted);margin:0;">Saving with the critical box ticked raises a critical alert for follow-up. Record who you told so the communication is traceable.</p>' +
+      '  </div></div>' +
       (locked
-        ? '<div class="notice">Locked after verification/release. Amend to change.</div>'
-        : '<div class="report-actions">' +
-          '  <button id="ed-save">Save Draft</button>' +
-          '  <button id="ed-preview">Preview</button>' +
-          '  <button id="ed-verify" class="primary">Sign & Release →</button>' +
-          '</div>');
+        ? (s.status === 'Reported'
+            ? '<div class="lc-locked-note" style="background:var(--lc-img-warn-bg);border-color:#EBD3A0;color:var(--lc-img-warn)">Report submitted and awaiting verification.</div>'
+            : '')
+        : '<div class="lc-editor-actions">' +
+          '  <button type="button" class="lc-btn" id="ed-save">Save Draft</button>' +
+          '  <button type="button" class="lc-btn" id="ed-preview">Preview</button>' +
+          '  <button type="button" class="lc-btn lc-btn--sign" id="ed-verify">' +
+          (state.amending ? 'Sign Amendment & Release →' : 'Sign & Release →') + '</button>' +
+          '</div>' +
+          '<p style="font-size:11.5px;color:var(--lc-img-muted);margin:10px 0 0;">Signing locks the report and makes it ready for delivery. ' +
+          'Clinical indication, technique, findings and impression are required.</p>');
+
+    var fl = $('radReportFileList');
+    if (fl && state.detail.files) {
+      var docs = state.detail.files.filter(function (f) { return f.category === 'report'; });
+      fl.innerHTML = docs.length
+        ? docs.map(function (f) { return '<div>📄 ' + esc(f.filename || 'Report') + '</div>'; }).join('')
+        : '<span style="color:var(--lc-img-muted)">No report files uploaded yet.</span>';
+    }
+    var pill = $('autosavePill');
+    if (pill) { pill.className = 'lc-autosave'; pill.textContent = locked ? 'Locked' : 'Draft auto-saves on this device'; }
+
+    var startAmend = $('btnStartAmend');
+    if (startAmend) startAmend.addEventListener('click', function () {
+      var reason = ($('amendReason').value || '').trim();
+      if (reason.length < 5) { toast('Give a reason for the amendment (at least 5 characters)', 'error'); $('amendReason').focus(); return; }
+      state.amending = true; state.amendReason = reason;
+      renderReportEditor();
+      var f = $('ed-findings'); if (f) f.focus();
+      toast('Amendment started — edit, then sign again', 'success');
+    });
+    var cancelAmend = $('btnCancelAmend');
+    if (cancelAmend) cancelAmend.addEventListener('click', function () {
+      state.amending = false; state.amendReason = '';
+      renderReportEditor();
+    });
+    var restore = $('btnRestoreDraft');
+    if (restore) restore.addEventListener('click', function () {
+      REPORT_FIELDS.forEach(function (k) { var el = $('ed-' + k); if (el && local[k] != null) el.value = local[k]; });
+      var cf = $('ed-criticalFlag'); if (cf) cf.checked = !!local.criticalFlag;
+      var cn = $('ed-criticalNote'); if (cn) cn.value = local.criticalNote || '';
+      syncCriticalBlock();
+      toast('Device draft restored — Save Draft to store it on the server', 'success');
+      restore.closest('.lc-restore').remove();
+    });
+    var discard = $('btnDiscardDraft');
+    if (discard) discard.addEventListener('click', function () {
+      clearLocalDraft(s.id);
+      discard.closest('.lc-restore').remove();
+    });
+    var apply = $('btnApplyTemplate');
+    if (apply) apply.addEventListener('click', function () { applyTemplate($('templatePicker').value); });
 
     if (!locked) {
-      ['clinicalHistory','technique','findings','impression','recommendation'].forEach(function (k) {
+      REPORT_FIELDS.forEach(function (k) {
         var el = $('ed-' + k);
         if (el) el.addEventListener('input', scheduleAutosave);
       });
+      var cfBox = $('ed-criticalFlag');
+      if (cfBox) cfBox.addEventListener('change', function () {
+        syncCriticalBlock(); scheduleAutosave();
+        if (cfBox.checked) { var cn = $('ed-criticalNote'); if (cn) cn.focus(); }
+      });
+      var cnEl = $('ed-criticalNote');
+      if (cnEl) cnEl.addEventListener('input', scheduleAutosave);
       var upBtn = $('radUploadReportBtn');
-      if (upBtn) {
-        upBtn.addEventListener('click', function () {
-          var input = $('radReportFile');
-          if (!input || !input.files || !input.files.length) { toast('Choose a Word or PDF file first', 'err'); return; }
-          if (!window.lcApiUploadImagingFile) { toast('Upload not available', 'err'); return; }
-          var file = input.files[0];
-          window.lcApiUploadImagingFile(s.id, file, 'report').then(function () {
-            toast('Report file uploaded', 'ok');
-            input.value = '';
-            return selectStudy(s.id);
-          }).catch(function (err) {
-            toast('Upload failed: ' + (err.message || err), 'err');
-          });
+      if (upBtn) upBtn.addEventListener('click', function () {
+        var input = $('radReportFile');
+        if (!input || !input.files || !input.files.length) { toast('Choose a Word or PDF file first', 'error'); return; }
+        if (!window.lcApiUploadImagingFile) { toast('Upload not available', 'error'); return; }
+        upBtn.disabled = true; upBtn.textContent = 'Uploading…';
+        window.lcApiUploadImagingFile(s.id, input.files[0], 'report').then(function () {
+          toast('Report file uploaded', 'success');
+          input.value = '';
+          selectStudy(s.id);
+        }).catch(function (err) {
+          toast('Upload failed: ' + (err.message || err), 'error');
+          upBtn.disabled = false; upBtn.textContent = 'Upload Report File';
         });
-      }
-      var fl = $('radReportFileList');
-      if (fl && state.detail && state.detail.files) {
-        var docs = state.detail.files.filter(function (f) { return f.category === 'report'; });
-        fl.innerHTML = docs.length
-          ? docs.map(function (f) { return '<div>📄 ' + esc(f.filename || 'Report') + '</div>'; }).join('')
-          : '<span style="color:#94a3b8;">No report files uploaded yet.</span>';
-      }
+      });
       $('ed-save').addEventListener('click', function () { saveFromEditor(false); });
       $('ed-preview').addEventListener('click', previewReport);
       $('ed-verify').addEventListener('click', function () { saveFromEditor(true); });
     }
   }
+  function syncCriticalBlock() {
+    var block = $('criticalBlock'), cf = $('ed-criticalFlag');
+    if (block && cf) block.classList.toggle('open', cf.checked);
+  }
+  function applyTemplate(name) {
+    var t = TEMPLATES[name];
+    if (!t) { toast('No template for this exam type', 'error'); return; }
+    var filled = [], kept = [];
+    ['technique', 'findings', 'impression', 'recommendation'].forEach(function (k) {
+      var el = $('ed-' + k);
+      if (!el || !t[k]) return;
+      if (!el.value.trim()) { el.value = t[k]; filled.push(k); }
+      else kept.push(k);
+    });
+    if (kept.length && !filled.length) {
+      if (!confirm('The report already has text. Replace technique/findings/impression/recommendation with the “' + name + '” template?')) return;
+      ['technique', 'findings', 'impression', 'recommendation'].forEach(function (k) {
+        var el = $('ed-' + k); if (el && t[k]) el.value = t[k];
+      });
+    }
+    var hist = $('ed-clinicalHistory');
+    var ind = state.detail && state.detail.study && state.detail.study.clinicalIndication;
+    if (hist && ind && !hist.value.trim()) hist.value = ind;
+    scheduleAutosave();
+    toast('Template “' + name + '” applied' + (kept.length && filled.length ? ' (kept your existing ' + kept.join(', ') + ')' : ''), 'success');
+  }
 
   function formField(key, label, value, locked, required) {
-    return '<div class="form-field">' +
-      '<label>' + esc(label) + (required ? ' *' : '') + '</label>' +
-      '<textarea id="ed-' + key + '" ' + (locked ? 'disabled' : '') + '>' +
-      esc(value) + '</textarea>' +
-      (key === 'findings'
-        ? '<div class="rich-tools"><button type="button">B</button><button type="button">I</button>' +
-          '<button type="button">U</button><button type="button">•</button><button type="button">🔗</button></div>'
-        : '') +
+    var tall = key === 'findings' ? ' class="lc-tall"' : '';
+    return '<div class="lc-field">' +
+      '<label for="ed-' + key + '">' + esc(label) + (required ? ' <span class="req">*</span>' : '') + '</label>' +
+      '<textarea id="ed-' + key + '"' + tall + ' ' + (locked ? 'disabled' : '') + '>' + esc(value) + '</textarea>' +
       '</div>';
   }
 
   function scheduleAutosave() {
     var pill = $('autosavePill');
-    pill.classList.add('saving');
-    pill.textContent = 'Saving…';
+    if (pill) { pill.className = 'lc-autosave saving'; pill.textContent = 'Saving draft on this device…'; }
     clearTimeout(state.draftTimer);
     state.draftTimer = setTimeout(function () {
-      pill.classList.remove('saving');
-      pill.textContent = '✓ Auto-saved ' + new Date().toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'});
-    }, 700);
+      if (!state.detail) return;
+      var v = editorValues();
+      v.savedAt = new Date().toISOString();
+      try { localStorage.setItem(draftKey(state.detail.study.id), JSON.stringify(v)); } catch (e) {}
+      if (pill) {
+        pill.className = 'lc-autosave saved';
+        pill.textContent = '✓ Draft saved on this device ' +
+          new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+          ' — Save Draft stores it on the server';
+      }
+    }, 600);
   }
 
   async function saveFromEditor(submitForVerification) {
-    var report = {};
-    ['clinicalHistory','technique','findings','impression','recommendation'].forEach(function (k) {
-      var el = $('ed-' + k);
-      if (el) report[k] = el.value.trim();
-    });
-    report.criticalFlag = $('ed-criticalFlag').checked;
-    if (report.criticalFlag && !report.criticalNote) {
-      var note = prompt('Enter critical finding note:');
-      if (!note) { toast('Critical note required', 'error'); return; }
-      report.criticalNote = note;
+    var s = state.detail.study;
+    var report = editorValues();
+    REPORT_FIELDS.forEach(function (k) { report[k] = (report[k] || '').trim(); });
+    report.criticalNote = (report.criticalNote || '').trim();
+    var who = $('ed-criticalContactedWho'), method = $('ed-criticalContactMethod');
+    if (report.criticalFlag) {
+      if (who && who.value.trim()) report.criticalContactedWho = who.value.trim();
+      if (method) report.criticalContactMethod = method.value;
+      report.criticalCommunicatedAt = new Date().toISOString();
     }
-    if (!report.findings || !report.impression) {
-      toast('Findings and Impression are required', 'error');
+    if (state.amending) report.amendedReason = state.amendReason;
+
+    var missing = [];
+    if (!report.clinicalHistory) missing.push('Clinical Indication');
+    if (!report.technique) missing.push('Technique');
+    if (!report.findings) missing.push('Findings');
+    if (!report.impression) missing.push('Impression');
+    if (submitForVerification && missing.length) {
+      toast('Before signing, complete: ' + missing.join(', '), 'error');
+      var firstMissing = { 'Clinical Indication': 'clinicalHistory', 'Technique': 'technique', 'Findings': 'findings', 'Impression': 'impression' }[missing[0]];
+      var el = $('ed-' + firstMissing); if (el) el.focus();
       return;
     }
+    if (!report.findings || !report.impression) {
+      toast('Findings and Impression are required even for a draft', 'error');
+      return;
+    }
+    if (report.criticalFlag && !report.criticalNote) {
+      toast('Add a critical note — what is critical and what must happen now', 'error');
+      var cn = $('ed-criticalNote'); if (cn) cn.focus();
+      return;
+    }
+    if (state.amending && !submitForVerification) {
+      toast('An amendment is signed and re-released in one step — use Sign Amendment & Release. Draft save is blocked while amending so the signed original stays current.', 'error');
+      return;
+    }
+    if (submitForVerification && !confirm(
+      (state.amending ? 'Sign this amendment and release it?' : 'Sign and release this report?') +
+      '\n\nPatient: ' + (s.patientName || s.patientId) + '\nExam: ' + (s.studyDescription || '') +
+      '\n\nAfter signing, the report is locked and ready for delivery.' +
+      (report.criticalFlag ? '\n\n⚠ Critical finding — a critical alert will be raised.' : ''))) return;
 
+    var btn = submitForVerification ? $('ed-verify') : $('ed-save');
+    if (btn) { btn.disabled = true; btn.textContent = submitForVerification ? 'Signing…' : 'Saving…'; }
     try {
       if (submitForVerification) report.release = true;
-      await window.lcApiSaveImagingReport(state.detail.study.id, report);
-      if (submitForVerification) {
-        toast('Report signed and released', 'success');
-      } else {
-        toast('Report saved as draft', 'success');
-      }
+      if (state.amending) report.amendedReason = state.amendReason;
+      var wasAmending = !!state.amending;
+      await window.lcApiSaveImagingReport(s.id, report);
+      clearLocalDraft(s.id);
+      state.amending = false; state.amendReason = '';
+      toast(wasAmending ? 'Report amended and re-released'
+        : (submitForVerification ? 'Report signed and released' : 'Draft saved on the server'), 'success');
       loadStudies();
     } catch (err) {
-      toast('Save failed: ' + err.message, 'error');
+      var msg = err.message || String(err);
+      if (state.amending && /invalid_transition|409/.test(msg + ' ' + (err.status || ''))) {
+        msg = 'The amendment could not be signed (' + msg + '). Your amendment text is kept as a device draft — do not retype it.';
+        scheduleAutosave();
+      }
+      toast('Save failed: ' + msg, 'error');
+      if (btn) { btn.disabled = false; renderReportEditor(); }
     }
   }
 
@@ -1164,16 +1581,23 @@
   // ============ WORKFLOW BAR ============
   function renderWorkflow() {
     var s = state.detail.study;
-    var steps = ['With Radiologist', 'Report', 'Signed'];
-    var order = { 'With Radiologist': 0, 'Reported': 2, 'Verified': 2, 'Released': 2, 'Cancelled': 0 };
+    var report = currentReport() || {};
+    var steps = ['Acquired', 'With Radiologist', report.signedAt ? 'Signed & Released' : 'Sign & Release'];
+    var order = { 'Requested': 0, 'In Progress': 0, 'Acquired': 0, 'With Radiologist': 1,
+                  'Reported': 1, 'Verified': 2, 'Released': 2, 'Cancelled': 0 };
     var cur = order[s.status] != null ? order[s.status] : 0;
     var host = $('workflowBar');
     host.innerHTML = steps.map(function (label, i) {
-      return '<div class="wf-step ' + (i < cur ? 'done' : i === cur ? 'current' : '') + '">' +
-        '<div class="wf-dot">' + (i < cur ? '✓' : (i + 1)) + '</div>' +
-        '<div class="wf-label">' + label + '</div>' +
-        '</div>';
-    }).join('');
+      var done = i < cur || (i === 2 && cur === 2);
+      return '<div class="wf-step ' + (done ? 'done' : i === cur ? 'current' : '') + '">' +
+        '<div class="wf-dot">' + (done ? '✓' : (i + 1)) + '</div>' +
+        '<div class="wf-label">' + label + '</div></div>';
+    }).join('') +
+    (report.signedAt
+      ? '<div style="width:100%;text-align:center;font-size:11.5px;color:var(--lc-img-ok);font-weight:700;">Signed by ' +
+        esc(report.signedByName || '') + ' · ' + esc(fmtTime(report.signedAt)) + '</div>'
+      : '');
+    host.style.flexWrap = 'wrap';
   }
 
   // ============ ACTIONS ============
@@ -1188,12 +1612,15 @@
   });
   $('btnAmend').addEventListener('click', function () {
     if (!state.detail) return;
-    if (['Verified','Released'].indexOf(state.detail.study.status) < 0) {
-      toast('Only verified studies can be amended', 'error');
+    if (['Reported', 'Verified', 'Released'].indexOf(state.detail.study.status) < 0) {
+      toast('Only a reported, signed or released report can be amended', 'error');
       return;
     }
-    if (!confirm('Amend this report? A new version will be created.')) return;
-    toast('Amendment started', 'success');
+    var reason = $('amendReason');
+    var editor = $('reportEditor');
+    if (editor) editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (reason) setTimeout(function () { reason.focus(); }, 350);
+    toast('Give a reason for the amendment, then start it', 'success');
   });
   $('btnCancel').addEventListener('click', async function () {
     if (!state.detail) return;
@@ -1205,27 +1632,34 @@
     } catch (err) { toast('Cancel failed: ' + err.message, 'error'); }
   });
   $('btnPrint').addEventListener('click', previewReport);
+  // v7 bundle 3: DICOM viewer deep-link + worklist claim (assignment balancing)
+  $('btnOpenDicom').addEventListener('click', function () {
+    if (!state.selected) { toast('Select a study first', 'error'); return; }
+    window.location.href = 'dicom-viewer.html?studyId=' + encodeURIComponent(state.selected.id);
+  });
+  $('btnClaimStudy').addEventListener('click', function () {
+    if (!state.selected) { toast('Select a study first', 'error'); return; }
+    window.lcApiFetch('/dicom/studies/' + encodeURIComponent(state.selected.id) + '/claim',
+      { method: 'POST', body: '{}' })
+      .then(function (r) {
+        toast('Study claimed by ' + (r.assignedToName || 'you'));
+        if (state.detail && state.detail.study) {
+          state.detail.study.assignedToId = r.assignedToId;
+          state.detail.study.assignedToName = r.assignedToName;
+          renderViewer();
+        }
+        loadStudies(true);
+      })
+      .catch(function (err) { toast('Claim failed: ' + err.message, 'error'); });
+  });
   $('btnExport').addEventListener('click', previewReport);
   $('btnLoadTemplate').addEventListener('click', function () {
     if (!state.detail) { toast('Select a study first', 'error'); return; }
-    var name = state.detail.study.studyDescription;
-    var t = TEMPLATES[name];
-    if (!t) {
-      // fuzzy match
-      Object.keys(TEMPLATES).forEach(function (k) {
-        if (!t && name && name.toLowerCase().indexOf(k.toLowerCase()) >= 0) t = TEMPLATES[k];
-      });
-    }
-    if (!t) { toast('No template for this exam type', 'error'); return; }
-    ['technique','findings','impression','recommendation'].forEach(function (k) {
-      var el = $('ed-' + k);
-      if (el && !el.value.trim() && t[k]) el.value = t[k];
-    });
-    if (!state.detail.study.clinicalIndication) {
-      var el = $('ed-clinicalHistory');
-      if (el && !el.value.trim() && t.findings) el.value = state.detail.study.clinicalIndication || '';
-    }
-    toast('Template applied', 'success');
+    var picker = $('templatePicker');
+    if (picker) { applyTemplate(picker.value); return; }
+    var matched = matchTemplate(state.detail.study.studyDescription);
+    if (!matched) { toast('No template for this exam type', 'error'); return; }
+    applyTemplate(matched);
   });
 
   // ============ TAB CLICKS ============
@@ -1239,6 +1673,30 @@
   // ============ SEARCH + FILTER ============
   $('worklistSearch').addEventListener('input', function () {
     renderWorklist();
+  });
+  var priSel = $('filterPriorityRad');
+  if (priSel) priSel.addEventListener('change', renderWorklist);
+
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    var typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (state.detail && $('ed-save')) saveFromEditor(false);
+      return;
+    }
+    if (e.key === '/' && !typing) {
+      e.preventDefault();
+      var search = $('worklistSearch');
+      if (search) search.focus();
+      return;
+    }
+    if (typing || !state.detail) return;
+    if (e.key === 'ArrowLeft' && state.viewerStep) { e.preventDefault(); state.viewerStep(-1); }
+    else if (e.key === 'ArrowRight' && state.viewerStep) { e.preventDefault(); state.viewerStep(1); }
+    else if (e.key === '+' || e.key === '=') { state.viewer.zoom = Math.min(6, state.viewer.zoom + 0.2); applyTransform(); }
+    else if (e.key === '-') { state.viewer.zoom = Math.max(0.2, state.viewer.zoom - 0.2); applyTransform(); }
+    else if (e.key === '0') { var fit = $('btnFit'); if (fit) fit.click(); }
   });
   document.getElementById('worklistTabs').addEventListener('click', function (e) {
     var tab = e.target.closest('.worklist-tab');
@@ -1254,7 +1712,7 @@
     if (state.viewer.blobUrls[fileId]) { cb(state.viewer.blobUrls[fileId]); return; }
     if (!window.lcGetToken) { cb(null); return; }
     var url = window.lcApiGetImagingFileUrl(studyId, fileId);
-    fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } })
+    fetch(url, { headers: {} })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
       .then(function (blob) {
         var u = URL.createObjectURL(blob);
@@ -1266,7 +1724,7 @@
 
   // ============ INIT ============
   loadStudies();
-  setInterval(loadStudies, 30000);
+  setInterval(function () { loadStudies(true); }, 30000);
 
 })();
 </script>

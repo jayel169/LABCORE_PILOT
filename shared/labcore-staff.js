@@ -266,7 +266,7 @@
       var name = String(opts.name || '').trim();
     if (!name) throw new Error('Name is required');
     if (!opts.role) throw new Error('Role is required');
-    if (!opts.pin || String(opts.pin).length < 4) throw new Error('PIN must be at least 4 digits');
+    if (!opts.pin || String(opts.pin).length < 6) throw new Error('Temporary PIN must be 6-12 digits');
 
     var email = String(opts.email || '').trim();
     if (!email) throw new Error('Email is required');
@@ -367,7 +367,7 @@
   };
 
   window.lcResetStaffPin = function (id, newPin) {
-    if (!newPin || String(newPin).length < 4) throw new Error('PIN must be at least 4 digits');
+    if (!newPin || String(newPin).length < 6) throw new Error('Temporary PIN must be 6-12 digits');
     var list = loadStaff();
     var i = list.findIndex(function (s) { return s.id === id; });
     if (i < 0) throw new Error('Staff not found');
@@ -639,7 +639,7 @@
   /* =========================================================
      SEED DEFAULT ADMIN — first ever run only
      Login:  admin@labcore.local
-     PIN:    1789
+     PIN:    none (server account + temporary setup PIN)
      ========================================================= */
     (function ensureDefaultAdmin() {
     var list = loadStaff();
@@ -652,7 +652,7 @@
       // Otherwise leave it alone so PIN changes and disabling stick.
       var anyActiveAdmin = list.some(function (s) { return s.role === 'admin' && s.status === 'active'; });
       if (!anyActiveAdmin) {
-        existing.pinHash = hashPin('1789');
+        existing.pinHash = null;
         existing.status = 'active';
         existing.role = 'admin';
         saveStaff(list);
@@ -669,7 +669,7 @@
       wardIds: [],
       email: 'admin@labcore.local',
       phone: '',
-      pinHash: hashPin('1789'),
+      pinHash: null,
       status: 'active',
       createdAt: new Date().toISOString(),
       createdBy: 'System',
@@ -680,7 +680,7 @@
 
     list.push(seed);
     saveStaff(list);
-    console.log('🌱 Ensured default admin — admin@labcore.local / 1789');
+    console.log('Staff registry ready (server accounts are authoritative).');
   })();
   console.log('👥 LabCore Staff Registry loaded — ' + loadStaff().length + ' custom accounts, ' +
     window.lcDepartments().length + ' departments');

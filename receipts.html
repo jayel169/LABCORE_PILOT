@@ -148,11 +148,11 @@ tr:hover { background: #F8F7FB; }
 <div class="main">
   <div class="topbar">
     <div>
-      <h1>🧾 Receipts</h1>
+      <h1>Receipts</h1>
       <p>Archive · search · reprint payment receipts</p>
     </div>
     <div>
-      <button class="btn btn-sm btn-primary" onclick="exportReceipts()">📊 Export CSV</button>
+      <button class="btn btn-sm btn-primary" onclick="exportReceipts()">Export CSV</button>
     </div>
   </div>
 
@@ -181,8 +181,8 @@ tr:hover { background: #F8F7FB; }
 
   <div class="filters">
     <input type="text" id="search" placeholder="Search receipt number, patient, visit ID…" oninput="render()">
-    <input type="date" id="dateFrom" onchange="render()" title="From date">
-    <input type="date" id="dateTo" onchange="render()" title="To date">
+    <label for="dateFrom" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input type="date" id="dateFrom" onchange="render()" title="From date">
+    <label for="dateTo" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="dateTo" onchange="render()" title="To date">
     <select id="methodFilter" onchange="render()">
       <option value="">All payment methods</option>
       <option value="Cash">Cash</option>

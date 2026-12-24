@@ -1,17 +1,5 @@
-const CACHE_NAME = 'labcore-v3';
+const CACHE_NAME = 'labcore-v8';
 const ASSETS = [
-  '/login.html',
-  '/dashboard.html',
-  '/patient-registration.html',
-  '/requests.html',
-  '/diagnostic-reports.html',
-  '/results-ready.html',
-  '/billing.html',
-  '/price-management.html',
-  '/result-entry.html',
-  '/lab-reception.html',
-  '/settings.html',
-  '/my-account.html',
   '/shared/labcore-nav.css',
   '/shared/labcore-nav.js',
   '/shared/labcore-responsive.css',
@@ -19,6 +7,9 @@ const ASSETS = [
   '/shared/labcore-api.js',
   '/shared/labcore-auth.js',
   '/shared/labcore-settings.js',
+  '/shared/vendor/fuse.min.js',
+  '/shared/vendor/JsBarcode.all.min.js',
+  '/shared/vendor/qrcode.min.js',
   '/manifest.json'
 ];
 
@@ -38,11 +29,14 @@ self.addEventListener('fetch', event => {
   if (new URL(req.url).pathname.startsWith('/api/')) return; // never cache patient data
   event.respondWith(
     fetch(req).then(response => {
-      if (response && response.status === 200 && response.type === 'basic') {
+      // Only static shared assets are cached — never HTML (CSP nonces)
+      // and never API/patient data.
+      if (response && response.status === 200 && response.type === 'basic' &&
+          new URL(req.url).pathname.startsWith('/shared/')) {
         const clone = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
       }
       return response;
-    }).catch(() => caches.match(req).then(cached => cached || caches.match('/dashboard.html')))
+    }).catch(() => caches.match(req).then(cached => cached || Response.error()))
   );
 });

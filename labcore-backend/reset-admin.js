@@ -38,8 +38,8 @@ async function main() {
     throw new Error('That admin account is disabled. Enable it from Staff accounts (using another admin) first.');
   }
 
-  await db.prepare('UPDATE staff SET pin_hash = ?, password_hash = NULL WHERE id = ?')
-    .run(bcrypt.hashSync(pin, 12), staff.id);
+  await db.prepare('UPDATE staff SET pin_hash = ?, password_hash = NULL, pin_expires_at = ?, failed_login_count = 0, locked_until = NULL WHERE id = ?')
+    .run(bcrypt.hashSync(pin, 12), new Date(Date.now() + 72 * 3600 * 1000).toISOString(), staff.id);
   await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(staff.id);
   await writeAudit({ user: { id: staff.id, name: staff.name, role: staff.role } }, 'account.admin_recovery', {
     entity: 'staff', entityId: staff.id,

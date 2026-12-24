@@ -28,7 +28,13 @@ async function checkQcForOrder(order) {
     const matching = controls.filter(control =>
       control.instrument.trim().toLowerCase() === instrument.toLowerCase()
     );
-    if (!matching.length) continue;
+    if (!matching.length) {
+      // Fail closed: controls exist for this test but not for the
+      // instrument named on the order — renaming the instrument must
+      // not bypass QC.
+      holds.push({ test, instrument, reason: 'no_qc_control_for_instrument' });
+      continue;
+    }
 
     const today = facilityDate(new Date());
     for (const control of matching) {
@@ -41,6 +47,18 @@ async function checkQcForOrder(order) {
         WHERE control_id = ? AND substr(run_at, 1, 10) = ?
         ORDER BY run_at DESC, id DESC LIMIT 1
       `).get(control.id, today);
+      // A Fail today needs a recorded corrective action before a later
+      // Pass clears the gate (no re-running until it passes).
+      const unreviewedFail = await db.prepare(`
+        SELECT id FROM qc_runs
+        WHERE control_id = ? AND substr(run_at, 1, 10) = ? AND status = 'Fail'
+          AND (corrective_action IS NULL OR corrective_action = '')
+        LIMIT 1
+      `).get(control.id, today);
+      if (unreviewedFail) {
+        holds.push({ test, instrument, level: control.level, reason: 'qc_fail_without_corrective_action' });
+        continue;
+      }
       if (!latest || latest.status !== 'Pass') {
         holds.push({
           test,

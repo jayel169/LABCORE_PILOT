@@ -4,12 +4,13 @@
 
 const express = require('express');
 const db = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const { requestingDoctorName } = require('../utils/encounter-status');
 
 const router = express.Router();
 
-router.get('/:visitId', requireAuth, async (req, res) => {
+router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor', 'receptionist', 'nurse'), async (req, res) => {
   const visitId = String(req.params.visitId || '').trim();
   const patientId = String(req.query.p || '').trim();
   if (!visitId || !patientId) return res.status(400).json({ error: 'visit_and_patient_required' });
@@ -68,7 +69,8 @@ router.get('/:visitId', requireAuth, async (req, res) => {
     encounter: {
       visitId: enc.visit_id,
       date: enc.date,
-      consultant: enc.consultant,
+      consultant: requestingDoctorName(enc),
+      requestingDoctor: requestingDoctorName(enc),
       service: enc.service
     },
     orders: ordersOut

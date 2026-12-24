@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>LabCore Admin Requests</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap">
+<!-- Fonts are bundled locally (Atkinson Hyperlegible Next via shared/labcore-nav.css) so the page works offline. -->
 <link rel="stylesheet" href="shared/labcore-nav.css">
 <link rel="stylesheet" href="shared/labcore-responsive.css">
 <style>
@@ -15,8 +15,8 @@
   --warn: #8A5300; --warn-soft: #FAEACB; --crit: #B3261E; --crit-solid: #B3261E; --crit-soft: #FBE0DD;
   --info: #245B87; --info-soft: #E6F0F8;
   --dept-bg: 62% 92%; --dept-fg: 55% 27%; --dept-dot: 55% 45%;
-  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-body: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -332,7 +332,7 @@ tr:last-child td { border-bottom: 0; }
   async function apiFetch(path, options) {
     options = options || {};
     var headers = options.headers || {};
-    headers['Authorization'] = 'Bearer ' + window.lcGetToken();
+    
     if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     var res = await fetch(apiBase() + path, Object.assign({}, options, { headers: headers }));
     var data = null;
@@ -368,6 +368,7 @@ tr:last-child td { border-bottom: 0; }
       impact: r.impact || null,
       impactMeta: r.impactMeta || {},
       entityAlreadyGone: !!r.entityAlreadyGone,
+      blocked: r.blocked || '',
       status: r.status || 'pending',
       decidedAt: r.reviewedAt ? new Date(r.reviewedAt).getTime() : null,
       decidedBy: r.reviewedByName || '',
@@ -549,6 +550,9 @@ tr:last-child td { border-bottom: 0; }
     } else if (r.status === 'pending') {
       h += '<div class="noimpact">No linked records or released results detected.</div>';
     }
+    if (r.status === 'pending' && r.blocked) {
+      h += '<div class="impact"><b>You cannot approve this</b>' + esc(r.blocked) + '</div>';
+    }
     h += '</div>';
 
     if (r.status !== 'pending') {
@@ -584,7 +588,7 @@ tr:last-child td { border-bottom: 0; }
       } else {
         h += '<div class="actions">' +
           '<button class="btn" type="button" data-act="reject">Reject request</button>' +
-          '<button class="btn danger" type="button" data-act="approve">Approve</button>' +
+          '<button class="btn danger" type="button" data-act="approve"' + (r.blocked ? ' disabled' : '') + '>Approve</button>' +
           '</div>';
       }
       h += '</div>';

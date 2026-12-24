@@ -62,7 +62,7 @@ Generate a secret with: `openssl rand -base64 32`
 
 ## 6. Create admin
 ```bash
-npm run bootstrap-admin
+npm run admin:bootstrap
 ```
 Write down the email and one-time PIN.
 

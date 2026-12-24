@@ -1,0 +1,36 @@
+LabCore pilot updates — 2026-12-22
+
+Status of requested items
+
+1) Diagnostic report export
+   - Already present on diagnostic-reports.html: filtered export to Excel (.xlsx) and CSV.
+   - Use the Export format dropdown + “Export filtered results”.
+
+2) Test panels in patient registration / category “labopratory”
+   - Added isLabType() normalizer so misspellings (labopratory, laborator, lab, etc.) still count as Laboratory.
+   - Panel catalogue still loads from /config/panels and localStorage labcore_panels.
+   - Lab test autocomplete fuzzy matching lowered (similarity ≥ 0.55) so near-spellings surface.
+
+3) Patient registration search
+   - Search now respects the field selector and matches similar letters / name prefixes (not only exact includes).
+
+4) Page sync
+   - Shared helpers (API, auth, critical poller, receipts) remain the single source; no per-page forks for these behaviours.
+
+5) Revenue by discipline graph (Logistics)
+   - Chart already existed; now null-safe on totals.
+   - Added Daily billed vs collected (line) and Collections by payment method (doughnut).
+   - Logistics pane uses fuller height and taller chart cards.
+
+6) Result entry — 72 hour amendment window
+   - Enforced: within 72h of validatedAt, roles with canAmend may amend.
+   - After 72h only admin / canAdminOverride / canAmendAnytime.
+   - Lock banner text reflects remaining window vs closed.
+
+7) Receipts print layout + multiple requests
+   - A4 print forced to full page width, zero page margin, content starts at top.
+   - Item lines already list every charge on the receipt (multiple diagnostic requests appear as separate rows when billing passes them in items[]).
+
+8) Critical results after acknowledgement
+   - Acknowledged alerts are persisted in localStorage and skipped by the poller.
+   - lcApiAcknowledgeCriticalAlert calls lcMarkCriticalSeen so toasts stop immediately after ack.

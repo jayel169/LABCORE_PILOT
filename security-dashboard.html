@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security dashboard | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-nav.css">
+  <link rel="stylesheet" href="shared/labcore-responsive.css">
+  <style>
+    * { box-sizing:border-box; } body { margin:0; background:var(--lc-bg); color:var(--lc-text); font-family:var(--lc-font); }
+    .main { margin-left:var(--lc-sidebar-w); padding:28px; max-width:1100px; }
+    .panel { background:#fff; border:1px solid var(--lc-border); border-radius:7px; padding:18px; margin:0 0 14px; }
+    h1 { margin:0 0 14px; font-size:25px; } h2 { margin:0 0 10px; font-size:18px; }
+    p, td, th { color:var(--lc-muted); font-size:13px; line-height:1.5; }
+    table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--lc-border); }
+    .ok { color:#23714c; font-weight:700; } .fail { color:#B3261E; font-weight:700; }
+    .btn { border:0; border-radius:5px; padding:8px 12px; background:var(--lc-brand-primary); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+    .btn.small { padding:4px 8px; font-size:12px; }
+    @media(max-width:900px) { .main { margin-left:0; padding:76px 16px 20px; } }
+  </style>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+  <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
+  <main class="main">
+    <h1>Security dashboard</h1>
+    <p>Failed sign-ins, lockouts, privilege changes, deletions, refunds, exports and backups — plus production configuration checks. Administrators only.</p>
+    <section class="panel"><h2>Configuration checks</h2><div id="checks">Loading…</div></section>
+    <section class="panel"><h2>Audit log integrity</h2>
+      <p id="auditResult">The audit log is hash-chained; any edited or deleted row breaks the chain.</p>
+      <button class="btn" id="verifyBtn" type="button">Verify audit chain</button>
+    </section>
+    <section class="panel"><h2>Administrators &amp; MFA</h2><div id="admins">Loading…</div></section>
+    <section class="panel"><h2>Locked accounts</h2><div id="locked">Loading…</div></section>
+    <section class="panel"><h2>Active sessions</h2><div id="sessions">Loading…</div></section>
+    <section class="panel"><h2>Recent security events (7-day counts in brackets)</h2><div id="events">Loading…</div></section>
+  </main>
+  <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+  <script src="shared/labcore-nav.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var user = window.lcRequireAuth && window.lcRequireAuth();
+      if (!user) return;
+      var esc = window.lcEsc;
+      function table(headers, rows) {
+        if (!rows.length) return '<p>None.</p>';
+        return '<table><thead><tr>' + headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+          '</tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+      }
+      async function load() {
+        try {
+          var d = await window.lcApiFetch('/security/overview');
+          document.getElementById('checks').innerHTML = table(['Check', 'Status', 'Detail'],
+            d.configChecks.map(function (c) {
+              return '<tr><td>' + esc(c.label) + '</td><td class="' + (c.status === 'ok' ? 'ok' : 'fail') + '">' +
+                esc(c.status.toUpperCase()) + (c.severity === 'critical' && c.status !== 'ok' ? ' (critical)' : '') +
+                '</td><td>' + esc(c.detail) + '</td></tr>';
+            }));
+          document.getElementById('admins').innerHTML = table(['Admin', 'Email', 'MFA', 'Last login'],
+            d.admins.map(function (a) {
+              return '<tr><td>' + esc(a.name) + '</td><td>' + esc(a.email) + '</td><td class="' +
+                (a.mfaEnabled ? 'ok' : 'fail') + '">' + (a.mfaEnabled ? 'Enabled' : 'NOT enabled') +
+                '</td><td>' + esc(a.lastLoginAt || '—') + '</td></tr>';
+            }));
+          document.getElementById('locked').innerHTML = table(['Account', 'Locked until', 'Failed attempts', ''],
+            d.lockedAccounts.map(function (a) {
+              return '<tr><td>' + esc(a.name) + ' (' + esc(a.email) + ')</td><td>' + esc(a.locked_until) +
+                '</td><td>' + esc(a.failed_login_count) + '</td><td><button class="btn small" data-unlock="' +
+                esc(a.id) + '">Unlock</button></td></tr>';
+            }));
+          document.getElementById('sessions').innerHTML = table(['User', 'Role', 'IP', 'Last seen', ''],
+            d.activeSessions.map(function (s) {
+              return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.role) + '</td><td>' + esc(s.ip || '') +
+                '</td><td>' + esc(s.lastSeenAt || s.issuedAt) + '</td><td><button class="btn small" data-revoke="' +
+                esc(s.staffId) + '">Revoke</button></td></tr>';
+            }));
+          var counts = d.eventCounts7d || {};
+          document.getElementById('events').innerHTML =
+            '<p>' + Object.keys(counts).map(function (k) { return esc(k) + ' (' + counts[k] + ')'; }).join(' · ') + '</p>' +
+            table(['When', 'Kind', 'By', 'IP', 'Detail'],
+              d.recentEvents.map(function (e) {
+                return '<tr><td>' + esc(e.at) + '</td><td>' + esc(e.kind) + '</td><td>' + esc(e.by || '') +
+                  '</td><td>' + esc(e.ip || '') + '</td><td>' + esc(e.detail || '') + '</td></tr>';
+              }));
+          document.querySelectorAll('[data-unlock]').forEach(function (b) {
+            b.addEventListener('click', async function () {
+              await window.lcApiFetch('/security/accounts/' + encodeURIComponent(b.dataset.unlock) + '/unlock', { method: 'POST', body: '{}' });
+              load();
+            });
+          });
+          document.querySelectorAll('[data-revoke]').forEach(function (b) {
+            b.addEventListener('click', async function () {
+              if (!confirm('Revoke all sessions for this user?')) return;
+              await window.lcApiFetch('/security/sessions/' + encodeURIComponent(b.dataset.revoke) + '/revoke', { method: 'POST', body: '{}' });
+              load();
+            });
+          });
+        } catch (e) {
+          document.getElementById('checks').textContent = 'Could not load security overview: ' + e.message;
+        }
+      }
+      document.getElementById('verifyBtn').addEventListener('click', async function () {
+        var el = document.getElementById('auditResult');
+        el.textContent = 'Verifying…';
+        try {
+          var r = await window.lcApiFetch('/security/audit/verify', { method: 'POST', body: '{}' });
+          el.innerHTML = r.ok
+            ? '<span class="ok">Audit chain OK</span> — ' + r.chained + ' chained rows, ' + r.legacy + ' legacy (pre-v8) rows' + (r.hmacKeyed ? ', HMAC-keyed.' : '. Set AUDIT_HMAC_KEY for keyed authenticity.')
+            : '<span class="fail">AUDIT CHAIN BROKEN</span> — ' + r.broken.length + ' row(s) do not verify. Investigate immediately.';
+        } catch (e) { el.textContent = 'Verification failed: ' + e.message; }
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

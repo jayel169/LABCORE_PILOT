@@ -46,13 +46,12 @@
       req.onerror = function () { resolve([]); };
     });
     if (!items.length) return;
-    var token = localStorage.getItem('lc_token') || '';
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
       try {
         var res = await fetch(item.url, {
           method: item.method,
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
           body: item.body
         });
         if (res.ok || res.status === 409) {

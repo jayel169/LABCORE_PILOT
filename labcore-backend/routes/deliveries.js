@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
 function hashPin(pin) {
@@ -22,7 +22,8 @@ const publicVerifyLimiter = rateLimit({
 });
 
 function makePin() {
-  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  // 8-digit PIN (100_000_000 space) — still human-typable on printed slips
+  return String(crypto.randomInt(0, 100000000)).padStart(8, '0');
 }
 
 function downloadLimitReached(delivery) {
@@ -33,7 +34,7 @@ function downloadLimitReached(delivery) {
 
 /* ---------- ADMIN/STAFF SIDE ---------- */
 
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
   const p = req.body || {};
   const isPrintedQr = p.channel === 'print';
   const recipient = String(p.recipient || '').trim();
@@ -41,7 +42,7 @@ router.post('/', requireAuth, async (req, res) => {
       (!isPrintedQr && !recipient) || !p.reportRef || !p.patientId || !p.visitId) {
     return res.status(400).json({ error: 'valid channel, reportRef, patientId, and visitId required; recipient is required except for print QR links' });
   }
-  const patient = await db.prepare('SELECT id FROM patients WHERE id = ?').get(p.patientId);
+  const patient = await db.prepare('SELECT id, mobile, email FROM patients WHERE id = ?').get(p.patientId);
   const encounter = await db.prepare(
     'SELECT visit_id FROM encounters WHERE visit_id = ? AND patient_id = ?'
   ).get(p.visitId, p.patientId);
@@ -60,10 +61,25 @@ router.post('/', requireAuth, async (req, res) => {
   dayStart.setHours(0, 0, 0, 0);
   // Quota is per (report, channel, user). Sending the same report via email
   // and then WhatsApp does not burn the same daily allowance.
+  // Recipient must match the contact on file, or carry an explicit
+  // override reason (audited) — prevents exfiltration to a personal number.
+  if (!isPrintedQr && patient) {
+    const norm = v => String(v || '').replace(/[^0-9a-z@.]/gi, '').toLowerCase();
+    const onFile = [patient.mobile, patient.email].map(norm).filter(Boolean);
+    const matches = onFile.some(v => v && (norm(recipient).endsWith(v.slice(-9)) || norm(recipient) === v));
+    if (!matches && req.user.role !== 'admin' &&
+        String(p.recipientOverrideReason || '').trim().length < 10) {
+      return res.status(403).json({
+        error: 'recipient_not_on_file',
+        message: 'Recipient does not match the patient contact on file. ' +
+          'Provide recipientOverrideReason (10+ characters) to send elsewhere.'
+      });
+    }
+  }
   const sentToday = Number((await db.prepare(
     'SELECT COUNT(*) AS count FROM deliveries ' +
-    'WHERE report_ref=? AND channel=? AND created_at>=? AND created_by=?'
-  ).get(p.reportRef, p.channel, dayStart.toISOString(), req.user.name)).count);
+    'WHERE patient_id=? AND visit_id=? AND channel=? AND created_at>=? AND created_by=?'
+  ).get(p.patientId, p.visitId, p.channel, dayStart.toISOString(), req.user.name)).count);
   if (sentToday >= 3) {
     return res.status(429).json({
       error: 'daily_report_send_limit',
@@ -73,7 +89,15 @@ router.post('/', requireAuth, async (req, res) => {
   const now = new Date();
   const expires = new Date(now.getTime() + ttl * 3600 * 1000);
 
-  const id = 'DLV-' + Date.now().toString(36).toUpperCase() + '-' + uuid().slice(0, 6).toUpperCase();
+  const snapshotOrders = await db.prepare(
+    "SELECT id FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
+    "AND (result_status='Validated' OR status='Validated')"
+  ).all(p.patientId, p.visitId);
+  // Reissue revokes earlier live links for the same visit+channel.
+  await db.prepare(
+    'UPDATE deliveries SET revoked=1 WHERE patient_id=? AND visit_id=? AND channel=? AND revoked=0'
+  ).run(p.patientId, p.visitId, p.channel);
+  const id = 'DLV-' + crypto.randomBytes(16).toString('hex').toUpperCase(); // 128-bit unguessable link id
   const pin = makePin();
 
   await db.prepare(`
@@ -83,9 +107,9 @@ router.post('/', requireAuth, async (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)
   `).run(
     id, p.reportRef, p.patientId, p.visitId, p.channel, isPrintedQr ? 'Printed report QR' : recipient,
-    p.recipientName || '', ttl, hashPin(pin), isPrintedQr ? 0 : 1,
+    p.recipientName || '', ttl, hashPin(pin), isPrintedQr ? 10 : 1,  // QR: max 10 opens; messaging: single open
     now.toISOString(), expires.toISOString(), req.user.name,
-    JSON.stringify([]), JSON.stringify({ note: p.note || '' })
+    JSON.stringify([]), JSON.stringify({ note: p.note || '', orderIds: snapshotOrders.map(o => o.id), recipientOverrideReason: String(p.recipientOverrideReason || '').slice(0, 300) })
   );
 
   await writeAudit(req, isPrintedQr ? 'report.qr_link_created' : 'report.delivery_link_created', {
@@ -109,11 +133,11 @@ router.post('/', requireAuth, async (req, res) => {
     reportRef: p.reportRef,
     patientId: p.patientId,
     visitId: p.visitId,
-    downloadLimit: isPrintedQr ? 0 : 1
+    downloadLimit: isPrintedQr ? 10 : 1
   });
 });
 
-router.get('/patient/:patientId', requireAuth, async (req, res) => {
+router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM deliveries WHERE patient_id = ? ORDER BY created_at DESC')
     .all(req.params.patientId);
   res.json(rows.map(r => ({
@@ -133,7 +157,7 @@ router.get('/patient/:patientId', requireAuth, async (req, res) => {
   })));
 });
 
-router.post('/:id/revoke', requireAuth, async (req, res) => {
+router.post('/:id/revoke', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
   await db.prepare('UPDATE deliveries SET revoked=1 WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'report.link_revoked', { entity: 'delivery', entityId: req.params.id, note: req.body.reason || 'Revoked' });
   res.json({ ok: true });
@@ -142,33 +166,30 @@ router.post('/:id/revoke', requireAuth, async (req, res) => {
 /* ---------- PUBLIC VIEWER SIDE (no auth) ---------- */
 
 /** GET /api/deliveries/public/:id  — returns metadata (not PIN) */
-router.get('/public/:id', async (req, res) => {
-  const d = await db.prepare(
-    `SELECT * FROM deliveries WHERE id = ?${db.postgres ? ' FOR UPDATE' : ''}`
-  ).get(req.params.id);
+router.get('/public/:id', publicVerifyLimiter, async (req, res) => {
+  const d = await db.prepare('SELECT * FROM deliveries WHERE id = ?').get(req.params.id);
   if (!d) return res.status(404).json({ error: 'not_found' });
   if (d.revoked) return res.status(403).json({ error: 'revoked' });
   if (new Date(d.expires_at).getTime() < Date.now()) return res.status(410).json({ error: 'expired' });
   if (downloadLimitReached(d)) return res.status(410).json({ error: 'limit' });
-  res.json({
-    id: d.id,
-    reportRef: d.report_ref,
-    channel: d.channel,
-    recipientName: d.recipient_name,
-    expiresAt: d.expires_at
-  });
+  // Pre-PIN metadata is deliberately minimal: no patient/recipient names.
+  res.json({ id: d.id, expiresAt: d.expires_at });
 });
 
 /** POST /api/deliveries/public/:id/verify  — { pin } → returns report data if OK */
 router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
   await db.exec('BEGIN IMMEDIATE');
   try {
-    const d = await db.prepare('SELECT * FROM deliveries WHERE id = ?').get(req.params.id);
+    const d = await db.prepare(`SELECT * FROM deliveries WHERE id = ?${db.postgres ? ' FOR UPDATE' : ''}`).get(req.params.id);
     if (!d) { await db.exec('ROLLBACK'); return res.status(404).json({ error: 'not_found' }); }
     if (d.revoked) { await db.exec('ROLLBACK'); return res.status(403).json({ error: 'revoked' }); }
     if (new Date(d.expires_at).getTime() < Date.now()) { await db.exec('ROLLBACK'); return res.status(410).json({ error: 'expired' }); }
     if (downloadLimitReached(d)) { await db.exec('ROLLBACK'); return res.status(410).json({ error: 'limit' }); }
-       // Stored PIN is a bcrypt hash. bcrypt.compareSync handles both.
+    if (d.locked_until && Date.parse(d.locked_until) > Date.now()) {
+      await db.exec('ROLLBACK');
+      return res.status(429).json({ error: 'too_many_attempts', message: 'Too many incorrect PIN attempts. Try again later.' });
+    }
+    // Stored PIN is a bcrypt hash. bcrypt.compareSync handles both.
     // Transitional path: legacy rows still hold plaintext — if the input
     // matches a plaintext stored PIN, migrate that row to a hash immediately
     // so the next verify uses the secure path.
@@ -179,19 +200,18 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
     if (looksHashed) {
       pinOk = bcrypt.compareSync(submittedPin, storedPin);
     } else {
-      // Legacy plaintext row — compare directly, then migrate to hash.
-      pinOk = (submittedPin === storedPin);
-      if (pinOk) {
-        try {
-          await db.prepare('UPDATE deliveries SET pin = ? WHERE id = ?')
-            .run(bcrypt.hashSync(storedPin, 10), d.id);
-        } catch (e) {
-          console.warn('[deliveries] could not migrate legacy plaintext PIN:', e.message);
-        }
-      }
+      // v8 fail-closed: legacy plaintext PIN rows are never accepted
+      // (empty stored PIN can never match). Staff must reissue the link.
+      pinOk = false;
     }
     if (!pinOk) {
-      await db.exec('ROLLBACK');
+      const attempts = (Number(d.failed_attempts) || 0) + 1;
+      const lock = attempts >= 10 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+      await db.prepare('UPDATE deliveries SET failed_attempts = ?, locked_until = ? WHERE id = ?')
+        .run(attempts, lock, d.id);
+      await db.exec('COMMIT');
+      await writeAudit({ user: { name: 'Public link', role: 'public' }, ip: req.ip },
+        'report.pin_failed', { entity: 'delivery', entityId: d.id, patientId: d.patient_id, visitId: d.visit_id, note: 'Incorrect PIN attempt ' + attempts });
       return res.status(401).json({ error: 'wrong_pin' });
     }
 
@@ -214,13 +234,20 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
         console.error('[deliveries] facility settings could not be parsed:', error);
       }
     }
-    const orders = await db.prepare(
+    let orders = await db.prepare(
       "SELECT * FROM orders WHERE patient_id = ? AND encounter_id = ? AND type='Laboratory' " +
       "AND (result_status='Validated' OR status='Validated')"
     ).all(d.patient_id, d.visit_id);
+    // Snapshot: only orders validated when the link was created.
+    try {
+      const meta = d.meta_json ? JSON.parse(d.meta_json) : {};
+      if (Array.isArray(meta.orderIds) && meta.orderIds.length) {
+        orders = orders.filter(o => meta.orderIds.includes(o.id));
+      }
+    } catch (e) {}
     const openLog = d.open_log_json ? JSON.parse(d.open_log_json) : [];
     openLog.push({ at: new Date().toISOString(), ua: (req.headers['user-agent'] || '').slice(0, 140) });
-    await db.prepare('UPDATE deliveries SET opened=1, downloads=downloads+1, open_log_json=? WHERE id = ?')
+    await db.prepare('UPDATE deliveries SET opened=1, downloads=downloads+1, failed_attempts=0, locked_until=NULL, open_log_json=? WHERE id = ?')
       .run(JSON.stringify(openLog), d.id);
     await db.exec('COMMIT');
     return res.json({
@@ -244,7 +271,8 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
           reportValidityNote: facilitySettings.reportValidityNote || ''
         },
         patient: { id: patient.id, fullName: patient.full_name, dob: patient.dob, sex: patient.sex },
-        encounter: { visitId: enc.visit_id, date: enc.date, consultant: enc.consultant },
+        encounter: { visitId: enc.visit_id, date: enc.date,
+          consultant: enc.consultant || (() => { try { const d = JSON.parse(enc.data_json || '{}'); return d.referringDoctorName || d.referringDoctor || ''; } catch (e) { return ''; } })() },
         orders: orders.map(o => {
           const data = JSON.parse(o.data_json || '{}');
           return {

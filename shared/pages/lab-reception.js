@@ -1,0 +1,1606 @@
+/* Extracted verbatim from lab-reception.html inline <script> (v2, 2026-12-23).
+   Loaded as a classic script at the same position, so execution order
+   and global scope are unchanged. */
+
+        /* =========================================================
+           GLOBAL VARIABLES
+        ========================================================= */
+
+        let visits = [];
+        let selectedVisitIndex = null;
+
+        let specimenCounter =
+            Number(localStorage.getItem("hms_specimen_counter") || "100");
+
+        /* =========================================================
+           TEST → SPECIMEN MAPPING
+        ========================================================= */
+
+        var testSpecimenMap = {
+            "Full Blood Count": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "FBC": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Full Blood Count (FBC)": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "U&E": { specimen: "Serum", container: "Plain Tube" },
+            "LFT": { specimen: "Serum", container: "Plain Tube" },
+            "Liver Function Test": { specimen: "Serum", container: "Plain Tube" },
+            "LIVER FUNCTION TEST": { specimen: "Serum", container: "Plain Tube" },
+            "Liver Function Panel": { specimen: "Serum", container: "Plain Tube" },
+            "CRP": { specimen: "Serum", container: "Plain Tube" },
+            "Malaria RDT": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Malaria Panel": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Malaria Microscopy": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Malaria Profiel": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Blood Film": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Lipid Profile": { specimen: "Serum", container: "Plain Tube" },
+            "Fasting Blood Glucose": { specimen: "Plasma", container: "Fluoride Oxalate Tube" },
+            "PT": { specimen: "Citrated Blood", container: "Citrate Tube" },
+            "APTT": { specimen: "Citrated Blood", container: "Citrate Tube" },
+            "HbA1c": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "HIV 1/2": { specimen: "Serum", container: "Plain Tube" },
+            "HIV Screening": { specimen: "Serum", container: "Plain Tube" },
+            "HIV 1/2 Ag/Ab": { specimen: "Serum", container: "Plain Tube" },
+            "HBsAg": { specimen: "Serum", container: "Plain Tube" },
+            "HCV": { specimen: "Serum", container: "Plain Tube" },
+            "Syphilis": { specimen: "Serum", container: "Plain Tube" },
+            "Hepatitis B Panel": { specimen: "Serum", container: "Plain Tube" },
+            "Retroviral screening": { specimen: "Serum", container: "Plain Tube" },
+            "HIV": { specimen: "Serum", container: "Plain Tube" },
+            "Malaria": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Retro": { specimen: "Serum", container: "Plain Tube" },
+            "Urinalysis": { specimen: "Urine", container: "Sterile Universal Container" },
+            "Stool R/E": { specimen: "Stool", container: "Sterile Universal Container" },
+            "Stool MCS": { specimen: "Stool", container: "Sterile Universal Container" },
+            "Sputum MCS": { specimen: "Sputum", container: "Sterile Universal Container" },
+            "H. pylori": { specimen: "Stool", container: "Sterile Universal Container" },
+            "Chlamydia": { specimen: "Swab", container: "Swab Transport Medium" },
+            "Gonorrhoea": { specimen: "Swab", container: "Swab Transport Medium" },
+            "Widal Test": { specimen: "Serum", container: "Plain Tube" },
+            "Renal Function Test": { specimen: "Serum", container: "Plain Tube" },
+            "G6PD (Qualitative)": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Hemoglobin Electrophoresis": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "ABO Group": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "hCG": { specimen: "Urine", container: "Sterile Universal Container" },
+            "esr": { specimen: "Whole Blood", container: "EDTA Tube" },
+            "Lipase": { specimen: "Serum", container: "Plain Tube" },
+            "Magnesium": { specimen: "Serum", container: "Plain Tube" },
+            "klebsiella": { specimen: "Stool", container: "Sterile Universal Container" }
+        };
+
+        /* =========================================================
+           SPECIMEN HELPERS
+        ========================================================= */
+
+        function getTestSpecimenInfo(testName) {
+            var mapping = testSpecimenMap[testName];
+            if (mapping) return mapping;
+            var lowerName = String(testName || "").toLowerCase();
+            for (var key in testSpecimenMap) {
+                if (key.toLowerCase() === lowerName) return testSpecimenMap[key];
+            }
+            return { specimen: "Unknown", container: "" };
+        }
+
+
+
+        var DEFAULT_CONTAINERS = [
+            "EDTA Tube", "SST Tube", "Plain Tube", "Citrate Tube", "Heparin Tube",
+            "Fluoride Oxalate Tube", "Sterile Container", "Stool Container", "Urine Container",
+            "Swab Transport Medium", "Blood Culture Bottle", "Other"
+        ];
+        function loadContainers() {
+            var saved = [];
+            try { saved = JSON.parse(localStorage.getItem("labcore_containers") || "[]"); } catch (e) { saved = []; }
+            var all = DEFAULT_CONTAINERS.slice();
+            (saved || []).forEach(function (t) { if (t && all.indexOf(t) < 0) all.push(t); });
+            return all;
+        }
+        function rememberContainer(name) {
+            name = String(name || "").trim();
+            if (!name) return;
+            var saved = [];
+            try { saved = JSON.parse(localStorage.getItem("labcore_containers") || "[]"); } catch (e) { saved = []; }
+            if (saved.indexOf(name) < 0 && DEFAULT_CONTAINERS.indexOf(name) < 0) {
+                saved.push(name);
+                localStorage.setItem("labcore_containers", JSON.stringify(saved));
+            }
+        }
+        function searchContainers(input) {
+            var list = input.parentNode.querySelector(".container-type-list");
+            if (!list) return;
+            var q = input.value.trim().toLowerCase();
+            var types = loadContainers().filter(function (t) { return !q || t.toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
+            if (!types.length) { list.style.display = "none"; return; }
+            list.innerHTML = types.map(function (t) {
+                return '<div style="padding:6px 10px;cursor:pointer" onmousedown="pickContainer(this, \'' + t.replace(/'/g, "") + '\')">' + t + '</div>';
+            }).join("");
+            list.style.display = "block";
+        }
+        function pickContainer(el, name) {
+            var input = el.parentNode.parentNode.querySelector(".group-container");
+            if (input) input.value = name;
+            el.parentNode.style.display = "none";
+        }
+
+        var DEFAULT_SPECIMEN_TYPES = ["Whole Blood","Serum","Plasma","Citrated Blood","Urine","Stool","Swab","Sputum","Unknown","Other"];
+        function loadSpecimenTypes() {
+            var saved = [];
+            try { saved = JSON.parse(localStorage.getItem("labcore_specimen_types") || "[]"); } catch (e) { saved = []; }
+            var all = DEFAULT_SPECIMEN_TYPES.slice();
+            (saved || []).forEach(function (t) {
+                if (t && all.indexOf(t) < 0) all.push(t);
+            });
+            return all;
+        }
+        function rememberSpecimenType(name) {
+            name = String(name || "").trim();
+            if (!name) return;
+            var saved = [];
+            try { saved = JSON.parse(localStorage.getItem("labcore_specimen_types") || "[]"); } catch (e) { saved = []; }
+            if (saved.indexOf(name) < 0 && DEFAULT_SPECIMEN_TYPES.indexOf(name) < 0) {
+                saved.push(name);
+                localStorage.setItem("labcore_specimen_types", JSON.stringify(saved));
+            }
+        }
+        function searchSpecimenTypes(input) {
+            var list = input.parentNode.querySelector(".specimen-type-list");
+            if (!list) return;
+            var q = input.value.trim().toLowerCase();
+            var types = loadSpecimenTypes().filter(function (t) {
+                return !q || t.toLowerCase().indexOf(q) >= 0;
+            }).slice(0, 8);
+            if (!types.length) { list.style.display = "none"; return; }
+            list.innerHTML = types.map(function (t) {
+                return '<div style="padding:6px 10px;cursor:pointer" onmousedown="pickSpecimenType(this, \'' + t.replace(/'/g, "") + '\')">' + t + '</div>';
+            }).join("");
+            list.style.display = "block";
+        }
+        function pickSpecimenType(el, name) {
+            var input = el.parentNode.parentNode.querySelector(".group-specimen-type");
+            if (input) input.value = name;
+            el.parentNode.style.display = "none";
+        }
+
+        function normalizeSpecimen(specimen) {
+            var value = String(specimen || "").toLowerCase();
+            if (value.includes("edta") || value.includes("whole blood")) return "Whole Blood";
+            if (value.includes("citrate") || value.includes("citrated")) return "Citrated Blood";
+            if (value.includes("serum")) return "Serum";
+            if (value.includes("plasma")) return "Plasma";
+            if (value.includes("urine")) return "Urine";
+            if (value.includes("stool")) return "Stool";
+            if (value.includes("swab")) return "Swab";
+            if (value.includes("sputum")) return "Sputum";
+            if (value.includes("unknown")) return "Unknown";
+            return specimen || "Unknown";
+        }
+
+        function specimenDefaultContainer(specimen) {
+            var norm = normalizeSpecimen(specimen);
+            if (norm === "Whole Blood") return "EDTA Tube";
+            if (norm === "Citrated Blood") return "Citrate Tube";
+            if (norm === "Serum") return "SST Tube";
+            if (norm === "Plasma") return "Heparin Tube";
+            if (norm === "Urine") return "Urine Container";
+            if (norm === "Stool") return "Stool Container";
+            if (norm === "Sputum" || norm === "Swab") return "Sterile Container";
+            return "Plain Tube";
+        }
+
+        /* =========================================================
+           LOAD VISITS
+        ========================================================= */
+
+        function loadVisitsFromStorage() {
+            var patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+            var list = [];
+
+            patients.forEach(function (patient) {
+                if (!patient.encounters || patient.encounters.length === 0) return;
+
+                patient.encounters.forEach(function (enc) {
+                    if (!enc.orders || enc.orders.length === 0) return;
+
+                    var labOrders = enc.orders.filter(function (o) {
+                        var type = String(o.type || "").toLowerCase().trim();
+                        return (type === "laboratory" || type === "lab");
+                    });
+                    if (labOrders.length === 0) return;
+
+                    var tests = labOrders.map(function (o) {
+                        var rawStatus = String(o.status || "Pending").trim();
+                        var status = normalizeOrderStatus(rawStatus);
+                        var testName = o.item || o.test || o.name || "Unknown Test";
+                        var specInfo = getTestSpecimenInfo(testName);
+
+                        return {
+                            name: testName,
+                            requestDate: enc.date || (enc.createdAt || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
+                            status: status,
+                            specimenId: o.specimenId || null,
+                            specimenType: o.specimenType || specInfo.specimen || null,
+                            specimenReceivedDate: o.specimenReceivedDate || null,
+                            specimenReceivedTime: o.specimenReceivedTime || null,
+                            container: o.container || specInfo.container || null,
+                            specimenCondition: o.specimenCondition || null,
+                            receivedFrom: o.receivedFrom || null,
+                            receivedBy: o.receivedBy || null,
+                            remarks: o.remarks || "",
+                            orderIndex: enc.orders.indexOf(o)
+                        };
+                    });
+
+                    list.push({
+                        visitId: enc.visitId || enc.id || "Unknown",
+                        patientId: patient.id || patient.patientId || "Unknown",
+                        name: patient.fullName || patient.name || "Unknown Patient",
+                        age: ageFromDob(patient.dob || patient.dateOfBirth),
+                        gender: patient.sex || patient.gender || "",
+                        doctor: enc.referringDoctorName || enc.referringDoctor || enc.requestingDoctor || enc.consultant || enc.doctor || enc.physician || "—",
+                        priority: enc.priority || labOrders[0].priority || "Normal",
+                        requestDate: enc.date || (enc.createdAt || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
+                        tests: tests,
+                        patientIdForStorage: patient.id || patient.patientId,
+                        encounterIdForStorage: enc.visitId || enc.id
+                    });
+                });
+            });
+
+            list.sort(function (a, b) {
+                return (b.requestDate || "").localeCompare(a.requestDate || "");
+            });
+            return list;
+        }
+
+        async function refreshPatientsFromServer() {
+            if (!window.lcApiGetPatients || !window.lcApiGetLabOrders ||
+                !window.lcGetToken || !window.lcGetToken()) return;
+            try {
+                var results = await Promise.all([
+                    window.lcApiGetPatients(),
+                    window.lcApiGetLabOrders(2000)
+                ]);
+                var serverPatients = results[0];
+                var serverOrders = results[1];
+                var ordersByEncounter = new Map();
+                serverOrders.forEach(function (order) {
+                    var key = String(order.patientId) + '|' + String(order.encounterId);
+                    if (!ordersByEncounter.has(key)) ordersByEncounter.set(key, []);
+                    ordersByEncounter.get(key).push(order);
+                });
+
+                serverPatients.forEach(function (patient) {
+                    (patient.encounters || []).forEach(function (encounter) {
+                        var key = String(patient.id) + '|' + String(encounter.visitId || encounter.id);
+                        var localNonLabOrders = (encounter.orders || []).filter(function (order) {
+                            var type = String(order.type || '').toLowerCase().trim();
+                            return type !== 'laboratory' && type !== 'lab';
+                        });
+                        encounter.orders = localNonLabOrders.concat(ordersByEncounter.get(key) || []);
+                    });
+                });
+
+                localStorage.setItem('hms_patients_v3', JSON.stringify(serverPatients));
+                visits = loadVisitsFromStorage();
+                renderTable();
+            } catch (error) {
+                console.error('[specimens] could not load shared patient orders:', error);
+                window.lcToast('Could not refresh lab requests from the server. Showing this browser’s saved records.', 'warning');
+            }
+        }
+
+        function normalizeOrderStatus(status) {
+            var value = String(status || "").trim().toLowerCase();
+            if (value === "pending" || value === "awaiting specimen" || value === "awaiting sample" || value === "sample pending") return "Awaiting Specimen";
+            if (value === "specimen received" || value === "sample received" || value === "received") return "Specimen Received";
+            if (value === "validated" || value === "completed") return "Completed";
+            if (value === "preliminary" || value === "awaiting validation" || value === "in progress") return "In Progress";
+            if (value === "verified") return "Verified";
+            return "Awaiting Specimen";
+        }
+
+        function ageFromDob(dob) {
+            if (!dob) return "—";
+            var b = new Date(dob);
+            var t = new Date();
+            if (isNaN(b.getTime())) return "—";
+            var a = t.getFullYear() - b.getFullYear();
+            var m = t.getMonth() - b.getMonth();
+            if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
+            return a + "y";
+        }
+
+        function formatDateDisplay(dateString) {
+            if (!dateString) return "N/A";
+            var d = new Date(dateString + "T00:00:00");
+            if (isNaN(d.getTime())) return dateString;
+            var day = d.getDate();
+            var month = d.toLocaleString("en-US", { month: "long" });
+            var year = d.getFullYear();
+            var suffix = "th";
+            if (day % 10 === 1 && day !== 11) suffix = "st";
+            else if (day % 10 === 2 && day !== 12) suffix = "nd";
+            else if (day % 10 === 3 && day !== 13) suffix = "rd";
+            return day + suffix + " " + month + ", " + year;
+        }
+
+        function esc(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        document.getElementById("currentDate").textContent =
+            new Date().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
+
+        /* =========================================================
+           RENDER TABLE
+        ========================================================= */
+
+        function renderTable() {
+            visits = loadVisitsFromStorage();
+
+            var searchInput = document.getElementById("searchInput");
+            var q = (searchInput.value || "").toLowerCase().trim();
+            var data = visits;
+
+            if (q) {
+                if (typeof Fuse !== 'undefined') {
+                    try {
+                        const fuse = new Fuse(visits, {
+                            keys: ['name', 'patientId', 'visitId', 'doctor'],
+                            threshold: 0.4
+                        });
+                        data = fuse.search(q).map(r => r.item);
+                    } catch (e) {
+                        data = visits.filter(function (v) {
+                            return (v.name || '').toLowerCase().includes(q) ||
+                                (v.patientId || '').toLowerCase().includes(q) ||
+                                (v.visitId || '').toLowerCase().includes(q) ||
+                                (v.doctor || '').toLowerCase().includes(q);
+                        });
+                    }
+                } else {
+                    data = visits.filter(function (v) {
+                        return (v.name || '').toLowerCase().includes(q) ||
+                            (v.patientId || '').toLowerCase().includes(q) ||
+                            (v.visitId || '').toLowerCase().includes(q) ||
+                            (v.doctor || '').toLowerCase().includes(q);
+                    });
+                }
+            }
+
+            var table = document.getElementById("patientTable");
+            table.innerHTML = "";
+
+            var totalLabOrders = 0;
+            visits.forEach(function (v) { totalLabOrders += (v.tests || []).length; });
+
+            document.getElementById("debugInfo").textContent =
+                "Patients: " + visits.length + " visits | Total lab orders: " + totalLabOrders + " | Showing: " + data.length + " (fuzzy search active)";
+
+            if (data.length === 0) {
+                table.innerHTML = '<tr><td colspan="11"><div class="empty">No laboratory requests found. Orders from Consultation will appear here automatically.</div></td></tr>';
+                updateSummary([]);
+                return;
+            }
+
+                       data.forEach(function (visit) {
+                var originalIndex = visits.indexOf(visit);
+                var row = document.createElement("tr");
+                row.setAttribute("data-visit-idx", originalIndex);
+                row.setAttribute("data-visit-idx", originalIndex);
+
+                // Count DISTINCT specimen IDs on this visit and show them all
+                var distinctSpecimenIds = [];
+                (visit.tests || []).forEach(function (t) {
+                    if (t.specimenId && distinctSpecimenIds.indexOf(t.specimenId) === -1) {
+                        distinctSpecimenIds.push(t.specimenId);
+                    }
+                });
+
+                var specimenIdDisplay;
+                if (distinctSpecimenIds.length === 0) {
+                    specimenIdDisplay = '<span style="color:#8A869C">—</span>';
+                } else if (distinctSpecimenIds.length === 1) {
+                    specimenIdDisplay = '<span class="visit-id">' + esc(distinctSpecimenIds[0]) + '</span>';
+                } else {
+                    specimenIdDisplay =
+                        '<span class="visit-id">' + esc(distinctSpecimenIds[0]) + '</span>' +
+                        '<div style="font-size:10px;color:#8A869C;margin-top:2px" title="' +
+                            esc(distinctSpecimenIds.slice(1).join(', ')) + '">+' +
+                            (distinctSpecimenIds.length - 1) + ' more</div>';
+                }
+
+                var visibleTests = visit.tests.slice(0, 4);
+                var remaining = visit.tests.length - visibleTests.length;
+
+                var testsHTML = "";
+                visibleTests.forEach(function (test) {
+                    var isReceived = test.status === "Specimen Received" || test.status === "In Progress" || test.status === "Completed" || test.status === "Verified";
+                    testsHTML += '<span class="test-tag ' + (isReceived ? "received" : "") + '">' + esc(test.name) + '</span>';
+                });
+                if (remaining > 0) testsHTML += '<span class="more-tests">+' + remaining + ' more</span>';
+
+                var priorityClass = "priority-normal";
+                if (String(visit.priority).toLowerCase() === "urgent") priorityClass = "priority-urgent";
+                if (String(visit.priority).toLowerCase() === "stat") priorityClass = "priority-stat";
+
+                var hasAwaiting = visit.tests.some(function (t) { return t.status === "Awaiting Specimen"; });
+                var registerBtnClass = hasAwaiting ? "register-btn has-awaiting" : "register-btn";
+                var registerLabel = hasAwaiting ? '📥 Register' : '👁 View';
+                var registerTitle = hasAwaiting
+                    ? 'Register awaiting specimens for this visit'
+                    : 'All specimens already received — view details';
+
+                row.innerHTML =
+                    '<td>' + specimenIdDisplay + '</td>' +
+                    '<td><span class="lc-pid">' + esc(visit.patientId) + '</span></td>' +
+                    '<td><div class="patient-name">' + esc(visit.name) + '</div></td>' +
+                    '<td><span class="age">' + esc(visit.age) + '</span></td>' +
+                    '<td>' + esc(visit.gender) + '</td>' +
+                    '<td>' + esc(visit.doctor) + '</td>' +
+                    '<td><span class="priority ' + priorityClass + '">' + esc(visit.priority) + '</span></td>' +
+                    '<td><div class="tests">' + testsHTML + '</div></td>' +
+                    '<td>' + getOverallStatus(visit.tests) + '</td>' +
+                    '<td><div class="actions">' +
+                    '<button class="action-btn ' + registerBtnClass + '" title="' + esc(registerTitle) + '" onclick="openRegister(' + originalIndex + ')">' + registerLabel + '</button>' +
+                    '<button class="action-btn" onclick="enterResults(' + originalIndex + ')">Enter Results</button>' +
+                    '<button class="action-btn" onclick="printLabelForVisit(' + originalIndex + ')" title="Print specimen label(s)">🏷️</button>' +
+                    '</div></td>';
+                ['','Specimen ID','Patient ID','Patient','Age','Gender','Doctor','Priority','Tests','Status','Action']
+                    .forEach(function (label, i) { if (row.cells[i]) row.cells[i].dataset.label = label; });
+
+                table.appendChild(row);
+            });
+
+            updateSummary(data);
+        }
+
+        function getOverallStatus(tests) {
+            if (!tests || tests.length === 0) return '<span class="status status-awaiting"><span class="status-dot"></span>Awaiting Specimen</span>';
+
+            var completed = tests.filter(function (t) { return t.status === "Completed" || t.status === "Verified"; }).length;
+            var received = tests.filter(function (t) { return t.status === "Specimen Received"; }).length;
+            var inProgress = tests.filter(function (t) { return t.status === "In Progress"; }).length;
+            var awaiting = tests.filter(function (t) { return t.status === "Awaiting Specimen"; }).length;
+
+            if (completed === tests.length) return '<span class="status status-completed"><span class="status-dot"></span>Completed</span>';
+            if (awaiting === 0 && (received > 0 || inProgress > 0)) return '<span class="status status-progress"><span class="status-dot"></span>In Progress</span>';
+            if (received > 0 || inProgress > 0) return '<span class="status status-progress"><span class="status-dot"></span>Partially Received</span>';
+            return '<span class="status status-awaiting"><span class="status-dot"></span>Awaiting Specimen</span>';
+        }
+
+        function updateSummary(data) {
+            var awaiting = 0, progress = 0, completed = 0;
+            data.forEach(function (visit) {
+                visit.tests.forEach(function (test) {
+                    if (test.status === "Awaiting Specimen") awaiting++;
+                    else if (test.status === "Specimen Received" || test.status === "In Progress") progress++;
+                    else if (test.status === "Completed" || test.status === "Verified") completed++;
+                });
+            });
+            document.getElementById("totalVisits").textContent = data.length;
+            document.getElementById("awaitingCount").textContent = awaiting;
+            document.getElementById("progressCount").textContent = progress;
+            document.getElementById("completedCount").textContent = completed;
+        }
+
+        async function refreshCriticalCount() {
+            try {
+                if (!window.lcApiGetCriticalAlerts) return;
+                var alerts = await window.lcApiGetCriticalAlerts();
+                if (!Array.isArray(alerts)) return;
+                var unacked = alerts.filter(function (a) {
+                    return a.status !== 'acknowledged';
+                });
+                var el = document.getElementById('criticalCount');
+                if (!el) return;
+                el.textContent = unacked.length;
+                if (unacked.length === 0) {
+                    el.style.color = '#2B7A4B';
+                } else {
+                    el.style.color = '#B3261E';
+                }
+            } catch (e) {
+                // silent — critical alerts are nice-to-have, not essential
+            }
+        }
+
+        /* =========================================================
+           SPECIMEN ID
+        ========================================================= */
+
+        function generateSpecimenId() {
+            specimenCounter++;
+            localStorage.setItem("hms_specimen_counter", String(specimenCounter));
+            var d = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+            var n = String(specimenCounter);
+            while (n.length < 4) n = "0" + n;
+            return "SP-" + d + "-" + n;
+        }
+
+        /* =========================================================
+           OPEN REGISTER
+        ========================================================= */
+
+        function openRegister(index) {
+            selectedVisitIndex = index;
+            var visit = visits[index];
+
+            if (!visit) {
+                window.lcToast("Visit not found. Please refresh.", "error");
+                return;
+            }
+
+            var modalBody = document.querySelector('#registerModal .modal-body');
+            if (modalBody) {
+                var loading = document.createElement('div');
+                loading.className = 'lc-loading-overlay';
+                loading.id = 'registerLoading';
+                loading.innerHTML = '<div class="lc-loading-spinner"></div><div class="lc-loading-text">Loading specimen data...</div>';
+                modalBody.style.position = 'relative';
+                modalBody.appendChild(loading);
+            }
+
+            setTimeout(function () {
+                try {
+                    document.getElementById("modalPatientName").textContent = visit.name;
+                    document.getElementById("modalPatientId").textContent = visit.patientId;
+                    document.getElementById("modalVisitId").textContent = visit.visitId;
+                    document.getElementById("modalAge").textContent = visit.age;
+                    document.getElementById("modalGender").textContent = visit.gender;
+                    document.getElementById("modalDoctor").textContent = visit.doctor;
+                    document.getElementById("modalRequestDate").textContent = formatDateDisplay(visit.requestDate);
+                    document.getElementById("modalSpecimenId").textContent = "Generated on registration";
+
+                    renderSpecimenGroups(visit);
+                    document.getElementById("registerModal").classList.add("active");
+                } catch (e) {
+                    console.error('Error opening register:', e);
+                    window.lcToast('Error loading specimen data', 'error');
+                } finally {
+                    var loadingEl = document.getElementById('registerLoading');
+                    if (loadingEl) loadingEl.remove();
+                }
+            }, 200);
+        }
+
+        /* =========================================================
+           RENDER SPECIMEN GROUPS
+        ========================================================= */
+
+        function renderSpecimenGroups(visit) {
+            var container = document.getElementById("modalSpecimenGroups");
+            container.innerHTML = "";
+
+            var awaitingTests = [];
+            var receivedTests = [];
+
+            visit.tests.forEach(function (test, index) {
+                if (test.status === "Awaiting Specimen") awaitingTests.push({ test: test, index: index });
+                else receivedTests.push({ test: test, index: index });
+            });
+
+            if (awaitingTests.length === 0 && receivedTests.length === 0) {
+                container.innerHTML = '<div class="empty">No investigations found for this request.</div>';
+                return;
+            }
+
+            var wrapper = document.createElement("div");
+            wrapper.className = "specimen-groups";
+
+            if (receivedTests.length > 0) {
+                var infoGroup = document.createElement("div");
+                infoGroup.className = "specimen-group";
+                infoGroup.style.borderColor = "#9bc4a8";
+                infoGroup.style.background = "#f6faf7";
+
+                var infoTestsHTML = receivedTests.map(function (item) {
+                    // Format the received timestamp (from the record, if present)
+                    var receivedAtDisplay = '';
+                    if (item.test.specimenReceivedDate) {
+                        var iso = item.test.specimenReceivedDate +
+                            'T' + (item.test.specimenReceivedTime || '00:00');
+                        var dt = new Date(iso);
+                        if (!isNaN(dt.getTime())) {
+                            receivedAtDisplay = dt.toLocaleString('en-GB', {
+                                day: '2-digit', month: 'short',
+                                hour: '2-digit', minute: '2-digit'
+                            });
+                        }
+                    }
+                    var receivedByDisplay = item.test.receivedBy || '';
+
+                    return '<div class="specimen-test-row disabled">' +
+                        '<div><input type="checkbox" disabled checked style="opacity:0.5;"></div>' +
+                        '<div>' +
+                            '<div class="specimen-test-name">' + esc(item.test.name) + '</div>' +
+                            '<div class="specimen-test-status received">' +
+                                esc(item.test.specimenId || "Specimen Received") +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="specimen-test-status received" style="font-size:10px;line-height:1.4">' +
+                            esc(item.test.status) +
+                            (receivedAtDisplay
+                                ? '<div style="font-size:9px;color:#5F5B75;font-weight:400">' +
+                                    esc(receivedAtDisplay) +
+                                  '</div>'
+                                : '') +
+                            (receivedByDisplay
+                                ? '<div style="font-size:9px;color:#5F5B75;font-weight:400">' +
+                                    'by ' + esc(receivedByDisplay) +
+                                  '</div>'
+                                : '') +
+                        '</div>' +
+                    '</div>';
+                }).join("");
+
+                infoGroup.innerHTML =
+                    '<div class="specimen-group-header" style="background:#e6f0e8;">' +
+                    '<div><div class="specimen-group-title">✓ Already Registered</div>' +
+                    '<div class="specimen-group-subtitle">These tests already have specimens registered</div></div>' +
+                    '<span class="specimen-group-badge" style="background:#9bc4a8;color:#1a4a2a;">' + receivedTests.length + ' registered</span>' +
+                    '</div>' +
+                    '<div class="specimen-tests">' + infoTestsHTML + '</div>';
+
+                wrapper.appendChild(infoGroup);
+            }
+
+            if (awaitingTests.length === 0) {
+                var emptyGroup = document.createElement("div");
+                emptyGroup.className = "specimen-group";
+                emptyGroup.innerHTML =
+                    '<div class="specimen-group-header"><div>' +
+                    '<div class="specimen-group-title">All specimens received</div>' +
+                    '<div class="specimen-group-subtitle">No tests are awaiting specimen collection</div>' +
+                    '</div></div>';
+                wrapper.appendChild(emptyGroup);
+                container.appendChild(wrapper);
+                return;
+            }
+
+            var groups = {};
+            awaitingTests.forEach(function (item) {
+                var specInfo = getTestSpecimenInfo(item.test.name);
+                var specimenType = normalizeSpecimen(specInfo.specimen || "Unknown");
+                var container = specInfo.container || specimenDefaultContainer(specimenType) || "Other tube";
+                if (!groups[container]) groups[container] = [];
+                groups[container].push({
+                    test: item.test,
+                    index: item.index,
+                    container: container,
+                    specimenType: specimenType
+                });
+            });
+
+            var now = new Date();
+            var dateValue = now.toISOString().slice(0, 10);
+            var timeValue = now.toTimeString().slice(0, 5);
+
+            Object.keys(groups).forEach(function (specimenType) {
+                var items = groups[specimenType];
+                var defaultContainer = items[0].container || specimenDefaultContainer(specimenType);
+                var specimenId = generateSpecimenId();
+
+                var group = document.createElement("div");
+                group.className = "specimen-group";
+                group.dataset.specimenType = specimenType;
+                group.dataset.specimenId = specimenId;
+
+                group.innerHTML =
+                    '<div class="specimen-group-header">' +
+                    '<div>' +
+                    '<div class="specimen-group-title">' + esc(specimenType) +
+                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">' + esc(specimenId) + '</span></div>' +
+                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen</div>' +
+                    '</div>' +
+                    '<span class="specimen-group-badge">ONE SPECIMEN ID</span>' +
+                    '</div>' +
+
+                    '<div class="specimen-tests">' +
+                    items.map(function (item) {
+                        return '<div class="specimen-test-row">' +
+                            '<div><input type="checkbox" class="specimen-test-checkbox" data-test-index="' + item.index + '" checked></div>' +
+                            '<div><div class="specimen-test-name">' + esc(item.test.name) + '</div></div>' +
+                            '<div class="specimen-test-status awaiting">Awaiting Specimen</div>' +
+                            '</div>';
+                    }).join("") +
+                    '</div>' +
+
+                    '<div class="specimen-receipt">' +
+                    '<div class="receipt-heading">' +
+                    '<strong>Specimen Receipt Details</strong>' +
+                    '<span class="receipt-note">These details apply to this ' + esc(specimenType) + ' specimen.</span>' +
+                    '</div>' +
+                    '<div class="receipt-form-grid">' +
+                    '<div class="form-group"><label>SPECIMEN RECEIVED DATE <span class="required-mark">*</span></label>' +
+                    '<input type="date" class="group-received-date" value="' + dateValue + '"></div>' +
+                    '<div class="form-group"><label>SPECIMEN RECEIVED TIME <span class="required-mark">*</span></label>' +
+                    '<input type="time" class="group-received-time" value="' + timeValue + '"></div>' +
+                    '<div class="form-group" style="position:relative"><label>SPECIMEN TYPE <span class="required-mark">*</span></label>' +
+                    '<input type="text" class="group-specimen-type" value="' + esc(specimenType) + '" placeholder="Type specimen type…" autocomplete="off" oninput="searchSpecimenTypes(this)">' +
+                    '<div class="specimen-type-list autocomplete-list" style="display:none;position:absolute;z-index:20;background:#fff;border:1px solid #ddd;width:100%;max-height:160px;overflow:auto"></div></div>' +
+                    '<div class="form-group" style="position:relative"><label>CONTAINER <span class="required-mark">*</span></label>' +
+                    '<input type="text" class="group-container" value="' + esc(defaultContainer || "") + '" placeholder="Type container…" autocomplete="off" oninput="searchContainers(this)">' +
+                    '<div class="container-type-list autocomplete-list" style="display:none;position:absolute;z-index:20;background:#fff;border:1px solid #ddd;width:100%;max-height:160px;overflow:auto"></div></div>' +
+                    '<div class="form-group"><label>SPECIMEN CONDITION</label>' +
+                    '<select class="group-condition">' +
+                    '<option>Acceptable</option><option>Hemolyzed</option><option>Clotted</option>' +
+                    '<option>Insufficient</option><option>Leaking</option><option>Mislabelled</option>' +
+                    '<option>Wrong container</option><option>Other</option>' +
+                    '</select></div>' +
+                    '<div class="form-group"><label>RECEIVED BY</label>' +
+                    '<input type="text" class="group-received-by" value="' + esc((window.lcCurrentUserName && window.lcCurrentUserName()) || 'Lab Scientist') + '" readonly></div>' +
+                    '<div class="form-group"><label>RECEIVED FROM</label>' +
+                    '<select class="group-received-from">' +
+                    '<option>Patient</option><option>Ward</option><option>OPD</option>' +
+                    '<option>Emergency</option><option>Other</option>' +
+                    '</select></div>' +
+                    '<div class="form-group"><label>REMARKS</label>' +
+                    '<input type="text" class="group-remarks" placeholder="Optional specimen remarks"></div>' +
+                    '</div>' +
+                    '</div>';
+
+                wrapper.appendChild(group);
+            });
+
+            container.appendChild(wrapper);
+        }
+
+        /* =========================================================
+           SAVE SPECIMENS
+        ========================================================= */
+
+        async function saveSpecimens() {
+            if (selectedVisitIndex === null) {
+                window.lcToast("No visit selected.", "error");
+                return;
+            }
+
+            var visit = visits[selectedVisitIndex];
+            if (!visit) {
+                window.lcToast("Visit not found.", "error");
+                return;
+            }
+            // Ask the server (it applies Settings -> Payment rules, overrides and exceptions).
+            try {
+                if (window.lcApiFetch && window.lcGetToken && window.lcGetToken()) {
+                    var payRes = await window.lcApiFetch('/billing/visits/payment-status', {
+                        method: 'POST', body: JSON.stringify({ visitIds: [visit.encounterIdForStorage || visit.visitId] })
+                    });
+                    var payState = payRes && payRes[visit.encounterIdForStorage || visit.visitId];
+                    if (payState && payState.ok === false) {
+                        window.lcToast((payState.balance > 0
+                            ? "Bill not fully paid (balance " + Number(payState.balance).toFixed(2) + ")."
+                            : "No bill has been raised for this visit.") +
+                            " Specimen cannot be registered until reception raises and collects the bill, or an administrator allows work.", "warning");
+                        return;
+                    }
+                }
+            } catch (payErr) { /* the server checks again on save */ }
+
+            var modalBody = document.querySelector('#registerModal .modal-body');
+            if (modalBody) {
+                var loading = document.createElement('div');
+                loading.className = 'lc-loading-overlay';
+                loading.id = 'registerLoading';
+                loading.innerHTML = '<div class="lc-loading-spinner"></div><div class="lc-loading-text">Loading specimen data...</div>';
+                modalBody.style.position = 'relative';
+                modalBody.appendChild(loading);
+            }
+
+            setTimeout(function () {
+                try {
+                    document.getElementById("modalPatientName").textContent = visit.name;
+                    document.getElementById("modalPatientId").textContent = visit.patientId;
+                    document.getElementById("modalVisitId").textContent = visit.visitId;
+                    document.getElementById("modalAge").textContent = visit.age;
+                    document.getElementById("modalGender").textContent = visit.gender;
+                    document.getElementById("modalDoctor").textContent = visit.doctor;
+                    document.getElementById("modalRequestDate").textContent = formatDateDisplay(visit.requestDate);
+                    document.getElementById("modalSpecimenId").textContent = "Generated on registration";
+
+                    renderSpecimenGroups(visit);
+                    document.getElementById("registerModal").classList.add("active");
+                } catch (e) {
+                    console.error('Error opening register:', e);
+                    window.lcToast('Error loading specimen data', 'error');
+                } finally {
+                    var loadingEl = document.getElementById('registerLoading');
+                    if (loadingEl) loadingEl.remove();
+                }
+            }, 200);
+        }
+
+        /* =========================================================
+           RENDER SPECIMEN GROUPS
+        ========================================================= */
+
+        function renderSpecimenGroups(visit) {
+            var container = document.getElementById("modalSpecimenGroups");
+            container.innerHTML = "";
+
+            var awaitingTests = [];
+            var receivedTests = [];
+
+            visit.tests.forEach(function (test, index) {
+                if (test.status === "Awaiting Specimen") awaitingTests.push({ test: test, index: index });
+                else receivedTests.push({ test: test, index: index });
+            });
+
+            if (awaitingTests.length === 0 && receivedTests.length === 0) {
+                container.innerHTML = '<div class="empty">No investigations found for this request.</div>';
+                return;
+            }
+
+            var wrapper = document.createElement("div");
+            wrapper.className = "specimen-groups";
+
+            if (receivedTests.length > 0) {
+                var infoGroup = document.createElement("div");
+                infoGroup.className = "specimen-group";
+                infoGroup.style.borderColor = "#9bc4a8";
+                infoGroup.style.background = "#f6faf7";
+
+                var infoTestsHTML = receivedTests.map(function (item) {
+                    // Format the received timestamp (from the record, if present)
+                    var receivedAtDisplay = '';
+                    if (item.test.specimenReceivedDate) {
+                        var iso = item.test.specimenReceivedDate +
+                            'T' + (item.test.specimenReceivedTime || '00:00');
+                        var dt = new Date(iso);
+                        if (!isNaN(dt.getTime())) {
+                            receivedAtDisplay = dt.toLocaleString('en-GB', {
+                                day: '2-digit', month: 'short',
+                                hour: '2-digit', minute: '2-digit'
+                            });
+                        }
+                    }
+                    var receivedByDisplay = item.test.receivedBy || '';
+
+                    return '<div class="specimen-test-row disabled">' +
+                        '<div><input type="checkbox" disabled checked style="opacity:0.5;"></div>' +
+                        '<div>' +
+                            '<div class="specimen-test-name">' + esc(item.test.name) + '</div>' +
+                            '<div class="specimen-test-status received">' +
+                                esc(item.test.specimenId || "Specimen Received") +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="specimen-test-status received" style="font-size:10px;line-height:1.4">' +
+                            esc(item.test.status) +
+                            (receivedAtDisplay
+                                ? '<div style="font-size:9px;color:#5F5B75;font-weight:400">' +
+                                    esc(receivedAtDisplay) +
+                                  '</div>'
+                                : '') +
+                            (receivedByDisplay
+                                ? '<div style="font-size:9px;color:#5F5B75;font-weight:400">' +
+                                    'by ' + esc(receivedByDisplay) +
+                                  '</div>'
+                                : '') +
+                        '</div>' +
+                    '</div>';
+                }).join("");
+
+                infoGroup.innerHTML =
+                    '<div class="specimen-group-header" style="background:#e6f0e8;">' +
+                    '<div><div class="specimen-group-title">✓ Already Registered</div>' +
+                    '<div class="specimen-group-subtitle">These tests already have specimens registered</div></div>' +
+                    '<span class="specimen-group-badge" style="background:#9bc4a8;color:#1a4a2a;">' + receivedTests.length + ' registered</span>' +
+                    '</div>' +
+                    '<div class="specimen-tests">' + infoTestsHTML + '</div>';
+
+                wrapper.appendChild(infoGroup);
+            }
+
+            if (awaitingTests.length === 0) {
+                var emptyGroup = document.createElement("div");
+                emptyGroup.className = "specimen-group";
+                emptyGroup.innerHTML =
+                    '<div class="specimen-group-header"><div>' +
+                    '<div class="specimen-group-title">All specimens received</div>' +
+                    '<div class="specimen-group-subtitle">No tests are awaiting specimen collection</div>' +
+                    '</div></div>';
+                wrapper.appendChild(emptyGroup);
+                container.appendChild(wrapper);
+                return;
+            }
+
+            var groups = {};
+            awaitingTests.forEach(function (item) {
+                var specInfo = getTestSpecimenInfo(item.test.name);
+                var specimenType = normalizeSpecimen(specInfo.specimen || "Unknown");
+                var container = specInfo.container || specimenDefaultContainer(specimenType) || "Other tube";
+                if (!groups[container]) groups[container] = [];
+                groups[container].push({
+                    test: item.test,
+                    index: item.index,
+                    container: container,
+                    specimenType: specimenType
+                });
+            });
+
+            var now = new Date();
+            var dateValue = now.toISOString().slice(0, 10);
+            var timeValue = now.toTimeString().slice(0, 5);
+
+            Object.keys(groups).forEach(function (specimenType) {
+                var items = groups[specimenType];
+                var defaultContainer = items[0].container || specimenDefaultContainer(specimenType);
+                var specimenId = generateSpecimenId();
+
+                var group = document.createElement("div");
+                group.className = "specimen-group";
+                group.dataset.specimenType = specimenType;
+                group.dataset.specimenId = specimenId;
+
+                group.innerHTML =
+                    '<div class="specimen-group-header">' +
+                    '<div>' +
+                    '<div class="specimen-group-title">' + esc(specimenType) +
+                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">' + esc(specimenId) + '</span></div>' +
+                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen</div>' +
+                    '</div>' +
+                    '<span class="specimen-group-badge">ONE SPECIMEN ID</span>' +
+                    '</div>' +
+
+                    '<div class="specimen-tests">' +
+                    items.map(function (item) {
+                        return '<div class="specimen-test-row">' +
+                            '<div><input type="checkbox" class="specimen-test-checkbox" data-test-index="' + item.index + '" checked></div>' +
+                            '<div><div class="specimen-test-name">' + esc(item.test.name) + '</div></div>' +
+                            '<div class="specimen-test-status awaiting">Awaiting Specimen</div>' +
+                            '</div>';
+                    }).join("") +
+                    '</div>' +
+
+                    '<div class="specimen-receipt">' +
+                    '<div class="receipt-heading">' +
+                    '<strong>Specimen Receipt Details</strong>' +
+                    '<span class="receipt-note">These details apply to this ' + esc(specimenType) + ' specimen.</span>' +
+                    '</div>' +
+                    '<div class="receipt-form-grid">' +
+                    '<div class="form-group"><label>SPECIMEN RECEIVED DATE <span class="required-mark">*</span></label>' +
+                    '<input type="date" class="group-received-date" value="' + dateValue + '"></div>' +
+                    '<div class="form-group"><label>SPECIMEN RECEIVED TIME <span class="required-mark">*</span></label>' +
+                    '<input type="time" class="group-received-time" value="' + timeValue + '"></div>' +
+                    '<div class="form-group" style="position:relative"><label>SPECIMEN TYPE <span class="required-mark">*</span></label>' +
+                    '<input type="text" class="group-specimen-type" value="' + esc(specimenType) + '" placeholder="Type specimen type…" autocomplete="off" oninput="searchSpecimenTypes(this)">' +
+                    '<div class="specimen-type-list autocomplete-list" style="display:none;position:absolute;z-index:20;background:#fff;border:1px solid #ddd;width:100%;max-height:160px;overflow:auto"></div></div>' +
+                    '<div class="form-group" style="position:relative"><label>CONTAINER <span class="required-mark">*</span></label>' +
+                    '<input type="text" class="group-container" value="' + esc(defaultContainer || "") + '" placeholder="Type container…" autocomplete="off" oninput="searchContainers(this)">' +
+                    '<div class="container-type-list autocomplete-list" style="display:none;position:absolute;z-index:20;background:#fff;border:1px solid #ddd;width:100%;max-height:160px;overflow:auto"></div></div>' +
+                    '<div class="form-group"><label>SPECIMEN CONDITION</label>' +
+                    '<select class="group-condition">' +
+                    '<option>Acceptable</option><option>Hemolyzed</option><option>Clotted</option>' +
+                    '<option>Insufficient</option><option>Leaking</option><option>Mislabelled</option>' +
+                    '<option>Wrong container</option><option>Other</option>' +
+                    '</select></div>' +
+                    '<div class="form-group"><label>RECEIVED BY</label>' +
+                    '<input type="text" class="group-received-by" value="' + esc((window.lcCurrentUserName && window.lcCurrentUserName()) || 'Lab Scientist') + '" readonly></div>' +
+                    '<div class="form-group"><label>RECEIVED FROM</label>' +
+                    '<select class="group-received-from">' +
+                    '<option>Patient</option><option>Ward</option><option>OPD</option>' +
+                    '<option>Emergency</option><option>Other</option>' +
+                    '</select></div>' +
+                    '<div class="form-group"><label>REMARKS</label>' +
+                    '<input type="text" class="group-remarks" placeholder="Optional specimen remarks"></div>' +
+                    '</div>' +
+                    '</div>';
+
+                wrapper.appendChild(group);
+            });
+
+            container.appendChild(wrapper);
+        }
+
+        /* =========================================================
+           SAVE SPECIMENS
+        ========================================================= */
+
+        async function saveSpecimens() {
+            if (selectedVisitIndex === null) {
+                window.lcToast("No visit selected.", "error");
+                return;
+            }
+
+            var visit = visits[selectedVisitIndex];
+            if (!visit) {
+                window.lcToast("Visit not found.", "error");
+                return;
+            }
+            var billed = 0, paid = Number(visit.amountPaid) || 0;
+            (visit.billing || []).forEach(function (b) { billed += Number(b.amount) || 0; if (b.paid) paid += Number(b.amount) || 0; });
+            var status = visit.paymentStatus || (billed > 0 && paid + 0.001 >= billed ? 'paid' : 'unpaid');
+            if (billed > 0 && status !== 'paid') {
+                window.lcToast("Reception has not collected the money. Specimen cannot be registered until the bill is paid.", "warning");
+                return;
+            }
+
+            var modalBody = document.querySelector('#registerModal .modal-body');
+            if (modalBody) {
+                var loading = document.createElement('div');
+                loading.className = 'lc-loading-overlay';
+                loading.id = 'saveLoading';
+                loading.innerHTML = '<div class="lc-loading-spinner"></div><div class="lc-loading-text">Saving specimen registration...</div>';
+                modalBody.style.position = 'relative';
+                modalBody.appendChild(loading);
+            }
+
+            setTimeout(async function () {
+                try {
+                    var patients;
+                    try {
+                        patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+                    } catch (error) {
+                        window.lcToast("Unable to read patient records.", "error");
+                        return;
+                    }
+
+                    var patient = patients.find(function (p) {
+                        return String(p.id || p.patientId || "") === String(visit.patientIdForStorage || visit.patientId);
+                    });
+                    if (!patient) {
+                        window.lcToast("Patient record could not be found.", "error");
+                        return;
+                    }
+
+                    var encounter = (patient.encounters || []).find(function (enc) {
+                        return String(enc.visitId || enc.id || "") === String(visit.encounterIdForStorage || visit.visitId);
+                    });
+                    if (!encounter) {
+                        window.lcToast("Encounter could not be found.", "error");
+                        return;
+                    }
+
+                    if (!encounter.orders) encounter.orders = [];
+
+                    var groups = document.querySelectorAll("#modalSpecimenGroups .specimen-group");
+                    var registeredCount = 0;
+                    var registeredSpecimens = [];
+                    var updatedOrders = [];
+
+                    for (var g = 0; g < groups.length; g++) {
+                        var group = groups[g];
+
+                        var titleEl = group.querySelector(".specimen-group-title");
+                        if (titleEl && titleEl.textContent.toLowerCase().includes("already registered")) continue;
+
+                        var selectedCheckboxes = group.querySelectorAll(".specimen-test-checkbox:checked");
+                        if (selectedCheckboxes.length === 0) continue;
+
+                        var typeInput = group.querySelector(".group-specimen-type");
+                        var specimenType = (typeInput && typeInput.value.trim()) || group.dataset.specimenType || "Unknown";
+                        rememberSpecimenType(specimenType);
+                        var specimenId = group.dataset.specimenId;
+                        var receivedDate = group.querySelector(".group-received-date").value;
+                        var receivedTime = group.querySelector(".group-received-time").value;
+                        var container = group.querySelector(".group-container").value.trim();
+                        if (container) rememberContainer(container);
+                        var condition = group.querySelector(".group-condition").value;
+                        var receivedBy = group.querySelector(".group-received-by").value;
+                        var receivedFrom = group.querySelector(".group-received-from").value;
+                        var remarks = group.querySelector(".group-remarks").value.trim();
+
+                        if (!receivedDate) { window.lcToast("Please enter the specimen received date for " + specimenType + ".", "error"); return; }
+                        if (!receivedTime) { window.lcToast("Please enter the specimen received time for " + specimenType + ".", "error"); return; }
+                        if (!container) { window.lcToast("Please select the container for " + specimenType + ".", "error"); return; }
+
+                        // Collect tests in this group (one barcode per group)
+                        var groupTests = [];
+                        selectedCheckboxes.forEach(function (cb) {
+                            var ti = Number(cb.dataset.testIndex);
+                            var t = visit.tests[ti];
+                            if (t && t.name && groupTests.indexOf(t.name) === -1) groupTests.push(t.name);
+                        });
+
+                        // Update each order inside the loop
+                        selectedCheckboxes.forEach(function (checkbox) {
+                            var testIndex = Number(checkbox.dataset.testIndex);
+                            var selectedTest = visit.tests[testIndex];
+                            if (!selectedTest) return;
+
+                            var orderIndex = selectedTest.orderIndex;
+                            if (orderIndex === undefined || !encounter.orders[orderIndex]) {
+                                orderIndex = encounter.orders.findIndex(function (order) {
+                                    var orderName = order.item || order.test || order.name || "";
+                                    return String(orderName).toLowerCase() === String(selectedTest.name).toLowerCase();
+                                });
+                            }
+                            if (orderIndex < 0 || !encounter.orders[orderIndex]) return;
+
+                            var order = encounter.orders[orderIndex];
+                            var currentStatus = normalizeOrderStatus(order.status);
+                            if (currentStatus !== "Awaiting Specimen") return;
+
+                            order.status = "Specimen Received";
+                            order.specimenId = specimenId;
+                            order.specimenType = specimenType;
+                            order.specimenReceivedDate = receivedDate;
+                            order.specimenReceivedTime = receivedTime;
+                            order.container = container;
+                            order.specimenCondition = condition;
+                            order.receivedFrom = receivedFrom;
+                            order.receivedBy = receivedBy;
+                            order.remarks = remarks;
+
+                            // Attach barcode metadata to this order
+                            order.specimenBarcode = {
+                                specimenId: specimenId,
+                                tests: groupTests.slice(),
+                                container: container,
+                                specimenType: specimenType,
+                                generatedAt: new Date().toISOString(),
+                                generatedBy: receivedBy,
+                                labelPrinted: false,
+                                labelPrintedAt: null,
+                                labelPrintedBy: null
+                            };
+
+                            if (!Array.isArray(order.specimenIds)) order.specimenIds = [];
+                            var alreadyExists = order.specimenIds.some(function (s) { return s.id === specimenId; });
+                            if (!alreadyExists) {
+                                order.specimenIds.push({
+                                    id: specimenId,
+                                    type: specimenType,
+                                    container: container,
+                                    receivedAt: receivedDate + "T" + receivedTime,
+                                    condition: condition,
+                                    receivedFrom: receivedFrom,
+                                    receivedBy: receivedBy,
+                                    remarks: remarks
+                                });
+                            }
+
+                            updatedOrders.push(order);
+                            registeredCount++;
+                            registeredSpecimens.push({
+                                test: selectedTest.name,
+                                specimenId: specimenId,
+                                specimenType: specimenType
+                            });
+                        });
+
+                        // Register the whole container as ONE specimen in the global registry
+                        if (groupTests.length && window.lcSpecimenRegister) {
+                            window.lcSpecimenRegister({
+                                specimenId: specimenId,
+                                patientId: patient.id,
+                                patientName: patient.fullName,
+                                visitId: encounter.visitId,
+                                tests: groupTests,
+                                container: container,
+                                specimenType: specimenType,
+                                priority: (encounter.priority || 'Routine'),
+                                receivedAt: receivedDate + "T" + (receivedTime || "00:00"),
+                                receivedBy: receivedBy
+                            });
+                        }
+
+                        // Audit one event per group (not per test)
+                        if (groupTests.length && window.lcAudit) {
+                            window.lcAudit('specimen.received', {
+                                entity: 'specimen',
+                                entityId: specimenId,
+                                patientId: patient.id,
+                                patientName: patient.fullName,
+                                visitId: encounter.visitId,
+                                specimenId: specimenId,
+                                panel: groupTests.join(', '),
+                                note: specimenType + ' · ' + container
+                            });
+                        }
+                    }
+
+                    if (registeredCount === 0) {
+                        window.lcToast("No investigation was registered. Please select at least one awaiting specimen.", "warning");
+                        return;
+                    }
+
+                    if (window.lcApiRegisterOrderSpecimens && window.lcGetToken && window.lcGetToken()) {
+                        if (updatedOrders.some(function (order) { return !order.id; })) {
+                            throw new Error('A lab request is missing its server order ID. Refresh Sample Registration and try again.');
+                        }
+                        // Server first — if this throws, we haven't written
+                        // anything locally, so the two stores stay in sync.
+                        await window.lcApiRegisterOrderSpecimens(
+                            visit.encounterIdForStorage || visit.visitId,
+                            updatedOrders
+                        );
+                    }
+
+                    // Server confirmed (or we're offline with no server available).
+                    // Persist locally now.
+                    try {
+                        localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
+                    } catch (error) {
+                        window.lcToast("Specimen was registered on the server but could not be saved locally. Refresh to reload.", "warning");
+                    }
+
+                    // Verify
+                    var verifyPatients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+                    var verifyPatient = verifyPatients.find(function (p) {
+                        return String(p.id || p.patientId || "") === String(visit.patientIdForStorage || visit.patientId);
+                    });
+                    var verifyEncounter = verifyPatient && (verifyPatient.encounters || []).find(function (enc) {
+                        return String(enc.visitId || enc.id || "") === String(visit.encounterIdForStorage || visit.visitId);
+                    });
+                    var verificationPassed = false;
+                    if (verifyEncounter) {
+                        verificationPassed = verifyEncounter.orders.some(function (order) {
+                            return order.status === "Specimen Received";
+                        });
+                    }
+
+                    if (!verificationPassed) {
+                        window.lcToast("The specimen could not be confirmed as saved.", "error");
+                        return;
+                    }
+
+                    window.lcToast(registeredCount + " investigation(s) registered successfully.", "success");
+                    closeModal("registerModal");
+                    visits = loadVisitsFromStorage();
+                    renderTable();
+                } catch (e) {
+                    console.error('Save error:', e);
+                    window.lcToast((e && e.message) ? ('Specimen not saved: ' + e.message) : 'Error saving specimens', 'error');
+                } finally {
+                    var loadingEl = document.getElementById('saveLoading');
+                    if (loadingEl) loadingEl.remove();
+                }
+            }, 100);
+        }
+
+        /* =========================================================
+           ENTER RESULTS
+        ========================================================= */
+
+        function enterResults(index) {
+            var visit = visits[index];
+            if (!visit) return;
+            window.lcToast("Result Entry for " + visit.name + " (" + visit.visitId + ") - Redirecting...", "info");
+            setTimeout(function () {
+                window.location.href = "result-entry.html?patient=" + encodeURIComponent(visit.patientId) + "&visit=" + encodeURIComponent(visit.visitId);
+            }, 300);
+        }
+
+        /* =========================================================
+           EXPORT
+        ========================================================= */
+
+        function exportSpecimenList() {
+            const data = visits.map(v => ({
+                'Specimen ID': v.tests && v.tests.length > 0 && v.tests[0].specimenId ? v.tests[0].specimenId : '—',
+                'Patient': v.name,
+                'Patient ID': v.patientId,
+                'Visit ID': v.visitId,
+                'Doctor': v.doctor,
+                'Tests': (v.tests || []).map(t => t.name).join(', '),
+                'Status': getOverallStatus(v.tests).replace(/<[^>]*>/g, '').trim() || '—',
+                'Received': v.tests && v.tests.length > 0 && v.tests[0].specimenReceivedDate ? v.tests[0].specimenReceivedDate : '—'
+            }));
+
+            if (!data.length) {
+                window.lcToast('No specimens to export', 'warning');
+                return;
+            }
+
+            try {
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Specimens');
+                XLSX.writeFile(wb, `Specimens_${new Date().toISOString().slice(0, 10)}.xlsx`);
+                window.lcToast('Exported specimen list', 'success');
+            } catch (e) {
+                window.lcToast('Error exporting data', 'error');
+            }
+        }
+
+        /* =========================================================
+           MODAL HELPERS
+        ========================================================= */
+
+        function closeModal(id) {
+            var modal = document.getElementById(id);
+            if (modal) modal.classList.remove("active");
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            renderTable();
+        }
+
+        document.querySelectorAll(".modal-overlay").forEach(function (modal) {
+            modal.addEventListener("click", function (event) {
+                if (event.target === modal) modal.classList.remove("active");
+            });
+        });
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") closeModal("registerModal");
+        });
+
+        /* =========================================================
+           SPECIMEN REJECTION
+        ========================================================= */
+
+        function rejectSpecimen(visitIndex) {
+            var visit = visits[visitIndex];
+            if (!visit) return;
+            function applyReason(reason) {
+            if (!reason || !reason.trim()) {
+                window.lcToast('Rejection cancelled', 'info');
+                return;
+            }
+            reason = reason.trim();
+
+            var patients;
+            try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+            catch (e) { window.lcToast('Unable to read patient records', 'error'); return; }
+
+            var patient = patients.find(function (p) {
+                return String(p.id || p.patientId || '') === String(visit.patientIdForStorage || visit.patientId);
+            });
+            if (!patient) { window.lcToast('Patient not found', 'error'); return; }
+
+            var encounter = (patient.encounters || []).find(function (enc) {
+                return String(enc.visitId || enc.id || '') === String(visit.encounterIdForStorage || visit.visitId);
+            });
+            if (!encounter) { window.lcToast('Encounter not found', 'error'); return; }
+
+            var count = 0;
+            (encounter.orders || []).forEach(function (order) {
+                if (order.type !== 'Laboratory') return;
+                var st = String(order.status || '').toLowerCase();
+                if (st.indexOf('valid') >= 0 || st.indexOf('prelim') >= 0 || st.indexOf('completed') >= 0) return;
+                order.status = 'Specimen Rejected';
+                order.rejectionReason = reason;
+                order.rejectedAt = new Date().toISOString();
+                order.rejectedBy = (window.lcCurrentUserName && window.lcCurrentUserName()) || 'Lab Scientist';
+                if (!Array.isArray(order.auditTrail)) order.auditTrail = [];
+                order.auditTrail.push({
+                    event: 'Specimen rejected',
+                    by: order.rejectedBy,
+                    at: order.rejectedAt,
+                    note: reason
+                });
+                count++;
+            });
+
+            if (!count) {
+                window.lcToast('No eligible orders to reject on this visit', 'warning');
+                return;
+            }
+
+            try { localStorage.setItem('hms_patients_v3', JSON.stringify(patients)); }
+            catch (e) { window.lcToast('Could not save rejection', 'error'); return; }
+
+            if (window.lcAudit) {
+                window.lcAudit('specimen.rejected', {
+                    entity: 'visit',
+                    entityId: visit.visitId,
+                    patientId: visit.patientId,
+                    patientName: visit.name,
+                    visitId: visit.visitId,
+                    note: reason
+                });
+            }
+
+            window.lcToast(count + ' order(s) marked Specimen Rejected', 'success');
+            visits = loadVisitsFromStorage();
+            renderTable();
+            }
+            if (window.lcPrompt) window.lcPrompt('Rejection reason (e.g. Hemolyzed, Insufficient, Clotted, Mislabelled)', applyReason);
+            else applyReason('');
+        }
+
+        /* =========================================================
+           LABEL PRINTING → redirect to Label Designer
+        ========================================================= */
+
+        function printSpecimenIds(ids, patientName, patientId, visitId) {
+            if (!ids || !ids.length) {
+                window.lcToast('No specimen IDs to print', 'warning');
+                return;
+            }
+            try { sessionStorage.setItem('labcore_label_preselect', JSON.stringify(ids)); } catch (e) {}
+            var url = 'label-designer.html';
+            if (patientId) url += '?patient=' + encodeURIComponent(patientId);
+            if (visitId) url += (patientId ? '&' : '?') + 'visit=' + encodeURIComponent(visitId);
+            window.location.href = url;
+        }
+
+        function printLabelForVisit(visitIndex) {
+            var v = visits[visitIndex];
+            if (!v) return;
+            var ids = [];
+            (v.tests || []).forEach(function (t) {
+                if (t.specimenId && ids.indexOf(t.specimenId) === -1) ids.push(t.specimenId);
+            });
+            if (!ids.length) {
+                window.lcToast('No specimen ID on this row — register specimen first', 'warning');
+                return;
+            }
+              printSpecimenIds(
+    ids,
+    v.name || '',
+    v.patientIdForStorage || v.patientId,
+    v.encounterIdForStorage || v.visitId
+  );
+        }
+
+        /* =========================================================
+           ENHANCE TABLE: checkboxes + Reject + Print label per row
+        ========================================================= */
+
+        (function enhanceReceptionTableUI() {
+            var _origRenderTable = window.renderTable;
+            if (typeof _origRenderTable !== 'function') return;
+
+            window.renderTable = function () {
+                _origRenderTable.apply(this, arguments);
+
+                var table = document.querySelector('.table-wrapper table') || document.querySelector('.table-card table');
+                if (!table) return;
+
+                // Header checkbox column
+                var theadRow = table.querySelector('thead tr');
+                if (theadRow && !theadRow.querySelector('.batch-th')) {
+                    var th = document.createElement('th');
+                    th.className = 'batch-th';
+                    th.innerHTML = '<input type="checkbox" id="batchCheckAll" title="Select all">';
+                    theadRow.insertBefore(th, theadRow.firstChild);
+                    var allBox = document.getElementById('batchCheckAll');
+                    if (allBox) {
+                        allBox.addEventListener('change', function () {
+                            var on = allBox.checked;
+                            document.querySelectorAll('.batch-visit-check').forEach(function (c) { c.checked = on; });
+                        });
+                    }
+                }
+
+                              var bodyRows = table.querySelectorAll('tbody tr');
+                bodyRows.forEach(function (tr) {
+                    if (tr.querySelector('.empty')) return;
+
+                    // Use the stamped visit index (correct even when filtered)
+                    var realIdx = Number(tr.getAttribute('data-visit-idx'));
+                    if (isNaN(realIdx)) return;
+
+                    if (!tr.querySelector('.batch-visit-check')) {
+                        var td = document.createElement('td');
+                        td.innerHTML = '<input type="checkbox" class="batch-visit-check" data-index="' + realIdx + '">';
+                        tr.insertBefore(td, tr.firstChild);
+                    }
+
+                    var actions = tr.querySelector('.actions');
+                    if (actions && !actions.querySelector('.reject-btn')) {
+                        var rb = document.createElement('button');
+                        rb.type = 'button';
+                        rb.className = 'action-btn reject-btn';
+                        rb.textContent = 'Reject';
+                        rb.style.color = '#B3261E';
+                        rb.onclick = function (ev) { ev.stopPropagation(); rejectSpecimen(realIdx); };
+                        actions.appendChild(rb);
+                    }
+                    
+                });
+            };
+        })();
+
+        /* =========================================================
+           INIT
+        ========================================================= */
+        /* --------------------------------------------------
+           Pull fresh specimens from the server on page load
+        -------------------------------------------------- */
+        (async function refreshSpecimensFromServer() {
+            if (!window.lcApiGetSpecimens || !window.lcGetToken || !window.lcGetToken()) return;
+            try {
+                var serverSpecimens = await window.lcApiGetSpecimens();
+                if (!Array.isArray(serverSpecimens)) return;
+
+                var localRegistry = [];
+                try { localRegistry = JSON.parse(localStorage.getItem('labcore_specimens') || '[]'); } catch (e) {}
+
+                var byId = {};
+                serverSpecimens.forEach(function (s) { byId[s.specimenId] = s; });
+                localRegistry.forEach(function (s) { if (!byId[s.specimenId]) byId[s.specimenId] = s; });
+
+                localStorage.setItem('labcore_specimens', JSON.stringify(Object.values(byId)));
+                console.log('[specimens] refreshed from server:', serverSpecimens.length, 'records');
+
+                if (typeof renderTable === 'function') {
+                    try { renderTable(); } catch (e) {}
+                }
+            } catch (e) {
+                console.warn('[specimens] could not load from server:', e.message);
+            }
+        })();
+        renderTable();
+        refreshPatientsFromServer();
+        refreshCriticalCount();
+        setInterval(function () {
+            var modal = document.getElementById("registerModal");
+            if (!modal.classList.contains("active")) renderTable();
+        }, 30000);
+        setInterval(refreshCriticalCount, 60000);
+
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden) {
+                var modal = document.getElementById("registerModal");
+                if (!modal.classList.contains("active")) renderTable();
+            }
+        });
+
+                /* =========================================================
+           BARCODE SCAN MODE
+           User scans a specimen ID → we find it in the specimen
+           registry → highlight / open the corresponding visit row.
+        ========================================================= */
+        function openScanMode() {
+            if (typeof window.lcScanStart !== 'function') {
+                window.lcToast('Scan module not loaded', 'error');
+                return;
+            }
+            window.lcScanStart({
+                title: 'Scan specimen label',
+                hint: 'The specimen is looked up and its visit row is highlighted.',
+                onScan: function (code) {
+                    handleScannedSpecimen(code);
+                }
+            });
+        }
+
+        function handleScannedSpecimen(code) {
+            var clean = String(code || '').trim();
+            if (!clean) return;
+
+            // Try to find the specimen in the registry first
+            var specimens = (window.lcSpecimenAll && window.lcSpecimenAll()) || [];
+            var hit = specimens.find(function (s) { return s.specimenId === clean; });
+
+            if (!hit) {
+                // Fallback: maybe they scanned a visit ID or patient ID
+                var foundVisitIdx = visits.findIndex(function (v) {
+                    return v.visitId === clean || v.patientId === clean ||
+                           (v.tests || []).some(function (t) { return t.specimenId === clean; });
+                });
+                if (foundVisitIdx < 0) {
+                    window.lcToast('No specimen, visit, or patient matches "' + clean + '"', 'warning');
+                    return;
+                }
+                highlightVisitRow(foundVisitIdx);
+                window.lcToast('Matched visit ' + visits[foundVisitIdx].visitId, 'success');
+                return;
+            }
+
+            // Find the visit that contains this specimen ID
+            var visitIdx = visits.findIndex(function (v) {
+                return (v.tests || []).some(function (t) { return t.specimenId === clean; });
+            });
+            if (visitIdx < 0) {
+                window.lcToast('Specimen ' + clean + ' is not attached to any visit yet', 'warning');
+                return;
+            }
+            highlightVisitRow(visitIdx);
+            window.lcToast('Specimen ' + clean + ' → visit ' + visits[visitIdx].visitId, 'success');
+        }
+
+        function highlightVisitRow(visitIdx) {
+            // Scroll the row into view and flash it
+            var tbody = document.getElementById('patientTable');
+            if (!tbody) return;
+            var rows = tbody.querySelectorAll('tr');
+            if (visitIdx < 0 || visitIdx >= rows.length) return;
+            var row = rows[visitIdx];
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            row.style.transition = 'background 0.4s ease';
+            row.style.background = '#fff3df';
+            setTimeout(function () { row.style.background = ''; }, 2200);
+        }
+
+        console.log('🧪 LabCore Sample Registration loaded — barcodes handled by Label Designer');
+    

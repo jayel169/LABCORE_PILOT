@@ -56,7 +56,7 @@ Production will not start without these backup variables. The app uploads a nigh
 1. Open the site.
 2. Run bootstrap once (Render shell or one-off job):
    ```
-   npm run bootstrap-admin --prefix labcore-backend
+   npm run admin:bootstrap --prefix labcore-backend
    ```
 3. Sign in with the PIN, set a strong password.
 4. Settings → facility name and logo.

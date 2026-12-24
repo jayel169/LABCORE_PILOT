@@ -44,7 +44,13 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .card-head{padding:14px 18px;border-bottom:1px solid var(--lc-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 .card-head h2{font-size:15px}
 .card-body{padding:16px 18px}
-.chart-wrap{height:260px;position:relative}
+.chart-wrap{height:280px;position:relative;min-height:220px}
+#pane-logistics .chart-wrap{height:300px}
+#pane-logistics{min-height:calc(100vh - 80px)}
+#pane-logistics .lg-chart-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+#pane-logistics .lg-chart-card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;padding:14px 16px}
+#pane-logistics .lg-chart-card h3{font-size:13px;margin:0 0 10px;font-weight:700}
+@media (max-width:900px){#pane-logistics .lg-chart-row{grid-template-columns:1fr}}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th{background:#F8F7FB;text-align:left;padding:10px 12px;font-size:10px;color:#5F5B75;border-bottom:1px solid var(--lc-border);white-space:nowrap}
 td{padding:10px 12px;border-bottom:1px solid #eee;vertical-align:middle}
@@ -94,11 +100,17 @@ tr:hover{background:#F8F7FB}
         <option value="custom">Custom dates</option>
       </select>
       <span id="customRange" style="display:none;gap:6px;align-items:center">
-        <input type="date" id="fromDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
-        <input type="date" id="toDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
+        <label for="fromDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input type="date" id="fromDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
+        <label for="toDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="toDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
       </span>
       <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
-      <button class="btn btn-sm btn-primary" onclick="exportCurrentTab()">📊 Export</button>
+      <select id="exportFormat" class="btn btn-sm" title="Export format" aria-label="Export format">
+        <option value="xlsx">Excel (.xlsx)</option>
+        <option value="csv">CSV (.csv)</option>
+        <option value="docx">Word (.doc)</option>
+        <option value="pdf">PDF (.pdf)</option>
+      </select>
+      <button class="btn btn-sm btn-primary" onclick="exportCurrentTab()">Export</button>
     </div>
   </div>
 
@@ -111,7 +123,7 @@ tr:hover{background:#F8F7FB}
     <button class="tab" data-tab="rejections" data-admin="1">Rejections</button>
     <button class="tab" data-tab="amendments" data-admin="1">Amendments</button>
     <button class="tab" data-tab="overview" data-admin="1">Overview</button>
-    <button class="tab" data-tab="logistics" data-admin="1">💰 Logistics</button>
+    <button class="tab" data-tab="logistics" data-admin="1">Logistics</button>
   </div>
 
   <!-- MINE -->
@@ -151,8 +163,17 @@ tr:hover{background:#F8F7FB}
   <!-- TESTS (admin) -->
   <div class="pane" id="pane-tests">
     <div class="cards" id="testsCards"></div>
+    <div class="card" style="padding:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+        <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">Search test / X-ray / scan</label><input id="diagRegisterSearch" type="search" placeholder="Search all diagnostics" style="padding:8px;border:1px solid var(--lc-border);border-radius:6px"></div>
+        <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">From</label><input id="diagRegisterFrom" type="date" style="padding:7px;border:1px solid var(--lc-border);border-radius:6px"></div>
+        <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">To</label><input id="diagRegisterTo" type="date" style="padding:7px;border:1px solid var(--lc-border);border-radius:6px"></div>
+        <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">Service</label><select id="diagRegisterType" style="padding:8px;border:1px solid var(--lc-border);border-radius:6px"><option value="all">All diagnostics</option><option value="lab">Laboratory</option><option value="xray">X-ray / imaging</option><option value="scan">Scan / ultrasound</option></select></div>
+        <button class="btn btn-primary" onclick="renderDiagnosticRegister()">Apply filters</button>
+      </div>
+    </div>
     <div class="card">
-      <div class="card-head"><h2>Test Register — all panels</h2><span id="testsCount" style="font-size:12px;color:var(--lc-muted)"></span></div>
+      <div class="card-head"><h2>Diagnostic Register — laboratory, X-ray and scan</h2><span id="testsCount" style="font-size:12px;color:var(--lc-muted)"></span></div>
       <div class="card-body" style="padding:0;overflow:auto">
         <table><thead><tr>
           <th>Panel</th><th>Code</th><th class="num">Performed</th><th class="num">Validated</th>
@@ -287,6 +308,11 @@ tr:hover{background:#F8F7FB}
       #pane-logistics .lg-drill-head{padding:16px 20px;border-bottom:1px solid var(--lc-border);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:#fff;z-index:2}
       #pane-logistics .lg-drill-head h3{font-size:16px;font-weight:700}
       #pane-logistics .lg-drill-body{padding:20px}
+      #pane-logistics .lg-nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding:6px;background:#fff;border:1px solid var(--lc-border);border-radius:10px}
+      #pane-logistics .lg-nav button{border:0;background:transparent;border-radius:8px;padding:8px 12px;font:700 12px var(--lc-font);color:var(--lc-muted);white-space:nowrap;cursor:pointer}
+      #pane-logistics .lg-nav button.active{background:var(--lc-brand-primary,#3E3891);color:#fff}
+      #pane-logistics [data-lg-view]{scroll-margin-top:18px}
+      #pane-logistics [data-lg-view].lg-view-hidden{display:none!important}
       @media(max-width:1200px){
         #pane-logistics .lg-disc-grid{grid-template-columns:repeat(2,1fr)}
         #pane-logistics .lg-kpis{grid-template-columns:repeat(3,1fr)}
@@ -312,14 +338,24 @@ tr:hover{background:#F8F7FB}
         <option value="last30">Last 30 days</option>
         <option value="custom">Custom…</option>
       </select>
-      <label>From</label>
+      <label for="lgFrom">From</label>
       <input type="date" id="lgFrom">
-      <label>To</label>
+      <label for="lgTo">To</label>
       <input type="date" id="lgTo">
       <button class="btn-p" onclick="lgLoad()">Apply</button>
       <button class="btn-g" onclick="lgExport()">📊 Export Excel</button>
       <span id="lgPeriodInfo" style="font-size:11px;color:var(--lc-muted);margin-left:auto"></span>
     </div>
+    <nav class="lg-nav" aria-label="Logistics sections">
+      <button type="button" class="active" data-lg-nav="overview" onclick="lgShowView('overview')">Overview</button>
+      <button type="button" data-lg-nav="doctors" onclick="lgShowView('doctors')">Doctors / Requests</button>
+      <button type="button" data-lg-nav="departments" onclick="lgShowView('departments')">Departments</button>
+      <button type="button" data-lg-nav="services" onclick="lgShowView('services')">Services</button>
+      <button type="button" data-lg-nav="lab" onclick="lgShowView('lab')">Laboratory</button>
+      <button type="button" data-lg-nav="imaging" onclick="lgShowView('imaging')">X-ray / Scan</button>
+      <button type="button" data-lg-nav="payments" onclick="lgShowView('payments')">Payments</button>
+      <button type="button" data-lg-nav="demographics" onclick="lgShowView('demographics')">Demographics</button>
+    </nav>
 
     <div id="lgContent"><div class="lg-loading">Loading logistics…</div></div>
 
@@ -365,32 +401,30 @@ tr:hover{background:#F8F7FB}
   function isAdmin() {
     return currentRole() === 'admin';
   }
-  function canSeeLabAnalytics() {
-    var r = currentRole();
-    return r === 'admin' || r === 'scientist';
-  }
-  function canSeeImagingAnalytics() {
-    var r = currentRole();
-    return r === 'admin' || r === 'radiographer' || r === 'sonographer' || r === 'radiologist';
-  }
-  function canSeeLogistics() {
-    var r = currentRole();
-    return r === 'admin' || r === 'billing' || r === 'scientist';
-  }
+  // Which tabs each role gets. Anything not listed here shows only personal activity.
+  var ROLE_TABS = {
+    admin: ['mine', 'tests', 'users', 'tat', 'criticals', 'rejections', 'amendments', 'overview', 'logistics'],
+    scientist: ['mine', 'tests', 'tat', 'criticals', 'rejections', 'amendments', 'overview'],
+    radiographer: ['mine', 'tests'],
+    sonographer: ['mine', 'tests'],
+    billing: ['mine', 'logistics'],
+    receptionist: ['mine']
+  };
+  function canOpen(tab) { return (ROLE_TABS[currentRole()] || ['mine']).indexOf(tab) !== -1; }
 
   function applyRoleVisibility() {
     var role = currentRole();
-    document.querySelectorAll('[data-admin="1"]').forEach(function (el) {
-      var tab = el.getAttribute('data-tab');
-      var show = false;
-      if (isAdmin()) show = true;
-      else if (tab === 'logistics') show = canSeeLogistics();
-      else if (tab === 'tests' || tab === 'tat' || tab === 'criticals' || tab === 'rejections' || tab === 'amendments' || tab === 'overview' || tab === 'users') {
-        show = canSeeLabAnalytics();
-      }
-      el.style.display = show ? '' : 'none';
+    document.querySelectorAll('#tabBar [data-tab]').forEach(function (el) {
+      el.style.display = canOpen(el.getAttribute('data-tab')) ? '' : 'none';
     });
-    // Personal analytics is always visible; label it by role
+    // Imaging staff see their own service only.
+    var own = { radiographer: 'xray', sonographer: 'scan' }[role];
+    var type = document.getElementById('diagRegisterType');
+    if (own && type) { type.value = own; type.disabled = true; }
+    // The per-test table is about laboratory results.
+    var tests = document.getElementById('mineTestsBody');
+    if (tests && role !== 'admin' && role !== 'scientist') tests.closest('.card').style.display = 'none';
+
     var mineBtn = document.querySelector('#tabBar [data-tab="mine"]');
     if (mineBtn) {
       var labels = {
@@ -468,62 +502,38 @@ tr:hover{background:#F8F7FB}
 
     var totals = mineData.totals || {};
     var role = (u && u.role) || '';
-    var cards;
-    if (role === 'receptionist') {
-      cards = [
-        { label: 'Patients registered', value: totals.patientsRegistered || totals.registrations || 0, cls: 'blue' },
-        { label: 'Receipts printed', value: totals.receiptsPrinted || 0, cls: 'green' },
-        { label: 'Reports given out', value: totals.reportsPrinted || totals.reportsGiven || 0, cls: 'warn' },
-        { label: 'Payments taken', value: totals.paymentsTaken || totals.paymentsCollected || 0, cls: 'green' }
-      ];
-    } else if (role === 'billing') {
-      cards = [
-        { label: 'Payments collected', value: totals.paymentsTaken || totals.paymentsCollected || 0, cls: 'green' },
-        { label: 'Receipts printed', value: totals.receiptsPrinted || 0, cls: 'blue' },
-        { label: 'Claims processed', value: totals.claimsProcessed || 0, cls: 'warn' }
-      ];
-    } else if (role === 'radiographer' || role === 'sonographer') {
-      cards = [
-        { label: 'Studies acquired', value: totals.studiesAcquired || totals.testsEntered || 0, cls: 'blue' },
-        { label: 'Studies reported', value: totals.studiesReported || totals.resultsValidated || 0, cls: 'green' },
-        { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' }
-      ];
-    } else if (role === 'radiologist') {
-      cards = [
-        { label: 'Reports verified', value: totals.resultsValidated || totals.studiesVerified || 0, cls: 'green' },
-        { label: 'Studies reviewed', value: totals.testsEntered || totals.studiesReviewed || 0, cls: 'blue' },
-        { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
-      ];
-    } else {
-      // scientist, admin, doctor — lab-facing personal metrics
-      cards = [
-        { label: 'Tests entered', value: totals.testsEntered || 0, cls: 'blue' },
-        { label: 'Results validated', value: totals.resultsValidated || 0, cls: 'green' },
-        { label: 'Reports printed', value: totals.reportsPrinted || 0, cls: 'warn' },
-        { label: 'Amendments', value: totals.amendments || 0, cls: 'red' }
-      ];
-    }
-    document.getElementById('mineCards').innerHTML = cards.map(function (c) {
-      return '<div class="kpi ' + c.cls + '"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div></div>';
+    // [ key from the server, label, colour ]
+    var CARDS = {
+      receptionist: [['patientsRegistered', 'Patients registered', 'blue'], ['receiptsPrinted', 'Receipts printed', 'green'],
+        ['reportsPrinted', 'Reports given out', 'warn'], ['paymentsTaken', 'Payments taken', 'green']],
+      billing: [['paymentsTaken', 'Payments collected', 'green'], ['receiptsPrinted', 'Receipts printed', 'blue'],
+        ['claimsProcessed', 'Claim updates', 'warn']],
+      radiographer: [['studiesAcquired', 'Studies acquired', 'blue'], ['studiesReported', 'Studies reported', 'green'],
+        ['reportsPrinted', 'Reports printed', 'warn']],
+      radiologist: [['studiesReported', 'Studies reported', 'green'], ['amendments', 'Amendments', 'red']]
+    };
+    CARDS.sonographer = CARDS.radiographer;
+    var mine = CARDS[role] || [['testsEntered', 'Tests entered', 'blue'], ['resultsValidated', 'Results validated', 'green'],
+      ['reportsPrinted', 'Reports printed', 'warn'], ['amendments', 'Amendments', 'red']];
+    document.getElementById('mineCards').innerHTML = mine.map(function (c) {
+      return '<div class="kpi ' + c[2] + '"><div class="label">' + c[1] + '</div><div class="value">' + (totals[c[0]] || 0) + '</div></div>';
     }).join('');
 
     var days = {};
     (mineData.daily || []).forEach(function (item) { days[item.day] = item; });
-    var labels = [], entered = [], validated = [], printed = [];
+    var labels = [], keys = [];
     var day = new Date(from + 'T00:00:00Z');
     var lastDay = new Date(to + 'T00:00:00Z');
     for (var count = 0; day <= lastDay && count < 31; count++, day.setUTCDate(day.getUTCDate() + 1)) {
-      var key = day.toISOString().slice(0, 10);
+      keys.push(day.toISOString().slice(0, 10));
       labels.push(day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }));
-      entered.push((days[key] && days[key].entered) || 0);
-      validated.push((days[key] && days[key].validated) || 0);
-      printed.push((days[key] && days[key].printed) || 0);
     }
-    drawChart('mineChart', 'line', labels, [
-      { label: 'Tests entered', data: entered, borderColor: '#3A3577', backgroundColor: 'rgba(58,53,119,0.1)', tension: 0.3, fill: true },
-      { label: 'Results validated', data: validated, borderColor: '#2B7A4B', backgroundColor: 'rgba(45,122,70,0.1)', tension: 0.3, fill: true },
-      { label: 'Reports printed', data: printed, borderColor: '#9A6200', backgroundColor: 'rgba(154,98,0,0.08)', tension: 0.3 }
-    ]);
+    var colours = ['#3A3577', '#2B7A4B', '#9A6200'];
+    // Bars, so a single day ("Today") is still visible.
+    drawChart('mineChart', 'bar', labels, mine.slice(0, 3).map(function (c, i) {
+      return { label: c[1], backgroundColor: colours[i],
+        data: keys.map(function (k) { return (days[k] && days[k][c[0]]) || 0; }) };
+    }));
 
     var panels = mineData.panels || [];
     document.getElementById('mineTestsBody').innerHTML = panels.length
@@ -542,7 +552,13 @@ tr:hover{background:#F8F7FB}
       'lab.result.change.requested': 'Result change requested',
       'lab.result.change.authorized': 'Correction authorized',
       'deletion.request.created': 'Admin request submitted',
-      'report.printed': 'Report printed'
+      'report.printed': 'Report printed',
+      'report.sent': 'Report sent',
+      'patient.registered': 'Patient registered',
+      'patient.saved': 'Patient record saved',
+      'receipt.printed': 'Receipt printed',
+      'bill.paid': 'Payment taken',
+      'bill.partial_payment': 'Part payment taken'
     };
     var recent = mineData.recent || [];
     document.getElementById('mineActivityBody').innerHTML = recent.length
@@ -555,6 +571,93 @@ tr:hover{background:#F8F7FB}
   }
 
   // ---------- RENDER: TESTS ----------
+  async function renderDiagnosticRegister() {
+    var qEl = document.getElementById('diagRegisterSearch');
+    var fromEl = document.getElementById('diagRegisterFrom');
+    var toEl = document.getElementById('diagRegisterTo');
+    var typeEl = document.getElementById('diagRegisterType');
+    var q = qEl ? qEl.value.toLowerCase().trim() : '';
+    var from = fromEl ? fromEl.value : '';
+    var to = toEl ? toEl.value : '';
+    var type = typeEl ? typeEl.value : 'all';
+
+    var lab = [];
+    var imaging = [];
+    try {
+      lab = await window.lcApiFetch('/encounters?type=Laboratory&limit=2000' +
+        (from ? '&from=' + encodeURIComponent(from + 'T00:00:00.000Z') : '') +
+        (to ? '&to=' + encodeURIComponent(to + 'T23:59:59.999Z') : ''));
+    } catch (e) {}
+    try {
+      imaging = await window.lcApiFetch('/imaging/studies/all?limit=2000' +
+        (from ? '&from=' + encodeURIComponent(from + 'T00:00:00.000Z') : '') +
+        (to ? '&to=' + encodeURIComponent(to + 'T23:59:59.999Z') : ''));
+    } catch (e) {}
+
+    var rows = [];
+    if (type === 'all' || type === 'lab') {
+      (Array.isArray(lab) ? lab : []).forEach(function (o) {
+        var name = o.item || o.testName || o.panelName || 'Laboratory test';
+        if (!q || name.toLowerCase().indexOf(q) >= 0) {
+          rows.push({ panel: name, code: o.id || 'LAB', service: 'Laboratory',
+            performed: 1, validated: o.resultStatus === 'Validated' ? 1 : 0,
+            rejected: o.resultStatus === 'Rejected' ? 1 : 0, amended: 0,
+            pctAbnormal: 0, pctCritical: 0, avgTatHours: null });
+        }
+      });
+    }
+    if (type === 'all' || type === 'xray' || type === 'scan') {
+      (Array.isArray(imaging) ? imaging : []).forEach(function (s) {
+        var mod = String(s.modality || '').toUpperCase();
+        var service = mod === 'US' ? 'Scan / ultrasound' : 'X-ray / imaging';
+        if (type === 'xray' && mod === 'US') return;
+        if (type === 'scan' && mod !== 'US') return;
+        var name = s.studyDescription || s.studyName || 'Imaging study';
+        if (!q || name.toLowerCase().indexOf(q) >= 0) {
+          rows.push({ panel: name, code: s.accessionNumber || s.id || 'IMG', service: service,
+            performed: 1,
+            validated: s.status === 'Verified' || s.status === 'Released' ? 1 : 0,
+            rejected: s.status === 'Cancelled' ? 1 : 0, amended: 0,
+            pctAbnormal: 0, pctCritical: 0, avgTatHours: null });
+        }
+      });
+    }
+
+    var grouped = {};
+    rows.forEach(function (r) {
+      var key = r.service + '|' + r.panel;
+      if (!grouped[key]) grouped[key] = Object.assign({}, r);
+      else {
+        grouped[key].performed += r.performed;
+        grouped[key].validated += r.validated;
+        grouped[key].rejected += r.rejected;
+      }
+    });
+    var list = Object.keys(grouped).map(function (k) { return grouped[k]; })
+      .sort(function (a, b) { return b.performed - a.performed || a.panel.localeCompare(b.panel); });
+
+    var totPerf = list.reduce(function (s, t) { return s + t.performed; }, 0);
+    document.getElementById('testsCards').innerHTML =
+      kpi('Diagnostic types', list.length, 'blue') +
+      kpi('Times performed', totPerf, 'green') +
+      kpi('Validated / completed', list.reduce(function (s, t) { return s + t.validated; }, 0), 'green') +
+      kpi('Cancelled / rejected', list.reduce(function (s, t) { return s + t.rejected; }, 0), 'red');
+    document.getElementById('testsCount').textContent = list.length + ' diagnostic types';
+    var body = document.getElementById('testsBody');
+    body.innerHTML = list.length ? list.map(function (t) {
+      return '<tr>' +
+        '<td><strong>' + esc(t.panel) + '</strong><div style="font-size:10px;color:var(--lc-muted)">'
+          + esc(t.service) + '</div></td>' +
+        '<td>' + esc(t.code) + '</td>' +
+        '<td class="num">' + t.performed + '</td>' +
+        '<td class="num">' + t.validated + '</td>' +
+        '<td class="num">' + t.rejected + '</td>' +
+        '<td class="num">0</td><td class="num">—</td><td class="num">—</td>' +
+        '<td class="num">—</td><td class="num">—</td></tr>';
+    }).join('') : '<tr><td colspan="10" class="empty">No diagnostic requests match your filters.</td></tr>';
+  }
+  window.renderDiagnosticRegister = renderDiagnosticRegister;
+
   function renderTests() {
     var range = getRange();
     var r = window.lcAnalytics.byTest(range);
@@ -719,24 +822,40 @@ tr:hover{background:#F8F7FB}
   }
 
   // ---------- RENDER: OVERVIEW ----------
-  function renderOverview() {
+  async function renderOverview() {
     var range = getRange();
     var o = window.lcAnalytics.overview(range);
+    var lab = [], imaging = [];
+    try { lab = await window.lcApiFetch('/encounters?type=Laboratory&limit=2000'); } catch (e) {}
+    try { imaging = await window.lcApiFetch('/imaging/studies/all?limit=2000'); } catch (e) {}
+    lab = Array.isArray(lab) ? lab : [];
+    imaging = Array.isArray(imaging) ? imaging : [];
+    var imagingValidated = imaging.filter(function (s) {
+      return s.status === 'Verified' || s.status === 'Released';
+    }).length;
+    var imagingPending = imaging.filter(function (s) {
+      return s.status !== 'Verified' && s.status !== 'Released' && s.status !== 'Cancelled';
+    }).length;
+    var volume = {};
+    lab.forEach(function (x) { var n=x.item||x.testName||'Laboratory test'; volume[n]=(volume[n]||0)+1; });
+    imaging.forEach(function (x) { var n=x.studyDescription||x.studyName||'Imaging study'; volume[n]=(volume[n]||0)+1; });
+    var top = Object.keys(volume).map(function (n) { return { panel:n, performed:volume[n] }; })
+      .sort(function(a,b){ return b.performed-a.performed; }).slice(0,10);
     document.getElementById('ovCards').innerHTML =
-      kpi('Tests performed', o.totalPerformed, 'blue') +
-      kpi('Tests validated', o.totalValidated, 'green') +
+      kpi('Lab requests', lab.length, 'blue') +
+      kpi('Lab validated', o.totalValidated, 'green') +
+      kpi('Imaging / scan requests', imaging.length, 'blue') +
+      kpi('Imaging completed', imagingValidated, 'green') +
+      kpi('Imaging pending', imagingPending, 'warn') +
       kpi('Criticals', o.totalCriticals, 'red') +
-      kpi('Avg TAT', fmtHours(o.avgTatHours), 'warn') +
-      kpi('Unique tests', o.uniqueTests, 'blue') +
-      kpi('Active users', o.activeUsers, 'green') +
-      kpi('Rejected', o.totalRejected, 'red') +
-      kpi('Amended', o.totalAmended, 'warn');
+      kpi('Unique diagnostic types', top.length, 'blue') +
+      kpi('Active users', o.activeUsers, 'green');
 
     drawChart('ovChart', 'bar',
-      o.topTests.map(t => t.panel),
+      top.map(t => t.panel),
       [{
         label: 'Performed',
-        data: o.topTests.map(t => t.performed),
+        data: top.map(t => t.performed),
         backgroundColor: '#3A3577'
       }], true);
   }
@@ -771,7 +890,7 @@ tr:hover{background:#F8F7FB}
   document.getElementById('tabBar').addEventListener('click', function (e) {
     var t = e.target.closest('.tab');
     if (!t) return;
-    if (t.dataset.admin === '1' && !isAdmin()) return;
+    if (!canOpen(t.dataset.tab)) return;
     document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
     document.querySelectorAll('.pane').forEach(x => x.classList.remove('active'));
     t.classList.add('active');
@@ -783,6 +902,70 @@ tr:hover{background:#F8F7FB}
   // ---------- EXPORT ----------
   function exportCurrentTab() {
     var range = getRange();
+    var format = (document.getElementById('exportFormat') || {}).value || 'xlsx';
+    var activePane = document.querySelector('.pane.active');
+
+    function downloadBlob(filename, mime, content) {
+      var blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+    }
+
+    function paneTableCsv() {
+      var tables = activePane ? activePane.querySelectorAll('table') : [];
+      var lines = [];
+      tables.forEach(function (table) {
+        table.querySelectorAll('tr').forEach(function (tr) {
+          var cells = Array.prototype.map.call(tr.querySelectorAll('th,td'), function (cell) {
+            var value = (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
+            return '"' + value.replace(/"/g, '""') + '"';
+          });
+          if (cells.length) lines.push(cells.join(','));
+        });
+        lines.push('');
+      });
+      return lines.join('\n');
+    }
+
+    var stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'csv') {
+      downloadBlob('LabCore_' + currentTab + '_' + stamp + '.csv', 'text/csv;charset=utf-8', paneTableCsv());
+      if (window.lcToast) window.lcToast('CSV export downloaded.', 'success');
+      return;
+    }
+    if (format === 'docx') {
+      var docHtml = '<html><head><meta charset="utf-8"><title>LabCore ' + currentTab + '</title>' +
+        '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%}' +
+        'th,td{border:1px solid #777;padding:5px}th{background:#eee}</style></head><body>' +
+        '<h1>LabCore — ' + currentTab + '</h1>' +
+        (activePane ? activePane.innerHTML : '') + '</body></html>';
+      downloadBlob('LabCore_' + currentTab + '_' + stamp + '.doc', 'application/msword;charset=utf-8', docHtml);
+      if (window.lcToast) window.lcToast('Word-compatible document downloaded.', 'success');
+      return;
+    }
+    if (format === 'pdf') {
+      var w = window.open('', '_blank');
+      if (!w) {
+        if (window.lcToast) window.lcToast('Allow pop-ups to export PDF.', 'warning');
+        return;
+      }
+      w.document.write('<html><head><meta charset="utf-8"><title>LabCore ' + currentTab + '</title>' +
+        '<style>@page{margin:12mm}body{font-family:Arial,sans-serif;font-size:11px}table{border-collapse:collapse;width:100%}' +
+        'th,td{border:1px solid #777;padding:5px}th{background:#eee}.cards,.lg-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}' +
+        '</style></head><body><h1>LabCore — ' + currentTab + '</h1>' +
+        (activePane ? activePane.innerHTML : '') + '</body></html>');
+      w.document.close();
+      w.focus();
+      setTimeout(function () { w.print(); }, 300);
+      return;
+    }
+
     var wb = XLSX.utils.book_new();
     if (currentTab === 'mine') {
       if (!mineData) {
@@ -816,7 +999,7 @@ tr:hover{background:#F8F7FB}
   function refreshAll() {
     try {
       if (currentTab === 'mine') renderMine();
-      else if (currentTab === 'tests') renderTests();
+      else if (currentTab === 'tests') renderDiagnosticRegister();
       else if (currentTab === 'users') renderUsers();
       else if (currentTab === 'tat') renderTat();
       else if (currentTab === 'criticals') renderCriticals();
@@ -899,7 +1082,7 @@ tr:hover{background:#F8F7FB}
     try {
       var res = await fetch(
         window.LABCORE_API_BASE + '/analytics/logistics?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to),
-        { headers: { Authorization: 'Bearer ' + window.lcGetToken() } }
+        {}
       );
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -933,6 +1116,18 @@ tr:hover{background:#F8F7FB}
     '</div>';
   }
 
+  window.lgShowView = function (view) {
+    LG.view = view || 'overview';
+    var pane = document.getElementById('pane-logistics');
+    if (!pane) return;
+    pane.querySelectorAll('.lg-nav button').forEach(function (button) {
+      button.classList.toggle('active', button.getAttribute('data-lg-nav') === LG.view);
+    });
+    pane.querySelectorAll('[data-lg-view]').forEach(function (section) {
+      section.classList.toggle('lg-view-hidden', section.getAttribute('data-lg-view') !== LG.view);
+    });
+  };
+
   function lgRender() {
     var d = LG.data;
     if (!d) return;
@@ -943,7 +1138,7 @@ tr:hover{background:#F8F7FB}
 
     var html = '';
 
-    html += '<div class="lg-kpis">';
+    html += '<div class="lg-kpis" data-lg-view="overview">';
     html += lgKpi('Encounters', lgNum(d.totals.encounters),
       lgNum(d.totals.newPatients) + ' new · ' + lgNum(d.totals.returnPatients) + ' return', 'primary');
     html += lgKpi('Patients', lgNum(d.totals.patients), 'unique in period', '');
@@ -953,7 +1148,7 @@ tr:hover{background:#F8F7FB}
     html += lgKpi('Avg / encounter', lgMoney(avgRev), '', '');
     html += '</div>';
 
-    html += '<div class="lg-disc-grid">';
+    html += '<div class="lg-disc-grid" data-lg-view="overview">';
     html += lgDiscCard('consult', 'Consultation', [
       ['Encounters', lgNum(d.totals.encounters)],
       ['New patients', lgNum(d.totals.newPatients)],
@@ -980,23 +1175,22 @@ tr:hover{background:#F8F7FB}
       ['Outstanding', lgMoney(d.totals.imagingOutstanding)],
       ['Avg TAT', lgHours(d.totals.imagingAvgTatHours)]
     ]);
-    html += lgDiscCard('rx', 'Pharmacy', [
-      ['Prescribed', lgNum(d.totals.rxPrescribed)],
-      ['Dispensed', lgNum(d.totals.rxDispensed)],
-      ['Pending', lgNum(d.totals.rxPending)],
-      ['Cancelled', lgNum(d.totals.rxCancelled)],
-      ['Billed', lgMoney(d.totals.rxBilled), 'divider'],
-      ['Collected', lgMoney(d.totals.rxCollected)],
-      ['Outstanding', lgMoney(d.totals.rxOutstanding)]
-    ]);
     html += '</div>';
 
-    html += '<div class="lg-chart-row">';
-    html += '<div class="lg-chart-card"><h3>💰 Revenue by discipline</h3><div class="chart-wrap"><canvas id="lgRevChart"></canvas></div></div>';
-    html += '<div class="lg-chart-card"><h3>📈 Volume by discipline</h3><div class="chart-wrap"><canvas id="lgVolChart"></canvas></div></div>';
+    html += '<div class="lg-chart-row" data-lg-view="overview">';
+    html += '<div class="lg-chart-card"><h3>Revenue by discipline</h3><div class="chart-wrap"><canvas id="lgRevChart"></canvas></div></div>';
+    html += '<div class="lg-chart-card"><h3>Volume by discipline</h3><div class="chart-wrap"><canvas id="lgVolChart"></canvas></div></div>';
+    html += '</div>';
+    html += '<div class="lg-chart-row" data-lg-view="overview">';
+    html += '<div class="lg-chart-card"><h3>Top laboratory tests</h3><div class="chart-wrap"><canvas id="lgLabChart"></canvas></div></div>';
+    html += '<div class="lg-chart-card"><h3>Top X-ray / scan studies</h3><div class="chart-wrap"><canvas id="lgImagingChart"></canvas></div></div>';
+    html += '</div>';
+    html += '<div class="lg-chart-row" data-lg-view="overview">';
+    html += '<div class="lg-chart-card"><h3>Daily billed vs collected</h3><div class="chart-wrap"><canvas id="lgDailyChart"></canvas></div></div>';
+    html += '<div class="lg-chart-card"><h3>Collections by payment method</h3><div class="chart-wrap"><canvas id="lgPayMethodChart"></canvas></div></div>';
     html += '</div>';
 
-    html += '<div class="lg-card"><div class="lg-card-head">' +
+    html += '<div class="lg-card" data-lg-view="doctors"><div class="lg-card-head">' +
       '<div><h3>By doctor</h3><div class="sub">' + d.byDoctor.length + ' doctor(s) · click a row for daily breakdown</div></div>' +
       '<input class="search-mini" placeholder="Filter doctor…" oninput="lgSetFilter(\'byDoctor\', this.value)">' +
     '</div>';
@@ -1021,7 +1215,19 @@ tr:hover{background:#F8F7FB}
       '<th class="num" data-col="shareOfTotal">Share</th>' +
       '</tr></thead><tbody id="lgBody-byDoctor"></tbody></table></div></div>';
 
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>By department</h3></div>';
+    if (d.commission) {
+      html += '<div class="lg-card" data-lg-view="doctors"><div class="lg-card-head">' +
+        '<div><h3>Doctor commissions — Lab, X-ray and Scan</h3><div class="sub">Referring-doctor commission on collected amounts, per-service rates — same figures as the Income Report (admin only)</div></div>' +
+        '</div><div style="padding:14px">' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
+        '<label>Lab % <input id="lgCommLab" type="number" min="0" max="100" value="0" style="width:90px;padding:7px;border:1px solid var(--lc-border);border-radius:6px"></label>' +
+        '<label>X-ray % <input id="lgCommRad" type="number" min="0" max="100" value="0" style="width:90px;padding:7px;border:1px solid var(--lc-border);border-radius:6px"></label>' +
+        '<label>Scan % <input id="lgCommSono" type="number" min="0" max="100" value="0" style="width:90px;padding:7px;border:1px solid var(--lc-border);border-radius:6px"></label>' +
+        '<button class="btn-p" onclick="lgSaveCommissions()">Save rates</button></div>' +
+        '<div style="overflow:auto"><table class="lg-table"><thead><tr><th>Referring doctor</th><th class="num">Lab collected</th><th class="num">X-ray collected</th><th class="num">Scan collected</th><th class="num">Accrued (period)</th><th class="num">Commission due</th></tr></thead><tbody id="lgCommissionBody"></tbody></table></div></div></div>';
+    }
+
+    html += '<div class="lg-card" data-lg-view="departments"><div class="lg-card-head"><h3>By department</h3></div>';
     html += '<div style="overflow:auto"><table class="lg-table" id="lgTable-byDepartment"><thead><tr>' +
       '<th data-col="department">Department</th>' +
       '<th class="num" data-col="encounters">Encounters</th>' +
@@ -1036,55 +1242,51 @@ tr:hover{background:#F8F7FB}
       '</tr></thead><tbody id="lgBody-byDepartment"></tbody></table></div></div>';
 
     html += '<div class="lg-grid-3">';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>🧪 Top lab tests</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="lab"><div class="lg-card-head"><h3>Top lab tests</h3></div>' +
       '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
       '<th>Test</th><th class="num">Ordered</th><th class="num">Validated</th><th class="num">Billed</th><th class="num">Avg TAT</th>' +
       '</tr></thead><tbody id="lgBody-byLabTest"></tbody></table></div></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>🩻 Top imaging studies</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="imaging"><div class="lg-card-head"><h3>Top imaging studies</h3></div>' +
       '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
       '<th>Study</th><th>Modality</th><th class="num">Ordered</th><th class="num">Billed</th>' +
       '</tr></thead><tbody id="lgBody-byImagingStudy"></tbody></table></div></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>💊 Top drugs</h3></div>' +
-      '<div style="overflow:auto;max-height:340px"><table class="lg-table"><thead><tr>' +
-      '<th>Drug</th><th class="num">Prescribed</th><th class="num">Dispensed</th><th class="num">Billed</th>' +
-      '</tr></thead><tbody id="lgBody-byDrug"></tbody></table></div></div>';
     html += '</div>';
 
     html += '<div class="lg-grid-4">';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>⚡ By priority</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services"><div class="lg-card-head"><h3>⚡ By priority</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Priority</th><th class="num">Lab</th><th class="num">Img</th><th class="num">Rx</th><th class="num">Lab TAT</th></tr></thead>' +
       '<tbody id="lgBody-byPriority"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>🩻 By modality</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="imaging"><div class="lg-card-head"><h3>By modality</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Modality</th><th class="num">Studies</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byModality"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>🧫 Specimen types</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="lab"><div class="lg-card-head"><h3>🧫 Specimen types</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Specimen</th><th class="num">Count</th><th class="num">Avg TAT</th><th class="num">Reject %</th></tr></thead>' +
       '<tbody id="lgBody-bySpecimenType"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>🏥 Referral source</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services"><div class="lg-card-head"><h3>🏥 Referral source</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Source</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byReferralSource"></tbody></table></div>';
     html += '</div>';
 
     html += '<div class="lg-grid-4">';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>📅 Day of week</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Day of week</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Day</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byDayOfWeek"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>👥 Age group</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Age group</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Age</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byAgeGroup"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>⚥ Sex</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Sex</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Sex</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-bySex"></tbody></table></div>';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>💳 Payer type</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Payer type</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Type</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byPayerType"></tbody></table></div>';
     html += '</div>';
 
     html += '<div class="lg-grid-3">';
-    html += '<div class="lg-card"><div class="lg-card-head"><h3>💳 Payments by method</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="payments"><div class="lg-card-head"><h3>Payments by method</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Method</th><th class="num">Count</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byPaymentMethod"></tbody></table></div>';
-    html += '<div class="lg-card" style="grid-column:span 2"><div class="lg-card-head"><h3>📋 Encounters by service</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services" style="grid-column:span 2"><div class="lg-card-head"><h3>📋 Encounters by service</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Service</th><th class="num">Count</th><th class="num">Billed</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byService"></tbody></table></div>';
     html += '</div>';
@@ -1092,6 +1294,7 @@ tr:hover{background:#F8F7FB}
     document.getElementById('lgContent').innerHTML = html;
 
     lgFillByDoctor(d.byDoctor);
+    lgFillCommissions();
     lgFillByDepartment(d.byDepartment);
     lgFillTopLabTests(d.byLabTest);
     lgFillTopImaging(d.byImagingStudy);
@@ -1110,6 +1313,54 @@ tr:hover{background:#F8F7FB}
     lgWireSort('byDoctor');
     lgWireSort('byDepartment');
     lgDrawCharts(d);
+    lgShowView(LG.view || 'overview');
+    setTimeout(function () {
+      var pane = document.getElementById('pane-logistics');
+      if (!pane) return;
+      pane.querySelectorAll('.lg-nav select[aria-label="Export format"]').forEach(function (select) {
+        select.remove();
+      });
+    }, 20);
+  }
+
+  window.lgSaveCommissions = async function () {
+    var rates = {
+      lab: Number(document.getElementById('lgCommLab').value) || 0,
+      rad: Number(document.getElementById('lgCommRad').value) || 0,
+      sono: Number(document.getElementById('lgCommSono').value) || 0
+    };
+    try {
+      await window.lcApiFetch('/commission/rates', { method: 'PUT', body: JSON.stringify(rates) });
+      if (window.lcToast) window.lcToast('Doctor commission rates saved on the server.', 'success');
+      lgLoad();
+    } catch (e) {
+      if (window.lcToast) window.lcToast('Could not save rates: ' + e.message, 'error');
+    }
+  };
+
+  function lgFillCommissions() {
+    var body = document.getElementById('lgCommissionBody');
+    if (!body || !LG.data || !LG.data.commission) return;
+    var comm = LG.data.commission;
+    var labInput = document.getElementById('lgCommLab');
+    var radInput = document.getElementById('lgCommRad');
+    var sonoInput = document.getElementById('lgCommSono');
+    if (labInput) labInput.value = comm.rates.lab || 0;
+    if (radInput) radInput.value = comm.rates.rad || 0;
+    if (sonoInput) sonoInput.value = comm.rates.sono || 0;
+    var rows = comm.doctors || [];
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="6" class="lg-empty">No referring doctors with collected payments in this period</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (r) {
+      return '<tr><td><strong>' + lgEsc(r.name) + '</strong></td>' +
+        '<td class="num">' + lgMoney(r.byService.lab.collected) + '</td>' +
+        '<td class="num">' + lgMoney(r.byService.rad.collected) + '</td>' +
+        '<td class="num">' + lgMoney(r.byService.sono.collected) + '</td>' +
+        '<td class="num">' + lgMoney(r.accruedInPeriod) + '</td>' +
+        '<td class="num"><strong>' + lgMoney(r.due) + '</strong></td></tr>';
+    }).join('');
   }
 
   function lgFillByDoctor(rows) {
@@ -1369,43 +1620,117 @@ tr:hover{background:#F8F7FB}
     if (LG.charts.rev) LG.charts.rev.destroy();
     if (LG.charts.vol) LG.charts.vol.destroy();
 
-    var labels = d.byDay.map(function (x) { return x.date.slice(5); });
-
+    var t = d.totals || {};
+    var revData = [
+      Number(t.consultsBilled) || 0,
+      Number(t.labBilled) || 0,
+      Number(t.imagingBilled) || 0
+    ];
+    // If everything is zero, still render empty-state friendly chart
     LG.charts.rev = new Chart(revEl.getContext('2d'), {
-      type: 'line',
+      type: 'doughnut',
       data: {
-        labels: labels,
-        datasets: [
-          { label: 'Consult', data: d.byDay.map(x => x.consultBilled), borderColor: '#2A2656', backgroundColor: 'rgba(42,38,86,0.15)', fill: true, tension: 0.3, pointRadius: 2 },
-          { label: 'Lab',     data: d.byDay.map(x => x.labBilled),     borderColor: '#3A3577', backgroundColor: 'rgba(58,53,119,0.15)', fill: true, tension: 0.3, pointRadius: 2 },
-          { label: 'Imaging', data: d.byDay.map(x => x.imagingBilled), borderColor: '#C2410C', backgroundColor: 'rgba(194,65,12,0.15)',  fill: true, tension: 0.3, pointRadius: 2 },
-          { label: 'Rx',      data: d.byDay.map(x => x.rxBilled),      borderColor: '#2B7A4B', backgroundColor: 'rgba(43,122,75,0.15)',  fill: true, tension: 0.3, pointRadius: 2 }
-        ]
+        labels: ['Consultation', 'Laboratory', 'X-ray / Scan'],
+        datasets: [{
+          data: revData,
+          backgroundColor: ['#2A2656', '#3A3577', '#C2410C'],
+          borderColor: '#fff',
+          borderWidth: 3
+        }]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-        scales: { x: { ticks: { font: { size: 9 } } }, y: { beginAtZero: true, ticks: { font: { size: 9 } } } }
+        cutout: '62%',
+        plugins: {
+          legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+          tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': GHS ' + Number(ctx.raw || 0).toLocaleString(undefined, { minimumFractionDigits: 2 }); } } }
+        }
       }
     });
 
     LG.charts.vol = new Chart(volEl.getContext('2d'), {
-      type: 'line',
+      type: 'bar',
       data: {
-        labels: labels,
+        labels: ['Consultations', 'Laboratory', 'X-ray / Scan'],
         datasets: [
-          { label: 'Encounters', data: d.byDay.map(x => x.encounters),     borderColor: '#2A2656', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
-          { label: 'Lab',        data: d.byDay.map(x => x.labOrdered),     borderColor: '#3A3577', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
-          { label: 'Imaging',    data: d.byDay.map(x => x.imagingOrdered), borderColor: '#C2410C', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 },
-          { label: 'Rx',         data: d.byDay.map(x => x.rxPrescribed),   borderColor: '#2B7A4B', backgroundColor: 'transparent', tension: 0.3, pointRadius: 2 }
+          { label: 'Requests / encounters', data: [Number(t.encounters)||0, Number(t.labOrdersPlaced)||0, Number(t.imagingOrdered)||0],
+            backgroundColor: ['#2A2656', '#3A3577', '#C2410C'], borderRadius: 6 }
         ]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-        scales: { x: { ticks: { font: { size: 9 } } }, y: { beginAtZero: true, ticks: { font: { size: 9 }, precision: 0 } } }
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
       }
     });
+
+    var labEl = document.getElementById('lgLabChart');
+    var imagingEl = document.getElementById('lgImagingChart');
+    if (labEl) {
+      if (LG.charts.lab) LG.charts.lab.destroy();
+      var labRows = (d.byLabTest || []).slice().sort(function (a, b) { return b.ordered - a.ordered; }).slice(0, 10);
+      LG.charts.lab = new Chart(labEl.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: labRows.map(function (x) { return x.testName; }),
+          datasets: [{ label: 'Performed', data: labRows.map(function (x) { return x.ordered; }), backgroundColor: '#3A3577', borderRadius: 5 }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+    }
+    if (imagingEl) {
+      if (LG.charts.imaging) LG.charts.imaging.destroy();
+      var imagingRows = (d.byImagingStudy || []).slice().sort(function (a, b) { return b.ordered - a.ordered; }).slice(0, 10);
+      LG.charts.imaging = new Chart(imagingEl.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: imagingRows.map(function (x) { return x.studyName; }),
+          datasets: [{ label: 'Requested', data: imagingRows.map(function (x) { return x.ordered; }), backgroundColor: '#C2410C', borderRadius: 5 }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });
+    }
+
+    var dailyEl = document.getElementById('lgDailyChart');
+    if (dailyEl) {
+      if (LG.charts.daily) LG.charts.daily.destroy();
+      var days = (d.byDay || []).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+      LG.charts.daily = new Chart(dailyEl.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: days.map(function (x) { return (x.date || '').slice(5); }),
+          datasets: [
+            { label: 'Billed', data: days.map(function (x) { return Number(x.totalBilled) || 0; }), borderColor: '#2A2656', backgroundColor: 'rgba(42,38,86,.12)', tension: 0.3, fill: true },
+            { label: 'Collected', data: days.map(function (x) { return Number(x.totalCollected) || 0; }), borderColor: '#2B7A4B', backgroundColor: 'rgba(43,122,75,.12)', tension: 0.3, fill: true }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+            tooltip: { callbacks: { label: function (ctx) { return ctx.dataset.label + ': GHS ' + Number(ctx.raw || 0).toLocaleString(undefined, { minimumFractionDigits: 2 }); } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    var payEl = document.getElementById('lgPayMethodChart');
+    if (payEl) {
+      if (LG.charts.pay) LG.charts.pay.destroy();
+      var methods = (d.byPaymentMethod || []).slice().sort(function (a, b) { return (b.collected || 0) - (a.collected || 0); }).slice(0, 8);
+      LG.charts.pay = new Chart(payEl.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: methods.map(function (x) { return x.method || 'Unknown'; }),
+          datasets: [{ data: methods.map(function (x) { return Number(x.collected) || 0; }),
+            backgroundColor: ['#2A2656', '#3A3577', '#C2410C', '#2B7A4B', '#B3261E', '#8A5600', '#1d5a80', '#5F5B75'], borderColor: '#fff', borderWidth: 2 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '58%',
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+            tooltip: { callbacks: { label: function (ctx) { return ctx.label + ': GHS ' + Number(ctx.raw || 0).toLocaleString(undefined, { minimumFractionDigits: 2 }); } } } }
+        }
+      });
+    }
   }
 
   function lgWireSort(tblName) {
@@ -1495,7 +1820,7 @@ tr:hover{background:#F8F7FB}
   refreshAll();
   setInterval(refreshAll, 60000);
 
-  console.log('📈 Reports & Analytics ready for', user && user.name);
+  console.log('Reports & Analytics ready for', user && user.name);
 })();
 </script>
 <script src="shared/labcore-lively.js"></script>

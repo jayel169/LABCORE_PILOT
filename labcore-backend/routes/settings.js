@@ -3,13 +3,37 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const { validateDataUrlsDeep } = require('../utils/security');
 
 const router = express.Router();
 router.use(requireAuth);
 
+function normaliseVisitIdFormat(settings) {
+  if (settings.idFormats && settings.idFormats.visit &&
+      /ENC/i.test(String(settings.idFormats.visit.pattern || ''))) {
+    settings.idFormats.visit.pattern = '{facilityShort}-{YYYY}{MM}{DD}-{seq:4}';
+  }
+  return settings;
+}
+
 router.get('/', async (req, res) => {
   const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
-  res.json(row ? JSON.parse(row.value) : {});
+  let settings = {};
+  if (row) {
+    try { settings = JSON.parse(row.value) || {}; } catch (e) {}
+  }
+  settings = normaliseVisitIdFormat(settings);
+  if (req.user.role !== 'admin') {
+    // Non-admins get operational settings only: no escalation contacts,
+    // integration secrets/config, or security policy internals.
+    for (const k of Object.keys(settings)) {
+      if (/secret|token|password|escalation|whatsapp|paystack|commission/i.test(k)) {
+        delete settings[k];
+      }
+    }
+    delete settings.criticalEscalation;
+  }
+  res.json(settings);
 });
 
 router.put('/', requireRole('admin'), async (req, res) => {
@@ -20,17 +44,26 @@ router.put('/', requireRole('admin'), async (req, res) => {
   if (existing && existing.value) {
     try { current = JSON.parse(existing.value) || {}; } catch (e) {}
   }
-  const merged = Object.assign({}, current, req.body || {});
+  const dataUrlError = validateDataUrlsDeep(req.body || {});
+  if (dataUrlError) return res.status(400).json({ error: dataUrlError, message: 'Logo/signature must be a PNG/JPEG/WebP image within size limits.' });
+  const merged = normaliseVisitIdFormat(Object.assign({}, current, req.body || {}));
+  if (JSON.stringify(merged).length > 2 * 1024 * 1024) {
+    return res.status(413).json({ error: 'settings_too_large' });
+  }
   require('../middleware/money-policy').resetCache();
+  require('../utils/payment').resetCache();
   const value = JSON.stringify(merged);
   await db.prepare(`
     INSERT INTO settings (key, value) VALUES ('facility', ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `).run(value);
+  const changedKeys = Object.keys(merged).filter(k =>
+    JSON.stringify(merged[k]) !== JSON.stringify(current[k]));
+  const pick = obj => Object.fromEntries(changedKeys.map(k => [k, obj[k]]));
   await writeAudit(req, 'settings.updated', {
     entity: 'facility-settings',
-    after: merged,
-    note: 'Facility settings saved'
+    before: pick(current), after: pick(merged),
+    note: 'Facility settings saved: ' + changedKeys.join(', ')
   });
   res.json({ ok: true, settings: merged });
 });

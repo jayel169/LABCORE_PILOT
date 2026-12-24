@@ -16,6 +16,7 @@ th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
 .tools{margin-bottom:12px}
 .tools button{padding:8px 12px;border:1px solid #0f6e56;background:#0f6e56;color:#fff;border-radius:8px;cursor:pointer}
 </style>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -42,7 +43,7 @@ async function load(){
       var c = o.clinic || o.source || o.requested_by || 'Unknown';
       byClinic[c] = (byClinic[c]||0) + 1;
     });
-    var rows = Object.keys(byClinic).sort().map(function(c){ return '<tr><td>'+c+'</td><td>'+byClinic[c]+'</td></tr>'; }).join('');
+    var rows = Object.keys(byClinic).sort().map(function(c){ return '<tr><td>'+window.lcEsc(c)+'</td><td>'+byClinic[c]+'</td></tr>'; }).join('');
     document.getElementById('report').innerHTML = rows
       ? '<table><thead><tr><th>Clinic / Collector</th><th>Rejected</th></tr></thead><tbody>'+rows+'</tbody></table>'
       : '<p>No rejected samples found in recent orders.</p>';
@@ -53,7 +54,7 @@ async function load(){
 function exportCSV(){
   var t = document.querySelector('#report table');
   if(!t) return;
-  var csv = Array.from(t.rows).map(function(r){ return Array.from(r.cells).map(function(c){ return '"'+c.innerText.replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
+  var csv = Array.from(t.rows).map(function(r){ return Array.from(r.cells).map(function(c){ return window.lcCsvCell(c.innerText); }).join(','); }).join('\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='sample-rejections.csv'; a.click();
 }
 load();

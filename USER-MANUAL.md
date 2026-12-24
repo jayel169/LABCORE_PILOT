@@ -16,6 +16,9 @@ Short guide for daily use in a diagnostic centre.
 3. Results or reports are entered and validated/signed.
 4. Reception sees “Results ready” and hands over the report.
 5. Billing records payment; income appears in the Income Report.
+   Walk-in Mobile Money: in Billing choose "Mobile Money (record
+   manually)", enter the network, payer phone, and the transaction
+   reference from the confirmation SMS. Each reference works once.
 
 ## Key pages
 - **Dashboard** — today’s lab activity (hospital cards are hidden for lab roles).

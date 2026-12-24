@@ -76,6 +76,7 @@
   }
 </style>
 <script src="shared/labcore-filename.js"></script>
+<script src="shared/vendor/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
 <body>
@@ -87,6 +88,15 @@
 <div class="main">
   <div class="page-header">
     <h1>Diagnostic Reports</h1>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select id="reportExportFormat" aria-label="Export format" style="padding:8px 10px;border:1px solid var(--lc-border);border-radius:6px;background:#fff;font-size:12px">
+        <option value="xlsx">Excel (.xlsx)</option>
+        <option value="csv">CSV (.csv)</option>
+        <option value="doc">Word (.doc)</option>
+        <option value="pdf">PDF (.pdf)</option>
+      </select>
+      <button type="button" class="btn-view" onclick="exportFilteredReports()">Export filtered results</button>
+    </div>
   </div>
 
   <div class="filter-card">
@@ -118,7 +128,7 @@
         </select>
       </div>
       <div class="filter-group">
-        <label>Date Range</label>
+        <label for="filterDate">Date</label>
         <input type="date" id="filterDate" onchange="applyFilters()">
       </div>
     </div>
@@ -178,7 +188,7 @@
   let allReports = [];
   let currentTab = 'All';
 
-  function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function esc(s) { return window.lcEsc ? window.lcEsc(s) : String(s || '').replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 
   function fmtDate(iso) {
     if (!iso) return '—';
@@ -278,6 +288,167 @@
     renderTable();
   };
 
+  function getFilteredReports() {
+    const q = document.getElementById('globalSearch').value.toLowerCase();
+    const fAcc = document.getElementById('filterAccession').value.toLowerCase();
+    const fVisit = document.getElementById('filterVisit').value.toLowerCase();
+    const fPat = document.getElementById('filterPatient').value.toLowerCase();
+    const fDate = document.getElementById('filterDate').value;
+    const fCat = (document.getElementById('filterCategory') || {}).value || '';
+
+    let filtered = currentTab === 'All'
+      ? allReports.filter(r => r.status === 'Final')
+      : allReports.filter(r => r.status === currentTab);
+    if (fCat === 'Lab') filtered = filtered.filter(r => !r.isImaging);
+    if (fCat === 'Scan') filtered = filtered.filter(r => r.isImaging && /US|ultrasound|scan/i.test(r.panel || ''));
+    if (fCat === 'X-ray') filtered = filtered.filter(r => r.isImaging && !/US|ultrasound|scan/i.test(r.panel || ''));
+    if (q) filtered = filtered.filter(r =>
+      String(r.patientName || '').toLowerCase().includes(q) ||
+      String(r.panel || '').toLowerCase().includes(q) ||
+      String(r.accession || '').toLowerCase().includes(q)
+    );
+    if (fAcc) filtered = filtered.filter(r => String(r.accession || '').toLowerCase().includes(fAcc));
+    if (fVisit) filtered = filtered.filter(r => String(r.visitId || '').toLowerCase().includes(fVisit));
+    if (fPat) filtered = filtered.filter(r => String(r.patientName || '').toLowerCase().includes(fPat));
+    if (fDate) filtered = filtered.filter(r => String(r.date || '').slice(0, 10) === fDate);
+    return filtered.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+  }
+
+  window.exportFilteredReports = async function () {
+    const reports = getFilteredReports();
+    if (!reports.length) {
+      if (window.lcToast) window.lcToast('No filtered reports to export', 'warning');
+      return;
+    }
+
+    const imagingDetails = {};
+    await Promise.all(reports.filter(r => r.isImaging).map(async function (report) {
+      try {
+        const detail = await window.lcApiFetch('/imaging/studies/' + encodeURIComponent(report.id));
+        imagingDetails[report.id] = detail && detail.report ? detail.report : (detail || {});
+      } catch (e) {}
+    }));
+
+    const rows = [];
+    reports.forEach(function (report) {
+      if (report.isImaging) {
+        const raw = imagingDetails[report.id] || report.raw || {};
+        rows.push({
+          'Service': /US|ultrasound|scan/i.test(report.panel || '') ? 'Scan / Ultrasound' : 'X-ray / Imaging',
+          'Patient': report.patientName,
+          'Patient ID': report.mrn,
+          'Visit ID': report.visitId,
+          'Accession Number': report.accession,
+          'Test / Exam': report.panel,
+          'Status': report.status,
+          'Reported At': report.date || '',
+          'Reported By': raw.reportedByName || raw.verifiedByName || '',
+          'Findings': raw.findings || '',
+          'Impression': raw.impression || '',
+          'Recommendation': raw.recommendation || '',
+          'Critical': raw.criticalFlag ? 'Yes' : 'No'
+        });
+        return;
+      }
+
+      const order = report.raw || {};
+      const results = order.results && typeof order.results === 'object' ? order.results : {};
+      const resultKeys = Object.keys(results);
+      if (!resultKeys.length) {
+        rows.push({
+          'Service': 'Laboratory',
+          'Patient': report.patientName,
+          'Patient ID': report.mrn,
+          'Visit ID': report.visitId,
+          'Accession Number': report.accession,
+          'Test / Exam': report.panel,
+          'Parameter': '',
+          'Result': '',
+          'Unit': '',
+          'Reference Range': '',
+          'Flag': '',
+          'Status': report.status,
+          'Validated At': order.validatedAt || '',
+          'Validated By': order.validatedBy || ''
+        });
+      } else {
+        resultKeys.forEach(function (name) {
+          const result = results[name] || {};
+          rows.push({
+            'Service': 'Laboratory',
+            'Patient': report.patientName,
+            'Patient ID': report.mrn,
+            'Visit ID': report.visitId,
+            'Accession Number': report.accession,
+            'Test / Exam': report.panel,
+            'Parameter': name,
+            'Result': result.value != null ? result.value : '',
+            'Unit': result.unit || '',
+            'Reference Range': result.refText || '',
+            'Flag': result.flag || '',
+            'Status': report.status,
+            'Validated At': order.validatedAt || '',
+            'Validated By': order.validatedBy || ''
+          });
+        });
+      }
+    });
+
+    const format = document.getElementById('reportExportFormat').value;
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'xlsx') {
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Filtered Results');
+      XLSX.writeFile(wb, 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.xlsx');
+    } else if (format === 'csv') {
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+    } else {
+      const html = '<html><head><meta charset="utf-8"><style>' +
+        'body{font-family:Arial,sans-serif;font-size:11px}@page{margin:12mm}' +
+        'table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:5px;vertical-align:top}' +
+        'th{background:#eee}</style></head><body><h2>Filtered Diagnostic Results</h2><table>' +
+        '<thead><tr>' + Object.keys(rows[0]).map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (row) {
+          return '<tr>' + Object.keys(rows[0]).map(function (k) { return '<td>' + esc(row[k]) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table></body></html>';
+      const win = window.open('', '_blank');
+      if (!win) {
+        if (window.lcToast) window.lcToast('Allow pop-ups to export this format.', 'warning');
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      if (format === 'doc') {
+        const blob = new Blob([html], { type: 'application/msword;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.doc';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+        win.close();
+      } else {
+        win.focus();
+        setTimeout(function () { win.print(); }, 300);
+      }
+    }
+    if (window.lcToast) window.lcToast('Filtered diagnostic results exported.', 'success');
+  };
+
   function renderTable() {
     const tbody = document.getElementById('reportBody');
     const q = document.getElementById('globalSearch').value.toLowerCase();
@@ -341,10 +512,10 @@
           </td>
           <td class="col-patient">
             <div class="name">${esc(r.patientName)}</div>
-            <div class="mrn">MRN: ${esc(r.mrn)}<br>DOB: ${r.dob || '—'}</div>
+            <div class="mrn">MRN: ${esc(r.mrn)}<br>DOB: ${esc(r.dob || '—')}</div>
           </td>
           <td>
-            <span class="status-pill ${pillClass}">${r.statusLabel}</span>
+            <span class="status-pill ${pillClass}">${esc(r.statusLabel)}</span>
           </td>
           <td class="col-tat">
             <div class="tat-row" title="Time inside the lab: from specimen receipt to validated result">
@@ -452,7 +623,7 @@
             mrn: s.patientId,
             dob: s.dob,
             panel: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
-            accession: s.id,
+            accession: s.accessionNumber || s.id,
             visitId: s.visitId,
             date: s.reportedAt || s.createdAt,
             status: 'Final',
@@ -470,7 +641,7 @@
           const r = await window.lcApiFetch('/activity/results?status=all&days=90');
           imagingReports = (r.results || []).filter(x => x.kind === 'scan').map(x => ({
             id: x.studyId, patientId: x.patientId, patientName: x.patient || 'Unknown', mrn: x.patientId,
-            panel: x.items[0] || 'Scan', accession: x.studyId, visitId: x.visitId, date: x.at,
+            panel: x.items[0] || 'Scan', accession: x.accessionNumber || x.visitId || x.studyId, visitId: x.visitId, date: x.at,
             status: 'Final', statusLabel: 'final', totalStartTime: x.at, totalEndTime: x.at,
             isImaging: true, raw: x
           }));

@@ -1,9 +1,13 @@
 // routes/patients.js
 const express = require('express');
 const db = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { v4: uuid } = require('uuid');
 const { writeAudit } = require('../utils/audit');
+const { checkDeletion, everFinalised } = require('../utils/deletion-policy');
+const { resolveIds } = require('../utils/resolve-ids');
 const { getConfiguredPrice } = require('../utils/pricing');
+const { syncEncounterStatus } = require('../utils/encounter-status');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -15,11 +19,97 @@ function findUnlinkedBillingLine(billing, item) {
   );
 }
 
+const normItem = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+// v8: IDs are interpolated into pages/labels; reject quote/angle/semicolon
+// breakouts at the API boundary (defence in depth behind output escaping).
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9 .()_\/-]{0,127}$/;
+function isSafeId(v) { return typeof v === 'string' && SAFE_ID.test(v) && !v.includes('..'); }
+function likeEscape(v) { return String(v).replace(/[\\%_]/g, c => '\\' + c); }
+
+// v8 least-privilege DTO: roles that do not need identifiers/clinical
+// detail do not receive them in bulk reads.
+function sanitizePatientForRole(patient, role) {
+  const p = JSON.parse(JSON.stringify(patient));
+  if (['billing', 'pharmacist', 'radiographer', 'sonographer', 'radiologist'].includes(role)) {
+    delete p.nationalId; delete p.insNumber; delete p.address;
+    delete p.emgMobile; delete p.altPhone;
+  }
+  if (['billing', 'pharmacist'].includes(role)) {
+    (p.encounters || []).forEach(enc => (enc.orders || []).forEach(o => {
+      delete o.results; delete o.panelComment; delete o.attachments; delete o.paramAttachments;
+    }));
+  }
+  return p;
+}
+
+// Charges are derived server-side from the encounter's orders, so every
+// flow (registration, consultation, diagnostic request, re-save) bills
+// each exam exactly once. An imaging encounter also carries
+// `imagingExam` (the first exam, kept for the worklists); that field
+// must NOT add a second charge when an imaging order for the same exam
+// exists — that was the v5 double-billing bug (X-ray 100+100).
+// Returns a list of repairs made to pre-existing duplicate charges.
 async function ensureEncounterCharges(encounter, previousEncounter) {
-  const billing = Array.isArray(previousEncounter && previousEncounter.billing)
+  const repairs = [];
+  let billing = Array.isArray(previousEncounter && previousEncounter.billing)
     ? previousEncounter.billing.map(line => Object.assign({}, line))
     : [];
+
+  const orders = Array.isArray(encounter.orders) ? encounter.orders : [];
+  const previousOrders = new Map(
+    ((previousEncounter && previousEncounter.orders) || []).map(order => [order.id, order])
+  );
+  const isLiveOrder = order => {
+    const previous = previousOrders.get(order.id);
+    const status = String((previous && previous.status) || order.status || '');
+    return !order.deleted && status !== 'Cancelled' && status !== 'deleted';
+  };
+  const liveImagingOrders = orders.filter(order =>
+    ['Radiology', 'Imaging', 'Sonography'].includes(order.type) && isLiveOrder(order));
+  const liveImagingItems = new Set(liveImagingOrders.map(order => normItem(order.item)));
+
+  // Repair pre-existing duplicates (created before this fix): drop the
+  // 'imaging-encounter:' copy when an order charge for the same exam
+  // exists, and collapse exact chargeKey repeats. Paid history is never
+  // touched: payments/receipts stay as recorded, the removal is logged
+  // on encounter.billingAdjustments + the audit log, and any resulting
+  // overpayment is flagged on the encounter for refund handling.
+  const seenKeys = new Set();
+  const orderChargedItems = new Set(
+    billing.filter(l => String(l.chargeKey || '').startsWith('order:')).map(l => normItem(l.item))
+  );
+  billing = billing.filter(line => {
+    const key = String(line.chargeKey || '');
+    const duplicateEncounterCharge = key.startsWith('imaging-encounter:') &&
+      (orderChargedItems.has(normItem(line.item)) || liveImagingItems.has(normItem(line.item)));
+    const duplicateKey = key && seenKeys.has(key);
+    if (key) seenKeys.add(key);
+    if (duplicateEncounterCharge || duplicateKey) {
+      repairs.push({
+        type: 'duplicate-charge-removed',
+        item: line.item || '',
+        amount: Number(line.amount) || 0,
+        chargeKey: key,
+        at: new Date().toISOString(),
+        reason: 'Same exam was charged twice (encounter charge + order charge); kept the order charge.'
+      });
+      return false;
+    }
+    return true;
+  });
   encounter.billing = billing;
+  if (repairs.length) {
+    encounter.billingAdjustments = (Array.isArray(previousEncounter && previousEncounter.billingAdjustments)
+      ? previousEncounter.billingAdjustments : []).concat(repairs);
+    const billedAfter = billing.filter(l => !l.voided)
+      .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+    const paid = Number(encounter.amountPaid) || 0;
+    if (paid > billedAfter + 0.001) {
+      encounter.overpayment = Math.round((paid - billedAfter) * 100) / 100;
+      encounter.paymentStatus = 'paid';
+    }
+  }
 
   async function addCharge({ category, item, chargeKey }) {
     if (!item || billing.some(line => line.chargeKey === chargeKey)) return;
@@ -53,29 +143,16 @@ async function ensureEncounterCharges(encounter, previousEncounter) {
     });
   }
 
-  if (encounter.imagingExam && ['Radiographer', 'Sonographer'].includes(service)) {
-    await addCharge({
-      category: 'imaging',
-      item: encounter.imagingExam,
-      chargeKey: 'imaging-encounter:' + encounter.visitId
-    });
-  }
-
-  const previousOrders = new Map(
-    ((previousEncounter && previousEncounter.orders) || []).map(order => [order.id, order])
-  );
-  for (const order of encounter.orders || []) {
+  // Order charges first: one per live lab/imaging order.
+  for (const order of orders) {
+    if (!isLiveOrder(order)) continue;
     if (order.type === 'Laboratory') {
-      const previous = previousOrders.get(order.id);
-      if (previous && previous.status === 'Cancelled') continue;
       await addCharge({
         category: 'labTests',
         item: order.item,
         chargeKey: 'order:' + (order.id || `${encounter.visitId}:${order.item}`)
       });
     } else if (['Radiology', 'Imaging', 'Sonography'].includes(order.type)) {
-      const previous = previousOrders.get(order.id);
-      if (previous && previous.status === 'Cancelled') continue;
       await addCharge({
         category: 'imaging',
         item: order.item,
@@ -83,6 +160,25 @@ async function ensureEncounterCharges(encounter, previousEncounter) {
       });
     }
   }
+
+  // Encounter-level imaging charge ONLY as a fallback for legacy
+  // encounters that carry imagingExam but no imaging order for it
+  // (and not when that exam's order was cancelled/deleted).
+  if (encounter.imagingExam && !liveImagingItems.has(normItem(encounter.imagingExam))) {
+    const cancelledSameExam = orders.some(order =>
+      ['Radiology', 'Imaging', 'Sonography'].includes(order.type) &&
+      normItem(order.item) === normItem(encounter.imagingExam) && !isLiveOrder(order));
+    const alreadyCharged = billing.some(line => normItem(line.item) === normItem(encounter.imagingExam));
+    if (!cancelledSameExam && !alreadyCharged &&
+        ['Radiographer', 'Sonographer', 'Mixed'].includes(service)) {
+      await addCharge({
+        category: 'imaging',
+        item: encounter.imagingExam,
+        chargeKey: 'imaging-encounter:' + encounter.visitId
+      });
+    }
+  }
+  return repairs;
 }
 
 function rowToPatient(row) {
@@ -119,36 +215,36 @@ function rowToPatient(row) {
 
 /** GET /api/patients  — list all (or search with ?q=) */
 router.get('/', async (req, res) => {
-  const q = (req.query.q || '').trim().toLowerCase();
+  const q = likeEscape((req.query.q || '').trim().toLowerCase().slice(0, 100));
   let rows;
   if (q) {
     rows = await db.prepare(
       "SELECT * FROM patients " +
       "WHERE status != 'merged' AND (" +
-      "  LOWER(full_name) LIKE ? OR LOWER(id) LIKE ? OR LOWER(mobile) LIKE ?" +
+      "  LOWER(full_name) LIKE ? ESCAPE '\\' OR LOWER(id) LIKE ? ESCAPE '\\' OR LOWER(mobile) LIKE ? ESCAPE '\\'" +
       ") " +
-      "ORDER BY updated_at DESC LIMIT 500"
+      "ORDER BY updated_at DESC LIMIT 200"
     ).all('%' + q + '%', '%' + q + '%', '%' + q + '%');
   } else {
     rows = await db.prepare(
-      "SELECT * FROM patients WHERE status != 'merged' ORDER BY updated_at DESC LIMIT 500"
+      "SELECT * FROM patients WHERE status != 'merged' ORDER BY updated_at DESC LIMIT 200"
     ).all();
   }
-  res.json(rows.map(rowToPatient));
+  res.json(rows.map(r => sanitizePatientForRole(rowToPatient(r), req.user.role)));
 });
 
 /** GET /api/patients/:id */
 router.get('/:id', async (req, res) => {
   const row = await db.prepare('SELECT * FROM patients WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
-  res.json(rowToPatient(row));
+  res.json(sanitizePatientForRole(rowToPatient(row), req.user.role));
 });
 
 /**
  * POST /api/patients  — upsert one or many patients.
  * Body: a single patient object OR { patients: [ ... ] }
  */
-router.post('/', async (req, res) => {
+router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doctor', 'billing'), async (req, res) => {
   const body = req.body || {};
   const list = Array.isArray(body.patients) ? body.patients : [body];
 
@@ -202,8 +298,12 @@ router.post('/', async (req, res) => {
     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
   );
 
+  const renamed = [];
+  const registered = [];
+  const chargeRepairs = [];
   async function saveOnePatient(p) {
-    const savedPatient = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(p.id);
+    await resolveIds(p, renamed);
+    const savedPatient = await db.prepare('SELECT status, merged_into, merged_at, merged_by, created_at, data_json FROM patients WHERE id = ?').get(p.id);
     const previousPatient = savedPatient ? JSON.parse(savedPatient.data_json || '{}') : {};
     const existingOrders = await db.prepare(
       'SELECT * FROM orders WHERE patient_id = ?'
@@ -255,16 +355,17 @@ router.post('/', async (req, res) => {
         p.encounters.push(encounter);
       }
       encounter.orders = Array.isArray(encounter.orders) ? encounter.orders : [];
-      existingOrders.filter(order =>
-        order.encounter_id === row.visit_id &&
-        order.type === 'Laboratory' &&
-        String(order.status || '').toLowerCase() !== 'deleted'
-      ).forEach(function (order) {
+      // v8: never hard-delete any existing order a client left out of
+      // the snapshot; removal only via the deletion-request flow.
+      existingOrders.filter(order => order.encounter_id === row.visit_id)
+        .forEach(function (order) {
         if (!encounter.orders.some(item => item.id === order.id)) {
           encounter.orders.push(orderSnapshot(order));
         }
       });
     });
+    const deletedEncountersEarly = existingEncounterRows.filter(r => r.deleted_at);
+    const deletedOrdersEarly = existingOrders.filter(r => r.deleted_at);
     for (const encounter of p.encounters || []) {
       for (const order of encounter.orders || []) {
         if (order.id) continue;
@@ -280,11 +381,34 @@ router.post('/', async (req, res) => {
           if (existing.encounter_id !== encounter.visitId) continue;
           order.type = existing.type;
         }
-        if (order.type !== 'Laboratory') continue;
+        if (order.type !== 'Laboratory') {
+          if (!existing) {
+            // New non-lab orders start Pending with no results/validation;
+            // completion happens through imaging/pharmacy workflows.
+            order.status = 'Pending';
+            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
+             'enteredBy', 'amendments', 'previousValidation'].forEach(f => delete order[f]);
+          } else {
+            // Server copy wins for status/results/validation on existing
+            // non-lab orders (stale or forged snapshots cannot reopen or
+            // fabricate a finished study).
+            const savedOrder = existing.data_json ? JSON.parse(existing.data_json) : {};
+            order.status = existing.status;
+            order.item = existing.item;
+            order.type = existing.type;
+            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
+             'enteredBy', 'amendments', 'previousValidation', 'report', 'findings',
+             'impression'].forEach(f => {
+              if (Object.prototype.hasOwnProperty.call(savedOrder, f)) order[f] = savedOrder[f];
+              else delete order[f];
+            });
+          }
+          continue;
+        }
         if (!existing) {
           [
             'resultStatus', 'results', 'panelComment', 'instrument', 'attachments',
-            'paramAttachments', 'enteredAt', 'enteredBy', 'submittedAt', 'submittedBy',
+            'paramAttachments', 'enteredAt', 'enteredBy', 'enteredById', 'submittedAt', 'submittedBy', 'submittedById', 'lastEditedById',
             'validatedAt', 'validatedBy', 'rejectReason', 'rejectedAt', 'rejectedBy',
             'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
             'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
@@ -303,7 +427,7 @@ router.post('/', async (req, res) => {
         const savedOrder = existing.data_json ? JSON.parse(existing.data_json) : {};
         const protectedFields = [
           'resultStatus', 'results', 'panelComment', 'instrument', 'attachments',
-          'paramAttachments', 'enteredAt', 'enteredBy', 'submittedAt', 'submittedBy',
+          'paramAttachments', 'enteredAt', 'enteredBy', 'enteredById', 'submittedAt', 'submittedBy', 'submittedById', 'lastEditedById',
           'validatedAt', 'validatedBy', 'rejectReason', 'rejectedAt', 'rejectedBy',
           'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
           'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
@@ -324,19 +448,102 @@ router.post('/', async (req, res) => {
       const previousEncounter = (previousPatient.encounters || []).find(
         existing => existing.visitId === encounter.visitId
       );
+      // v8 CRITICAL FIX: payment state is server-owned. It changes only
+      // through billing settlement / refund approval, never through a
+      // patient-record save. Existing encounters restore the server copy;
+      // new encounters start unpaid with an empty payment list.
       if (previousEncounter) {
-        encounter.amountPaid = Math.max(
-          Number(encounter.amountPaid) || 0,
-          Number(previousEncounter.amountPaid) || 0
-        );
+        encounter.amountPaid = Number(previousEncounter.amountPaid) || 0;
         encounter.payments = Array.isArray(previousEncounter.payments)
-          ? previousEncounter.payments
-          : (Array.isArray(encounter.payments) ? encounter.payments : []);
-        for (const key of ['paymentStatus', 'paymentMethod', 'paidAt', 'paidBy']) {
+          ? previousEncounter.payments : [];
+        for (const key of ['paymentStatus', 'paymentMethod', 'paidAt', 'paidBy',
+          'billingAdjustments', 'overpayment', 'ledgerManaged', 'createdAt']) {
           if (previousEncounter[key] != null) encounter[key] = previousEncounter[key];
+          else delete encounter[key];
+        }
+        // Commission attribution locks once money has been collected.
+        if ((Number(previousEncounter.amountPaid) || 0) > 0) {
+          for (const key of ['referringDoctorId', 'referringDoctorName', 'consultantId']) {
+            if (previousEncounter[key] != null) encounter[key] = previousEncounter[key];
+            else delete encounter[key];
+          }
+        }
+      } else {
+        encounter.amountPaid = 0;
+        encounter.payments = [];
+        encounter.paymentStatus = 'unpaid';
+        encounter.ledgerManaged = true;
+        encounter.createdAt = now;
+        delete encounter.paidAt; delete encounter.paidBy;
+        delete encounter.paymentMethod; delete encounter.overpayment;
+        delete encounter.billingAdjustments;
+        if (encounter.referringDoctorId) {
+          const rd = await db.prepare(
+            'SELECT id, name FROM referring_doctors WHERE id = ? AND active = 1'
+          ).get(encounter.referringDoctorId).catch(() => null);
+          if (!rd) { delete encounter.referringDoctorId; }
         }
       }
-      await ensureEncounterCharges(encounter, previousEncounter);
+      // Client cannot mark encounters/orders deleted (deletion-request
+      // flow only); server deletion stamps are re-applied below.
+      const serverDeletedEnc = deletedEncountersEarly.find(r => r.visit_id === encounter.visitId);
+      if (!serverDeletedEnc) {
+        delete encounter.deleted; delete encounter.deletedAt;
+        delete encounter.deletedBy; delete encounter.deletionReason;
+        if (encounter.status === 'Deleted') {
+          encounter.status = (previousEncounter && previousEncounter.status) || 'Waiting';
+        }
+      }
+      for (const order of encounter.orders || []) {
+        const serverDeletedOrder = deletedOrdersEarly.find(r => r.id === order.id);
+        if (!serverDeletedOrder) {
+          delete order.deleted; delete order.deletedAt;
+          delete order.deletedBy; delete order.deletionReason;
+          if (order.status === 'deleted') order.status = 'Pending';
+        }
+        // Requesting clinician is server-attributed (existing preserved).
+        const existingOrder = existingById.get(order.id);
+        if (existingOrder) {
+          const so = existingOrder.data_json ? JSON.parse(existingOrder.data_json) : {};
+          if (so.requestedByStaffId) order.requestedByStaffId = so.requestedByStaffId;
+          else delete order.requestedByStaffId;
+        } else {
+          delete order.requestedByStaffId;
+        }
+      }
+      const repairs = await ensureEncounterCharges(encounter, previousEncounter);
+      repairs.forEach(r => chargeRepairs.push({ patient: p, visitId: encounter.visitId, repair: r }));
+    }
+
+    // A stale browser copy must not bring a deleted record back.
+    const deletedEncounters = existingEncounterRows.filter(r => r.deleted_at);
+    const deletedOrders = existingOrders.filter(r => r.deleted_at);
+    function restamp(target, r) {
+      Object.assign(target, {
+        deleted: true, deletedAt: r.deleted_at, deletedBy: r.deleted_by, deletionReason: r.delete_reason
+      });
+    }
+    for (const encounter of p.encounters) {
+      const gone = deletedEncounters.find(r => r.visit_id === encounter.visitId);
+      if (gone) { encounter.status = 'Deleted'; restamp(encounter, gone); }
+      for (const order of encounter.orders || []) {
+        const goneOrder = deletedOrders.find(r => r.id === order.id);
+        if (goneOrder) { order.status = 'deleted'; order.resultStatus = 'deleted'; restamp(order, goneOrder); }
+      }
+    }
+    // Patient lifecycle is server-owned: status/merge fields change only
+    // through deletion/merge workflows, never a record save.
+    if (savedPatient) {
+      p.status = savedPatient.status;
+      p.mergedInto = savedPatient.merged_into || null;
+      p.mergedAt = savedPatient.merged_at || null;
+      p.mergedBy = savedPatient.merged_by || null;
+      p.createdAt = savedPatient.created_at || previousPatient.createdAt || now;
+      if (!p.admission && previousPatient.admission) p.admission = previousPatient.admission;
+    } else {
+      p.status = 'active';
+      p.mergedInto = null; p.mergedAt = null; p.mergedBy = null;
+      p.createdAt = now;
     }
 
     const row = {
@@ -368,6 +575,7 @@ router.post('/', async (req, res) => {
       data_json: JSON.stringify(p)
     };
     await insertPatient.run(row);
+    if (!savedPatient) registered.push(p);
 
        // Before wiping child rows, remember the canonical order IDs that the
     // critical_alerts and audit_log tables already reference, so we can
@@ -459,6 +667,22 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // The rebuild above does not write these columns, so put them back.
+    for (const r of deletedEncounters) {
+      await db.prepare('UPDATE encounters SET deleted_at = ?, deleted_by = ?, delete_reason = ? WHERE visit_id = ?')
+        .run(r.deleted_at, r.deleted_by, r.delete_reason, r.visit_id);
+    }
+    for (const r of deletedOrders) {
+      await db.prepare('UPDATE orders SET deleted_at = ?, deleted_by = ?, delete_reason = ? WHERE id = ?')
+        .run(r.deleted_at, r.deleted_by, r.delete_reason, r.id);
+    }
+
+    // Encounter status is server-derived from orders + imaging studies:
+    // a stale snapshot saying Waiting must not reopen a completed visit.
+    for (const enc of (p.encounters || [])) {
+      if (enc && enc.visitId) await syncEncounterStatus(enc.visitId, now);
+    }
+
     if (p.admission) {
       const a = p.admission;
       await insertAdmission.run(
@@ -478,8 +702,23 @@ router.post('/', async (req, res) => {
     }
   }
 
-  if (!Array.isArray(list) || list.some(p => !p || !p.id)) {
-    return res.status(400).json({ error: 'each patient must include an id' });
+  if (!Array.isArray(list) || list.length > 100 || list.some(p => !p || !p.id)) {
+    return res.status(400).json({ error: 'each patient must include an id (max 100 per save)' });
+  }
+  for (const p of list) {
+    if (!isSafeId(p.id)) return res.status(400).json({ error: 'invalid patient id' });
+    if (Array.isArray(p.encounters) && p.encounters.length > 200) {
+      return res.status(400).json({ error: 'too many encounters' });
+    }
+    for (const enc of p.encounters || []) {
+      if (!enc || !isSafeId(enc.visitId)) return res.status(400).json({ error: 'invalid visit id' });
+      if (Array.isArray(enc.orders) && enc.orders.length > 200) {
+        return res.status(400).json({ error: 'too many orders' });
+      }
+      for (const o of enc.orders || []) {
+        if (o && o.id && !isSafeId(o.id)) return res.status(400).json({ error: 'invalid order id' });
+      }
+    }
   }
 
   try {
@@ -493,7 +732,21 @@ router.post('/', async (req, res) => {
       console.error('[patients] rollback failed:', rollbackError);
     }
     console.error('[patients] save failed:', e);
-    return res.status(500).json({ error: 'save_failed', message: e.message });
+    return res.status(500).json({ error: 'save_failed' });
+  }
+
+  for (const p of registered) {
+    await writeAudit(req, 'patient.registered', {
+      entity: 'patient', entityId: p.id, patientId: p.id, patientName: p.fullName
+    });
+  }
+  for (const { patient, visitId, repair } of chargeRepairs) {
+    await writeAudit(req, 'billing.duplicate_charge_repaired', {
+      entity: 'encounter', entityId: visitId, visitId,
+      patientId: patient.id, patientName: patient.fullName,
+      after: repair,
+      note: `Removed duplicate charge ${repair.item} GHS ${repair.amount.toFixed(2)} (${repair.chargeKey}); paid history unchanged`
+    });
   }
 
   await writeAudit(req, 'patient.saved', {
@@ -504,19 +757,86 @@ router.post('/', async (req, res) => {
       : ('Bulk save of ' + list.length + ' patients')
   });
 
-  res.json({ ok: true, count: list.length });
+  res.json({ ok: true, count: list.length, renamed });
 });
 
-/** DELETE /api/patients/:id  (soft-delete by setting status='deleted') */
-router.delete('/:id', async (req, res) => {
-  await db.prepare("UPDATE patients SET status='deleted', updated_at=? WHERE id=?")
-    .run(new Date().toISOString(), req.params.id);
-  await writeAudit(req, 'patient.deleted', {
-    entity: 'patient',
-    entityId: req.params.id,
-    note: 'Soft delete'
+/**
+ * DELETE /api/patients/:id
+ * Receptionist / billing / scientist / nurse: open a deletion *request*
+ * (soft workflow). Admin still sees it under deletion requests and must
+ * approve before status becomes 'deleted'.
+ * Direct permanent soft-delete is only applied when an admin approves the
+ * request (see deletion-requests performDeletion for entity_type=patient).
+ */
+router.delete('/:id', requireRole('admin', 'receptionist', 'billing', 'scientist', 'nurse'), async (req, res) => {
+  const patientId = String(req.params.id || '').trim();
+  if (!patientId) return res.status(400).json({ error: 'patient_id_required' });
+
+  const patient = await db.prepare('SELECT id, full_name, status FROM patients WHERE id = ?').get(patientId);
+  if (!patient) return res.status(404).json({ error: 'not_found' });
+  if (patient.status === 'deleted') {
+    return res.status(409).json({ error: 'already_deleted' });
+  }
+
+  const reason = String((req.body && req.body.reason) || req.query.reason || 'Patient deletion requested (e.g. refund / registration correction)').trim();
+  const existing = await db.prepare(
+    "SELECT id FROM deletion_requests WHERE entity_type = 'patient' AND entity_id = ? AND status = 'pending'"
+  ).get(patientId);
+  if (existing) {
+    return res.status(409).json({
+      error: 'already_pending',
+      id: existing.id,
+      message: 'A deletion request for this patient is already waiting for admin approval.'
+    });
+  }
+
+  const refused = await checkDeletion({
+    entity_type: 'patient', entity_id: patientId, patient_id: patientId,
+    request_type: 'Delete patient record', reason
   });
-  res.json({ ok: true });
+  if (refused) return res.status(409).json(refused);
+
+  const id = 'DRQ-' + uuid().slice(0, 12).toUpperCase();
+  const now = new Date().toISOString();
+  await db.prepare(`
+    INSERT INTO deletion_requests
+      (id, entity_type, entity_id, patient_id, patient_name, visit_id, department,
+       request_type, reason, payload_json, requested_by_id, requested_by_name,
+       requested_by_role, status, created_at)
+    VALUES (?, 'patient', ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).run(
+    id, patientId, patientId, patient.full_name || null,
+    req.user.department || 'Reception',
+    'Delete patient record',
+    reason,
+    JSON.stringify({ previousStatus: patient.status || 'active' }),
+    req.user.id, req.user.name, req.user.role, now
+  );
+
+  // Flag for front-desk visibility without removing clinical history yet
+  try {
+    await db.prepare(
+      "UPDATE patients SET status = 'pending_deletion', updated_at = ? WHERE id = ?"
+    ).run(now, patientId);
+  } catch (e) {
+    // status column accepts free text; ignore if constrained elsewhere
+    console.warn('[patients] pending_deletion flag:', e.message);
+  }
+
+  await writeAudit(req, 'patient.deletion_requested', {
+    entity: 'patient',
+    entityId: patientId,
+    patientId,
+    patientName: patient.full_name,
+    note: 'Deletion request ' + id + ' — awaiting admin approval · ' + reason
+  });
+
+  res.status(202).json({
+    ok: true,
+    pending: true,
+    requestId: id,
+    message: 'Deletion request submitted. An administrator must approve before the patient is removed from active lists.'
+  });
 });
 
 module.exports = router;

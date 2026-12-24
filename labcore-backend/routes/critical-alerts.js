@@ -120,6 +120,9 @@ function rowToAlert(row) {
     ageMinutes,
     overdue: row.is_active === 1 && row.status !== 'acknowledged' && ageMinutes >= 15,
     escalationNotifiedAt: row.escalation_notified_at,
+    escalationLevel: Number(row.escalation_level) || 0,
+    nextEscalationAt: row.next_escalation_at || null,
+    escalatedTo: row.escalated_to || null,
     acknowledgedAt: row.acknowledged_at,
     acknowledgedBy: row.acknowledged_by,
     acknowledgementNote: row.acknowledgement_note || '',
@@ -135,6 +138,11 @@ function rowToAlert(row) {
 
 router.get('/', async (req, res) => {
   await notifyOverdueAlerts();
+  // v7: multi-level escalation sweep (utils/labpower) — level/timers/contacts
+  // from facility settings; acknowledgement stops further escalation.
+  try { await require('../utils/labpower').runEscalationSweep(); } catch (e) {
+    console.error('[critical-alerts] escalation sweep failed:', e.message);
+  }
   const isLab = LAB_ROLES.includes(req.user.role);
   const rows = isLab
     ? await db.prepare(`
@@ -195,7 +203,8 @@ router.post('/:id/assign', requireRole(...LAB_ROLES), async (req, res) => {
   await db.prepare(`
     UPDATE critical_alerts
     SET requesting_staff_id=?, requesting_name=?, status='pending',
-        escalation_notified_at=NULL, contacted_at=NULL, contacted_by=NULL,
+        escalation_notified_at=NULL, escalation_level=0, next_escalation_at=NULL,
+        escalated_to=NULL, contacted_at=NULL, contacted_by=NULL,
         contact_method=NULL, contact_note=NULL
     WHERE id=?
   `)
@@ -216,13 +225,22 @@ router.post('/:id/contact', requireRole(...LAB_ROLES), async (req, res) => {
   if (alert.is_active === 0) return res.status(409).json({ error: 'critical_alert_superseded' });
   if (alert.status === 'acknowledged') return res.status(409).json({ error: 'alert_already_acknowledged' });
   const method = String((req.body || {}).method || '').trim();
-  const note = String((req.body || {}).note || '').trim().slice(0, 1000);
-  if (!['phone', 'in_person', 'other'].includes(method) || !note) {
+  let note = String((req.body || {}).note || '').trim().slice(0, 1000);
+  if (!['phone', 'in_person', 'other', 'prompted_officer'].includes(method)) {
+    return res.status(400).json({ error: 'invalid_contact_method' });
+  }
+  if (method === 'prompted_officer' && !note) {
+    note = 'Requesting officer was prompted about the critical result';
+  }
+  if (method !== 'prompted_officer' && !note) {
     return res.status(400).json({ error: 'contact_method_and_note_required' });
   }
   const at = new Date().toISOString();
   await db.prepare('UPDATE critical_alerts SET contacted_at=?, contacted_by=?, contact_method=?, contact_note=? WHERE id=?')
     .run(at, req.user.name, method, note, alert.id);
+  if (method === 'prompted_officer') {
+    await db.prepare("UPDATE critical_alerts SET status='prompted' WHERE id=?").run(alert.id);
+  }
   await writeAudit(req, 'critical.clinician.contacted', {
     entity: 'critical_alert', entityId: alert.id, patientId: alert.patient_id,
     patientName: alert.patient_name, visitId: alert.visit_id,
@@ -247,7 +265,7 @@ router.post('/:id/acknowledge', async (req, res) => {
   await db.prepare(`
     UPDATE critical_alerts
     SET status='acknowledged', acknowledged_at=?, acknowledged_by=?,
-        acknowledgement_note=?
+        acknowledgement_note=?, next_escalation_at=NULL
     WHERE id=?
   `).run(at, req.user.name, note, alert.id);
   await writeAudit(req, 'critical.alert.acknowledged', {

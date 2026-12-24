@@ -4,6 +4,8 @@
 // falls back to localStorage if the backend is unreachable.
 (function () {
   'use strict';
+  if (window.__lcNotificationsLoaded) return;
+  window.__lcNotificationsLoaded = true;
 
   var POLL_MS = 30000;
   var cache = [];
@@ -24,7 +26,7 @@
     if (!hasToken() || !window.fetch) return null;
     try {
       var res = await fetch(apiBase() + '/notifications', {
-        headers: { 'Authorization': 'Bearer ' + window.lcGetToken() }
+        headers: {}
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
@@ -39,7 +41,7 @@
     if (!hasToken()) return 0;
     try {
       var res = await fetch(apiBase() + '/notifications', {
-        headers: { 'Authorization': 'Bearer ' + window.lcGetToken() }
+        headers: {}
       });
       if (!res.ok) return 0;
       var data = await res.json();
@@ -51,16 +53,17 @@
     var bell = document.querySelector('.lc-notif-bell, #notifBell, [data-lc-notifications]');
     if (bell) return bell;
     var header = document.querySelector('.lc-top-header, .top-header, .topbar, header');
-    if (!header) return null;
     bell = document.createElement('div');
     bell.className = 'lc-notif-bell';
-    bell.style.cssText = 'position:relative;display:inline-flex;align-items:center;cursor:pointer;margin-left:12px;';
+    bell.style.cssText = header
+      ? 'position:relative;display:inline-flex;align-items:center;cursor:pointer;margin-left:12px;z-index:10001'
+      : 'position:fixed;top:12px;right:12px;display:inline-flex;align-items:center;cursor:pointer;z-index:10001;background:#fff;border:1px solid #ddd;border-radius:999px;padding:7px 10px;';
     bell.innerHTML =
       '<span class="lc-notif-icon" style="font-size:18px;">🔔</span>' +
       '<span class="lc-notif-badge" style="position:absolute;top:-4px;right:-6px;' +
       'background:#B3261E;color:#fff;border-radius:999px;font-size:9px;font-weight:700;' +
       'padding:1px 5px;display:none;min-width:16px;text-align:center;">0</span>';
-    header.appendChild(bell);
+    (header || document.body).appendChild(bell);
     return bell;
   }
 
@@ -97,11 +100,12 @@
         '<div style="padding:16px;text-align:center;color:#8A869C;">Loading…</div>' +
       '</div>';
 
-    bell.appendChild(panel);
+    document.body.appendChild(panel);
     panel.querySelector('.lc-notif-close').addEventListener('click', function () { panel.remove(); });
 
     var list = await fetchNotifications();
     var listEl = document.getElementById('lc-notif-list');
+    if (!listEl) return;
     if (list === null) {
       listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#B3261E;">' +
         'Could not load notifications. Check that the backend is running.</div>';
@@ -118,7 +122,7 @@
       return '<div class="lc-notif-item" data-id="' + escapeAttr(n.id) + '" style="' +
         'padding:10px 14px;border-bottom:1px solid #eee;background:' + bg + ';cursor:pointer;">' +
         '<div style="display:flex;gap:8px;align-items:flex-start;">' +
-          '<span style="font-size:16px;flex-shrink:0;">' + icon + '</span>' +
+          '<span style="font-size:16px;flex-shrink:0;">' + escapeHtml(icon) + '</span>' +
           '<div style="flex:1;min-width:0;">' +
             '<div style="font-weight:600;font-size:12px;color:#11201F;">' + escapeHtml(n.title || 'Notification') + '</div>' +
             (n.body ? '<div style="font-size:11px;color:#526767;margin-top:2px;">' + escapeHtml(n.body) + '</div>' : '') +
@@ -135,12 +139,12 @@
           try {
             await fetch(apiBase() + '/notifications/' + id + '/read', {
               method: 'POST',
-              headers: { 'Authorization': 'Bearer ' + window.lcGetToken() }
+              headers: {}
             });
           } catch (e) {}
         }
         var found = list.find(function (x) { return x.id === id; });
-        if (found && found.link) window.location.href = found.link;
+        if (found && found.link && /^\/[A-Za-z0-9._~%/-]+(\?[A-Za-z0-9._~%=&/-]*)?$/.test(found.link)) window.location.href = found.link;
         else panel.remove();
         refresh();
       });

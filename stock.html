@@ -15,7 +15,7 @@
   .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
   .tabs button { padding:8px 14px; border:1px solid #e6e4e0; background:#fff; border-radius:8px; cursor:pointer; }
   .tabs button.active { background:#0f6e56; color:#fff; border-color:#0f6e56; }
-  .card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card { background:#fff; border:1px solid #e6e4e0; border-radius:12px; padding:16px; margin-bottom:16px; overflow-x:auto; }
   table { width:100%; border-collapse:collapse; font-size:13px; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #eee; }
   th { color:#6b6864; font-size:12px; }
@@ -24,8 +24,14 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
   button.btn { padding:8px 12px; border-radius:8px; border:1px solid #e6e4e0; background:#fff; cursor:pointer; }
   button.primary { background:#0f6e56; color:#fff; border-color:#0f6e56; }
-  .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#f0eeeb; }
-  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; background:#f0eeeb; white-space:nowrap; }
+  .pending { background:#fbf0da; } .approved { background:#e5f1ea; } .rejected { background:#f0e6e6; } .fulfilled { background:#dfe9f6; }
+  .expired { background:#f6d9d7; color:#b3261e; font-weight:700; }
+  .expiring_soon { background:#fbf0da; color:#8a5a00; font-weight:700; }
+  .banner { border-radius:12px; padding:12px 16px; margin-bottom:16px; font-size:13px; display:none; }
+  .banner.warn { display:block; background:#fdf3e0; border:1px solid #ecd9ac; }
+  .banner.danger { display:block; background:#fbe9e8; border:1px solid #efc3c0; }
+  .banner.info { display:block; background:#e8f1ec; border:1px solid #c4ddd2; }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
@@ -34,33 +40,38 @@
 <button class="lc-mobile-toggle">☰</button>
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
-  <h1>Stock & Reagents</h1>
-  <div class="sub">Track items for Laboratory, Radiography and Sonography. Request more when you run low.</div>
+  <h1>Stock &amp; Reagents</h1>
+  <div class="sub" id="stockSub">Stock is kept on the server now — the same quantities on every computer, with batch and expiry tracking. Request more when you run low; fulfilling a request deducts stock automatically.</div>
+  <div class="banner" id="importBanner"></div>
+  <div class="banner" id="alertBanner"></div>
   <div class="tabs" id="deptTabs"></div>
 
-  <div class="card">
+  <div class="card" id="manageCard">
     <h2 style="margin:0 0 10px;font-size:15px">Add / update stock</h2>
     <div class="row">
       <div><label>Item</label><br><input id="itemName" placeholder="e.g. EDTA tubes"></div>
       <div><label>Quantity</label><br><input id="itemQty" type="number" min="0" value="0" style="width:90px"></div>
       <div><label>Unit</label><br><input id="itemUnit" placeholder="pcs / bottles" style="width:110px"></div>
       <div><label>Min level</label><br><input id="itemMin" type="number" min="0" value="5" style="width:80px"></div>
+      <div><label>Batch / lot</label><br><input id="itemBatch" placeholder="Optional" style="width:110px"></div>
+      <div><label>Expiry date</label><br><input id="itemExpiry" type="date"></div>
       <button class="btn primary" onclick="saveStockItem()">Save item</button>
     </div>
+    <div style="color:#6b6864;font-size:12px;margin-top:8px">Saving an item that already exists (same department, name and batch) sets its counted quantity and records an adjustment. Use + / − in the table for receiving or issuing one at a time.</div>
   </div>
 
   <div class="card">
     <h2 style="margin:0 0 10px;font-size:15px" id="stockTitle">Stock</h2>
     <table>
-      <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Min</th><th></th></tr></thead>
-      <tbody id="stockBody"></tbody>
+      <thead><tr><th>Item</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>Unit</th><th>Min</th><th></th></tr></thead>
+      <tbody id="stockBody"><tr><td colspan="7" style="color:#888">Loading…</td></tr></tbody>
     </table>
   </div>
 
   <div class="card">
     <h2 style="margin:0 0 10px;font-size:15px">Request from admin</h2>
     <div class="row">
-      <div><label>Item needed</label><br><input id="reqName" placeholder="What do you need?"></div>
+      <div><label>Item needed</label><br><input id="reqName" list="reqItems" placeholder="What do you need?"><datalist id="reqItems"></datalist></div>
       <div><label>Quantity</label><br><input id="reqQty" type="number" min="1" value="1" style="width:90px"></div>
       <div><label>Unit</label><br><input id="reqUnit" placeholder="pcs" style="width:90px"></div>
       <div><label>Note</label><br><input id="reqNote" placeholder="Optional"></div>
@@ -69,6 +80,14 @@
     <table style="margin-top:14px">
       <thead><tr><th>Item</th><th>Qty</th><th>Status</th><th>Date</th></tr></thead>
       <tbody id="myRequests"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:15px">Recent stock movements</h2>
+    <table>
+      <thead><tr><th>Date</th><th>Item</th><th>Type</th><th>Change</th><th>Qty after</th><th>By</th><th>Reason / ref</th></tr></thead>
+      <tbody id="movementBody"><tr><td colspan="7" style="color:#888">Loading…</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -81,70 +100,220 @@
 <script src="shared/labcore-nav.js"></script>
 <script>
 var DEPTS = ['Laboratory','Radiography','Sonography'];
+var DEPT_BY_ROLE = { scientist:'Laboratory', radiographer:'Radiography', radiologist:'Radiography', sonographer:'Sonography' };
+var MANAGE_ROLES = ['admin','scientist','radiographer','sonographer'];
 var currentDept = 'Laboratory';
+var stockItems = [];
+var myRequests = [];
+var expiryWarningDays = 30;
 
-function loadStock() { try { return JSON.parse(localStorage.getItem('labcore_stock')||'[]'); } catch(e){ return []; } }
-function saveStock(list) { localStorage.setItem('labcore_stock', JSON.stringify(list)); }
-function loadRequests() { try { return JSON.parse(localStorage.getItem('labcore_stock_requests')||'[]'); } catch(e){ return []; } }
-function saveRequests(list) { localStorage.setItem('labcore_stock_requests', JSON.stringify(list)); }
-function currentUser() { try { return JSON.parse(localStorage.getItem('labcore_current_user')||'{}').name || 'Staff'; } catch(e){ return 'Staff'; } }
+function escH(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function currentRole() { try { return JSON.parse(localStorage.getItem('labcore_current_user') || '{}').role || ''; } catch (e) { return ''; } }
+function canManage() { return MANAGE_ROLES.indexOf(currentRole()) !== -1; }
+function isAdmin() { return currentRole() === 'admin'; }
 
+function ownDept() { return DEPT_BY_ROLE[currentRole()] || null; }
 function renderTabs() {
-  document.getElementById('deptTabs').innerHTML = DEPTS.map(function(d){
+  // v8.1: non-admin staff are locked to their own department — no tabs
+  // for other departments (server enforces this too). Admin keeps all.
+  var visible = isAdmin() ? DEPTS : [ownDept()].filter(Boolean);
+  document.getElementById('deptTabs').innerHTML = visible.map(function(d){
     return '<button class="'+(d===currentDept?'active':'')+'" onclick="setDept(\''+d+'\')">'+d+'</button>';
   }).join('');
+  document.getElementById('deptTabs').style.display = isAdmin() ? '' : 'none';
+  var sub = document.getElementById('stockSub');
+  if (sub && !isAdmin() && ownDept()) {
+    sub.textContent = ownDept() + ' stock only — your department\'s quantities, batches and expiry, kept on the server. Request more from the admin when you run low; fulfilling a request deducts stock automatically.';
+  }
 }
-function setDept(d) { currentDept = d; renderTabs(); renderStock(); renderMyRequests(); }
+function setDept(d) {
+  if (!isAdmin() && d !== ownDept()) return;
+  currentDept = d; renderTabs(); renderStock(); renderMyRequests(); loadMovements();
+}
 
-function saveStockItem() {
-  var name = document.getElementById('itemName').value.trim();
-  var qty = Number(document.getElementById('itemQty').value)||0;
-  var unit = document.getElementById('itemUnit').value.trim()||'pcs';
-  var min = Number(document.getElementById('itemMin').value)||0;
-  if (!name) { alert('Enter an item name'); return; }
-  var list = loadStock();
-  var existing = list.find(function(i){ return i.department===currentDept && i.name.toLowerCase()===name.toLowerCase(); });
-  if (existing) { existing.quantity = qty; existing.unit = unit; existing.minLevel = min; }
-  else list.push({ id:'stk-'+Date.now().toString(36), department:currentDept, name:name, quantity:qty, unit:unit, minLevel:min });
-  saveStock(list);
-  document.getElementById('itemName').value='';
-  renderStock();
+function deptItems() { return stockItems.filter(function(i){ return i.department === currentDept; }); }
+
+function renderAlerts() {
+  var rows = deptItems();
+  var expired = rows.filter(function(i){ return i.expiryStatus === 'expired' && i.quantity > 0; });
+  var soon = rows.filter(function(i){ return i.expiryStatus === 'expiring_soon' && i.quantity > 0; });
+  var low = rows.filter(function(i){ return i.lowStock; });
+  var banner = document.getElementById('alertBanner');
+  if (!expired.length && !soon.length && !low.length) { banner.className = 'banner'; banner.textContent = ''; return; }
+  var parts = [];
+  if (expired.length) parts.push('<strong>Expired:</strong> ' + expired.map(function(i){ return escH(i.name) + ' (' + escH(i.quantity) + ' ' + escH(i.unit) + ', expired ' + escH(i.expiryDate) + ')'; }).join(', ') + ' — write off with the Expire button; expired stock cannot be issued.');
+  if (soon.length) parts.push('<strong>Expiring within ' + expiryWarningDays + ' days:</strong> ' + soon.map(function(i){ return escH(i.name) + ' (' + escH(i.expiryDate) + ')'; }).join(', ') + '.');
+  if (low.length) parts.push('<strong>Low stock:</strong> ' + low.map(function(i){ return escH(i.name) + ' (' + escH(i.quantity) + '/' + escH(i.minLevel) + ' ' + escH(i.unit) + ')'; }).join(', ') + '.');
+  banner.className = 'banner ' + (expired.length ? 'danger' : 'warn');
+  banner.innerHTML = parts.join('<br>');
 }
-function adjustQty(id, delta) {
-  var list = loadStock();
-  var item = list.find(function(i){ return i.id===id; });
-  if (!item) return;
-  item.quantity = Math.max(0, (Number(item.quantity)||0) + delta);
-  saveStock(list);
-  renderStock();
+
+function expiryCell(i) {
+  if (!i.expiryDate) return '<span style="color:#888">—</span>';
+  if (i.expiryStatus === 'expired') return escH(i.expiryDate) + ' <span class="badge expired">EXPIRED</span>';
+  if (i.expiryStatus === 'expiring_soon') return escH(i.expiryDate) + ' <span class="badge expiring_soon">EXPIRING SOON</span>';
+  return escH(i.expiryDate);
 }
-function removeItem(id) {
-  if (!confirm('Remove this item?')) return;
-  saveStock(loadStock().filter(function(i){ return i.id!==id; }));
-  renderStock();
-}
+
 function renderStock() {
   document.getElementById('stockTitle').textContent = currentDept + ' stock';
-  var rows = loadStock().filter(function(i){ return i.department===currentDept; });
+  document.getElementById('manageCard').style.display = canManage() ? '' : 'none';
+  var rows = deptItems();
+  document.getElementById('reqItems').innerHTML = rows.map(function(i){ return '<option value="' + escH(i.name) + '">'; }).join('');
   if (!rows.length) {
-    document.getElementById('stockBody').innerHTML = '<tr><td colspan="5" style="color:#888">No items yet</td></tr>';
+    document.getElementById('stockBody').innerHTML = '<tr><td colspan="7" style="color:#888">No items yet</td></tr>';
+  } else {
+    document.getElementById('stockBody').innerHTML = rows.map(function(i){
+      var actions = '';
+      if (canManage()) {
+        actions = '<button class="btn" title="Issue one" onclick="moveQty(\'' + i.id + '\',\'issue\')">−</button> ' +
+          '<button class="btn" title="Receive one" onclick="moveQty(\'' + i.id + '\',\'receive\')">+</button> ';
+        if (i.expiryStatus === 'expired' && i.quantity > 0) {
+          actions += '<button class="btn" onclick="expireItem(\'' + i.id + '\')">Expire</button> ';
+        }
+      }
+      if (isAdmin()) actions += '<button class="btn" onclick="removeItem(\'' + i.id + '\')">Remove</button>';
+      return '<tr><td>' + escH(i.name) + (i.lowStock ? ' <span class="low">LOW</span>' : '') + '</td>' +
+        '<td>' + escH(i.batchNumber || '—') + '</td><td>' + expiryCell(i) + '</td>' +
+        '<td class="' + (i.lowStock ? 'low' : '') + '">' + escH(i.quantity) + '</td><td>' + escH(i.unit) + '</td><td>' + escH(i.minLevel) + '</td>' +
+        '<td style="white-space:nowrap">' + actions + '</td></tr>';
+    }).join('');
+  }
+  renderAlerts();
+}
+
+async function loadStock() {
+  try {
+    var data = await window.lcApiFetch('/stock');
+    stockItems = data.items || [];
+    expiryWarningDays = data.expiryWarningDays || 30;
+  } catch (e) {
+    document.getElementById('stockBody').innerHTML = '<tr><td colspan="7" style="color:#b3261e">Could not load stock: ' + escH(e.message) + '</td></tr>';
     return;
   }
-  document.getElementById('stockBody').innerHTML = rows.map(function(i){
-    var low = Number(i.quantity) <= Number(i.minLevel);
-    return '<tr><td>'+i.name+(low?' <span class="low">LOW</span>':'')+'</td><td class="'+(low?'low':'')+'">'+i.quantity+'</td><td>'+i.unit+'</td><td>'+i.minLevel+'</td>'+
-      '<td><button class="btn" onclick="adjustQty(\''+i.id+'\',-1)">−</button> <button class="btn" onclick="adjustQty(\''+i.id+'\',1)">+</button> <button class="btn" onclick="removeItem(\''+i.id+'\')">Remove</button></td></tr>';
-  }).join('');
+  renderStock();
 }
-var myRequests = [];
+
+async function saveStockItem() {
+  var name = document.getElementById('itemName').value.trim();
+  var qty = Number(document.getElementById('itemQty').value) || 0;
+  var unit = document.getElementById('itemUnit').value.trim() || 'pcs';
+  var min = Number(document.getElementById('itemMin').value) || 0;
+  var batch = document.getElementById('itemBatch').value.trim();
+  var expiry = document.getElementById('itemExpiry').value || null;
+  if (!name) { alert('Enter an item name'); return; }
+  var existing = deptItems().find(function(i){
+    return i.name.toLowerCase() === name.toLowerCase() &&
+      String(i.batchNumber || '').toLowerCase() === batch.toLowerCase();
+  });
+  try {
+    if (existing) {
+      await window.lcApiFetch('/stock/' + encodeURIComponent(existing.id), {
+        method: 'PATCH',
+        body: JSON.stringify({ name: name, quantity: qty, unit: unit, minLevel: min, batchNumber: batch, expiryDate: expiry, reason: 'Stock count from Stock page' })
+      });
+    } else {
+      await window.lcApiFetch('/stock', {
+        method: 'POST',
+        body: JSON.stringify({ department: currentDept, name: name, quantity: qty, unit: unit, minLevel: min, batchNumber: batch, expiryDate: expiry })
+      });
+    }
+    document.getElementById('itemName').value = '';
+    document.getElementById('itemBatch').value = '';
+    document.getElementById('itemExpiry').value = '';
+    await loadStock(); loadMovements();
+  } catch (e) { alert('Could not save item: ' + e.message); }
+}
+
+async function moveQty(id, type) {
+  try {
+    await window.lcApiFetch('/stock/' + encodeURIComponent(id) + '/movements', {
+      method: 'POST', body: JSON.stringify({ type: type, quantity: 1 })
+    });
+    await loadStock(); loadMovements();
+  } catch (e) { alert(e.message); }
+}
+
+async function expireItem(id) {
+  var item = stockItems.find(function(i){ return i.id === id; });
+  if (!item) return;
+  if (!confirm('Write off all ' + item.quantity + ' ' + item.unit + ' of ' + item.name + ' as expired?')) return;
+  try {
+    await window.lcApiFetch('/stock/' + encodeURIComponent(id) + '/movements', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'expire', reason: 'Expired ' + (item.expiryDate || '') + ' — written off from Stock page' })
+    });
+    await loadStock(); loadMovements();
+  } catch (e) { alert(e.message); }
+}
+
+async function removeItem(id) {
+  if (!confirm('Remove this item from stock? Its movement history is kept.')) return;
+  try {
+    await window.lcApiFetch('/stock/' + encodeURIComponent(id), { method: 'DELETE' });
+    await loadStock();
+  } catch (e) { alert(e.message); }
+}
+
+async function loadMovements() {
+  try {
+    var rows = await window.lcApiFetch('/stock/movements?department=' + encodeURIComponent(currentDept) + '&limit=50');
+    if (!rows.length) {
+      document.getElementById('movementBody').innerHTML = '<tr><td colspan="7" style="color:#888">No movements yet</td></tr>';
+      return;
+    }
+    document.getElementById('movementBody').innerHTML = rows.map(function(m){
+      return '<tr><td>' + escH(String(m.at).slice(0, 10)) + '</td><td>' + escH(m.itemName) +
+        (m.batchNumber ? ' <small>(' + escH(m.batchNumber) + ')</small>' : '') + '</td><td>' + escH(m.type) +
+        '</td><td>' + (m.quantityDelta > 0 ? '+' : '') + escH(m.quantityDelta) + '</td><td>' + escH(m.quantityAfter) +
+        '</td><td>' + escH(m.byName) + '</td><td>' + escH(m.reason) +
+        (m.referenceId ? ' <small>' + escH(m.referenceId) + '</small>' : '') + '</td></tr>';
+    }).join('');
+  } catch (e) {
+    document.getElementById('movementBody').innerHTML = '<tr><td colspan="7" style="color:#b3261e">Could not load movements: ' + escH(e.message) + '</td></tr>';
+  }
+}
+
+// One-time import of the old browser-only list. The server dedupes by legacy
+// id and by department+name+batch, so this can never double-count; the flag
+// just stops us asking again. The local copy is kept as a backup.
+async function importLegacyStock() {
+  var banner = document.getElementById('importBanner');
+  var legacy = [];
+  try { legacy = JSON.parse(localStorage.getItem('labcore_stock') || '[]'); } catch (e) { legacy = []; }
+  if (!Array.isArray(legacy) || !legacy.length) return;
+  if (localStorage.getItem('labcore_stock_imported')) return;
+  if (!isAdmin()) {
+    banner.className = 'banner warn';
+    banner.textContent = 'This browser still holds an old stock list (' + legacy.length +
+      ' item(s)) from before stock moved to the server. Ask an administrator to open the Stock page on this computer once to import it.';
+    return;
+  }
+  try {
+    var result = await window.lcApiFetch('/stock/import', { method: 'POST', body: JSON.stringify({ items: legacy }) });
+    localStorage.setItem('labcore_stock_imported', JSON.stringify({ at: new Date().toISOString(), imported: result.imported, skipped: result.skipped }));
+    banner.className = 'banner info';
+    banner.textContent = 'Old browser stock list imported to the server: ' + result.imported +
+      ' item(s) added, ' + result.skipped + ' skipped (already on the server). The browser copy is kept as a backup and will not be imported again.';
+    await loadStock(); loadMovements();
+  } catch (e) {
+    banner.className = 'banner danger';
+    banner.textContent = 'Could not import the old browser stock list: ' + e.message + ' It is still saved in this browser; reload to try again.';
+  }
+}
+
 async function submitRequest() {
   var name = document.getElementById('reqName').value.trim();
   var qty = Number(document.getElementById('reqQty').value) || 1;
   var unit = document.getElementById('reqUnit').value.trim() || 'pcs';
   var note = document.getElementById('reqNote').value.trim();
   if (!name) { alert('Enter what you need'); return; }
+  var match = deptItems().find(function(i){ return i.name.toLowerCase() === name.toLowerCase(); });
   try {
-    await window.lcApiFetch('/stock-requests', { method: 'POST', body: JSON.stringify({ department: currentDept, itemName: name, quantity: qty, unit: unit, note: note }) });
+    await window.lcApiFetch('/stock-requests', {
+      method: 'POST',
+      body: JSON.stringify({ department: currentDept, itemName: name, quantity: qty, unit: unit, note: note, stockItemId: match ? match.id : null })
+    });
     document.getElementById('reqName').value = '';
     document.getElementById('reqNote').value = '';
     alert('Request sent to admin');
@@ -155,7 +324,6 @@ async function loadMyRequests() {
   try { myRequests = await window.lcApiFetch('/stock-requests'); } catch (e) { myRequests = []; }
   renderMyRequests();
 }
-function escH(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function renderMyRequests() {
   var rows = myRequests.filter(function(r){ return r.department === currentDept; });
   if (!rows.length) {
@@ -166,7 +334,11 @@ function renderMyRequests() {
     return '<tr><td>' + escH(r.itemName) + '</td><td>' + escH(r.quantity) + ' ' + escH(r.unit) + '</td><td><span class="badge ' + escH(r.status) + '">' + escH(r.status) + '</span></td><td>' + escH(String(r.createdAt).slice(0,10)) + '</td></tr>';
   }).join('');
 }
-renderTabs(); renderStock(); loadMyRequests();
+if (!isAdmin() && ownDept()) currentDept = ownDept();
+renderTabs();
+loadStock().then(importLegacyStock);
+loadMyRequests();
+loadMovements();
 </script>
 </body>
 </html>

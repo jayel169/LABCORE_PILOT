@@ -1,6 +1,7 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
+const { rejectIfUnpaid } = require('../utils/payment');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
@@ -36,7 +37,7 @@ function rowToSpecimen(row) {
   };
 }
 
-router.get('/', async (req, res) => {
+router.get('/', requireRole('admin', 'scientist', 'receptionist', 'nurse', 'doctor'), async (req, res) => {
   const rows = await db.prepare(`
     SELECT s.*,
       (SELECT e.status FROM specimen_events e WHERE e.specimen_id=s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1) AS status,
@@ -54,6 +55,25 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
     (s.tests !== undefined && !Array.isArray(s.tests))
   )) {
     return res.status(400).json({ error: 'invalid_specimen_list' });
+  }
+
+  // Patient/visit linkage is verified server-side (no orphan specimens,
+  // no payment-gate bypass by omitting/inventing the visit).
+  for (const s of list) {
+    if (!s.patientId || !s.visitId) {
+      return res.status(400).json({ error: 'patient_and_visit_required' });
+    }
+    const enc = await db.prepare(
+      'SELECT visit_id FROM encounters WHERE visit_id = ? AND patient_id = ?'
+    ).get(String(s.visitId), String(s.patientId));
+    if (!enc) return res.status(400).json({ error: 'invalid_visit' });
+    const pat = await db.prepare('SELECT full_name FROM patients WHERE id = ?').get(String(s.patientId));
+    s.patientName = pat ? pat.full_name : s.patientName;
+  }
+  // Payment gate: no specimen can be registered for an unpaid visit.
+  const visitIds = Array.from(new Set(list.map(s => s.visitId).filter(Boolean)));
+  for (const vid of visitIds) {
+    if (await rejectIfUnpaid(res, String(vid), null, 'specimen')) return;
   }
 
   const insert = db.prepare(
@@ -76,7 +96,11 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
   try {
     for (const s of list) {
       const specimenId = s.specimenId.trim();
-      const receivedAt = s.receivedAt || now;
+      // Server-stamped receipt (client time accepted only within 1 hour).
+      let receivedAt = now;
+      if (s.receivedAt && Math.abs(Date.parse(s.receivedAt) - Date.now()) < 3600 * 1000) {
+        receivedAt = new Date(s.receivedAt).toISOString();
+      }
 
       // Atomic insert-or-detect: RETURNING tells us unambiguously whether
       // this call created the row. On Postgres this is safe under concurrent
@@ -129,11 +153,12 @@ router.get('/:id/events', async (req, res) => {
   const exists = await db.prepare('SELECT specimen_id FROM specimens WHERE specimen_id=?').get(req.params.id);
   if (!exists) return res.status(404).json({ error: 'specimen_not_found' });
   const events = await db.prepare(`
-    SELECT status, at, by_name, note FROM specimen_events
+    SELECT status, at, by_name, note, location, from_location FROM specimen_events
     WHERE specimen_id=? ORDER BY at DESC, id DESC
   `).all(req.params.id);
   res.json(events.map(event => ({
-    status: event.status, at: event.at, by: event.by_name, note: event.note || ''
+    status: event.status, at: event.at, by: event.by_name, note: event.note || '',
+    location: event.location || null, fromLocation: event.from_location || null
   })));
 });
 
@@ -156,11 +181,28 @@ router.post('/:id/events', requireRole(...TRACKING_ROLES), async (req, res) => {
   if (status === 'rejected' && !note) {
     return res.status(400).json({ error: 'rejection_reason_required' });
   }
+  if (status === 'rejected') {
+    // v7: rejection creates the linked recollection specimen/order,
+    // notifies the requesting doctor and writes the custody event.
+    try {
+      const result = await require('../utils/labpower')
+        .rejectSpecimen(req, req.params.id, note, '', {});
+      return res.status(201).json({ status, at: new Date().toISOString(),
+        by: req.user.name, note, rejection: result });
+    } catch (e) {
+      return res.status(e.status || 500).json({ error: e.message });
+    }
+  }
   const at = new Date().toISOString();
+  const location = String((req.body || {}).location || '').trim() || null;
+  const prevEvent = await db.prepare(
+    'SELECT location FROM specimen_events WHERE specimen_id=? ORDER BY at DESC, id DESC LIMIT 1'
+  ).get(req.params.id);
   await db.prepare(`
-    INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(uuid(), req.params.id, status, at, req.user.name, note);
+    INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note, location, from_location)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(uuid(), req.params.id, status, at, req.user.name, note, location,
+    (req.body || {}).fromLocation || (prevEvent && prevEvent.location) || null);
   await writeAudit(req, 'specimen.status.changed', {
     entity: 'specimen', entityId: req.params.id, specimenId: req.params.id,
     patientId: specimen.patient_id, patientName: specimen.patient_name, visitId: specimen.visit_id,

@@ -95,13 +95,18 @@ tr:hover { background: #F8F7FB; }
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
       <label>Paper</label>
       <select id="receiptPaperPick">
-        <option value="a4">A4</option>
+        <option value="a4-2up" selected>A4 — half page (two patients per sheet)</option>
+        <option value="a4">A4 single</option>
         <option value="a5">A5</option>
         <option value="a5-2up">A5, two on A4</option>
         <option value="a6">A6</option>
         <option value="80mm">80 mm</option>
         <option value="custom">Custom</option>
       </select>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+      <button class="btn btn-primary btn-sm" onclick="printSelectedReceipts()">🖨 Print selected — two patients on one A4</button>
+      <span id="receiptPickHint" style="font-size:12px;color:#666">Tick two receipts (two patients), then print them together on one A4 sheet.</span>
     </div>
     <input id="receiptSearch" placeholder="Search receipt number or patient…" oninput="renderReceipts()" style="margin-bottom:10px;padding:8px;width:100%">
     <div id="receiptList"></div>
@@ -135,8 +140,8 @@ tr:hover { background: #F8F7FB; }
       <h2>Encounter bills</h2>
       <div class="toolbar">
         <input class="search" id="searchInput" placeholder="Search patient, ID, visit..." oninput="renderTable()">
-        <input class="filter" id="dateFrom" type="date" aria-label="Bills from date" onchange="renderTable()">
-        <input class="filter" id="dateTo" type="date" aria-label="Bills to date" onchange="renderTable()">
+        <label for="dateFrom" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input class="filter" id="dateFrom" type="date" aria-label="Bills from date" onchange="renderTable()">
+        <label for="dateTo" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input class="filter" id="dateTo" type="date" aria-label="Bills to date" onchange="renderTable()">
         <select class="filter" id="statusFilter" onchange="renderTable()">
           <option value="all">All statuses</option>
           <option value="unpaid">Unpaid</option>
@@ -342,6 +347,9 @@ async function loadBilling() {
     if (body) body.innerHTML = '<tr><td colspan="9" class="empty">No patients yet. Register a patient and add tests/exams first.</td></tr>';
     bills = [];
     try { updateStats(); } catch (e) {}
+    // Still load pending transfers / insurance claims, otherwise those
+    // sections sit on "Loading…" forever on a fresh install.
+    Promise.all([loadPendingTransfers(), loadInsuranceClaims()]).catch(function () {});
     return;
   }
 
@@ -507,7 +515,11 @@ function openBill(idx) {
       '<div style="font-size:11px;color:#5F5B75;margin-top:4px">Cannot exceed the outstanding balance of ' + money(currentBill.balance) + '.</div>' +
       '</div>';
     html += '<div class="form-row"><label>Payment or claim type</label>' +
-      '<select id="payMethod" onchange="updatePaymentOptions()"><option>Cash</option><option>Card terminal</option><option>Bank transfer</option><option>Mobile Money</option><option>Insurance claim</option></select></div>' +
+      '<select id="payMethod" onchange="updatePaymentOptions()"><option>Cash</option><option>Card terminal</option><option>Bank transfer</option><option value="Mobile Money">Mobile Money (record manually)</option><option>Insurance claim</option></select></div>' +
+      '<div class="form-row" id="momoFields" style="display:none"><label>Mobile Money network</label>' +
+      '<select id="momoNetwork"><option>MTN</option><option>Telecel</option><option>AirtelTigo</option></select>' +
+      '<label style="margin-top:8px">Payer phone number</label><input id="momoPayerPhone" maxlength="20" inputmode="tel" placeholder="e.g. 0241234567">' +
+      '<div style="font-size:11px;color:#5F5B75;margin-top:4px">For a walk-in payment already sent to the centre\'s MoMo number. Record the transaction reference from the confirmation SMS — each reference can be used only once. To let the patient pay online instead, use "Pay online (MoMo / bank / card)" below.</div></div>' +
       '<div class="form-row" id="paymentReferenceRow" style="display:none"><label id="paymentReferenceLabel">Transaction reference</label>' +
       '<input id="paymentReference" maxlength="120" placeholder="Required for bank reconciliation or card verification"></div>' +
       '<div class="form-row" id="claimFields" style="display:none"><label>Insurer / payer</label><input id="claimPayer" maxlength="120" value="' + esc(currentBill.patient.insName || '') + '" placeholder="Insurance company">' +
@@ -539,11 +551,17 @@ function updatePaymentOptions() {
   if (!method) return;
   var value = method.value;
   document.getElementById('paymentReferenceRow').style.display =
-    value === 'Bank transfer' || value === 'Card terminal' ? 'block' : 'none';
+    value === 'Bank transfer' || value === 'Card terminal' || value === 'Mobile Money' ? 'block' : 'none';
   document.getElementById('paymentReferenceLabel').textContent =
-    value === 'Bank transfer' ? 'Bank transaction reference (required)' : 'Card terminal authorization code (required)';
+    value === 'Bank transfer' ? 'Bank transaction reference (required)'
+    : value === 'Mobile Money' ? 'Mobile Money transaction reference (required)'
+    : 'Card terminal authorization code (required)';
+  document.getElementById('paymentReference').placeholder =
+    value === 'Mobile Money' ? 'Transaction ID from the MoMo confirmation SMS'
+    : 'Required for bank reconciliation or card verification';
+  document.getElementById('momoFields').style.display = value === 'Mobile Money' ? 'block' : 'none';
   document.getElementById('claimFields').style.display = value === 'Insurance claim' ? 'block' : 'none';
-  document.getElementById('checkoutEmailRow').style.display = value === 'Mobile Money' ? 'block' : 'none';
+  document.getElementById('checkoutEmailRow').style.display = 'none';
 }
 
 function recordPartialPayment() {
@@ -566,7 +584,7 @@ function markFullyPaid() {
   }
   var methEl = document.getElementById('payMethod');
   var method = (methEl && methEl.value) || 'Cash';
-  if (method === 'Cash' || method === 'Card terminal') applyPayment(null, method, true);
+  if (method === 'Cash' || method === 'Card terminal' || method === 'Mobile Money') applyPayment(null, method, true);
   else if (method === 'Bank transfer') recordPartialPayment();
   else if (method === 'Insurance claim') submitInsuranceClaim();
   else startOnlinePayment();
@@ -605,7 +623,6 @@ async function applyPayment(amount, method, full) {
   }
 
   if (method === 'Insurance claim') { submitInsuranceClaim(); return; }
-  if (method === 'Mobile Money') { startOnlinePayment(); return; }
   if (method === 'Bank transfer') {
     var bankRef = document.getElementById('paymentReference').value.trim();
     if (!bankRef) {
@@ -626,10 +643,22 @@ async function applyPayment(amount, method, full) {
   }
 
   var reference = '';
-  if (method === 'Card terminal') {
+  var momoNetwork = '';
+  var payerPhone = '';
+  if (method === 'Card terminal' || method === 'Mobile Money') {
     reference = document.getElementById('paymentReference').value.trim();
     if (!reference) {
-      if (window.lcToast) window.lcToast('Enter the successful card terminal authorization code', 'warning');
+      if (window.lcToast) window.lcToast(method === 'Mobile Money'
+        ? 'Enter the Mobile Money transaction reference from the confirmation SMS'
+        : 'Enter the successful card terminal authorization code', 'warning');
+      return;
+    }
+  }
+  if (method === 'Mobile Money') {
+    momoNetwork = document.getElementById('momoNetwork').value;
+    payerPhone = document.getElementById('momoPayerPhone').value.trim();
+    if (!/^(\+233|0)\d{9}$/.test(payerPhone.replace(/[\s-]/g, ''))) {
+      if (window.lcToast) window.lcToast('Enter the payer phone number (e.g. 0241234567)', 'warning');
       return;
     }
   }
@@ -649,6 +678,18 @@ async function applyPayment(amount, method, full) {
         });
         if (window.lcApiSavePatients) await window.lcApiSavePatients(billingPatients);
         try { localStorage.setItem('hms_patients_v3', JSON.stringify(billingPatients)); } catch (e) {}
+        var unresolved = enc.billing.filter(function (b) {
+          return b.needsPricing || !Number.isFinite(Number(b.amount)) || Number(b.amount) < 0;
+        }).map(function (b) { return b.item || 'Unnamed service'; });
+        unresolved = Array.from(new Set(unresolved));
+        if (unresolved.length) {
+          if (window.lcToast) window.lcToast(
+            'Missing configured prices: ' + unresolved.join(', ') +
+            '. Open Price Management and set them first.',
+            'error'
+          );
+          return;
+        }
       }
     }
   } catch (e) { console.warn('price persist failed', e); }
@@ -658,7 +699,8 @@ async function applyPayment(amount, method, full) {
   try {
     paymentResult = await window.lcApiRecordPayment({
       patientId: current.patientId, visitId: current.visitId, amount: pay,
-      method: method, reference: reference
+      method: method, reference: reference,
+      momoNetwork: momoNetwork || undefined, payerPhone: payerPhone || undefined
     });
   } catch (error) {
     if (window.lcToast) window.lcToast('Payment was not recorded: ' + error.message, 'error');
@@ -701,19 +743,44 @@ function renderReceipts() {
     return !q || [r.receiptNumber, r.patientName, r.patientId, r.visitId].join(' ').toLowerCase().indexOf(q) >= 0;
   });
   document.getElementById('receiptList').innerHTML = rows.length ? rows.slice(0, 50).map(function (r) {
-    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #eee"><div><strong>' + esc(r.receiptNumber || '') + '</strong> · ' + esc(r.patientName || '') + '<div style="font-size:12px;color:#666">' + esc(r.visitId || '') + ' · GHS ' + Number(r.amountPaid || r.amount || 0).toFixed(2) + '</div></div><button class="btn btn-sm" onclick="reprintReceipt(\'' + esc(r.receiptNumber || '') + '\')">Reprint</button></div>';
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #eee"><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" class="receipt-pick" value="' + esc(r.receiptNumber || '') + '" onchange="updateReceiptPickHint()" style="margin-top:3px"><span><strong>' + esc(r.receiptNumber || '') + '</strong> · ' + esc(r.patientName || '') + '<div style="font-size:12px;color:#666">' + esc(r.visitId || '') + ' · GHS ' + Number(r.amountPaid || r.amount || 0).toFixed(2) + '</div></span></label><button class="btn btn-sm" onclick="reprintReceipt(\'' + esc(r.receiptNumber || '') + '\')">Reprint</button></div>';
   }).join('') : '<div style="color:#888">No receipts found.</div>';
+}
+function selectedReceiptNumbers() {
+  return Array.prototype.map.call(document.querySelectorAll('.receipt-pick:checked'), function (c) { return c.value; });
+}
+function updateReceiptPickHint() {
+  var n = selectedReceiptNumbers().length;
+  var hint = document.getElementById('receiptPickHint');
+  if (hint) hint.textContent = n === 2 ? 'Two receipts selected — ready to print on one A4 sheet.'
+    : 'Tick two receipts (two patients), then print them together on one A4 sheet. Selected: ' + n;
+}
+function printSelectedReceipts() {
+  var picked = selectedReceiptNumbers();
+  if (picked.length !== 2) {
+    if (window.lcToast) window.lcToast('Select exactly two receipts — one for each patient — to print on one A4 sheet', 'warning');
+    return;
+  }
+  var a = savedReceipts.filter(function (x) { return x.receiptNumber === picked[0]; })[0];
+  var b = savedReceipts.filter(function (x) { return x.receiptNumber === picked[1]; })[0];
+  if (window.lcPrintTwoReceipts) window.lcPrintTwoReceipts(a, b);
 }
 function reprintReceipt(no) {
   var r = savedReceipts.filter(function (x) { return x.receiptNumber === no; })[0];
   if (!r) return;
-  var paper = (document.getElementById('receiptPaperPick') || {}).value || 'a5';
+  var paper = (document.getElementById('receiptPaperPick') || {}).value || 'a4-2up';
+  if (paper === 'a4-2up' && window.lcPrintTwoReceipts) {
+    // Single reprint still occupies one half of the A4 sheet.
+    if (window.lcRecordReceiptReprint) window.lcRecordReceiptReprint(no);
+    window.lcPrintReceipt(Object.assign({}, r, { isReprint: true }), 'a4-2up');
+    return;
+  }
   window.lcPrint('receipt', {
     receiptNo: r.receiptNumber,
     patient: { fullName: r.patientName, id: r.patientId },
     encounter: { visitId: r.visitId },
     items: r.items || [],
-    payments: [{ method: r.paymentMethod || 'Cash', amount: r.amountPaid }],
+    payments: [{ method: r.paymentMethod || 'Cash', amount: r.amountPaid, ref: r.paymentNote || r.paymentReference || '' }],
     cashier: r.cashier,
     paper: paper
   });
@@ -739,10 +806,11 @@ function showReceiptModal(receipt, current, pay) {
     '<div><strong>' + esc(receipt.receiptNumber || '') + '</strong></div>' +
     '<div>Patient: ' + esc(current.patientName || '') + '</div>' +
     '<div>Paid: ' + money(pay) + '</div>' +
+    '<div>Method: ' + esc(receipt.paymentMethod || '') + (receipt.paymentNote ? ' · ' + esc(receipt.paymentNote) : '') + '</div>' +
     '<div>Balance: ' + money(receipt.balanceRemaining || 0) + '</div>' +
     '<div style="margin-top:8px;color:#666">Review, then print.</div></div>';
   document.getElementById('btnPrintReceipt').onclick = function () {
-    if (window.lcPrintReceipt) window.lcPrintReceipt(receipt, 'a4');
+    if (window.lcPrintReceipt) window.lcPrintReceipt(receipt, 'a4-2up');
     closeReceiptModal();
   };
   overlay.classList.add('show');
@@ -771,6 +839,9 @@ async function startOnlinePayment() {
     var result = await window.lcApiStartPaystack({
       patientId: currentBill.patientId, visitId: currentBill.visitId, amount: amount, email: email
     });
+    if (!/^https:\/\/checkout\.paystack\.com\//.test(String(result.authorizationUrl || ''))) {
+      throw new Error('Unexpected checkout URL');
+    }
     window.location.href = result.authorizationUrl;
   } catch (error) {
     if (window.lcToast) window.lcToast('Online checkout could not start: ' + error.message, 'error');
@@ -926,9 +997,7 @@ function exportBilling() {
       var methods = Array.from(new Set((b.encounter.payments || []).map(function (payment) { return payment.method; }))).join('; ');
       var claims = insuranceClaims.filter(function (claim) { return claim.visitId === b.visitId; })
         .map(function (claim) { return claim.payer + ' ' + claim.status + ' GHS ' + Number(claim.amount).toFixed(2); }).join('; ');
-      lines.push([b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims].map(function (x) {
-        return '"' + String(x).replace(/"/g, '""') + '"';
-      }).join(','));
+      lines.push([b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims].map(window.lcCsvCell).join(','));
     });
     var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
     var a = document.createElement('a');

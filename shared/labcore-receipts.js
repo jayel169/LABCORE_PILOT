@@ -341,12 +341,24 @@
   }
 
   window.lcBuildReceiptHTML = function (receipt, size) {
-    size = size || 'a4';
+    size = size || 'a4-2up';
     var r = receipt;
     var f = buildFacilityForReceipt(r);
 
     if (size === '58mm' || size === '80mm') {
       return buildThermalReceipt(r, size, f);
+    }
+    if (size === 'a4-2up') {
+      // Two DIFFERENT patients' receipts on ONE A4 sheet, cut apart.
+      // A single receipt occupies the top half; the bottom half stays
+      // blank so the sheet can be reused for the next patient.
+      var second = r.secondReceipt || null;
+      return '<div class="lc-a4-sheet">' +
+        buildA4Receipt(r, f, true) +
+        '<div class="lc-cut-line"><span>✂ Cut here</span></div>' +
+        (second ? buildA4Receipt(second, buildFacilityForReceipt(second), true)
+                : '<div class="lc-receipt lc-receipt-a4 lc-receipt-half lc-receipt-blank"></div>') +
+        '</div>';
     }
     return buildA4Receipt(r, f);
   };
@@ -354,7 +366,7 @@
   /* ---------------------------------------------------------
      A4 LAYOUT
   --------------------------------------------------------- */
-  function buildA4Receipt(r, f) {
+  function buildA4Receipt(r, f, halfPage) {
     f = f || buildFacilityForReceipt(r);
     var itemRows = (r.items || []).map(function (it, i) {
       return '<tr>' +
@@ -380,8 +392,10 @@
     if (f.email)   contactBits.push(esc(f.email));
     var contactLine = contactBits.join(' · ');
 
+    var many = (r.items || []).length > 14 ? ' lc-many-items lc-very-many-items'
+      : (r.items || []).length > 8 ? ' lc-many-items' : '';
     return '' +
-    '<div class="lc-receipt lc-receipt-a4">' +
+    '<div class="lc-receipt lc-receipt-a4' + (halfPage ? ' lc-receipt-half' : '') + many + '">' +
       // Header
       '<div class="lc-rcpt-header">' +
         '<div class="lc-rcpt-brand">' +
@@ -522,6 +536,7 @@
       '<div class="lc-th-divider">--------------------------------</div>' +
 
       '<div class="lc-th-row"><span>Method:</span><strong>' + esc(r.paymentMethod) + '</strong></div>' +
+      (r.paymentNote ? '<div class="lc-th-row"><span>Reference:</span><strong>' + esc(r.paymentNote) + '</strong></div>' : '') +
       '<div class="lc-th-row"><span>Served by:</span><strong>' + esc(r.printedBy) + '</strong></div>' +
 
       '<div class="lc-th-divider">--------------------------------</div>' +
@@ -536,13 +551,36 @@
      PRINT STYLES
   ========================================================= */
   window.lcReceiptStyles = function (size) {
-    size = size || 'a4';
+    size = size || 'a4-2up';
     var base = '' +
       '.lc-receipt { color: #111; background: #fff; font-family: "Segoe UI", Arial, sans-serif; box-sizing: border-box; }' +
       '.lc-receipt * { box-sizing: border-box; }' +
 
       /* A4 */
-      '.lc-receipt-a4 { max-width: 210mm; margin: 0 auto; padding: 20px 24px; font-size: 12px; }' +
+      '.lc-receipt-a4 { width: 100%; max-width: none; margin: 0; padding: 8mm 10mm 16px; font-size: 12px; box-sizing: border-box; }' +
+      '.lc-a4-sheet { width: 210mm; height: 297mm; padding: 5mm 0; margin: 0 auto; box-sizing: border-box; overflow: hidden; background: #fff; }' +
+      '.lc-receipt-half { height: 141mm; max-height: 141mm; overflow: hidden; padding: 4mm 9mm 3mm; font-size: 11.5px; position: relative; }' +
+      '.lc-copy-label { position: absolute; top: 3mm; right: 9mm; font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: #245b86; border: 1px solid #245b86; border-radius: 3px; padding: 2px 7px; }' +
+      '.lc-cut-line { height: 5mm; margin: 0 8mm; border-top: 1.5px dashed #666; text-align: center; }' +
+      '.lc-cut-line span { position: relative; top: -8px; background: #fff; padding: 0 8px; font-size: 9px; color: #555; letter-spacing: 1px; }' +
+      '.lc-receipt-half .lc-rcpt-logo { width: 34px; height: 34px; font-size: 15px; }' +
+      '.lc-receipt-half .lc-rcpt-facility { font-size: 14px; }' +
+      '.lc-receipt-half .lc-rcpt-rule { margin: 7px 0 8px; }' +
+      '.lc-receipt-half .lc-rcpt-patient { padding: 7px 10px; gap: 5px 14px; margin-bottom: 8px; font-size: 11.5px; }' +
+      '.lc-receipt-half .lc-rcpt-items { margin-bottom: 8px; font-size: 11.5px; }' +
+      '.lc-receipt-half .lc-rcpt-items th { padding: 5px 8px; }' +
+      '.lc-receipt-half .lc-rcpt-items td { padding: 4px 8px; }' +
+      '.lc-receipt-half .lc-rcpt-row { padding: 3px 0; font-size: 11.5px; }' +
+      '.lc-receipt-half .lc-rcpt-highlight, .lc-receipt-half .lc-rcpt-balance { padding: 5px 8px; margin-top: 4px; font-size: 12px; }' +
+      '.lc-receipt-half .lc-rcpt-paymethod { margin-top: 8px; padding: 6px 10px; }' +
+      '.lc-receipt-half .lc-rcpt-signatures { margin-top: 16px; }' +
+      '.lc-receipt-half .lc-rcpt-sign-line { height: 14px; }' +
+      '.lc-receipt-half .lc-rcpt-footer { margin-top: 8px; padding-top: 6px; }' +
+      '.lc-many-items .lc-rcpt-items td { padding: 2px 8px; font-size: 11px; }' +
+      '.lc-many-items .lc-rcpt-signatures { margin-top: 8px; }' +
+      '.lc-very-many-items .lc-rcpt-items td { padding: 1px 8px; font-size: 10px; }' +
+      '.lc-very-many-items .lc-rcpt-patient { padding: 5px 10px; margin-bottom: 5px; }' +
+      '.lc-very-many-items .lc-rcpt-footer { display: none; }' +
       '.lc-rcpt-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }' +
       '.lc-rcpt-brand { display: flex; gap: 12px; align-items: center; }' +
       '.lc-rcpt-logo { width: 48px; height: 48px; background: #d5b36a; color: #1a3a5c; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; overflow: hidden; }' +
@@ -578,7 +616,7 @@
       '.lc-rcpt-printed { font-size: 9px; margin-top: 4px; }' +
 
       /* THERMAL — base */
-      '.lc-receipt-thermal { font-family: "Courier New", monospace; font-size: 11px; line-height: 1.35; padding: 4mm 3mm; margin: 0 auto; }' +
+      '.lc-receipt-thermal { font-family: "Courier New", monospace; font-size: 11px; line-height: 1.35; padding: 2mm 3mm 4mm; margin: 0 auto; }' +
       '.lc-receipt-58mm { width: 58mm; }' +
       '.lc-receipt-80mm { width: 80mm; font-size: 12px; }' +
       '.lc-th-center { text-align: center; }' +
@@ -611,7 +649,7 @@
     } else if (size === '80mm') {
       print = '@page { size: 80mm auto; margin: 0; } body { margin: 0; }';
     } else {
-      print = '@page { size: A4; margin: 8mm; } body { margin: 0; }';
+      print = '@page { size: A4 portrait; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; width: 210mm !important; height: 297mm !important; overflow: hidden !important; } .lc-a4-sheet { width: 210mm !important; height: 297mm !important; } .lc-receipt-a4 { width: 100% !important; max-width: none !important; margin: 0 !important; } .lc-receipt-half { height: 141mm !important; max-height: 141mm !important; padding: 4mm 9mm 3mm !important; }';
     }
 
     return base + '@media print { ' + print + ' .no-print { display: none !important; } }';
@@ -621,11 +659,11 @@
      PRINT OPEN
   ========================================================= */
  window.lcPrintReceipt = function (receipt, size) {
-  size = size || 'a4';
+  size = size || 'a4-2up';
   var html = window.lcBuildReceiptHTML(receipt, size);
   var css = window.lcReceiptStyles(size);
 
-  var win = window.open('', '_blank', 'width=' + (size === 'a4' ? 900 : 400) + ',height=800');
+  var win = window.open('', '_blank', 'width=' + ((size === 'a4' || size === 'a4-2up') ? 900 : 400) + ',height=800');
   if (!win) {
     if (window.lcToast) window.lcToast('Popup blocked — allow popups for printing', 'warning');
     return false;
@@ -635,7 +673,7 @@
   doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' +
     esc(receipt.receiptNumber) + '</title><style>' +
     'html { color-scheme: light; }\n' +
-    'body { background: #ffffff; margin: 0; padding: 0; }\n' +
+    'html, body { background: #ffffff; margin: 0; padding: 0; width: 100%; }\nbody { display: block; }\n' +
     '*, body, body * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }\n' +
     css +
     '@media print { body { background: #fff; padding: 0; } }\n' +
@@ -659,7 +697,27 @@
     }
     var copy = Object.assign({}, r, { isReprint: true });
     window.lcRecordReceiptReprint(receiptNumber);
-    return window.lcPrintReceipt(copy, size || 'a4');
+    return window.lcPrintReceipt(copy, size || 'a4-2up');
+  };
+
+  // Print TWO different patients' receipts together on one A4 sheet.
+  // Each receipt is recorded/audited as a reprint individually.
+  window.lcPrintTwoReceipts = function (first, second) {
+    function resolve(x) {
+      if (!x) return null;
+      return typeof x === 'string' ? window.lcGetReceipt(x) : x;
+    }
+    var a = resolve(first), b = resolve(second);
+    if (!a || !b) {
+      if (window.lcToast) window.lcToast('Select two receipts to print on one A4 sheet', 'warning');
+      return false;
+    }
+    [a, b].forEach(function (r) {
+      if (r.receiptNumber) window.lcRecordReceiptReprint(r.receiptNumber);
+    });
+    var top = Object.assign({}, a, { isReprint: true,
+      secondReceipt: Object.assign({}, b, { isReprint: true }) });
+    return window.lcPrintReceipt(top, 'a4-2up');
   };
 
   console.log('🧾 LabCore Receipts Engine loaded');

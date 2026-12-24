@@ -13,14 +13,17 @@ One install = one facility. Do not share one database between companies.
 3. Run:
    ```
    npm install
-   npm run bootstrap-admin
+   npm run admin:bootstrap
    npm start
    ```
 4. Open the printed URL (usually http://localhost:4000) and sign in with the admin PIN.
 5. Set a strong password (12+ characters, upper, lower, number).
 6. Go to **Settings** and enter the facility name and logo.
 7. Go to **Staff Accounts** and create the other users.
-8. Go to **Test Panels** and add prices (or use the pre-loaded panels if you chose that version).
+8. A starter catalogue (21 lab panels, 27 imaging exams, units) is seeded
+   automatically on first start. Go to **Price Management** and replace the
+   **placeholder GHS prices** with your real prices before go-live, and add
+   adult reference ranges in **Test Panels**.
 
 ## Production notes
 - Set `NODE_ENV=production`.

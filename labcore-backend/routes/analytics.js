@@ -13,12 +13,16 @@
 // • Collected = sum of successful payments received in period.
 // • Outstanding = billed − collected (never negative).
 // • Deleted orders and deleted encounters are excluded from all counts.
-// • Doctor attribution = encounters.consultant.
+// • Doctor attribution (operational table) = encounters.consultant.
+// • Commission (admin only) = referring doctor, collected-only,
+//   per-service rates, via utils/commission.js — same figures as the
+//   Income Report. Billing sees logistics revenue without commission.
 // • Cache for 60s per (from, to) pair so repeat requests are instant.
 
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const commissionUtil = require('../utils/commission');
 
 const router = express.Router();
 
@@ -139,6 +143,8 @@ async function getLogistics(fromStr, toStr) {
     FROM encounters
     WHERE COALESCE(date, substr(created_at, 1, 10)) BETWEEN ? AND ?
       AND status != 'Deleted'
+      AND deleted_at IS NULL
+      AND patient_id NOT IN (SELECT id FROM patients WHERE status = 'deleted')
   `).all(fromIso, toIso);
 
   // ---- Load orders for those encounters --------------------------------
@@ -178,37 +184,22 @@ async function getLogistics(fromStr, toStr) {
   const patientById = Object.fromEntries(patients.map(p => [p.id, p]));
 
   // ---- Build per-encounter billing aggregates --------------------------
+  const orderTypeById = new Map(orders.map(o => [o.id, o.type]));
   const encounterBilling = {};
   encounterRows.forEach(e => {
     const data = e.data_json ? safeParse(e.data_json) : {};
-    const lines = Array.isArray(data.billing) ? data.billing : [];
-    let consultBilled = 0, labBilled = 0, imagingBilled = 0, rxBilled = 0;
-    let otherBilled = 0;
-
-    lines.forEach(l => {
-      const item = String(l.item || '').toLowerCase();
-      const cat  = String(l.category || l.type || '').toLowerCase();
-      const amt  = Number(l.amount) || 0;
-
-      // 1. Trust the category/type when set
-      if (cat === 'laboratory' || cat === 'lab') { labBilled += amt; return; }
-      if (cat === 'radiology' || cat === 'imaging' || cat === 'sonography') { imagingBilled += amt; return; }
-      if (cat === 'pharmacy' || cat === 'rx' || cat === 'medication') { rxBilled += amt; return; }
-      if (cat === 'consultation' || cat === 'service' || cat === 'consult') { consultBilled += amt; return; }
-
-      // 2. Fall back to name matching
-      const isLab = /lab|fbc|lft|rft|malaria|hiv|hbsag|hcv|hb\b|glucose|urine|stool|widal|h\. ?pylori|hba1c|electrolyte|creatinine|urea|esr|lipid|cholesterol|triglyceride|albumin|bilirubin|ast|alt|alp|ggt|protein|sodium|potassium|chloride|bicarbonate|calcium|phosphate|magnesium|tft|t3|t4|tsh|psa|cea|afp|crp|pt\b|aptt|inr|d-?dimer|blood ?film|rdt|culture|mcs|microscopy/i.test(item);
-      const isImaging = /x-?ray|xray|radiograph|ultrasound|sonograph|doppler|echo|\bct\b|computed tomography|mri|magnetic resonance|mammogram|fluoroscop|\bpet\b|scan/i.test(item);
-      const isRx = /mg\b|ml\b|tablet|\btab\b|capsule|\bcap\b|syrup|injection|infusion|suspension|ointment|cream|drops|\biv\b|\bim\b|\bpo\b|paracetamol|acetaminophen|amoxicillin|ibuprofen|metformin|amlodipine|omeprazole|artemether|lumefantrine|ceftriaxone|azithromycin|ciprofloxacin|metronidazole|doxycycline|diclofenac|tramadol|cetirizine|lisinopril|normal saline|ringer|dextrose/i.test(item);
-
-      if (isImaging) { imagingBilled += amt; return; }
-      if (isRx) { rxBilled += amt; return; }
-      if (isLab) { labBilled += amt; return; }
-
-      // 3. Everything else attributes to consult by default
-      consultBilled += amt;
+    if (commissionUtil.isDeletedEncounter(data, e)) {
+      encounterBilling[e.visit_id] = { consultBilled: 0, labBilled: 0, imagingBilled: 0, rxBilled: 0, otherBilled: 0, totalBilled: 0 };
+      return;
+    }
+    let consultBilled = 0, labBilled = 0, imagingBilled = 0, rxBilled = 0, otherBilled = 0;
+    commissionUtil.effectiveLines(data, orderTypeById).forEach(l => {
+      const cat = String(l.category || '').toLowerCase();
+      if (l.service === 'lab') labBilled += l.amount;
+      else if (l.service === 'rad' || l.service === 'sono') imagingBilled += l.amount;
+      else if (cat === 'pharmacy' || cat === 'rx' || String(l.chargeKey || '').startsWith('dispense')) rxBilled += l.amount;
+      else consultBilled += l.amount;
     });
-
     encounterBilling[e.visit_id] = {
       consultBilled, labBilled, imagingBilled, rxBilled, otherBilled,
       totalBilled: consultBilled + labBilled + imagingBilled + rxBilled + otherBilled
@@ -320,12 +311,30 @@ async function getLogistics(fromStr, toStr) {
     const dayKey = String(e.date || e.created_at || '').slice(0, 10);
     const day = dayBuckets[dayKey];
 
+    // Collected allocated proportionally across disciplines (same rule
+    // as commission), capped at the billed total.
+    const cappedCollected = Math.min(collected, b.totalBilled);
+    const alloc = part => b.totalBilled > 0 ? cappedCollected * (part / b.totalBilled) : 0;
+    const labCollected = alloc(b.labBilled);
+    const imagingCollected = alloc(b.imagingBilled);
+    const rxCollected = alloc(b.rxBilled);
+    const consultCollected = alloc(b.consultBilled);
+    totals.labCollected += labCollected;
+    totals.imagingCollected += imagingCollected;
+    totals.rxCollected += rxCollected;
+
     doc.encounters++;
     doc.patients.add(e.patient_id);
     doc.consultsBilled += b.consultBilled;
+    doc.labBilled += b.labBilled;
+    doc.imagingBilled += b.imagingBilled;
+    doc.rxBilled += b.rxBilled;
+    doc.labCollected += labCollected;
+    doc.imagingCollected += imagingCollected;
+    doc.rxCollected += rxCollected;
     doc.totalBilled += b.totalBilled;
     doc.totalCollected += collected;
-    doc.consultsCollected += Math.min(b.consultBilled, collected);
+    doc.consultsCollected += consultCollected;
 
     dep.encounters++;
     dep.patients.add(e.patient_id);
@@ -335,12 +344,15 @@ async function getLogistics(fromStr, toStr) {
     if (day) {
       day.encounters++;
       day.consultBilled += b.consultBilled;
+      day.labBilled += b.labBilled;
+      day.imagingBilled += b.imagingBilled;
+      day.rxBilled += b.rxBilled;
       day.totalBilled += b.totalBilled;
       day.totalCollected += collected;
     }
 
     totals.consultsBilled += b.consultBilled;
-    totals.consultsCollected += Math.min(b.consultBilled, collected);
+    totals.consultsCollected += consultCollected;
     totals.totalBilled += b.totalBilled;
     totals.totalCollected += collected;
     totals.labBilled += b.labBilled;
@@ -825,57 +837,56 @@ router.get('/me', requireAuth, async (req, res) => {
   const rangeEnd = to + 'T23:59:59.999Z';
   const staffId = req.user.id;
   try {
-    const summary = await db.prepare(`
-      SELECT
-        COUNT(*) AS actions,
-        COUNT(DISTINCT CASE
-          WHEN event IN ('lab.result.preliminary', 'lab.result.submitted')
-          THEN entity_id END) AS tests_entered,
-        SUM(CASE WHEN event = 'lab.result.validated' THEN 1 ELSE 0 END) AS results_validated,
-        SUM(CASE WHEN event = 'report.printed' THEN 1 ELSE 0 END) AS reports_printed,
-        SUM(CASE WHEN event IN (
-          'lab.result.amendment.started',
-          'lab.result.change.requested', 'lab.result.change.authorized'
-        ) THEN 1 ELSE 0 END) AS amendments
+    // Real audit rows carry staff_id; older rows may only hold the person's
+    // NAME (or id) in by_name, so match either without double-counting.
+    const rows = await db.prepare(`
+      SELECT event, at, entity_id, panel, test, after_json
       FROM audit_log
-      WHERE staff_id = ? AND at >= ? AND at <= ?
-    `).get(staffId, rangeStart, rangeEnd);
+      WHERE (staff_id = ? OR (staff_id IS NULL AND by_name IN (?, ?))) AND at >= ? AND at <= ?
+      ORDER BY at DESC
+    `).all(staffId, req.user.name || staffId, staffId, rangeStart, rangeEnd);
 
-    const daily = await db.prepare(`
-      SELECT SUBSTR(at, 1, 10) AS day,
-        COUNT(DISTINCT CASE
-          WHEN event IN ('lab.result.preliminary', 'lab.result.submitted')
-          THEN entity_id END) AS entered,
-        SUM(CASE WHEN event = 'lab.result.validated' THEN 1 ELSE 0 END) AS validated,
-        SUM(CASE WHEN event = 'report.printed' THEN 1 ELSE 0 END) AS printed
-      FROM audit_log
-      WHERE staff_id = ? AND at >= ? AND at <= ?
-      GROUP BY SUBSTR(at, 1, 10)
-      ORDER BY day
-    `).all(staffId, rangeStart, rangeEnd);
+    // metric -> does this log row count towards it?
+    const studyStatus = r => r.event === 'imaging.study.status_changed' ? safeParse(r.after_json || '{}').status : null;
+    const METRICS = {
+      testsEntered: r => ['lab.result.preliminary', 'lab.result.submitted'].includes(r.event),
+      resultsValidated: r => r.event === 'lab.result.validated',
+      amendments: r => ['lab.result.amendment.started', 'lab.result.change.requested',
+        'lab.result.change.authorized', 'imaging.report.amended'].includes(r.event),
+      reportsPrinted: r => ['report.printed', 'report.sent', 'report_collected'].includes(r.event),
+      patientsRegistered: r => r.event === 'patient.registered',
+      receiptsPrinted: r => r.event === 'receipt.printed' || r.event === 'receipt.reprinted',
+      paymentsTaken: r => r.event === 'bill.paid' || r.event === 'bill.partial_payment',
+      claimsProcessed: r => String(r.event).startsWith('bill.insurance_claim_'),
+      studiesAcquired: r => studyStatus(r) === 'Acquired',
+      studiesReported: r => ['Reported', 'Released'].includes(studyStatus(r)) || r.event === 'imaging.report.released'
+    };
+    // These count things, not clicks: saving the same test twice is still one test.
+    const ONCE = ['testsEntered', 'studiesAcquired', 'studiesReported'];
 
-    const panels = await db.prepare(`
-      SELECT panel,
-        COUNT(DISTINCT CASE
-          WHEN event IN ('lab.result.preliminary', 'lab.result.submitted')
-          THEN entity_id END) AS entered,
-        SUM(CASE WHEN event = 'lab.result.validated' THEN 1 ELSE 0 END) AS validated
-      FROM audit_log
-      WHERE staff_id = ? AND at >= ? AND at <= ?
-        AND panel IS NOT NULL AND panel != ''
-        AND event IN ('lab.result.preliminary', 'lab.result.submitted', 'lab.result.validated')
-      GROUP BY panel
-      ORDER BY entered DESC, panel
-      LIMIT 20
-    `).all(staffId, rangeStart, rangeEnd);
-
-    const recent = await db.prepare(`
-      SELECT event, at, panel, test
-      FROM audit_log
-      WHERE staff_id = ? AND at >= ? AND at <= ?
-        AND event NOT IN ('result.draft', 'result.prelim', 'result.submitted', 'result.validated')
-      ORDER BY at DESC LIMIT 12
-    `).all(staffId, rangeStart, rangeEnd);
+    const totals = { actions: rows.length };
+    const days = new Map();
+    Object.keys(METRICS).forEach(k => { totals[k] = 0; });
+    const seen = new Set();
+    const seenDay = new Set();
+    const panelMap = new Map();
+    rows.forEach(r => {
+      const day = String(r.at).slice(0, 10);
+      if (!days.has(day)) days.set(day, { day });
+      const d = days.get(day);
+      Object.keys(METRICS).forEach(k => {
+        if (!METRICS[k](r)) return;
+        const key = k + '|' + r.entity_id;
+        if (!ONCE.includes(k) || !seen.has(key)) { totals[k]++; seen.add(key); }
+        if (!ONCE.includes(k) || !seenDay.has(day + key)) { d[k] = (d[k] || 0) + 1; seenDay.add(day + key); }
+      });
+      if (r.panel && (METRICS.testsEntered(r) || METRICS.resultsValidated(r))) {
+        if (!panelMap.has(r.panel)) panelMap.set(r.panel, { panel: r.panel, ids: new Set(), validated: 0 });
+        const p = panelMap.get(r.panel);
+        if (METRICS.testsEntered(r)) p.ids.add(r.entity_id);
+        if (METRICS.resultsValidated(r)) p.validated++;
+      }
+    });
 
     res.json({
       profile: {
@@ -886,30 +897,13 @@ router.get('/me', requireAuth, async (req, res) => {
         email: req.user.email || ''
       },
       period: { from, to },
-      totals: {
-        actions: Number(summary.actions) || 0,
-        testsEntered: Number(summary.tests_entered) || 0,
-        resultsValidated: Number(summary.results_validated) || 0,
-        reportsPrinted: Number(summary.reports_printed) || 0,
-        amendments: Number(summary.amendments) || 0
-      },
-      daily: daily.map(row => ({
-        day: row.day,
-        entered: Number(row.entered) || 0,
-        validated: Number(row.validated) || 0,
-        printed: Number(row.printed) || 0
-      })),
-      panels: panels.map(row => ({
-        panel: row.panel,
-        entered: Number(row.entered) || 0,
-        validated: Number(row.validated) || 0
-      })),
-      recent: recent.map(row => ({
-        event: row.event,
-        at: row.at,
-        panel: row.panel || '',
-        test: row.test || ''
-      }))
+      totals,
+      daily: Array.from(days.values()).sort((a, b) => a.day.localeCompare(b.day)),
+      panels: Array.from(panelMap.values())
+        .map(p => ({ panel: p.panel, entered: p.ids.size, validated: p.validated }))
+        .sort((a, b) => b.entered - a.entered || a.panel.localeCompare(b.panel)).slice(0, 20),
+      recent: rows.filter(r => !String(r.event).startsWith('session.')).slice(0, 12)
+        .map(r => ({ event: r.event, at: r.at, panel: r.panel || '', test: r.test || '' }))
     });
   } catch (error) {
     console.error('[analytics] personal analytics failed:', error);
@@ -917,18 +911,33 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
-router.use(requireAuth, requireRole('admin', 'scientist', 'billing'));
+// Revenue figures: money roles only.
+router.use(requireAuth, requireRole('admin', 'billing'));
 
 router.get('/logistics', async (req, res) => {
   const from = String(req.query.from || '').trim();
   const to   = String(req.query.to   || '').trim();
   if (!from || !to) return res.status(400).json({ error: 'from_and_to_required' });
   try {
-    const cached = cacheGet(from, to);
-    if (cached) return res.json(cached);
-    const data = await getLogistics(from, to);
-    cacheSet(from, to, data);
-    res.json(data);
+    let data = cacheGet(from, to);
+    if (!data) {
+      data = await getLogistics(from, to);
+      cacheSet(from, to, data);
+    }
+    if (req.user.role === 'admin') {
+      const comm = await commissionUtil.computeIncome({ from, to });
+      return res.json(Object.assign({}, data, {
+        commission: {
+          rates: comm.rates,
+          doctors: comm.doctors,
+          walkIn: comm.walkIn,
+          accruedInPeriod: comm.commission.accruedInPeriod,
+          totalDue: comm.commission.totalDue,
+          byService: comm.commission.byService
+        }
+      }));
+    }
+    return res.json(Object.assign({}, data, { commission: null }));
   } catch (e) {
     console.error('[analytics] logistics failed:', e);
     res.status(e.status || 500).json({ error: e.message || 'logistics_failed' });

@@ -62,7 +62,11 @@ function verifyCode(secret, input, now = Date.now(), window = 1) {
 }
 
 function encryptionKey() {
-  return crypto.createHash('sha256').update('labcore-mfa-secret:').update(JWT_SECRET).digest();
+  // Prefer a dedicated key so rotating JWT_SECRET does not orphan MFA
+  // secrets; fall back to JWT-derived for existing installs.
+  const dedicated = process.env.MFA_ENCRYPTION_KEY || '';
+  const material = dedicated.length >= 16 ? dedicated : JWT_SECRET;
+  return crypto.createHash('sha256').update('labcore-mfa-secret:' + material).digest();
 }
 
 function encryptSecret(secret) {

@@ -5,7 +5,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
 const router = express.Router();
-router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'billing', 'doctor', 'radiographer', 'sonographer', 'radiologist'));
+router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'doctor', 'radiographer', 'sonographer', 'radiologist'));
 const allowedStatuses = ['Dispatched', 'In Transit', 'At Referral Lab', 'Result Ready', 'Received', 'Cancelled'];
 
 router.get('/', async (req, res) => {
@@ -15,19 +15,20 @@ router.get('/', async (req, res) => {
   if (from) { where.push('date_sent >= ?'); args.push(String(from).slice(0, 10)); }
   if (to) { where.push('date_sent <= ?'); args.push(String(to).slice(0, 10)); }
   if (status && status !== 'all') { where.push('status = ?'); args.push(String(status)); }
-  if (q) { where.push('(LOWER(patient_name) LIKE ? OR LOWER(test_name) LIKE ? OR LOWER(sent_to) LIKE ? OR LOWER(id) LIKE ?)'); const term = '%' + String(q).toLowerCase() + '%'; args.push(term, term, term, term); }
+  if (q) { where.push('(LOWER(patient_name) LIKE ? OR LOWER(test_name) LIKE ? OR LOWER(sent_to) LIKE ? OR LOWER(id) LIKE ?)'); const term = '%' + String(q).toLowerCase().replace(/[\\%_]/g, c => '\\' + c) + '%'; args.push(term, term, term, term); }
   const rows = await db.prepare('SELECT * FROM referral_tests ' + (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY date_sent DESC, created_at DESC LIMIT 5000').all(...args);
   res.json(rows);
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireRole('admin', 'scientist', 'receptionist', 'doctor'), async (req, res) => {
   const p = req.body || {};
   const patientName = String(p.patientName || '').trim();
   const testName = String(p.testName || '').trim();
   const dateSent = String(p.dateSent || '').slice(0, 10);
   const sentTo = String(p.sentTo || '').trim();
   if (!patientName || !testName || !dateSent || !sentTo) return res.status(400).json({ error: 'required_fields_missing', message: 'Patient, test, date sent and receiving laboratory are required.' });
-  const status = allowedStatuses.includes(p.status) ? p.status : 'Dispatched';
+  const status = (allowedStatuses.includes(p.status) && p.status !== 'Received')
+    ? p.status : 'Dispatched';
   const id = 'REF-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + randomUUID().slice(0, 8).toUpperCase();
   const now = new Date().toISOString();
   await db.prepare(`INSERT INTO referral_tests
@@ -35,15 +36,19 @@ router.post('/', async (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(id, p.patientId || null, patientName, testName, p.sampleType || '', p.requestDate || dateSent, dateSent, sentTo,
       p.tatHours === '' || p.tatHours == null ? null : Number(p.tatHours), status, p.resultBackDate || null,
-      p.resultText || '', p.comment || '', p.sourceOrderId || null, req.user && req.user.name || '', now, now);
+      '', p.comment || '', p.sourceOrderId || null, req.user && req.user.name || '', now, now);
   await writeAudit(req, 'referral.created', { entity: 'referral_test', entityId: id, patientName, note: testName + ' sent to ' + sentTo });
   res.status(201).json(await db.prepare('SELECT * FROM referral_tests WHERE id = ?').get(id));
 });
 
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', requireRole('admin', 'scientist', 'receptionist', 'doctor'), async (req, res) => {
   const old = await db.prepare('SELECT * FROM referral_tests WHERE id = ?').get(req.params.id);
   if (!old) return res.status(404).json({ error: 'not_found' });
   const p = req.body || {};
+  if (req.user.role === 'receptionist' &&
+      ((p.resultText != null && p.resultText !== old.result_text) || p.status === 'Received')) {
+    return res.status(403).json({ error: 'result_entry_not_allowed' });
+  }
   const status = p.status && allowedStatuses.includes(p.status) ? p.status : old.status;
   const resultBackDate = p.resultBackDate !== undefined ? (p.resultBackDate || null) : old.result_back_date;
   const nextStatus = resultBackDate && status !== 'Cancelled' ? 'Received' : status;

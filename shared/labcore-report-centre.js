@@ -62,7 +62,7 @@
         '<div class="rc-head"><div><h2 id="rcTitle">Report<span class="rc-ro">Read only</span></h2><p id="rcSub"></p></div><button class="rc-x" id="rcClose" aria-label="Close">×</button></div>' +
         '<div class="rc-main">' +
           '<div class="rc-side" id="rcSide"></div>' +
-          '<div class="rc-prev"><iframe id="rcFrame" title="Report preview"></iframe><div class="rc-msg" id="rcMsg">Loading report…</div></div>' +
+          '<div class="rc-prev"><iframe id="rcFrame" title="Report preview" sandbox="allow-same-origin"></iframe><div class="rc-msg" id="rcMsg">Loading report…</div></div>' +
         '</div>' +
         '<div class="rc-send" id="rcSend"></div>' +
         '<div class="rc-foot" id="rcFoot"></div>' +
@@ -95,7 +95,7 @@
     try {
       var html;
       if (st.kind === 'scan') {
-        html = window.lcPrintPreviewHTML('imaging', { patient: st.patient, encounter: { visitId: st.study.visitId, consultant: st.study.consultant }, study: st.study, report: st.report, theme: theme() });
+        html = window.lcPrintPreviewHTML('imaging', { patient: st.patient, encounter: { visitId: st.study.visitId, consultant: st.study.requestingDoctor || st.study.consultant, requestingDoctor: st.study.requestingDoctor || st.study.consultant }, study: st.study, report: st.report, theme: theme() });
       } else if (template() === 'cumulative') {
         html = window.lcPrintPreviewHTML('cumulative', { patient: st.patient, theme: theme() });
       } else {

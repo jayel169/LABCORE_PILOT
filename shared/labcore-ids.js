@@ -6,10 +6,11 @@
 
   var DEFAULT_FORMATS = {
     patient:  { pattern: '{facilityShort}-{YYYY}{MM}{DD}-{seq:4}', reset: 'daily',  nextSeq: 1 },
-    visit:    { pattern: 'VIS-{YYYY}{MM}{DD}-{seq:4}',             reset: 'daily',  nextSeq: 1 },
+    visit:    { pattern: '{facilityShort}-{YYYY}{MM}{DD}-{seq:4}', reset: 'daily',  nextSeq: 1 },
     specimen: { pattern: 'SP-{YYYY}{MM}{DD}-{seq:4}',              reset: 'daily',  nextSeq: 1 },
     employee: { pattern: 'EMP-{seq:5}',                            reset: 'never',  nextSeq: 1 },
-    receipt:  { pattern: 'RCPT-{YYYY}{MM}{DD}-{seq:6}',            reset: 'daily',  nextSeq: 1 }
+    receipt:  { pattern: 'RCPT-{YYYY}{MM}{DD}-{seq:6}',            reset: 'daily',  nextSeq: 1 },
+    accession:{ pattern: 'IMG-{YYYY}{MM}{DD}-{seq:4}',             reset: 'daily',  nextSeq: 1 }
   };
 
   var VALID_TOKENS = ['facilityShort', 'YYYY', 'YY', 'MM', 'DD', 'seq'];

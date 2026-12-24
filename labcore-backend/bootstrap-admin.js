@@ -26,8 +26,8 @@ async function main() {
     throw new Error('ADMIN_EMAIL is required and must be a valid address.');
   }
   if (!name) throw new Error('ADMIN_NAME is required.');
-  if (!pin || !/^\d{4,}$/.test(pin)) {
-    throw new Error('ADMIN_PIN is required and must contain at least 4 digits.');
+  if (!pin || !/^\d{8,}$/.test(pin)) {
+    throw new Error('ADMIN_PIN is required and must contain at least 8 digits.');
   }
 
   const existing = await db.prepare('SELECT COUNT(*) AS n FROM staff').get();
@@ -41,10 +41,11 @@ async function main() {
 
   await db.prepare(`
     INSERT INTO staff
-      (id, employee_id, name, role, department, email, pin_hash,
+      (id, employee_id, name, role, department, email, pin_hash, pin_expires_at,
        status, created_at, created_by)
-    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, 'active', ?, 'bootstrap')
-  `).run(id, 'EMP-00001', name, email, pinHash, now);
+    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap')
+  `).run(id, 'EMP-00001', name, email, pinHash,
+    new Date(Date.now() + 72 * 3600 * 1000).toISOString(), now);
 
   console.log('✅ Bootstrap admin created:');
   console.log('   Staff ID     :', id);

@@ -207,16 +207,18 @@
     <div class="st-wrap">
       <div id="pageAlert"></div>
       <div id="settingsNav" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;background:#fff;border:1px solid #e6e4e0;border-radius:10px;padding:8px">
-        <button type="button" class="btn btn-sm" data-sec="identity" onclick="showSettings('identity')">Identity</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="contact" onclick="showSettings('contact')">Contact</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="location" onclick="showSettings('location')">Location</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="director" onclick="showSettings('director')">Director</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="reports" onclick="showSettings('reports')">Reports</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="workflow" onclick="showSettings('workflow')">Workflow</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="operations" onclick="showSettings('operations')">Operations</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="ids" onclick="showSettings('ids')">ID formats</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="roles" onclick="showSettings('roles')">Roles</button>
-        <button type="button" class="btn btn-sm btn-outline" data-sec="theme" onclick="showSettings('theme')">Theme</button>
+        <button type="button" class="btn btn-sm" data-sec="identity">Identity</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="contact">Contact</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="location">Location</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="director">Director</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="reports">Reports</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="workflow">Workflow</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="payment">Payment rules</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="operations">Operations</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="deletion">Deletion rules</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="ids">ID formats</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="roles">Roles</button>
+        <button type="button" class="btn btn-sm btn-outline" data-sec="theme">Theme</button>
       </div>
 
       <div class="st-layout">
@@ -402,6 +404,81 @@
             </div>
           </div>
 
+          <div class="st-card" data-sec="payment">
+            <h2>Payment rules</h2>
+            <div class="sub">Decides when laboratory, X-ray and scan work may start on a visit that has not been paid. The check runs only where work <strong>starts</strong> (specimen registration, first result entry, starting a study). Work already under way is never stopped by a later bill change. Enforced by the server.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Require payment before work starts</label>
+                <select id="f_payEnforce">
+                  <option value="on">On — unpaid visits cannot start work</option>
+                  <option value="off">Off — no payment check at all</option>
+                </select>
+                <div class="st-hint">Master switch. Turn off only in an emergency or while testing.</div>
+              </div>
+              <div class="st-field">
+                <label>Require payment before specimen registration</label>
+                <select id="f_payRequireBeforeSpecimens">
+                  <option value="on">Yes — a specimen cannot be registered for an unpaid visit</option>
+                  <option value="off">No — specimen registration may start unpaid</option>
+                </select>
+                <div class="st-hint">Applies to both laboratory reception and sample-registration screens.</div>
+              </div>
+              <div class="st-field">
+                <label>Require payment before laboratory result entry</label>
+                <select id="f_payRequireBeforeResults">
+                  <option value="on">Yes — first result entry is blocked for an unpaid visit</option>
+                  <option value="off">No — laboratory staff may enter the first result unpaid</option>
+                </select>
+                <div class="st-hint">Once result entry has started, later saves are not frozen by a later bill change.</div>
+              </div>
+              <div class="st-field">
+                <label>Require payment before X-ray / scan work starts</label>
+                <select id="f_payRequireBeforeImaging">
+                  <option value="on">Yes — a study cannot be created for an unpaid visit</option>
+                  <option value="off">No — radiography and ultrasound work may start unpaid</option>
+                </select>
+                <div class="st-hint">Applies when a study is first created, not after it is already in progress.</div>
+              </div>
+              <div class="st-field">
+                <label>STAT requests may start unpaid</label>
+                <select id="f_payAllowStat">
+                  <option value="off">No — STAT must be paid first</option>
+                  <option value="on">Yes — STAT requests may start unpaid</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Emergency patients may start unpaid</label>
+                <select id="f_payAllowEmergency">
+                  <option value="off">No — Emergency visits must be paid first</option>
+                  <option value="on">Yes — visits registered as Emergency may start unpaid</option>
+                </select>
+              </div>
+              <div class="st-field">
+                <label>Insurance / Corporate / Package patients may start unpaid</label>
+                <select id="f_payAllowInsured">
+                  <option value="off">No — everyone must pay first</option>
+                  <option value="on">Yes — only Self-Pay patients are blocked</option>
+                </select>
+                <div class="st-hint">Uses the payment type chosen at patient registration.</div>
+              </div>
+              <div class="st-field">
+                <label>A visit with nothing billed counts as paid</label>
+                <select id="f_payZeroBilled">
+                  <option value="off">No — a bill must be raised and paid first (recommended)</option>
+                  <option value="on">Yes — free / waived services may start with no bill</option>
+                </select>
+                <div class="st-hint">With No, a visit where no bill has been raised cannot start work. Administrators and billing staff can still allow a single visit with a reason.</div>
+              </div>
+              <div class="st-field">
+                <label>Diagnostic Requests look-back (days)</label>
+                <input type="number" id="f_payListDays" min="1" max="3650" step="1" placeholder="30">
+                <div class="st-hint">How far back the list loads by default. Older requests are one click away.</div>
+              </div>
+            </div>
+            <div class="st-hint" style="margin-top:10px">One-off exceptions: an administrator or billing user can press <strong>Allow work</strong> on a visit in Diagnostic Requests. A reason is required and it is written to the audit log.</div>
+          </div>
+
           <div class="st-card" data-sec="operations">
             <h2>Operations</h2>
             <div class="sub">Day-to-day rules the facility can change without a developer.</div>
@@ -450,7 +527,8 @@
               <div class="st-field">
                 <label>Receipt paper</label>
                 <select id="f_receiptPaper">
-                  <option value="a4">A4</option>
+                  <option value="a4-2up">A4 — half page (two patients per sheet)</option>
+                  <option value="a4">A4 single</option>
                   <option value="a5">A5</option>
                   <option value="a5-2up">A5, two on A4</option>
                   <option value="a6">A6</option>
@@ -483,6 +561,41 @@
                   <option value="on">Yes — print only the ready tests</option>
                   <option value="off">No — wait until the whole visit is ready</option>
                 </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="st-card" data-sec="deletion">
+            <h2>Deletion rules</h2>
+            <div class="sub">What may be deleted, and by whom. Enforced by the server. Every change to these rules is written to the audit log.</div>
+            <div class="st-grid">
+              <div class="st-field">
+                <label>Validated results</label>
+                <select id="f_delValidated">
+                  <option value="never">Never delete — correct by amendment (recommended)</option>
+                  <option value="second_admin">A second administrator may approve deletion</option>
+                </select>
+                <div class="st-hint">Also protects the visit, patient or specimen that holds the result, and results that were validated and later amended.</div>
+              </div>
+              <div class="st-field">
+                <label>Who approves other deletions</label>
+                <select id="f_delSecondPerson">
+                  <option value="off">Any administrator, including the requester</option>
+                  <option value="on">A different person from the requester</option>
+                </select>
+                <div class="st-hint">Needs at least two administrator accounts if an administrator makes the request.</div>
+              </div>
+              <div class="st-field">
+                <label>Shortest reason allowed (characters)</label>
+                <input type="number" id="f_delMinReason" min="1" max="200" step="1" placeholder="10">
+              </div>
+              <div class="st-field">
+                <label>Visits with a payment recorded</label>
+                <select id="f_delBlockPaid">
+                  <option value="off">May be deleted</option>
+                  <option value="on">Cannot be deleted</option>
+                </select>
+                <div class="st-hint">Applies to deleting a visit or a whole patient.</div>
               </div>
             </div>
           </div>
@@ -675,9 +788,22 @@
     $('f_currency').value = s.currency || 'GHS';
     $('f_defaultTatHours').value = s.defaultTatHours || 24;
     $('f_dateFormat').value = s.dateFormat || 'DD/MM/YYYY';
-    $('f_fourEyes').value = s.fourEyes ? 'on' : 'off';
+    $('f_fourEyes').value = s.fourEyes === false ? 'off' : 'on';
     $('f_receptionMoney').value = s.receptionSeesMoney === false ? 'off' : 'on';
     $('f_critEscMin').value = s.critEscalationMinutes || 30;
+    $('f_delValidated').value = s.delValidated === 'second_admin' ? 'second_admin' : 'never';
+    $('f_delSecondPerson').value = s.delSecondPerson === false ? 'off' : 'on';
+    $('f_delMinReason').value = s.delMinReason || 10;
+    $('f_delBlockPaid').value = s.delBlockPaid === false ? 'off' : 'on';
+    $('f_payEnforce').value = s.payEnforce === false || s.payEnforce === 'off' ? 'off' : 'on';
+    $('f_payRequireBeforeSpecimens').value = s.payRequireBeforeSpecimens === false || s.payRequireBeforeSpecimens === 'off' ? 'off' : 'on';
+    $('f_payRequireBeforeResults').value = s.payRequireBeforeResults === false || s.payRequireBeforeResults === 'off' ? 'off' : 'on';
+    $('f_payRequireBeforeImaging').value = s.payRequireBeforeImaging === false || s.payRequireBeforeImaging === 'off' ? 'off' : 'on';
+    $('f_payAllowStat').value = s.payAllowStat === true || s.payAllowStat === 'on' ? 'on' : 'off';
+    $('f_payAllowEmergency').value = s.payAllowEmergency === true || s.payAllowEmergency === 'on' ? 'on' : 'off';
+    $('f_payAllowInsured').value = s.payAllowInsured === true || s.payAllowInsured === 'on' ? 'on' : 'off';
+    $('f_payZeroBilled').value = s.payZeroBilledIsPaid === true || s.payZeroBilledIsPaid === 'on' ? 'on' : 'off';
+    $('f_payListDays').value = s.payListDays || 30;
     $('f_timeFormat').value = s.timeFormat || '24h';
 
     var bp = (!s.brandPrimary || s.brandPrimary.toUpperCase() === '#0B2E4F') ? '#2A2656' : s.brandPrimary;
@@ -700,7 +826,7 @@
     if ($('f_sessionTimeout')) $('f_sessionTimeout').value = s.sessionTimeoutMin || 30;
     if ($('f_taxRate')) $('f_taxRate').value = s.taxRate || 0;
     if ($('f_autoPrintReceipt')) $('f_autoPrintReceipt').value = s.autoPrintReceipt === false ? 'off' : 'on';
-    if ($('f_receiptPaper')) $('f_receiptPaper').value = s.receiptPaper || 'a5-2up';
+    if ($('f_receiptPaper')) $('f_receiptPaper').value = s.receiptPaper || 'a4-2up';
     if ($('f_receiptWidth')) $('f_receiptWidth').value = s.receiptWidth || '148mm';
     if ($('f_receiptHeight')) $('f_receiptHeight').value = s.receiptHeight || '210mm';
     if ($('f_receiptFooter')) $('f_receiptFooter').value = s.receiptFooter || '';
@@ -867,6 +993,19 @@
       fourEyes: $('f_fourEyes').value === 'on',
       receptionSeesMoney: $('f_receptionMoney').value === 'on',
       critEscalationMinutes: Number($('f_critEscMin').value) || 30,
+      delValidated: $('f_delValidated').value,
+      delSecondPerson: $('f_delSecondPerson').value === 'on',
+      delMinReason: Math.min(200, Math.max(1, Number($('f_delMinReason').value) || 10)),
+      delBlockPaid: $('f_delBlockPaid').value === 'on',
+      payEnforce: $('f_payEnforce').value === 'on',
+      payRequireBeforeSpecimens: $('f_payRequireBeforeSpecimens').value === 'on',
+      payRequireBeforeResults: $('f_payRequireBeforeResults').value === 'on',
+      payRequireBeforeImaging: $('f_payRequireBeforeImaging').value === 'on',
+      payAllowStat: $('f_payAllowStat').value === 'on',
+      payAllowEmergency: $('f_payAllowEmergency').value === 'on',
+      payAllowInsured: $('f_payAllowInsured').value === 'on',
+      payZeroBilledIsPaid: $('f_payZeroBilled').value === 'on',
+      payListDays: Math.min(3650, Math.max(1, Number($('f_payListDays').value) || 30)),
       timeFormat: $('f_timeFormat').value,
 
       brandPrimary: $('f_brandPrimaryText').value.trim() || '#2A2656',
@@ -886,7 +1025,7 @@
       sessionTimeoutMin: Number($('f_sessionTimeout') && $('f_sessionTimeout').value) || 30,
       taxRate: Number($('f_taxRate') && $('f_taxRate').value) || 0,
       autoPrintReceipt: !($('f_autoPrintReceipt') && $('f_autoPrintReceipt').value === 'off'),
-      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a5-2up',
+      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a4-2up',
       receiptWidth: ($('f_receiptWidth') && $('f_receiptWidth').value.trim()) || '148mm',
       receiptHeight: ($('f_receiptHeight') && $('f_receiptHeight').value.trim()) || '210mm',
       receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
@@ -978,7 +1117,8 @@ var ID_TYPES = [
   { key: 'visit',    label: 'Visit ID',      hint: 'Opened for every encounter' },
   { key: 'specimen', label: 'Specimen ID',   hint: 'Generated at sample registration' },
   { key: 'employee', label: 'Employee ID',   hint: 'Assigned to each staff account' },
-  { key: 'receipt',  label: 'Receipt number',hint: 'Issued with every payment' }
+  { key: 'receipt',  label: 'Receipt number',hint: 'Issued with every payment' },
+  { key: 'accession',label: 'Imaging accession', hint: 'Unique number for each imaging study' }
 ];
 
 function renderIdFormats() {

@@ -56,9 +56,11 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div class="tiles" id="tiles"></div>
 <div class="tools">
   <input id="q" placeholder="Search patient, ID, visit, test, specimen…">
+  <select id="win" title="How far back to load"></select>
   <span class="seg" id="seg"></span>
 </div>
-<div class="card"><table><thead><tr><th>Requested</th><th>Patient</th><th colspan="2">Tests / Exams</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="7" class="hint">Loading…</td></tr></tbody></table></div>
+<div id="capNote" class="hint" style="display:none;background:#FBF0DA;color:#8A5600;border-radius:10px;padding:10px 14px;margin-bottom:12px;text-align:left"></div>
+<div class="card"><table><thead><tr><th>Requested</th><th>Patient</th><th colspan="2">Tests / Exams</th><th>Requesting doctor</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="8" class="hint">Loading…</td></tr></tbody></table></div>
 
 </div>
 <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
@@ -66,7 +68,7 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <script src="shared/labcore-nav.js"></script>
 <script>
 
-var ALL=[],FILTER='all';
+var ALL=[],FILTER='all',SERVICE_FILTER='all';
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function isImaging(o){return o._kind==='imaging'||o._type==='Scan'||o._type==='X-ray'||o._type==='Imaging';}
 function stateOf(o){
@@ -94,10 +96,34 @@ function typeBadge(o){
   return '<span class="pill" style="margin-right:6px;font-size:11px">'+(t==='Laboratory'?'Lab':t)+'</span>';
 }
 function ago(t){if(!t)return'—';var h=(Date.now()-new Date(t).getTime())/36e5;if(isNaN(h))return'—';return h<1?Math.max(1,Math.round(h*60))+' min ago':h<48?h.toFixed(1)+' h ago':Math.round(h/24)+' d ago';}
+// One button per imaging request: "Start X-ray" / "Start scan" for a request nobody
+// has picked up yet, otherwise "Open". Goes to the page that owns the modality.
+function imagingButton(x, role) {
+  var isScan = x._modality === 'US' || x._type === 'Scan';
+  if (role === 'radiologist') {
+    return x._pending ? '<span class="pill wait">Not yet acquired</span>'
+      : '<a class="btn btn-sm" href="radiologist-console.html?study=' + encodeURIComponent(x.id || '') + '">Open for report</a>';
+  }
+  var page = isScan ? 'sonographer.html' : 'radiographer.html';
+  var canWork = role === 'admin' || role === (isScan ? 'sonographer' : 'radiographer');
+  var qs = x._pending ? '?pending=' + encodeURIComponent(x.pendingId || '') : '?study=' + encodeURIComponent(x.id || '');
+  if (x._pending) {
+    return canWork
+      ? '<a class="btn btn-sm btn-primary" href="' + page + qs + '">Start ' + (isScan ? 'scan' : 'X-ray') + '</a>'
+      : '<a class="btn btn-sm" href="' + page + qs + '">' + (isScan ? 'Scan' : 'X-ray') + ' worklist</a>';
+  }
+  return '<a class="btn btn-sm" href="' + page + qs + '">Open ' + (isScan ? 'scan' : 'X-ray') + '</a>';
+}
 function render(){
+ var note=document.getElementById('capNote');
+ if (LIMIT_HIT) { note.style.display='block'; note.textContent='Showing the newest 2000 requests for this period. Choose a shorter period to see the rest.'; }
+ else { note.style.display='none'; }
  var q=document.getElementById('q').value.toLowerCase().trim();
  var rows=ALL.filter(function(o){var s=stateOf(o)[0];if(FILTER!=='all'&&s!==FILTER)return false;
-  return !q||[o.patientName,o.patientId,o.encounterId,o.item,o.specimenId,o.consultant,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
+  if(SERVICE_FILTER==='lab'&&isImaging(o))return false;
+  if(SERVICE_FILTER==='xray'&&(!isImaging(o)||o._modality==='US'))return false;
+  if(SERVICE_FILTER==='scan'&&(!isImaging(o)||o._modality!=='US'))return false;
+  return !q||[o.patientName,o.patientId,o.encounterId,o.item,o.specimenId,o.consultant,o.requestingDoctor,o.accessionNumber,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
  rows.sort(function(a,b){return String(b.orderedAt||'').localeCompare(String(a.orderedAt||''));});
  var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,done:0,lab:0,imaging:0};
  ALL.forEach(function(o){cnt[stateOf(o)[0]]++; if(isImaging(o))cnt.imaging++; else cnt.lab++;});
@@ -122,47 +148,145 @@ function render(){
   var o = list[0];
   var st = stateOf(o);
   var unpaid = list.some(function (x) { return x._paid === false; });
-  var pay = unpaid ? '<span class="pill bad">Unpaid</span>' : '<span class="pill ok">Paid</span>';
+  var labUnpaid = list.some(function (x) { return !isImaging(x) && x._paid === false; });
+  var imagingUnpaid = list.some(function (x) { return isImaging(x) && x._paid === false; });
+  var why = (list[0] && list[0]._payReason) || '';
+  var pay = unpaid ? '<span class="pill bad">Unpaid</span>'
+    : (why === 'override' ? '<span class="pill urgent">Allowed (override)</span>'
+    : (['stat', 'emergency', 'insured'].indexOf(why) >= 0 ? '<span class="pill urgent">Allowed (' + why + ')</span>'
+    : '<span class="pill ok">Paid</span>'));
   var items = list.map(function (x) {
     return typeBadge(x) + esc(x.item || x._type);
   }).join('<br>');
   var role = (window.lcGetUser && window.lcGetUser() || {}).role || '';
   var isDesk = role === 'receptionist' || role === 'billing';
   var go = '';
-  if (!isDesk && unpaid) go = '<span class="pill bad">Cannot register — bill not paid</span>';
-  else if (!isDesk) {
+  var canOverride = role === 'admin' || role === 'billing';
+  if (unpaid && canOverride) go += '<button class="btn btn-sm" onclick="allowWork(\'' + esc(o.encounterId || o.visitId || '') + '\')">Allow work</button> ';
+  if (!isDesk) {
     var hasLab = list.some(function (x) { return !isImaging(x); });
-    var hasImg = list.some(function (x) { return isImaging(x); });
-    if (hasLab) go += '<a class="btn btn-sm" href="result-entry.html">Lab results</a> ';
-    if (hasImg) go += '<a class="btn btn-sm" href="radiographer.html">Imaging</a> ';
+    if (hasLab) {
+      if (labUnpaid) go += '<span class="pill bad">Lab blocked — payment required</span>';
+      else go += '<a class="btn btn-sm" href="result-entry.html">Lab results</a> ';
+    }
+    list.filter(isImaging).forEach(function (x) {
+      if (x._paid === false) go += '<span class="pill bad">Imaging blocked — payment required</span> ';
+      else go += imagingButton(x, role) + ' ';
+    });
   }
   go += ' <a class="btn btn-sm" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">View patient</a>';
-  return '<tr><td>' + ago(o.orderedAt) + '</td><td><strong>' + esc(o.patientName) + '</strong><div style="font-size:12px;color:var(--lc-text-subtle)">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + '</div></td><td colspan="2">' + items + '</td><td>' + pay + '</td><td><span class="pill ' + st[2] + '">' + st[1] + '</span></td><td style="text-align:right">' + go + '</td></tr>';
- }).join('') : '<tr><td colspan="7" class="hint">No diagnostic requests match.</td></tr>';
+  var doctor = o.requestingDoctor || o.consultant || (list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {}).requestingDoctor || '';
+  return '<tr><td>' + ago(o.orderedAt) + '</td><td><strong>' + esc(o.patientName) + '</strong><div style="font-size:12px;color:var(--lc-text-subtle)">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + '</div></td><td colspan="2">' + items + '</td><td>' + esc(doctor || '—') + '</td><td>' + pay + '</td><td><span class="pill ' + st[2] + '">' + st[1] + '</span></td><td style="text-align:right">' + go + '</td></tr>';
+ }).join('') : '<tr><td colspan="8" class="hint">No diagnostic requests match.</td></tr>';
 }
 document.getElementById('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(b){FILTER=b.dataset.k;render();}});
 document.getElementById('q').addEventListener('input',render);
 (function () {
-  var role = (window.lcGetUser && window.lcGetUser() || {}).role || '';
-  if (role && role !== 'receptionist' && role !== 'billing') {
-    document.getElementById('roleActions').innerHTML = '<a class="btn btn-primary" href="lab-reception.html">Register specimens</a><a class="btn" href="result-entry.html">Result entry</a><a class="btn" href="radiographer.html">Radiographer</a><a class="btn" href="sonographer.html">Sonographer</a>';
-  }
+  var host = document.getElementById('roleActions');
+  host.innerHTML =
+    '<button type="button" class="btn btn-primary" data-service-filter="all">All requests</button>' +
+    '<button type="button" class="btn" data-service-filter="lab">Laboratory</button>' +
+    '<button type="button" class="btn" data-service-filter="xray">X-ray</button>' +
+    '<button type="button" class="btn" data-service-filter="scan">Scan / Ultrasound</button>';
+  host.querySelectorAll('[data-service-filter]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      SERVICE_FILTER = button.getAttribute('data-service-filter');
+      host.querySelectorAll('[data-service-filter]').forEach(function (item) {
+        item.classList.toggle('btn-primary', item === button);
+      });
+      render();
+    });
+  });
 })();
-(async function(){
+var PAYSTATE = {};
+var LIMIT_HIT = false;
+
+function daysAgoIso(d) { return new Date(Date.now() - d * 864e5).toISOString(); }
+
+async function loadRequests() {
+  var days = Number(document.getElementById('win').value) || 0;   // 0 = all time
+  var from = days ? daysAgoIso(days) : '';
+  var CAP = 2000;
+  document.getElementById('rows').innerHTML = '<tr><td colspan="8" class="hint">Loading…</td></tr>';
   try {
-    var lab = await window.lcApiGetLabOrders(1000).catch(function(){ return []; });
-    // Prefer the unfiltered "all" endpoint so every role sees every diagnostic request
+    var lab = await window.lcApiSearchOrders({ type: 'Laboratory', from: from, limit: CAP }).catch(function(){ return []; });
+    var imgQs = '?limit=' + CAP + (from ? '&from=' + encodeURIComponent(from) : '');
     var imaging = [];
     try {
-      imaging = await window.lcApiFetch('/imaging/studies/all');
+      imaging = await window.lcApiFetch('/imaging/studies/all' + imgQs);
       if (!Array.isArray(imaging)) imaging = (imaging && imaging.studies) || [];
     } catch (e1) {
-      imaging = await window.lcApiGetImagingStudies({ limit: 1000 }).catch(function(){ return []; });
+      imaging = await window.lcApiGetImagingStudies({ from: from || undefined, limit: CAP }).catch(function(){ return []; });
     }
     if (!Array.isArray(imaging)) imaging = [];
+    LIMIT_HIT = (lab || []).length >= CAP || imaging.length >= CAP;
+
+    // Requests nobody has started yet (no study row exists) — always shown, whatever the window
+    var pendingImg = [];
+    try { pendingImg = await window.lcApiGetPendingImaging({ all: true }); } catch (e2) { pendingImg = []; }
 
     ALL = [];
-    var payMap = {};
+    (lab || []).forEach(function(o) {
+      o._kind = 'lab';
+      o._type = 'Laboratory';
+      o.item = o.item || o.testName || o.panelName || 'Lab test';
+      ALL.push(o);
+    });
+    (imaging || []).forEach(function(s) {
+      var mod = String(s.modality || '').toUpperCase();
+      s._kind = 'imaging';
+      s._modality = mod;
+      s._type = mod === 'US' ? 'Scan' : (mod ? 'X-ray' : 'Imaging');
+      s.item = s.studyDescription || s.procedureName || s.studyName || s.description || (s._type + ' study');
+      s.orderedAt = s.orderedAt || s.createdAt || s.scheduledAt || s.created_at;
+      s.patientName = s.patientName || s.patient_name || (s.patient && s.patient.fullName);
+      s.patientId = s.patientId || s.patient_id || (s.patient && s.patient.id);
+      s.encounterId = s.encounterId || s.visitId || s.visit_id;
+      s.requestingDoctor = s.requestingDoctor || s.referringDoctor || s.consultant;
+      s.consultant = s.requestingDoctor;
+      s.priority = s.priority || 'Routine';
+      s.status = s.status || 'Requested';
+      ALL.push(s);
+    });
+    (pendingImg || []).forEach(function(p) {
+      var mod = String(p.modality || '').toUpperCase();
+      ALL.push({
+        _kind: 'imaging', _pending: true, _modality: mod,
+        _type: mod === 'US' ? 'Scan' : 'X-ray',
+        pendingId: p.pendingId, orderId: p.orderId,
+        item: p.studyName || 'Imaging study',
+        orderedAt: p.createdAt, patientName: p.patientName, patientId: p.patientId,
+        encounterId: p.visitId, visitId: p.visitId,
+        consultant: p.requestingDoctor || p.consultant,
+        requestingDoctor: p.requestingDoctor || p.consultant,
+        priority: p.priority || 'Routine', status: 'Requested'
+      });
+    });
+    await loadPayState();
+  } catch(e) {
+    document.getElementById('rows').innerHTML='<tr><td colspan="8" class="hint">Could not load requests: '+esc(e.message)+'</td></tr>';
+    return;
+  }
+  render();
+}
+
+// Ask the server who may start work. It applies Settings -> Payment rules
+// (STAT / emergency / insured exceptions, overrides), so the screen and the
+// server can never disagree.
+async function loadPayState() {
+  var ids = {};
+  ALL.forEach(function (o) { var v = o.encounterId || o.visitId || o.visit_id; if (v) ids[v] = true; });
+  var list = Object.keys(ids);
+  PAYSTATE = {};
+  try {
+    for (var i = 0; i < list.length; i += 500) {
+      var part = await window.lcApiFetch('/billing/visits/payment-status', {
+        method: 'POST', body: JSON.stringify({ visitIds: list.slice(i, i + 500) })
+      });
+      Object.keys(part || {}).forEach(function (k) { PAYSTATE[k] = part[k]; });
+    }
+  } catch (e) {
+    // Fallback: work it out from the patient list (older server / no billing access)
     try {
       var patients = await window.lcApiGetPatients();
       (patients || []).forEach(function (p) {
@@ -170,37 +294,52 @@ document.getElementById('q').addEventListener('input',render);
           var billed = (e.billing || []).reduce(function (s, b) { return s + (Number(b.amount) || 0); }, 0);
           var paid = Number(e.amountPaid) || 0;
           var ok = e.paymentStatus === 'paid' || (billed > 0 && paid + 0.001 >= billed) || billed === 0;
-          payMap[e.visitId || e.id] = ok;
+          PAYSTATE[e.visitId || e.id] = { ok: ok, reason: ok ? 'paid' : 'unpaid' };
         });
       });
-    } catch (e) {}
-    (lab || []).forEach(function(o) {
-      o._kind = 'lab';
-      o._type = 'Laboratory';
-      o.item = o.item || o.testName || o.panelName || 'Lab test';
-      o._paid = payMap[o.encounterId] !== false;
-      ALL.push(o);
-    });
-    (imaging || []).forEach(function(s) {
-      var mod = String(s.modality || '').toUpperCase();
-      s._kind = 'imaging';
-      s._type = mod === 'US' ? 'Scan' : (mod ? 'X-ray' : 'Imaging');
-      s.item = s.studyDescription || s.procedureName || s.studyName || s.description || (s._type + ' study');
-      s.orderedAt = s.orderedAt || s.createdAt || s.scheduledAt || s.created_at;
-      s.patientName = s.patientName || s.patient_name || (s.patient && s.patient.fullName);
-      s.patientId = s.patientId || s.patient_id || (s.patient && s.patient.id);
-      s.encounterId = s.encounterId || s.visitId || s.visit_id;
-      s.consultant = s.referringDoctor || s.consultant;
-      s.priority = s.priority || 'Routine';
-      s.status = s.status || 'Requested';
-      s._paid = payMap[s.encounterId || s.visitId || s.visit_id] !== false;
-      ALL.push(s);
-    });
-  } catch(e) {
-    document.getElementById('rows').innerHTML='<tr><td colspan="7" class="hint">Could not load requests: '+esc(e.message)+'</td></tr>';
-    return;
+    } catch (e2) {}
   }
-  render();
+  ALL.forEach(function (o) {
+    var st = PAYSTATE[o.encounterId || o.visitId || o.visit_id];
+    var policy = st && st.policy ? st.policy : null;
+    var actionAllowed = true;
+    if (isImaging(o)) {
+      actionAllowed = !policy || policy.requireBeforeImaging !== false;
+    } else if (!o.specimenId) {
+      actionAllowed = !policy || policy.requireBeforeSpecimens !== false;
+    } else {
+      actionAllowed = !policy || policy.requireBeforeResults !== false;
+    }
+    o._paid = (!st || st.ok === true || !actionAllowed);
+    o._payReason = st ? st.reason : '';
+  });
+}
+
+async function allowWork(visitId) {
+  var reason = window.prompt('Allow work on this visit without full payment.\nGive a reason (it is saved in the audit log):');
+  if (reason === null) return;
+  reason = reason.trim();
+  if (reason.length < 5) { window.alert('Please give a reason of at least 5 characters.'); return; }
+  try {
+    await window.lcApiFetch('/billing/visits/' + encodeURIComponent(visitId) + '/override', {
+      method: 'POST', body: JSON.stringify({ reason: reason })
+    });
+    if (window.lcToast) window.lcToast('Work allowed on this visit.', 'success');
+    await loadPayState(); render();
+  } catch (e) { window.alert('Could not save the override: ' + e.message); }
+}
+
+document.getElementById('win').addEventListener('change', loadRequests);
+(function () {
+  var def = 30;
+  try { def = Number((window.lcSettings && window.lcSettings.get().payListDays) || 30) || 30; } catch (e) {}
+  var sel = document.getElementById('win');
+  var opts = [1, 7, 30, 90, 365];
+  if (opts.indexOf(def) < 0) { opts.push(def); opts.sort(function (a, b) { return a - b; }); }
+  sel.innerHTML = opts.map(function (d) {
+    return '<option value="' + d + '"' + (d === def ? ' selected' : '') + '>' + (d === 1 ? 'Last 24 hours' : 'Last ' + d + ' days') + '</option>';
+  }).join('') + '<option value="0">All time</option>';
+  loadRequests();
 })();
 
 </script>

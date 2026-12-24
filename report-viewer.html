@@ -77,7 +77,7 @@ body {
 
 .pin-gate {
   text-align: center;
-  max-width: 440px;
+  max-width: 560px;
   margin: 0 auto;
 }
 .pin-gate .lock-icon {
@@ -100,14 +100,14 @@ body {
 }
 .pin-input-group {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   justify-content: center;
   margin-bottom: 16px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .pin-digit {
-  width: 52px;
-  height: 62px;
+  width: 48px;
+  height: 60px;
   text-align: center;
   font-size: 24px;
   font-weight: 700;
@@ -262,7 +262,8 @@ body {
 
 @media (max-width: 600px) {
   .viewer-card { padding: 24px 18px; }
-  .pin-digit { width: 42px; height: 52px; font-size: 20px; }
+  .pin-digit { width: 36px; height: 50px; font-size: 18px; }
+  .pin-input-group { gap: 6px; }
   .viewer-doc { padding: 18px 16px; }
 }
 </style>
@@ -286,7 +287,7 @@ body {
     <span class="lock-icon">🔐</span>
     <h1>Enter Access PIN</h1>
     <p id="pinGateInstructions">
-      A 6-digit PIN was sent to you <strong>separately</strong> by the laboratory.
+      An 8-digit PIN was sent to you <strong>separately</strong> by the laboratory.
       Enter it below to view the report.
     </p>
     <div class="pin-error" id="pinError"></div>
@@ -297,6 +298,8 @@ body {
       <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="3">
       <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="4">
       <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="5">
+      <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="6">
+      <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="7">
     </div>
     <button class="btn-viewer btn-viewer-primary" id="btnVerifyPin" disabled>
       🔓 Unlock Report
@@ -477,8 +480,8 @@ body {
   document.getElementById('btnVerifyPin').addEventListener('click', async function () {
     if (!delivery) return;
     var pin = getEnteredPin();
-    if (pin.length !== 6) {
-      showPinError('Please enter all 6 digits.');
+    if (pin.length !== 8) {
+      showPinError('Please enter all 8 digits.');
       return;
     }
 
@@ -512,7 +515,7 @@ body {
 
     var meta = document.getElementById('viewerMeta');
     meta.innerHTML =
-      '<div>Report: <strong>' + escapeHtml(delivery.reportRef) + '</strong></div>' +
+      '<div>Visit: <strong>' + escapeHtml((delivery.report && delivery.report.encounter && delivery.report.encounter.visitId) || '') + '</strong></div>' +
       '<div>Opened: <strong>' + new Date().toLocaleString() + '</strong></div>' +
       '<div>Expires: <strong>' + new Date(delivery.expiresAt).toLocaleString() + '</strong></div>';
 
@@ -680,7 +683,7 @@ body {
     if (delivery.channel === 'print') {
       document.getElementById('viewerBadge').textContent = 'Secure QR Report Viewer';
       document.getElementById('pinGateInstructions').textContent =
-        'A 6-digit PIN was provided separately by the laboratory. Enter it below to view the report.';
+        'An 8-digit PIN was provided separately by the laboratory. Enter it below to view the report.';
     }
 
     showState('pinGate');

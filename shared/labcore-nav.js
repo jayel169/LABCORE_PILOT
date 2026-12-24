@@ -69,28 +69,39 @@
     ['patients',     'Register Patient',    'patient-registration.html',   'main', ['receptionist', 'admin', 'scientist', 'nurse', 'doctor']],
     ['billing',      'Billing & Receipts',  'billing.html',                'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'Income & Payments',   'income-list.html',            'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'Income Report',       'income-report.html',          'main', ['billing', 'admin']],
+    ['billing',      'Refunds & Voids',     'refunds.html',                'main', ['billing', 'admin']],
+    ['billing',      'End-of-Day Close',    'day-close.html',              'main', ['billing', 'admin']],
     ['requests',     'Diagnostic Requests', 'requests.html',               'main', null],
     ['reports',      'Validated Results',   'diagnostic-reports.html',     'main', null],
     ['specimens',    'Sample Registration', 'lab-reception.html',          'lab',  ['scientist', 'nurse', 'admin']],
     ['results',      'Results Entry',       'result-entry.html',           'lab',  ['scientist', 'doctor', 'admin']],
     ['results',      'Quality Control',     'quality-control.html',        'lab',  ['scientist', 'admin']],
     ['critical',     'Critical Values',     'critical-followup.html',      'lab',  ['scientist', 'doctor', 'admin']],
-    ['specimens',    'Stock',               'stock.html',                  'lab',  ['scientist', 'radiographer', 'sonographer', 'admin']],
+    ['specimens',    'Stock',               'stock.html',                  'lab',  ['scientist', 'radiographer', 'sonographer', 'radiologist', 'admin']],
     ['requests',     'Stock Requests',      'stock-requests.html',         'lab',  ['scientist', 'radiographer', 'sonographer', 'radiologist', 'admin']],
     ['reports',      'Turnaround Time',     'turnaround-monitor.html',     'lab',  ['scientist', 'admin']],
     ['reports',      'Lab Workload',        'lab-workload.html',           'lab',  ['scientist', 'admin']],
     ['reports',      'Referral Tracking',   'referral-tracking.html',      'lab',  ['scientist', 'admin']],
-    ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'radiographer', 'sonographer']],
-    ['prices',       'Price Management',    'price-management.html',       'config', null],
-    ['testPanels',   'Test Panels',         'test-configuration.html',     'config', ['scientist', 'admin']],
-    ['labels',       'Label Designer',      'label-designer.html',         'config', ['scientist', 'admin']],
+    ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer']],
+    ['results',      'Analyser Integration','analyser.html',               'lab',  ['scientist', 'admin']],
+    ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'receptionist', 'admin']],
+    ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'sonographer', 'admin']],
+    ['reports',      'TAT Dashboard',       'tat-dashboard.html',          'lab',  ['scientist', 'admin', 'billing']],
     ['imaging',      'Radiographer',        'radiographer.html',           'lab',  ['radiographer', 'admin']],
     ['imaging',      'Sonographer',         'sonographer.html',            'lab',  ['sonographer', 'admin']],
     ['imaging',      'Radiologist',         'radiologist-console.html',    'lab',  ['radiologist', 'admin']],
+    ['prices',       'Price Management',    'price-management.html',       'config', null],
+    ['testPanels',   'Test Panels',         'test-configuration.html',     'config', ['scientist', 'admin']],
+    ['labels',       'Label Designer',      'label-designer.html',         'config', ['scientist', 'admin']],
     ['staff',        'Staff Accounts',      'staff-accounts.html',         'admin', ['admin']],
     ['settings',     'Settings',            'settings.html',               'admin', ['admin']],
     ['audit',        'Audit Log',           'audit-log.html',              'admin', ['admin']],
-    ['lock',         'Order Corrections',   'admin-orders.html',           'admin', ['admin']]
+    ['lock',         'Security Dashboard',  'security-dashboard.html',     'admin', ['admin']],
+    ['lock',         'Order Corrections',   'admin-orders.html',           'admin', ['admin']],
+    ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
+    ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
+    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']]
     ];
 
   var SECTION_LABELS = {
@@ -165,10 +176,10 @@
       document.title = document.title.replace(/labcore/ig, brandName);
     }
     brand.innerHTML =
-      '<div class="lc-brand-mark">' + (window.lcIcon ? window.lcIcon('logo', 22) : (brandSub.slice(0,2) || 'LC')) + '</div>' +
+      '<div class="lc-brand-mark">' + (window.lcIcon ? window.lcIcon('logo', 22) : (window.lcEsc ? window.lcEsc(brandSub.slice(0,2) || 'LC') : 'LC')) + '</div>' +
       '<div class="lc-brand-text">' +
-        '<div class="name">' + brandName + '</div>' +
-        '<div class="sub">' + brandSub + '</div>' +
+        '<div class="name">' + (window.lcEsc ? window.lcEsc(brandName) : brandName) + '</div>' +
+        '<div class="sub">' + (window.lcEsc ? window.lcEsc(brandSub) : brandSub) + '</div>' +
       '</div>';
     wrap.appendChild(brand);
 
@@ -266,10 +277,10 @@
     }
 
     userBox.innerHTML =
-      '<div class="lc-avatar">' + initials + '</div>' +
+      '<div class="lc-avatar">' + (window.lcEsc ? window.lcEsc(initials) : initials) + '</div>' +
       '<div class="lc-user-meta">' +
-        '<strong>' + ((user && user.name) || 'Not signed in') + '</strong>' +
-        '<span>' + ((user && user.label) || '') + '</span>' +
+        '<strong>' + (window.lcEsc ? window.lcEsc((user && user.name) || 'Not signed in') : 'Not signed in') + '</strong>' +
+        '<span>' + (window.lcEsc ? window.lcEsc((user && user.label) || '') : '') + '</span>' +
       '</div>';
     wrap.appendChild(userBox);
 
@@ -284,6 +295,13 @@
     wrap.appendChild(tools);
 
     aside.appendChild(wrap);
+
+    /* Keep the current page's link visible even when it sits low in the
+       list (e.g. Price Management on shorter screens). */
+    var activeLink = nav.querySelector('.lc-link.active');
+    if (activeLink && activeLink.scrollIntoView) {
+      try { activeLink.scrollIntoView({ block: 'nearest' }); } catch (e) { activeLink.scrollIntoView(); }
+    }
 
     /* --- Wire logout --- */
     var logoutBtn = document.getElementById('lcNavLogoutBtn');
@@ -412,6 +430,128 @@
   var s = document.createElement('script');
   s.src = 'shared/labcore-offline.js';
   document.head.appendChild(s);
+
+  if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
+    var notifications = document.createElement('script');
+    notifications.src = 'shared/labcore-notifications.js';
+    notifications.defer = true;
+    document.body.appendChild(notifications);
+  }
+})();
+
+/* Shared export format controls for all pages with export/download actions. */
+(function () {
+  function csvForPage() {
+    var lines = [];
+    document.querySelectorAll('main table, .main table, .lc-content table, table').forEach(function (table) {
+      table.querySelectorAll('tr').forEach(function (tr) {
+        var visible = Array.from(tr.querySelectorAll('th,td')).filter(function (cell) {
+          return getComputedStyle(cell).display !== 'none';
+        });
+        if (!visible.length) return;
+        lines.push(visible.map(function (cell) {
+          var value = (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
+          return window.lcCsvCell ? window.lcCsvCell(value) : '"' + value.replace(/"/g, '""') + '"';
+        }).join(','));
+      });
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  function download(filename, mime, content) {
+    var blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 500);
+  }
+
+  function isExportControl(el) {
+    if (el.tagName !== 'BUTTON' && el.tagName !== 'A') return false;
+    var text = (el.innerText || el.textContent || '').toLowerCase();
+    var attr = (el.getAttribute('onclick') || '').toLowerCase();
+    return /export|download|print|xlsx|pdf|csv|doc/.test(text + ' ' + attr);
+  }
+
+  function printPage(title) {
+    var w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write('<html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>' +
+      '<style>@page{margin:12mm}body{font-family:Arial,sans-serif;font-size:11px}table{border-collapse:collapse;width:100%}' +
+      'th,td{border:1px solid #777;padding:5px}th{background:#eee}</style></head><body>' +
+      '<h1>' + escapeHtml(title) + '</h1>' + document.body.innerHTML + '</body></html>');
+    w.document.close();
+    w.focus();
+    setTimeout(function () { w.print(); }, 300);
+  }
+
+  function escapeHtml(value) {
+    return window.lcEsc ? window.lcEsc(value)
+      : String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+  }
+
+  function initExportFormats() {
+    var stamp = new Date().toISOString().slice(0, 10);
+    var existingMenus = document.querySelectorAll('select[aria-label="Export format"]');
+    if (existingMenus.length > 1) {
+      Array.prototype.slice.call(existingMenus).slice(1).forEach(function (menu) {
+        menu.remove();
+      });
+    }
+    if (existingMenus.length) return;
+    var menuAdded = false;
+    document.querySelectorAll('button,a').forEach(function (control) {
+      if (!isExportControl(control) || control.dataset.lcExportMenu) return;
+      if (menuAdded) return;
+      if (control.textContent && control.textContent.trim().toLowerCase() === 'export' &&
+          control.parentElement && control.parentElement.querySelector('#exportFormat')) return;
+      if (control.parentElement &&
+          control.parentElement.querySelector('select[aria-label="Export format"], #exportFormat')) return;
+      control.dataset.lcExportMenu = '1';
+      var select = document.createElement('select');
+      menuAdded = true;
+      select.setAttribute('aria-label', 'Export format');
+      select.title = 'Choose export format';
+      select.style.cssText = 'height:32px;margin-right:6px;border:1px solid var(--lc-border,#cbd5e1);border-radius:6px;background:#fff;color:var(--lc-text,#1f2937);font-size:12px;';
+      select.innerHTML =
+        '<option value="xlsx">Excel (.xlsx)</option>' +
+        '<option value="csv">CSV (.csv)</option>' +
+        '<option value="docx">Word (.doc)</option>' +
+        '<option value="pdf">PDF (.pdf)</option>';
+      control.parentNode.insertBefore(select, control);
+
+      control.addEventListener('click', function (event) {
+        var format = select.value;
+        if (format === 'xlsx') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var title = document.title || 'LabCore export';
+        if (format === 'csv') {
+          download('LabCore_' + stamp + '.csv', 'text/csv;charset=utf-8', csvForPage());
+        } else if (format === 'docx') {
+          download('LabCore_' + stamp + '.doc', 'application/msword;charset=utf-8',
+            '<html><head><meta charset="utf-8"></head><body><h1>' + escapeHtml(title) + '</h1>' +
+            document.body.innerHTML + '</body></html>');
+        } else {
+          printPage(title);
+        }
+        if (window.lcToast) window.lcToast(format === 'pdf' ? 'Opening print dialog for PDF.' : 'Export downloaded.', 'success');
+      }, true);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(initExportFormats, 500); });
+  } else {
+    setTimeout(initExportFormats, 500);
+  }
 })();
 
 /* Dark mode toggle (stored in localStorage) */

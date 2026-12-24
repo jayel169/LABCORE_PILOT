@@ -21,11 +21,28 @@
   }
 
   function clean(html) {
+    // Allowlist sanitiser for Word-converted HTML (mXSS defence):
+    // only structural/text tags survive, no forms, no foreign content
+    // (svg/math), no style, hrefs only http/https/mailto, images only
+    // data:image or same-origin paths.
+    var ALLOWED = { P:1, BR:1, STRONG:1, B:1, EM:1, I:1, U:1, S:1, UL:1, OL:1, LI:1,
+      TABLE:1, THEAD:1, TBODY:1, TR:1, TD:1, TH:1, H1:1, H2:1, H3:1, H4:1, H5:1, H6:1,
+      BLOCKQUOTE:1, SPAN:1, DIV:1, A:1, IMG:1, HR:1, SUP:1, SUB:1 };
     var doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
-    doc.querySelectorAll('script,style,iframe,object,embed,link,meta').forEach(function (n) { n.remove(); });
-    doc.querySelectorAll('*').forEach(function (n) {
+    Array.prototype.slice.call(doc.body.querySelectorAll('*')).forEach(function (n) {
+      if (!ALLOWED[n.tagName]) {
+        n.replaceWith.apply(n, Array.prototype.slice.call(n.childNodes));
+        return;
+      }
       Array.prototype.slice.call(n.attributes).forEach(function (a) {
-        if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
+        var name = a.name.toLowerCase();
+        var keep = false;
+        if (n.tagName === 'A' && name === 'href' && /^\s*(https?:|mailto:)/i.test(a.value)) keep = true;
+        if (n.tagName === 'IMG' && name === 'src' &&
+            /^\s*(data:image\/(png|jpeg|gif|webp);base64,|\/)/i.test(a.value)) keep = true;
+        if ((n.tagName === 'TD' || n.tagName === 'TH') &&
+            (name === 'colspan' || name === 'rowspan') && /^\d{1,2}$/.test(a.value)) keep = true;
+        if (!keep) n.removeAttribute(a.name);
       });
     });
     return doc.body.innerHTML;
@@ -41,7 +58,7 @@
   function docxToHtml(studyId, file) {
     return loadScript('shared/vendor/mammoth/mammoth.browser.min.js').then(function () {
       var url = window.lcApiGetImagingFileUrl(studyId, file.id);
-      return fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } });
+      return fetch(url, { headers: {} });
     }).then(function (r) {
       if (!r.ok) throw new Error('Could not open the Word document (HTTP ' + r.status + ').');
       return r.arrayBuffer();

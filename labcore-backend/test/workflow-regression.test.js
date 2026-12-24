@@ -150,6 +150,13 @@ async function createBatch(drugId, quantity) {
 
 test('pharmacy and imaging workflow regressions', async (t) => {
   await db.ready;
+  // These workflow regressions use unpaid fixture visits; the payment rule
+  // itself is covered end-to-end by scripts/payment-smoke.js. Switch
+  // enforcement off here so the workflows under test can start.
+  await db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('facility', ?) " +
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  ).run(JSON.stringify({ payEnforce: false }));
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = 'http://127.0.0.1:' + server.address().port;
@@ -174,8 +181,13 @@ test('pharmacy and imaging workflow regressions', async (t) => {
       { role: 'scientist', user: owner.id });
     assert.equal(response.status, 200);
     assert.equal(response.body.profile.id, owner.id);
+    // Fixture updated 2026-12-24: role-aware analytics adds the extra
+    // zero-valued metric keys (registrations, receipts, payments, claims,
+    // imaging) to every personal totals object.
     assert.deepEqual(response.body.totals, {
-      actions: 3, testsEntered: 1, resultsValidated: 1, reportsPrinted: 1, amendments: 0
+      actions: 3, testsEntered: 1, resultsValidated: 1, amendments: 0,
+      reportsPrinted: 1, patientsRegistered: 0, receiptsPrinted: 0,
+      paymentsTaken: 0, claimsProcessed: 0, studiesAcquired: 0, studiesReported: 0
     });
     assert.deepEqual(response.body.panels, [{ panel: 'CBC', entered: 1, validated: 1 }]);
     assert.equal(JSON.stringify(response.body).includes('Private patient'), false);
@@ -291,7 +303,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
 
     const approved = await request('PUT', route, {
       role: 'scientist',
-      user: 'scientist-entry',
+      user: 'scientist-validator', // four-eyes default on in v8
       body: {
         resultStatus: 'Validated',
         status: 'Validated',
@@ -299,7 +311,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
         results: { Hemoglobin: { value: '99' } }
       }
     });
-    assert.equal(approved.status, 200);
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
     assert.equal(approved.body.validatedBy, 'Test scientist');
     assert.ok(approved.body.validatedAt);
     assert.equal(approved.body.results.Hemoglobin.value, '12.1');
@@ -434,7 +446,8 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(recentAmendment.body.validatedBy, null);
 
     const oldVisit = await createPatientEncounter('Laboratory');
-    const oldValidatedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    // Outside the 72-hour amendment window (was 10 minutes before the 2026-12-22 update).
+    const oldValidatedAt = new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString();
     const oldOrderId = await createOrder({
       ...oldVisit,
       type: 'Laboratory',
@@ -520,7 +533,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(revisedAfterApproval.body.results.Hemoglobin.value, '11');
 
     const adminVisit = await createPatientEncounter('Laboratory');
-    const adminValidatedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const adminValidatedAt = new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString(); // outside 72h window: admin approval path
     const adminOrderId = await createOrder({
       ...adminVisit,
       type: 'Laboratory',
@@ -615,11 +628,16 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(reloaded.payments[0].paymentId, 'payment-existing');
   });
 
-  await t.test('price writes require an authorized configuration or billing role', async () => {
+  await t.test('price writes are admin-only (v8 price-tampering fix)', async () => {
     const key = nextId('Price');
     const path = '/api/prices/labTests/' + encodeURIComponent(key);
-    const saved = await request('PUT', path, {
+    const scientistAttempt = await request('PUT', path, {
       role: 'scientist',
+      body: { name: key, code: key, price: 12.5 }
+    });
+    assert.equal(scientistAttempt.status, 403);
+    const saved = await request('PUT', path, {
+      role: 'admin',
       body: { name: key, code: key, price: 12.5 }
     });
     assert.equal(saved.status, 200);
@@ -697,18 +715,20 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     });
     assert.equal(created.status, 200);
     assert.equal(created.body.channel, 'print');
-    assert.equal(created.body.downloadLimit, 0);
+    assert.equal(created.body.downloadLimit, 10);
     assert.ok(created.body.pin);
     assert.ok(Math.abs((new Date(created.body.expiresAt) - new Date(created.body.createdAt)) - 7 * 24 * 60 * 60 * 1000) < 5000);
 
     const listed = await request('GET', '/api/deliveries/patient/' + encodeURIComponent(visit.patientId));
     const listedQr = listed.body.find(delivery => delivery.id === created.body.id);
-    assert.equal(listedQr.downloadLimit, 0);
+    assert.equal(listedQr.downloadLimit, 10);
     assert.equal(listedQr.channel, 'print');
 
     const metadata = await request('GET', '/api/deliveries/public/' + encodeURIComponent(created.body.id));
     assert.equal(metadata.status, 200);
-    assert.equal(metadata.body.channel, 'print');
+    // v8: pre-PIN metadata is minimal — no channel/recipient/report refs.
+    assert.equal(metadata.body.channel, undefined);
+    assert.equal(metadata.body.recipientName, undefined);
 
     const wrongPin = await request('POST', '/api/deliveries/public/' + encodeURIComponent(created.body.id) + '/verify', {
       body: { pin: 'invalid' }
@@ -730,7 +750,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
 
     const stored = await db.prepare('SELECT downloads, download_limit FROM deliveries WHERE id = ?').get(created.body.id);
     assert.equal(stored.downloads, 2);
-    assert.equal(stored.download_limit, 0);
+    assert.equal(stored.download_limit, 10);
 
     const revoked = await request('POST', '/api/deliveries/' + encodeURIComponent(created.body.id) + '/revoke', {
       body: { reason: 'Test revocation' }
@@ -914,14 +934,25 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     });
     assert.equal(forbidden.status, 403);
 
-    for (const status of ['In Progress', 'Acquired']) {
-      const response = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
-        role: 'radiographer',
-        user: 'rad-1',
-        body: { status }
-      });
-      assert.equal(response.status, 200);
-    }
+    // v6: acquisition is blocked until the safety checklist is recorded.
+    const noChecklist = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
+      role: 'radiographer', user: 'rad-1', body: { status: 'In Progress' }
+    });
+    assert.equal(noChecklist.status, 200);
+    const blockedAcquire = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
+      role: 'radiographer', user: 'rad-1', body: { status: 'Acquired' }
+    });
+    assert.equal(blockedAcquire.status, 409);
+    assert.equal(blockedAcquire.body.error, 'safety_checklist_required');
+    const checklist = await request('PUT', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/safety-checklist', {
+      role: 'radiographer', user: 'rad-1',
+      body: { pregnancyStatus: 'not_applicable', identityConfirmed: true, examConfirmed: true }
+    });
+    assert.equal(checklist.status, 200);
+    const acquired = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
+      role: 'radiographer', user: 'rad-1', body: { status: 'Acquired' }
+    });
+    assert.equal(acquired.status, 200);
     const report = await request('POST', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/reports', {
       role: 'radiographer',
       user: 'rad-1',
@@ -1018,7 +1049,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     const upload = await uploadRequest('/api/imaging/studies/' + encodeURIComponent(studyId) + '/files', {
       user: 'radiologist-1',
       filename: 'chest.png',
-      content: 'image test bytes',
+      content: Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.from('image test bytes')]),
       mimeType: 'image/png'
     });
     assert.equal(upload.status, 201);
@@ -1318,7 +1349,7 @@ test('stock requests: staff raise them, only the admin sees all and decides', as
 
   const scientistView = await request('GET', '/api/stock-requests', { role: 'scientist', user: 'sci-1' });
   assert.equal(scientistView.status, 200);
-  assert.ok(scientistView.body.every(r => r.requestedBy === 'Test scientist'));
+  assert.ok(scientistView.body.every(r => r.department === 'Laboratory')); // v8.1 department-wide, own dept only
   assert.ok(!scientistView.body.some(r => r.itemName === 'Ultrasound gel'));
   const adminView = await request('GET', '/api/stock-requests', { role: 'admin' });
   assert.ok(adminView.body.some(r => r.itemName === 'EDTA tubes') && adminView.body.some(r => r.itemName === 'Ultrasound gel'));
@@ -1329,7 +1360,19 @@ test('stock requests: staff raise them, only the admin sees all and decides', as
   const approved = await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'approved' } });
   assert.equal(approved.status, 200);
   assert.equal(approved.body.status, 'approved');
+  // v6: fulfilling deducts server-side stock, so seed enough EDTA tubes first
+  // (and check the insufficient-stock block before seeding).
+  const short = await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'fulfilled' } });
+  assert.equal(short.status, 409);
+  assert.equal(short.body.error, 'insufficient_stock');
+  const nowIso = new Date().toISOString();
+  await db.prepare(`INSERT INTO stock_items
+    (id, department, name, name_key, batch_number, batch_key, expiry_date, quantity, unit, min_level, active, created_at, updated_at)
+    VALUES ('STK-TEST-EDTA', 'Laboratory', 'EDTA tubes', 'edta tubes', NULL, '', NULL, 250, 'pcs', 20, 1, ?, ?)`)
+    .run(nowIso, nowIso);
   const done = await request('PATCH', '/api/stock-requests/' + mine.body.id, { role: 'admin', body: { status: 'fulfilled' } });
   assert.equal(done.body.status, 'fulfilled');
+  const remaining = await db.prepare("SELECT quantity FROM stock_items WHERE id = 'STK-TEST-EDTA'").get();
+  assert.equal(Number(remaining.quantity), 50);
   assert.equal((await request('GET', '/api/stock-requests', { role: 'receptionist' })).status, 403);
 });

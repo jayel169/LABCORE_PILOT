@@ -167,8 +167,8 @@
     <div class="al-card">
       <div class="al-filters">
         <input type="text" id="alSearch" placeholder="Search user, event, patient, panel, note…" oninput="renderAll()">
-        <input type="date" id="alFrom" onchange="renderAll()" title="From date">
-        <input type="date" id="alTo" onchange="renderAll()" title="To date">
+        <label for="alFrom" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input type="date" id="alFrom" onchange="renderAll()" title="From date">
+        <label for="alTo" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="alTo" onchange="renderAll()" title="To date">
         <select id="alUser" onchange="renderAll()">
           <option value="">All users</option>
         </select>
@@ -390,6 +390,7 @@
     }).join('');
   }
 
+  window.renderAll = renderAll; // inline filter handlers call this
   window.clearFilters = function () {
     $('alSearch').value = '';
     $('alFrom').value = '';

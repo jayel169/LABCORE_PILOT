@@ -3,7 +3,7 @@
    AHPC-inspired professional teal theme
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* No web-font @import: Atkinson Hyperlegible Next is bundled below (shared/fonts/) so the UI works fully offline. */
 
 @font-face { font-family: 'Atkinson Hyperlegible Next'; font-weight: 400; font-style: normal; font-display: swap;
   src: url('fonts/atkinson-hyperlegible-next-latin-400-normal.woff2') format('woff2'); }
@@ -64,8 +64,8 @@
   --lc-gold:    var(--lc-brand-gold);
   --lc-sidebar: var(--lc-sidebar-bg);
 
-  /* Type scale — Inter (AHPC style) */
-  --lc-font: 'Inter', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Type scale — bundled Atkinson Hyperlegible Next (offline-safe) */
+  --lc-font: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --lc-fs-base: 15px;
   --lc-fs-xs:   12px;
   --lc-fs-sm:   13px;
@@ -171,16 +171,16 @@ td.lc-num,
   flex-direction: column;
   z-index: 100;
   transition: transform var(--lc-transition);
-  overflow-y: auto;
-  overflow-x: hidden;
+  /* Only the link list scrolls; brand and user/tools footer stay fixed so
+     lower items (e.g. Price Management) are never hidden under the footer. */
+  overflow: hidden;
 }
-.sidebar::-webkit-scrollbar { width: 6px; }
-.sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
 
 .lc-shared-nav {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
 }
 
 /* Brand */
@@ -221,22 +221,27 @@ td.lc-num,
 
 /* Nav */
 .lc-nav {
-  padding: 12px 0 8px;
+  padding: 8px 0;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.35) transparent;
 }
+.lc-nav::-webkit-scrollbar { width: 8px; }
+.lc-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.35); border-radius: 4px; }
 .lc-section {
   font-size: var(--lc-fs-xs);
   font-weight: 600;
   color: var(--lc-sidebar-text);
   opacity: 0.6;
-  padding: 18px 20px 6px;
+  padding: 12px 20px 4px;
 }
 .lc-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   margin: 1px 10px;
   font-size: var(--lc-fs-md);
   font-weight: 500;
@@ -255,7 +260,7 @@ td.lc-num,
   color: var(--lc-sidebar-text-hi);
   font-weight: 600;
 }
-.lc-link.active .lc-icon { color: #F08DAF; }   /* eosin, lightened for the dark sidebar */
+.lc-link.active .lc-icon { color: #B8D4CE; }   /* muted teal, not candy pink */
 .lc-icon {
   width: 18px;
   height: 18px;
@@ -1185,6 +1190,28 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
   .lc-notif-bell { top: 10px; right: 12px; padding: 7px 10px; font-size: 14px; }
   .lc-notif-panel { top: 54px; right: 12px; left: 12px; width: auto; max-height: 76vh; }
 }
+
+/* Notification panel: always on top and fixed to the viewport's right edge. */
+#lc-notif-panel {
+  position: fixed !important;
+  top: 64px !important;
+  right: 16px !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: min(360px, calc(100vw - 24px)) !important;
+  max-height: calc(100vh - 88px) !important;
+  z-index: 10000 !important;
+}
+@media (max-width: 600px) {
+  #lc-notif-panel {
+    top: 58px !important;
+    right: 12px !important;
+    left: auto !important;
+    width: calc(100vw - 24px) !important;
+    max-width: 360px !important;
+    transform: none !important;
+  }
+}
 /* Bell docked in the sidebar toolbar */
 .lc-notif-bell--nav {
   position: relative;
@@ -1501,3 +1528,6 @@ body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252
   html.lc-nav-collapsed body .app > main,
   html.lc-nav-collapsed body > main { margin-left: 0 !important; }
 }
+
+.lc-icon:empty { display: none; }
+.lc-link { gap: 10px; }

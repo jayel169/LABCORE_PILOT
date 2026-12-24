@@ -107,7 +107,7 @@ router.post('/controls', async (req, res) => {
   res.status(201).json(controlDto(await db.prepare('SELECT * FROM qc_controls WHERE id = ?').get(id)));
 });
 
-router.patch('/controls/:id/deactivate', async (req, res) => {
+router.patch('/controls/:id/deactivate', requireRole('admin'), async (req, res) => {
   const control = await db.prepare('SELECT * FROM qc_controls WHERE id = ?').get(req.params.id);
   if (!control) return res.status(404).json({ error: 'control_not_found' });
   if (!control.active) return res.json({ ok: true, alreadyInactive: true });

@@ -55,7 +55,7 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
 });
 
 /** DELETE /api/config/panels/:id */
-router.delete('/panels/:id', requireRole('admin', 'scientist'), async (req, res) => {
+router.delete('/panels/:id', requireRole('admin'), async (req, res) => {
   try {
     await db.prepare('DELETE FROM panels WHERE id = ?').run(req.params.id);
     await writeAudit(req, 'panel.deleted', { entity: 'panel', entityId: req.params.id, note: 'Deleted' });
@@ -151,7 +151,7 @@ router.post('/units', requireRole('admin', 'scientist'), async (req, res) => {
 });
 
 /** DELETE /api/config/units/:id */
-router.delete('/units/:id', requireRole('admin', 'scientist'), async (req, res) => {
+router.delete('/units/:id', requireRole('admin'), async (req, res) => {
   try {
     await db.prepare('DELETE FROM units WHERE id = ?').run(req.params.id);
     await writeAudit(req, 'unit.deleted', { entity: 'unit', entityId: req.params.id, note: 'Deleted' });

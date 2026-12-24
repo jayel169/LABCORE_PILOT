@@ -51,7 +51,7 @@
   .page-header-left { display: flex; align-items: center; gap: 14px; }
   .page-icon {
     width: 44px; height: 44px; border-radius: 12px;
-    background: linear-gradient(135deg, #0d6efd, #3b82f6);
+    background: linear-gradient(135deg, #0E6B61, #1E9684);
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-size: 22px; flex-shrink: 0;
   }
@@ -384,6 +384,26 @@
     z-index: 1000; padding: 20px;
   }
   .modal-overlay.open { display: flex; }
+  #createModal.modal-overlay {
+    position: relative;
+    inset: auto;
+    display: none;
+    align-items: stretch;
+    justify-content: stretch;
+    background: transparent;
+    z-index: 1;
+    padding: 0;
+  }
+  #createModal.modal-overlay.open {
+    display: block;
+  }
+  #createModal .modal {
+    max-width: none;
+    width: 100%;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
   .modal {
     background: #fff; border-radius: 14px; width: 100%; max-width: 520px;
     max-height: 90vh; overflow: auto; box-shadow: 0 20px 50px rgba(0,0,0,.2);
@@ -448,8 +468,9 @@
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-imaging.css">
 </head>
-<body>
+<body class="lc-imaging lc-sonographer">
 
 <div class="app">
   <aside class="sidebar"></aside>
@@ -496,6 +517,7 @@
             <button class="wtab" data-filter="Pending">Pending <span class="cnt" id="cntPending">0</span></button>
             <button class="wtab" data-filter="In Progress">In Progress <span class="cnt" id="cntProgress">0</span></button>
             <button class="wtab" data-filter="Report">Report <span class="cnt" id="cntReport">0</span></button>
+            <button class="wtab" data-filter="Verified">Verified <span class="cnt" id="cntVerified">0</span></button>
             <button class="wtab" data-filter="MyReported">My Reported <span class="cnt" id="cntMyReported">0</span></button>
           </div>
           <div id="queueList" class="panel-body">
@@ -681,6 +703,7 @@
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-imaging-ui.js"></script>
 <script src="shared/labcore-pricing.js"></script>
 
 <script>
@@ -690,9 +713,12 @@
   var ALLOWED_ROLES = ['sonographer', 'admin'];
   var MODALITY_FILTER = ['US'];
 
+  // Fallback only — the server catalogue (Price Management / imaging
+  // procedures) is loaded over this so new exams appear without code edits.
   var EXAM_CATALOGUE = [
     { name: 'Obstetric Ultrasound', category: 'Obstetric' },
     { name: 'Abdominal Ultrasound', category: 'Abdomen' },
+    { name: 'Abdominopelvic Ultrasound', category: 'Abdomen and Pelvis' },
     { name: 'Pelvic Ultrasound', category: 'Pelvis' },
     { name: 'Transvaginal Ultrasound', category: 'Pelvis' },
     { name: 'Thyroid Ultrasound', category: 'Neck' },
@@ -703,6 +729,24 @@
   ];
 
   function modalityFromExam(name) { return 'US'; }
+
+  function loadExamCatalogue() {
+    if (!window.lcApiGetImagingProcedures) return Promise.resolve();
+    return window.lcApiGetImagingProcedures({ modality: 'US' }).then(function (rows) {
+      if (!Array.isArray(rows) || !rows.length) return;
+      var seen = {};
+      var merged = [];
+      rows.forEach(function (r) {
+        if (!r || !r.name || seen[r.name.toLowerCase()]) return;
+        seen[r.name.toLowerCase()] = true;
+        merged.push({ name: r.name, category: r.bodyPart || 'Ultrasound' });
+      });
+      EXAM_CATALOGUE.forEach(function (e) {
+        if (!seen[e.name.toLowerCase()]) merged.push(e);
+      });
+      EXAM_CATALOGUE = merged;
+    }).catch(function () { /* fallback catalogue stays */ });
+  }
 
   var TEMPLATES = {};
   try {
@@ -734,6 +778,18 @@
         'Kidneys: normal size and echotexture, no hydronephrosis.\n' +
         'Bladder: normal, no significant post-void residual.',
       impression: 'Normal abdominal ultrasound.'
+    },
+    'Abdominopelvic Ultrasound': {
+      findings:
+        'Liver: normal size and echotexture. No focal lesion.\n' +
+        'Gallbladder: no stones, no wall thickening.\n' +
+        'Common bile duct: not dilated.\n' +
+        'Pancreas: normal visualised. Spleen: normal size.\n' +
+        'Kidneys: normal size and echotexture, no hydronephrosis.\n' +
+        'Uterus: anteverted, normal size and echotexture.\n' +
+        'Ovaries: normal volume, no adnexal mass. No free fluid.\n' +
+        'Bladder: normal, no significant post-void residual.',
+      impression: 'Normal abdominopelvic ultrasound.'
     },
     'Pelvic Ultrasound': {
       findings:
@@ -840,7 +896,7 @@
   }
   function initials(name) {
     if (!name) return '?';
-    var parts = String(name).trim().split(/\s+/);
+    var parts = String(name).replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).filter(Boolean);
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
@@ -883,7 +939,7 @@
       if (isToday) todays++;
       var st = s.status || '';
       if (st === 'In Progress' || st === 'Acquired') inProg++;
-      if (st === 'Reported' || st === 'Verified' || st === 'Completed') {
+      if (st === 'Reported' || st === 'Verified' || st === 'Released' || st === 'Completed') {
         if (isToday) completed++;
       }
     });
@@ -917,7 +973,8 @@
       var st = s.status || 'Requested';
       if (f === 'Pending' && st !== 'Requested' && st !== 'Pending') return false;
       if (f === 'In Progress' && st !== 'In Progress' && st !== 'Acquired') return false;
-      if (f === 'Report' && st !== 'Reported' && st !== 'Report Draft' && st !== 'Verified') return false;
+      if (f === 'Report' && st !== 'Reported' && st !== 'Report Draft') return false;
+      if (f === 'Verified' && st !== 'Verified' && st !== 'Released') return false;
       if (f === 'MyReported') {
         var me = (window.lcGetUser && window.lcGetUser()) || {};
         var myName = me.name || me.fullName || '';
@@ -925,9 +982,11 @@
         if (myName && s.reportedByName && s.reportedByName !== myName && s.performedByName !== myName) return false;
       }
       if (!q) return true;
+      var L = window.LcImaging;
       var hay = [
         s.patientName, s.patientId, s.studyDescription, s.studyName,
-        s.bodyPart, s.clinicalIndication, s.id
+        s.bodyPart, s.clinicalIndication, s.id,
+        L ? L.accession(s) : '', L ? L.requestingDoctor(s) : '', s.visitId
       ].join(' ').toLowerCase();
       return hay.indexOf(q) !== -1;
     });
@@ -935,13 +994,15 @@
 
   function updateTabCounts() {
     var all = state.allStudies || [];
-    var pending = 0, progress = 0, report = 0;
+    var pending = 0, progress = 0, report = 0, verified = 0;
     all.forEach(function (s) {
       var st = s.status || 'Requested';
       if (st === 'Requested' || st === 'Pending') pending++;
       else if (st === 'In Progress' || st === 'Acquired') progress++;
-      else if (st === 'Reported' || st === 'Report Draft' || st === 'Verified') report++;
+      else if (st === 'Reported' || st === 'Report Draft') report++;
+      else if (st === 'Verified' || st === 'Released') verified++;
     });
+    if ($('cntVerified')) $('cntVerified').textContent = verified;
     if ($('cntAll')) $('cntAll').textContent = all.length;
     if ($('cntPending')) $('cntPending').textContent = pending;
     if ($('cntProgress')) $('cntProgress').textContent = progress;
@@ -958,7 +1019,7 @@
     updateTabCounts();
     var list = $('queueList');
     if (!state.studies.length) {
-      list.innerHTML = '<div class="queue-empty">No studies match the current filter.</div>';
+      list.innerHTML = '<div class="lc-empty"><strong>No studies match</strong>Try another filter, or wait for new ultrasound requests.</div>';
       return;
     }
     var html = '';
@@ -976,6 +1037,11 @@
         '    <div class="queue-name">' + escapeHtml(name) + '</div>' +
         '    <div class="queue-meta">' + escapeHtml(ageSex) + '</div>' +
         '    <div class="queue-exam">' + escapeHtml(exam) + (when ? ' · ' + escapeHtml(when) : '') + '</div>' +
+        (window.LcImaging ? '    <div class="lc-row-badges">' + window.LcImaging.priorityBadge(s) +
+          window.LcImaging.paymentBadge(s) + window.LcImaging.safetyBadge(s) +
+          (window.LcImaging.accession(s) ? '<span class="lc-badge lc-badge--routine">Acc ' + escapeHtml(window.LcImaging.accession(s)) + '</span>' : '') +
+          (window.LcImaging.requestingDoctor(s) ? '<span class="lc-badge lc-badge--routine">Req: ' + escapeHtml(window.LcImaging.requestingDoctor(s)) + '</span>' : '') +
+          '</div>' : '') +
         '  </div>' +
         '  <div class="queue-right">' + statusBadge(s.status) + '</div>' +
         '</div>';
@@ -1021,17 +1087,21 @@
       pendingItems.forEach(function (it) {
         var id = it.id || it.studyId || it.visitId;
         if (id) seen[id] = true;
+        it._kind = 'pending';
         items.push(it);
       });
       doneItems.forEach(function (it) {
         var id = it.id || it.studyId;
-        if (id && !seen[id] && ['Reported','Verified','Released'].indexOf(it.status) >= 0) {
+        if (id && !seen[id] && it.status !== 'Cancelled') {
+          it._kind = 'study';
           items.push(it);
         }
       });
       state.allStudies = items.map(function (it) {
         return {
-          id: it.id || it.studyId || it.visitId || it.orderId,
+          id: it.id || it.studyId || it.pendingId || it.visitId || it.orderId,
+          pendingId: it.pendingId || null,
+          paymentOk: it.paymentOk,
           patientId: it.patientId || it.patient_id,
           visitId: it.visitId || it.visit_id || it.encounterId || null,
           orderId: it.orderId || it.order_id || null,
@@ -1051,11 +1121,20 @@
           modality: it.modality || 'US',
           reportedByName: it.reportedByName || it.reported_by_name || null,
           performedByName: it.performedByName || it.performed_by_name || null,
-          report: it.report || null
+          accessionNumber: it.accessionNumber || it.accession_number || null,
+          requestingDoctor: it.requestingDoctor || it.consultant || null,
+          dob: it.dob || null,
+          report: it.report || null,
+          kind: it._kind || (it.accessionNumber ? 'study' : 'pending'),
+          safetyRequired: it.safetyRequired,
+          safetyChecklist: it.safetyChecklist || null,
+          safetyCheckedAt: it.safetyCheckedAt || null,
+          safetyOverrideReason: it.safetyOverrideReason || null
         };
       });
       renderStats();
       renderQueue();
+      openFromLink();
     }).catch(function (err) {
       console.error('loadQueue error:', err);
       $('queueList').innerHTML = '<div class="queue-empty">Could not load worklist.<br/><small>' + escapeHtml(err.message || '') + '</small></div>';
@@ -1063,16 +1142,33 @@
     });
   }
 
+  // Deep link from Diagnostic Requests:  ?pending=<id> starts that scan,
+  // ?study=<id> opens an existing study. Runs once per page load.
+  var linkHandled = false;
+  function openFromLink() {
+    if (linkHandled) return;
+    linkHandled = true;
+    var params = new URLSearchParams(window.location.search);
+    var studyId = params.get('study');
+    var pendingId = params.get('pending');
+    if (studyId) { loadStudyIntoWorkspace(studyId); return; }
+    if (!pendingId) return;
+    var item = state.allStudies.find(function (x) { return x.pendingId === pendingId; });
+    if (!item) { toast('That request is no longer waiting — it may already have been started.', 'err'); return; }
+    selectQueueItem(item);
+  }
+
   function selectQueueItem(item) {
     if (!item) return;
     state.selected = item;
     renderQueue();
 
-    // Prefer loading an existing study when we have a real id and it is past the initial request stage
+    // Existing studies (already claimed, whatever their status) open
+    // directly; only unclaimed pending requests go through create.
     var hasRealId = item.id && String(item.id).length > 6;
-    var isStillRequested = !item.status || item.status === 'Requested' || item.status === 'Pending';
+    var isExistingStudy = item.kind === 'study' || !!item.accessionNumber;
 
-    if (hasRealId && !isStillRequested) {
+    if (hasRealId && isExistingStudy) {
       loadStudyIntoWorkspace(item.id);
       return;
     }
@@ -1092,6 +1188,9 @@
   function populateExamSelect(selectedExam) {
     var sel = $('createExamSelect');
     sel.innerHTML = '';
+    if (selectedExam && !EXAM_CATALOGUE.some(function (e) { return e.name === selectedExam; })) {
+      EXAM_CATALOGUE.push({ name: selectedExam, category: 'Requested' });
+    }
     var byCat = {};
     EXAM_CATALOGUE.forEach(function (e) {
       if (!byCat[e.category]) byCat[e.category] = [];
@@ -1116,7 +1215,8 @@
     state.create.originalExam = item.studyDescription || item.studyName || '';
     state.create.changed = false;
     $('createModalTitle').textContent = item.source === 'walkin' ? 'New Walk-in Ultrasound' : 'Start Ultrasound Study';
-    $('createPatientInfo').textContent = (item.patientName || 'Unknown') + (item.patientId ? ' · ' + item.patientId : '');
+    $('createPatientInfo').textContent = (item.patientName || 'Unknown') + (item.patientId ? ' · ' + item.patientId : '') +
+      (item.requestingDoctor ? ' · Requested by ' + item.requestingDoctor : '');
     populateExamSelect(state.create.originalExam);
     $('createBodyPart').value = item.bodyPart || '';
     $('createIndication').value = item.clinicalIndication || '';
@@ -1125,8 +1225,10 @@
     $('reasonInput').value = '';
     var modal = $('createModal');
     if (modal) {
+      var center = $('centerPanel');
+      if (center) center.appendChild(modal);
       modal.classList.add('open');
-      modal.style.display = 'flex';
+      modal.style.display = 'block';
     } else {
       toast('Start-study dialog not found', 'err');
     }
@@ -1202,20 +1304,30 @@
       var s = res && (res.study || res) ? (res.study || res) : null;
       if (!s) throw new Error('Study not found');
       // Normalize
+      var reports = (res.reports || s.reports || []).slice();
       state.activeStudy = {
         id: s.id,
         patientId: s.patientId || s.patient_id,
         patientName: s.patientName || s.patient_name || (state.selected && state.selected.patientName) || 'Unknown',
         age: s.age || (state.selected && state.selected.age),
         sex: s.sex || s.gender || (state.selected && state.selected.sex),
+        dob: s.dob || (state.selected && state.selected.dob) || null,
+        visitId: s.visitId || s.visit_id || (state.selected && state.selected.visitId) || null,
+        accessionNumber: s.accessionNumber || s.accession_number || null,
+        requestingDoctor: s.requestingDoctor || s.consultant ||
+          (state.selected && state.selected.requestingDoctor) || null,
+        consultant: s.requestingDoctor || s.consultant || null,
         studyDescription: s.studyDescription || s.study_description || s.examName || 'Ultrasound',
         clinicalIndication: s.clinicalIndication || s.clinical_indication || '',
         status: s.status || 'Requested',
         priority: s.priority || 'Routine',
         requestedAt: s.requestedAt || s.createdAt,
         performedAt: s.performedAt,
+        performedByName: s.performedByName || null,
         bodyPart: s.bodyPart || s.body_part,
-        report: s.report || (res.report) || null,
+        reports: reports,
+        report: s.report || res.report ||
+          reports.filter(function (r) { return r.isCurrent; })[0] || reports[0] || null,
         files: (res.files || s.files || []).slice(),
         previousStudies: res.previousStudies || []
       };
@@ -1262,7 +1374,10 @@
       '      </div>' +
       '      <div class="ws-patient-meta">' + escapeHtml(s.studyDescription) +
       (s.requestedAt ? ' · Requested: ' + escapeHtml(fmtTime(s.requestedAt)) : '') +
+      (s.accessionNumber ? ' · Acc ' + escapeHtml(s.accessionNumber) : '') +
       '      </div>' +
+      '      <div class="ws-patient-meta">Requested by: ' + escapeHtml(s.requestingDoctor || '—') +
+      (s.clinicalIndication ? ' · ' + escapeHtml(s.clinicalIndication) : '') + '</div>' +
       '    </div>' +
       '  </div>' +
       '  <div class="ws-actions">' +
@@ -1500,7 +1615,7 @@
     var url = window.lcApiGetImagingFileUrl(state.activeStudy.id, f.id);
     var host = $('thumb-' + f.id);
     if (!host) return;
-    fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } })
+    fetch(url, { headers: {} })
       .then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.blob();
@@ -1725,10 +1840,12 @@
       '  <span class="autosave-text">Ready</span>' +
       '</div>';
 
+    var isFinal = ['Reported', 'Verified', 'Released'].indexOf(s.status) >= 0;
     $('reportActions').innerHTML =
       '<button class="btn" id="saveDraftBtn">💾 Save Draft</button>' +
       '<button class="btn" id="previewReportBtn">👁 Preview</button>' +
-      '<button class="btn btn-primary" id="submitReportBtn">✓ Submit Report →</button>';
+      '<button class="btn btn-primary" id="submitReportBtn">' +
+      (isFinal ? '✏️ Amend & Re-release →' : '✓ Sign & Submit Report →') + '</button>';
 
     // Wire autosave
     ['rptIndication', 'rptTechnique', 'rptFindings', 'rptImpression', 'rptRecommendation', 'rptCriticalNote'].forEach(function (id) {
@@ -1784,15 +1901,32 @@
         toast('Findings or Impression is required', 'err'); return;
       }
       report.critical = report.criticalFlag;
+      report.release = true;
+      if (['Reported', 'Verified', 'Released'].indexOf(s.status) >= 0) {
+        var reason = prompt('Amend this released report? The previous signed version is preserved.\nReason for amendment (required):');
+        if (!reason || !reason.trim()) { toast('Amendment reason is required', 'err'); return; }
+        report.amendedReason = reason.trim();
+      }
       $('submitReportBtn').disabled = true;
-      var call = window.lcApiSaveImagingReport
-        ? window.lcApiSaveImagingReport(s.id, report)
-        : Promise.reject(new Error('lcApiSaveImagingReport not available'));
+      // Signing implies the examination was performed: move a claimed
+      // study through acquisition first (the server only accepts a
+      // report after acquisition), instead of failing the sign-off.
+      var steps = [];
+      if (s.status === 'Requested' || s.status === 'Pending') steps.push('In Progress');
+      if (s.status === 'Requested' || s.status === 'Pending' || s.status === 'In Progress') steps.push('Acquired');
+      var chain = steps.reduce(function (p, st) {
+        return p.then(function () { return window.lcApiSetImagingStudyStatus(s.id, st); })
+          .then(function () { s.status = st; });
+      }, Promise.resolve());
+      var call = chain.then(function () {
+        return window.lcApiSaveImagingReport
+          ? window.lcApiSaveImagingReport(s.id, report)
+          : Promise.reject(new Error('lcApiSaveImagingReport not available'));
+      });
       call.then(function () {
         clearDraft(s.id);
-        toast('Report submitted', 'ok');
-        // Also move status to Reported if not already
-        return setStudyStatus(s.id, 'Reported');
+        toast(report.amendedReason ? 'Report amended and re-released' : 'Report signed and released', 'ok');
+        return loadQueue().then(function () { return loadStudyIntoWorkspace(s.id); });
       }).catch(function (err) {
         console.error(err);
         toast('Save failed: ' + (err.message || err), 'err');
@@ -1908,15 +2042,20 @@
     var code = $('e_code').value.trim() || ('US-' + name.slice(0, 4).toUpperCase().replace(/\s+/g, ''));
     $('saveExamBtn').disabled = true;
     $('saveExamBtn').textContent = 'Saving…';
-    EXAM_CATALOGUE.push({ name: name, category: category });
+    if (!EXAM_CATALOGUE.some(function (e) { return e.name.toLowerCase() === name.toLowerCase(); })) {
+      EXAM_CATALOGUE.push({ name: name, category: category });
+    }
     if (window.lcAddPriceEntry) {
       window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: 'Ultrasound', name: name });
     }
     var p = (typeof window.lcApiSaveImagingProcedure === 'function')
       ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category })
       : Promise.resolve();
-    p.then(function () {
-      toast('Scan "' + name + '" added. It will appear in registration and Price Management.', 'ok');
+    p.then(function (res) {
+      toast(res && res.alreadyExisted
+        ? 'Scan "' + name + '" is already in the catalogue — kept the existing entry.'
+        : 'Scan "' + name + '" added. It will appear in registration and Price Management.', 'ok');
+      loadExamCatalogue();
       $('examModal').classList.remove('open');
     }).catch(function (err) {
       toast('Error: ' + (err.message || err), 'err');
@@ -2062,6 +2201,7 @@
     }
     state.user = u;
     if (!roleAllowed()) { showAccessDenied(); return; }
+    loadExamCatalogue();
     loadQueue();
     loadRegistry();
   }

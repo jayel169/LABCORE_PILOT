@@ -36,15 +36,15 @@
 <body>
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
   <main class="main">
-    <header class="head"><div><h1>Critical Result Follow-up</h1><p>Clinicians acknowledge critical findings assigned to them. Lab staff record how the clinician was contacted; contact alone does not count as clinical acknowledgment.</p></div><button class="btn" id="refresh">Refresh</button></header>
-    <div class="safety"><strong>Urgent:</strong> This queue supplements direct clinical communication and is not a substitute for following your facility's critical-result protocol. Unacknowledged alerts are marked overdue after 15 minutes; LabCore then sends an internal notification to the assigned clinician and active lab staff. This does not send an SMS or phone call.</div>
+    <header class="head"><div><h1>Critical Result Follow-up</h1><p>Review critical laboratory, X-ray and scan findings. Record the requesting officer who was prompted and keep a clear follow-up trail.</p></div><button class="btn" id="refresh">Refresh</button></header>
+    <div class="safety"><strong>Urgent:</strong> Prompt the requesting officer immediately, follow the facility critical-result protocol, and record the exact person or role prompted. This queue does not replace direct phone or in-person communication.</div>
     <div id="notice" class="notice" role="status"></div>
     <section class="cards" aria-label="Critical follow-up totals">
-      <div class="card"><span>Awaiting clinician acknowledgment</span><strong id="pendingCount">0</strong></div>
+      <div class="card"><span>Awaiting officer prompt</span><strong id="pendingCount">0</strong></div>
       <div class="card"><span>Operationally overdue (&gt;15 min)</span><strong id="overdueCount">0</strong></div>
-      <div class="card"><span>Unassigned</span><strong id="unassignedCount">0</strong></div>
+      <div class="card"><span>Prompt needed</span><strong id="unassignedCount">0</strong></div>
     </section>
-    <section class="panel"><div class="table-wrap"><table><thead><tr><th>Alert / result</th><th>Patient / visit</th><th>Requesting clinician</th><th>Raised</th><th>Follow-up</th><th>Action</th></tr></thead><tbody id="alertRows"></tbody></table></div></section>
+    <section class="panel"><div class="table-wrap"><table><thead><tr><th>Alert / result</th><th>Patient / visit</th><th>Requesting officer</th><th>Raised</th><th>Follow-up</th><th>Action</th></tr></thead><tbody id="alertRows"></tbody></table></div></section>
   </main>
   <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
@@ -73,55 +73,40 @@
           var row=document.createElement('tr');
           textCell(row,a.test+' · '+a.value+' '+(a.unit||''),a.panel+' · '+a.flag+(a.specimenId?' · '+a.specimenId:'')+(a.reason?' · '+a.reason:''));
           textCell(row,a.patientName,a.patientId+' · '+a.visitId);
-          textCell(row,a.requestingName||'Unassigned');
+          textCell(row,a.requestingName||'Requesting officer',a.requestingName?'':'Prompt name will be recorded');
           var raised=new Date(a.createdAt).toLocaleString();
           textCell(row,raised,a.ageMinutes+' min ago'+(a.overdue?' · overdue':'')); 
           var status=document.createElement('td'), badge=document.createElement('span');
           badge.className='badge'+(a.status==='acknowledged'?' done':a.status==='superseded'?' superseded':a.status==='unassigned'?' unassigned':'');
-          badge.textContent=a.status==='acknowledged'?'Acknowledged':a.status==='superseded'?'Result corrected':a.status==='unassigned'?'Unassigned':a.overdue?'Overdue':'Pending';
+          badge.textContent=a.status==='acknowledged'?'Recorded':a.status==='superseded'?'Result corrected':a.status==='prompted'?'Officer prompted':a.status==='unassigned'?'Prompt needed':a.overdue?'Overdue':'Pending';
           status.appendChild(badge);
           if(a.status==='superseded'&&a.supersededReason){var superseded=document.createElement('span');superseded.className='sub';superseded.textContent=a.supersededReason+' · '+a.supersededBy+(a.supersededAt?' · '+new Date(a.supersededAt).toLocaleString():'');status.appendChild(superseded);}
           if(a.contactedAt){var contact=document.createElement('span');contact.className='sub';contact.textContent='Contacted '+a.contactedBy+' · '+a.contactMethod+(a.contactNote?' · '+a.contactNote:'');status.appendChild(contact);}
           if(a.escalationNotifiedAt){var escalation=document.createElement('span');escalation.className='sub';escalation.textContent='Internal escalation sent · '+new Date(a.escalationNotifiedAt).toLocaleString();status.appendChild(escalation);}
+          if(a.escalationLevel){var lvl=document.createElement('span');lvl.className='sub';lvl.textContent='Escalation level '+a.escalationLevel+(a.escalatedTo?' · escalated to '+a.escalatedTo:'');status.appendChild(lvl);}
+          if(a.nextEscalationAt&&a.status!=='acknowledged'&&a.status!=='superseded'){var nxt=document.createElement('span');nxt.className='sub';nxt.textContent='Next escalation '+new Date(a.nextEscalationAt).toLocaleString();status.appendChild(nxt);}
           if(a.acknowledgedAt){var ack=document.createElement('span');ack.className='sub';ack.textContent='Acknowledged by '+a.acknowledgedBy+' · '+new Date(a.acknowledgedAt).toLocaleString();status.appendChild(ack);}
           if(a.acknowledgementNote){var clinicalNote=document.createElement('span');clinicalNote.className='sub';clinicalNote.textContent='Clinical action: '+a.acknowledgementNote;status.appendChild(clinicalNote);}
           row.appendChild(status);
           var action=document.createElement('td');
           if(a.status!=='acknowledged' && a.status!=='superseded' && isLab){
-            var select=document.createElement('select');select.setAttribute('aria-label','Assign requesting clinician');
-            var placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Assign clinician';select.appendChild(placeholder);
-            clinicians.forEach(function(c){var option=document.createElement('option');option.value=c.id;option.textContent=c.name+(c.department?' · '+c.department:'');select.appendChild(option);});
-            select.value=a.requestingStaffId||'';
-            var assign=document.createElement('button');assign.type='button';assign.className='btn';assign.textContent=a.requestingStaffId?'Reassign':'Assign';
-            assign.addEventListener('click',function(){
-              if(!select.value){notice('Select a clinician before assigning.',true);return;}
-              if(select.value===a.requestingStaffId){notice('This alert is already assigned to that clinician.',true);return;}
-              run(function(){return window.lcApiAssignCriticalAlert(a.id,select.value);},'Alert assigned.');
-            });
-            action.append(select,assign);
-          }
-          if(a.status!=='acknowledged' && a.status!=='superseded' && isLab){
-            var contactButton=document.createElement('button');contactButton.type='button';contactButton.className='btn';contactButton.textContent='Record contact';
-            contactButton.addEventListener('click',function(){
-              var method=window.prompt('Contact method: enter phone, in_person or other');
+            var promptButton=document.createElement('button');
+            promptButton.type='button';
+            promptButton.className='btn';
+            promptButton.textContent=a.contactedAt?'Prompt recorded':'Prompt requesting officer';
+            if(a.contactedAt) promptButton.disabled=true;
+            promptButton.addEventListener('click',function(){
+              var officer=window.prompt('Name or role of the requesting officer you prompted:',a.requestingName||'');
+              if(officer===null)return;
+              officer=officer.trim();
+              if(!officer){notice('Enter the requesting officer name or role.',true);return;}
+              var method=window.prompt('Prompt method: phone, in_person or other','phone');
               if(!method)return;
               method=method.trim().toLowerCase();
-              var note=window.prompt('Record who was reached, when, and what was communicated:')||'';
-              if(!note.trim()){notice('Contact note is required.',true);return;}
-              run(function(){return window.lcApiContactCriticalClinician(a.id,method,note);},'Clinician contact recorded; acknowledgement remains pending.');
+              if(['phone','in_person','other'].indexOf(method)<0){notice('Use phone, in_person or other.',true);return;}
+              run(function(){return window.lcApiContactCriticalClinician(a.id,'prompted_officer','Requesting officer: '+officer+' · Method: '+method);},'Requesting officer prompt recorded.');
             });
-            action.appendChild(contactButton);
-          }
-          if(a.status!=='acknowledged' && a.status!=='superseded' && role==='doctor' && a.requestingStaffId===user.id){
-            var ack=document.createElement('button');ack.type='button';ack.className='btn btn-primary';ack.textContent='Acknowledge';
-            ack.addEventListener('click',function(){
-              if(!window.confirm('Confirm you have received and reviewed this critical result?'))return;
-              var note=window.prompt('Record the clinical action taken, or why no further action was needed:');
-              if(note===null)return;
-              if(!note.trim()){notice('A clinical action note is required before acknowledging.',true);return;}
-              run(function(){return window.lcApiAcknowledgeCriticalAlert(a.id,note);},'Critical result acknowledged.');
-            });
-            action.appendChild(ack);
+            action.appendChild(promptButton);
           }
           if(!action.childNodes.length){var empty=document.createElement('span');empty.className='sub';empty.textContent='No action available';action.appendChild(empty);}
           row.appendChild(action);body.appendChild(row);

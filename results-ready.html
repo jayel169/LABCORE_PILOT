@@ -90,7 +90,7 @@
 <script src="shared/labcore-lively.js"></script>
 <script>
 (function () {
-  var filter = 'all', q = '', rows = [], printTarget = null;
+  var filter = 'all', q = '', rows = [], printTarget = null, patientMap = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&', '<': '<', '>': '>', '"': '"' }[c]; }); }
   function ago(iso) {
@@ -122,6 +122,7 @@
       try { patients = await window.lcApiGetPatients() || []; } catch (e) {}
       var pmap = {};
       patients.forEach(function (p) { if (p && p.id) pmap[p.id] = p; });
+      patientMap = pmap;
 
       rows = orders.map(function (o) {
         var p = pmap[o.patientId] || {};
@@ -223,7 +224,9 @@
     if (first.kind === 'scan' && window.lcReportCentre) {
       window.lcReportCentre.open({ kind: 'scan', patientId: first.patientId, visitId: first.visitId, studyId: first.studyId, patientName: first.patient });
     } else if (window.lcPrintOpen) {
-      window.lcPrintOpen('lab-report', { patient: { id: first.patientId, fullName: first.patient }, visitId: first.visitId, orders: selected.map(function (s) { return s.order; }) });
+      var fullPatient = patientMap[first.patientId] || { id: first.patientId, fullName: first.patient };
+      var fullEncounter = (fullPatient.encounters || []).filter(function (e) { return e.visitId === first.visitId; })[0] || { visitId: first.visitId };
+      window.lcPrintOpen('standard', { patient: fullPatient, encounter: fullEncounter, visitId: first.visitId, orders: selected.map(function (s) { return s.order; }) });
     } else if (window.lcReportCentre) {
       window.lcReportCentre.open({ kind: 'lab', patientId: first.patientId, visitId: first.visitId, patientName: first.patient });
     }

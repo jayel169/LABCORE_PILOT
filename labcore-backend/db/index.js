@@ -9,6 +9,7 @@ const storage = new AsyncLocalStorage();
 const postgres = Boolean(process.env.DATABASE_URL);
 let sqlite;
 let pool;
+let sqliteReady = Promise.resolve();
 
 function pgQuery(sql, params) {
   const context = storage.getStore();
@@ -26,7 +27,7 @@ async function initializePostgres() {
   });
   pool.on('error', error => console.error('[db] unexpected PostgreSQL pool error:', error.message));
   const schema = postgresSchema(
-    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql']
+    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql']
       .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8'))
       .join('\n')
   );
@@ -38,6 +39,8 @@ async function initializePostgres() {
   `);
   await pool.query(schema);
   await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS password_hash TEXT');
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS failed_login_count INTEGER DEFAULT 0');
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS locked_until TEXT');
   await pool.query('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS staff_id TEXT');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_audit_staff_at ON audit_log(staff_id, at)');
   await pool.query(`
@@ -51,6 +54,13 @@ async function initializePostgres() {
     ) = 1
   `);
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS requested_by_staff_id TEXT');
+  // v6 server-side stock: link a request to the stock item it was raised from.
+  // (stock_items/stock_movements themselves are CREATE TABLE IF NOT EXISTS in schema-stock.sql.)
+  await pool.query('ALTER TABLE stock_requests ADD COLUMN IF NOT EXISTS stock_item_id TEXT');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_at TEXT');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_by TEXT');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS delete_reason TEXT');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TEXT');
   await pool.query('ALTER TABLE encounters ADD COLUMN IF NOT EXISTS deleted_at TEXT');
   await pool.query('ALTER TABLE encounters ADD COLUMN IF NOT EXISTS deleted_by TEXT');
   await pool.query('ALTER TABLE encounters ADD COLUMN IF NOT EXISTS delete_reason TEXT');
@@ -63,9 +73,16 @@ async function initializePostgres() {
   await pool.query('ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS superseded_reason TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS clinical_history TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS technique TEXT');
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS accession_number TEXT');
+  await pool.query('ALTER TABLE critical_alerts DROP CONSTRAINT IF EXISTS critical_alerts_status_check');
+  await pool.query(`ALTER TABLE critical_alerts ADD CONSTRAINT critical_alerts_status_check
+    CHECK (status IN ('pending', 'acknowledged', 'unassigned', 'prompted'))`);
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS signed_by_id TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS signed_by_name TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS signed_at TEXT');
+  // (accession_number is added above via ALTER TABLE ... IF NOT EXISTS;
+  // a stray SQLite PRAGMA block used to sit here and would have crashed
+  // every PostgreSQL startup because `sqlite` is undefined in that mode.)
   // v2.0: category on imaging_files (image vs report document)
   await pool.query("ALTER TABLE imaging_files ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'image'");
   // 'With Radiologist' (submitted) and 'Released' (signed) must be allowed statuses.
@@ -80,6 +97,11 @@ async function initializePostgres() {
   await pool.query('ALTER TABLE qc_runs ADD COLUMN IF NOT EXISTS reviewed_by TEXT');
   await pool.query('ALTER TABLE qc_runs ADD COLUMN IF NOT EXISTS reviewed_at TEXT');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_tat_targets_panel_lower ON tat_targets (LOWER(panel))');
+  try {
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_payments_momo_ref
+      ON billing_payments (LOWER(reference))
+      WHERE method = 'Mobile Money' AND reference IS NOT NULL AND reference <> ''`);
+  } catch (e) { console.warn('[db] MoMo reference unique index not created (existing duplicates?):', e.message); }
   await pool.query(`
     INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note)
     SELECT 'legacy-received-' || md5(random()::text || clock_timestamp()::text),
@@ -89,9 +111,77 @@ async function initializePostgres() {
     FROM specimens s
     WHERE NOT EXISTS (SELECT 1 FROM specimen_events e WHERE e.specimen_id = s.specimen_id)
   `);
+  // v6 imaging: safety checklist columns, per-study accession backfill,
+  // then the unique index (after backfill, never before).
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS safety_checklist_json TEXT');
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS safety_checked_by_id TEXT');
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS safety_checked_by_name TEXT');
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS safety_checked_at TEXT');
+  await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS safety_override_reason TEXT');
+  try {
+    const { backfillAccessions } = require('./imaging-migration');
+    const q = {
+      all: async (sql, ...params) => (await pool.query(convertPlaceholders(sql), params)).rows,
+      get: async (sql, ...params) => (await pool.query(convertPlaceholders(sql), params)).rows[0],
+      run: async (sql, ...params) => pool.query(convertPlaceholders(sql), params)
+    };
+    const result = await backfillAccessions(q);
+    if (result.renumbered) console.log('[db] accession backfill renumbered', result.renumbered, 'imaging studies');
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_imaging_accession_unique ON imaging_studies(accession_number)');
+  } catch (e) { console.warn('[db] accession backfill/unique index failed:', e.message); }
   await pool.query(`
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (2, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
+  // v6 migration v3: referring_doctors / commission_rates / commission_payouts
+  // are declared CREATE TABLE IF NOT EXISTS in schema.sql (applied above on
+  // every startup), so existing PostgreSQL databases gain them in place.
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (3, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
+
+  // v7 columns on existing tables.
+  for (const stmt of [
+    'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS refunded_amount REAL DEFAULT 0',
+    'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS voided_at TEXT',
+    'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS escalation_level INTEGER DEFAULT 0',
+    'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS next_escalation_at TEXT',
+    'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS escalated_to TEXT',
+    'ALTER TABLE specimen_events ADD COLUMN IF NOT EXISTS location TEXT',
+    'ALTER TABLE specimen_events ADD COLUMN IF NOT EXISTS from_location TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS assigned_to_id TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS assigned_to_name TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS dicom_study_uid TEXT',
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS delta_flag_json TEXT',
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejection_id TEXT'
+  ]) await pool.query(stmt);
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (4, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
+
+  // v8 security columns on existing tables.
+  for (const stmt of [
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS mfa_secret_enc TEXT',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS mfa_enabled INTEGER DEFAULT 0',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS mfa_last_step BIGINT',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS mfa_recovery_hashes TEXT',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS password_changed_at TEXT',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS pin_expires_at TEXT',
+    'ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_seen_at TEXT',
+    'ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip TEXT',
+    'ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent TEXT',
+    'ALTER TABLE sessions ADD COLUMN IF NOT EXISTS step_up_at TEXT',
+    'ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS prev_hash TEXT',
+    'ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS entry_hash TEXT',
+    'ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ip TEXT',
+    'ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS failed_attempts INTEGER DEFAULT 0',
+    'ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS locked_until TEXT'
+  ]) await pool.query(stmt);
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (5, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
@@ -105,13 +195,16 @@ if (!postgres) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   sqlite = new DatabaseSync(dbPath);
   sqlite.exec('PRAGMA journal_mode = WAL;');
+  sqlite.exec('PRAGMA busy_timeout = 5000;');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql'].forEach(file => {
+  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql'].forEach(file => {
     sqlite.exec(fs.readFileSync(path.join(__dirname, file), 'utf8'));
   });
   const staffColumns = new Set(sqlite.prepare('PRAGMA table_info(staff)').all().map(column => column.name));
   [
-    ['password_hash', 'TEXT']
+    ['password_hash', 'TEXT'],
+    ['failed_login_count', 'INTEGER DEFAULT 0'],
+    ['locked_until', 'TEXT']
   ].forEach(([name, type]) => {
     if (!staffColumns.has(name)) sqlite.exec(`ALTER TABLE staff ADD COLUMN ${name} ${type}`);
   });
@@ -129,10 +222,20 @@ if (!postgres) {
       WHERE LOWER(s.name) = LOWER(audit_log.by_name) AND s.role = audit_log.role
     ) = 1
   `);
+  // v6 server-side stock: link a request to the stock item it was raised from.
+  // (stock_items/stock_movements themselves are CREATE TABLE IF NOT EXISTS in schema-stock.sql.)
+  const stockRequestColumns = new Set(sqlite.prepare('PRAGMA table_info(stock_requests)').all().map(column => column.name));
+  if (!stockRequestColumns.has('stock_item_id')) {
+    sqlite.exec('ALTER TABLE stock_requests ADD COLUMN stock_item_id TEXT');
+  }
   const orderColumns = new Set(sqlite.prepare('PRAGMA table_info(orders)').all().map(column => column.name));
   if (!orderColumns.has('requested_by_staff_id')) {
     sqlite.exec('ALTER TABLE orders ADD COLUMN requested_by_staff_id TEXT');
   }
+  [['deleted_at', 'TEXT'], ['deleted_by', 'TEXT'], ['delete_reason', 'TEXT'], ['updated_at', 'TEXT']]
+    .forEach(([name, type]) => {
+      if (!orderColumns.has(name)) sqlite.exec(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
+    });
   const encounterColumns = new Set(
     sqlite.prepare('PRAGMA table_info(encounters)').all().map(column => column.name)
   );
@@ -189,6 +292,18 @@ if (!postgres) {
       sqlite.exec(`ALTER TABLE imaging_reports ADD COLUMN ${name} ${type}`);
     }
   });
+  const imagingStudyColumns = new Set(
+    sqlite.prepare('PRAGMA table_info(imaging_studies)').all().map(column => column.name)
+  );
+  if (!imagingStudyColumns.has('accession_number')) {
+    sqlite.exec('ALTER TABLE imaging_studies ADD COLUMN accession_number TEXT');
+  }
+  ['safety_checklist_json', 'safety_checked_by_id', 'safety_checked_by_name',
+   'safety_checked_at', 'safety_override_reason'].forEach(name => {
+    if (!imagingStudyColumns.has(name)) {
+      sqlite.exec(`ALTER TABLE imaging_studies ADD COLUMN ${name} TEXT`);
+    }
+  });
   // v2.0: category on imaging_files (image vs report document).
   // The ALTER must run BEFORE the index — a pre-existing database
   // will not have the column yet even though schema-imaging.sql
@@ -200,6 +315,61 @@ if (!postgres) {
     sqlite.exec("ALTER TABLE imaging_files ADD COLUMN category TEXT NOT NULL DEFAULT 'image'");
   }
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_imaging_files_category ON imaging_files(study_id, category)');
+  // v6: per-study accession backfill, then unique index. db.ready waits
+  // for this so no request can allocate against un-backfilled numbers.
+  sqliteReady = (async () => {
+    try {
+      const { backfillAccessions } = require('./imaging-migration');
+      const q = {
+        all: async (sql, ...params) => sqlite.prepare(sql).all(...params),
+        get: async (sql, ...params) => sqlite.prepare(sql).get(...params),
+        run: async (sql, ...params) => sqlite.prepare(sql).run(...params)
+      };
+      const result = await backfillAccessions(q);
+      if (result.renumbered) console.log('[db] accession backfill renumbered', result.renumbered, 'imaging studies');
+      sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_imaging_accession_unique ON imaging_studies(accession_number)');
+    } catch (e) { console.warn('[db] accession backfill/unique index failed:', e.message); }
+  })();
+  try {
+    sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_payments_momo_ref
+      ON billing_payments (LOWER(reference))
+      WHERE method = 'Mobile Money' AND reference IS NOT NULL AND reference <> ''`);
+  } catch (e) { console.warn('[db] MoMo reference unique index not created (existing duplicates?):', e.message); }
+
+  // v7 columns on existing tables.
+  const v7Columns = {
+    billing_payments: [['refunded_amount','REAL DEFAULT 0'],['voided_at','TEXT']],
+    critical_alerts: [['escalation_level','INTEGER DEFAULT 0'],['next_escalation_at','TEXT'],['escalated_to','TEXT']],
+    specimen_events: [['location','TEXT'],['from_location','TEXT']],
+    imaging_studies: [['assigned_to_id','TEXT'],['assigned_to_name','TEXT'],['dicom_study_uid','TEXT']],
+    orders: [['delta_flag_json','TEXT'],['rejection_id','TEXT']]
+  };
+  for (const [table, cols] of Object.entries(v7Columns)) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+  // v6 migration v3: commission tables are CREATE TABLE IF NOT EXISTS in
+  // schema.sql (executed above), so existing SQLite databases gain them in
+  // place; record the migration for parity with PostgreSQL.
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS labcore_schema_migrations (
+    version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`);
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (3, ?)')
+    .run(new Date().toISOString());
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (4, ?)')
+    .run(new Date().toISOString());
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (5, ?)')
+    .run(new Date().toISOString());
+  // v8 security columns on existing tables.
+  const v8Columns = {
+    staff: [['mfa_secret_enc','TEXT'],['mfa_enabled','INTEGER DEFAULT 0'],['mfa_last_step','INTEGER'],['mfa_recovery_hashes','TEXT'],['password_changed_at','TEXT'],['pin_expires_at','TEXT']],
+    sessions: [['last_seen_at','TEXT'],['ip','TEXT'],['user_agent','TEXT'],['step_up_at','TEXT']],
+    audit_log: [['prev_hash','TEXT'],['entry_hash','TEXT'],['ip','TEXT']],
+    deliveries: [['failed_attempts','INTEGER DEFAULT 0'],['locked_until','TEXT']]
+  };
+  for (const [table, cols] of Object.entries(v8Columns)) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,
   // so submitting to the radiologist or signing a report failed with
@@ -238,6 +408,43 @@ if (!postgres) {
     }
   } catch (err) {
     console.error('[db] imaging status migration failed:', err.message);
+  }
+
+  // 'prompted' critical-alert status (officer prompted, awaiting acknowledgement)
+  // needs the same CHECK-widening rebuild on older SQLite databases.
+  try {
+    const alertsDef = sqlite.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'critical_alerts'"
+    ).get();
+    if (alertsDef && alertsDef.sql && !alertsDef.sql.includes("'prompted'")) {
+      const fixed = alertsDef.sql.replace(
+        /'pending'\s*,\s*'acknowledged'\s*,\s*'unassigned'/,
+        "'pending', 'acknowledged', 'unassigned', 'prompted'"
+      );
+      if (fixed !== alertsDef.sql) {
+        const indexes = sqlite.prepare(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'critical_alerts' AND sql IS NOT NULL"
+        ).all().map(row => row.sql);
+        const newDef = fixed.replace(/CREATE TABLE\s+(IF NOT EXISTS\s+)?"?critical_alerts"?/i, 'CREATE TABLE critical_alerts_new');
+        sqlite.exec('PRAGMA foreign_keys = OFF');
+        try {
+          sqlite.exec('BEGIN');
+          sqlite.exec(newDef);
+          sqlite.exec('INSERT INTO critical_alerts_new SELECT * FROM critical_alerts');
+          sqlite.exec('DROP TABLE critical_alerts');
+          sqlite.exec('ALTER TABLE critical_alerts_new RENAME TO critical_alerts');
+          indexes.forEach(sql => sqlite.exec(sql));
+          sqlite.exec('COMMIT');
+        } catch (err) {
+          try { sqlite.exec('ROLLBACK'); } catch (_) {}
+          throw err;
+        } finally {
+          sqlite.exec('PRAGMA foreign_keys = ON');
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[db] critical-alert status migration failed:', err.message);
   }
 }
 
@@ -311,7 +518,7 @@ function requestContext(req, res, next) {
   storage.run({ client: null }, next);
 }
 
-const ready = postgres ? initializePostgres() : Promise.resolve();
+const ready = postgres ? initializePostgres() : sqliteReady;
 
 module.exports = {
   prepare,

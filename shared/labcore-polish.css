@@ -1,6 +1,6 @@
 /* ============================================================
    LabCore — Polish layer (AHPC-inspired)
-   Loaded LAST. Soft teal cards, dark sidebar, Inter.
+   Loaded LAST. Soft teal cards, dark sidebar, bundled Atkinson font.
    ============================================================ */
 
 :root {
@@ -320,4 +320,109 @@ h1,h2,.pg-head h1 { color: var(--lc-heading, inherit); }
 
   /* search filters: full-width fields, quick filters scroll sideways instead of wrapping into many rows */
   .search-bar input, .search-bar select, .search-bar .btn { width: 100%; min-width: 0; box-sizing: border-box; }
+}
+
+/* ---------- full-page fill ---------- */
+html, body { min-height: 100%; }
+.main, .content, .page-body, main.main {
+  min-height: calc(100vh - 0px);
+}
+.card, .panel, .lc-card {
+  border-radius: var(--lc-radius);
+  box-shadow: var(--lc-shadow-sm);
+}
+.btn-primary, button.btn-primary, .btn.btn-primary {
+  background: linear-gradient(180deg, var(--lc-brand-primary-hi), var(--lc-brand-primary));
+  border-color: var(--lc-brand-primary);
+  color: #fff;
+}
+table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--lc-surface-2, #EDF2F0);
+}
+.chart-wrap, .lg-chart-card .chart-wrap {
+  min-height: 260px;
+}
+@keyframes lcFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.main > *, .pane.active, .tab-content.active {
+  animation: lcFadeIn 0.28s var(--lc-ease) both;
+}
+
+/* ============================================================
+   Clinical / professional override — reduce "vibe" look
+   Flat surfaces, no decorative gradients, restrained chrome.
+   ============================================================ */
+
+/* Kill decorative gradients globally (keep status color blocks solid) */
+.lc-brand-mark,
+.btn-primary, button.btn-primary, .btn.btn-primary,
+.login-card .btn,
+.brand-mark {
+  background: var(--lc-brand-primary, #0E6B61) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+.btn-primary:hover, button.btn-primary:hover, .btn.btn-primary:hover {
+  background: #0a564e !important;
+  background-image: none !important;
+}
+
+/* Flatter cards */
+.card, .panel, .lc-card, .fd-card, .fd-kpi, .stat-card, .dashboard-card {
+  box-shadow: none !important;
+  border: 1px solid var(--lc-border, #DDE5E2) !important;
+  border-radius: 8px !important;
+}
+
+/* No page entrance animation */
+.main > *, .pane.active, .tab-content.active {
+  animation: none !important;
+}
+
+/* Soften sticky table header — solid only */
+table thead th {
+  background: #f0f3f2 !important;
+  font-weight: 600;
+}
+
+/* KPI "hot" tiles: solid clinical green, not gradient */
+.fd-kpi.hot,
+.fd-mc.recv {
+  background: #1F7A4D !important;
+  background-image: none !important;
+  border-color: #1F7A4D !important;
+}
+
+/* Critical banners: solid, no pulse party */
+.re-crit-banner {
+  background: #B3261E !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+/* Pipeline active step: flat */
+.pipeline .pl-step.active {
+  background: #fff !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 2px rgba(14, 107, 97, 0.25) !important;
+}
+
+/* Sidebar brand mark flat */
+.sidebar .lc-brand-mark,
+.lc-brand-mark {
+  background: #0E6B61 !important;
+  background-image: none !important;
+  border-radius: 8px !important;
+}
+
+/* Hide decorative emoji in nav labels if any were injected as text icons only —
+   real SVG icons from labcore-icons stay; emoji characters in links look toy-like */
+.lc-link, .sidebar a, .nav-link {
+  letter-spacing: 0;
 }

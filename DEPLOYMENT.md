@@ -183,12 +183,17 @@ Monitor. No targets or clinical service-level limits are assumed by the app.
 Only orders with a recorded specimen-receipt timestamp are included; define
 and review targets with the laboratory before relying on the dashboard.
 
-Staff sign in using a password and an authenticator-app code. A temporary
-setup PIN is accepted only to enroll; administrators can reset an account to
-require enrollment again. MFA secrets are encrypted using a key derived from
-`JWT_SECRET`, so preserve that secret securely and consistently across
-restarts. Rotating `JWT_SECRET` makes previously stored MFA secrets
-undecryptable and requires affected staff to be reset and re-enrolled.
+Staff sign in with a strong password; administrators must also enrol
+authenticator-app MFA in production (v8, `REQUIRE_ADMIN_MFA`), and every
+account can enrol under My Security. A temporary setup PIN (6–12 digits,
+72-hour expiry) is accepted only to enroll and is destroyed once the
+password is set; administrators can reset an account to require enrollment
+again. MFA secrets are encrypted with `MFA_ENCRYPTION_KEY` when set
+(recommended), otherwise a key derived from `JWT_SECRET`. Preserve those
+secrets securely and consistently across restarts: rotating the key in use
+makes stored MFA secrets undecryptable and requires affected staff to be
+reset and re-enrolled. See `SECURITY.md` for the full v8 hardening guide,
+encrypted backups, audit-chain verification and incident response.
 
 
 ## If the administrator forgets their password

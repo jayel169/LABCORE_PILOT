@@ -25,34 +25,67 @@
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
   <h1>Daily cash-up</h1>
-  <p style="color:#666">Cash, MoMo and card collected, by staff</p>
-  <input type="date" id="day" onchange="render()">
+  <p style="color:#666">Cash, MoMo and card collected, by staff — refunds/voids completed that day are shown as negative rows and deducted from the totals</p>
+  <label for="day" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">Day</label> <input type="date" id="day" onchange="render()">
   <div class="cards" id="cards"></div>
-  <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
+  <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Reference</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
   <p><button onclick="exportCsv()">Export Excel</button></p>
 </div>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script>
+if (window.lcRequireAuth) window.lcRequireAuth();
 document.getElementById('day').value = new Date().toISOString().slice(0,10);
-function patients(){ try{return JSON.parse(localStorage.getItem('hms_patients_v3')||'[]')}catch(e){return[]} }
+var SERVER_PATIENTS = null;
+function patients(){
+  if (SERVER_PATIENTS) return SERVER_PATIENTS;
+  try{return JSON.parse(localStorage.getItem('hms_patients_v3')||'[]')}catch(e){return[]}
+}
+async function loadPatients(){
+  // Server is the source of truth (a fresh browser has empty localStorage,
+  // which used to make cash-up show zeros). Local copy is only a fallback.
+  try {
+    if (window.lcApiFetch) {
+      var rows = await window.lcApiFetch('/patients');
+      if (Array.isArray(rows)) { SERVER_PATIENTS = rows; }
+    }
+  } catch(e) { /* keep local fallback */ }
+  render();
+}
 function money(n){ return (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function methodGroup(m){
   m = (m||'').toLowerCase();
+  if (m.indexOf('insurance')>=0) return 'Insurance';
   if (m.indexOf('momo')>=0 || m.indexOf('mobile')>=0) return 'MoMo';
   if (m.indexOf('card')>=0) return 'Card';
   if (m.indexOf('bank')>=0) return 'Bank';
-  return 'Cash';
+  if (m.indexOf('cash')>=0) return 'Cash';
+  return 'Other';
 }
 function collect(day){
   var out = [];
   patients().forEach(function(p){
     (p.encounters||[]).forEach(function(e){
+      if (e.deleted || e.deletedAt || e.status === 'Deleted') return;
       (e.payments||[]).forEach(function(pay){
         var d = (pay.at||'').slice(0,10);
         if (d !== day) return;
-        out.push({ time:(pay.at||'').slice(11,16), patient:p.fullName, method:pay.method||'Cash', amount:Number(pay.amount)||0, by:pay.by||'' });
+        out.push({ time:(pay.at||'').slice(11,16), patient:p.fullName, method:pay.method||'Cash',
+          reference:[pay.momoNetwork, pay.reference].filter(Boolean).join(' · '),
+          amount:Number(pay.amount)||0, by:pay.by||'' });
+      });
+      (e.refunds||[]).forEach(function(ref){
+        var d = (ref.at||'').slice(0,10);
+        if (d !== day) return;
+        // Voids of unpaid bills / pending payments move no money.
+        if (ref.method === 'No payment taken') return;
+        out.push({ time:(ref.at||'').slice(11,16), patient:p.fullName,
+          method:ref.method||'Cash',
+          reference:(ref.kind==='void'?'Void':'Refund')+' · '+(ref.creditNoteNumber||''),
+          amount:-(Number(ref.amount)||0), by:ref.by||'', refund:true });
       });
     });
   });
@@ -61,35 +94,40 @@ function collect(day){
 function render(){
   var day = document.getElementById('day').value;
   var rows = collect(day);
-  var totals = { Cash:0, MoMo:0, Card:0, Bank:0 };
+  var totals = { Cash:0, MoMo:0, Card:0, Bank:0, Insurance:0, Other:0 };
+  var refundTotal = 0;
   var byStaff = {};
   rows.forEach(function(r){
     var g = methodGroup(r.method);
     totals[g] = (totals[g]||0) + r.amount;
+    if (r.refund) refundTotal += -r.amount;
     var who = r.by || 'Unknown';
     byStaff[who] = (byStaff[who]||0) + r.amount;
   });
-  var grand = totals.Cash+totals.MoMo+totals.Card+totals.Bank;
+  var grand = totals.Cash+totals.MoMo+totals.Card+totals.Bank+totals.Insurance+totals.Other;
   document.getElementById('cards').innerHTML =
-    card('Cash', totals.Cash)+card('MoMo', totals.MoMo)+card('Card', totals.Card)+card('Bank', totals.Bank)+card('Total', grand);
-  var staff = Object.keys(byStaff).map(function(k){ return '<div>'+k+': GHS '+money(byStaff[k])+'</div>'; }).join('');
+    card('Cash', totals.Cash)+card('MoMo', totals.MoMo)+card('Card', totals.Card)+card('Bank', totals.Bank)+
+    card('Insurance', totals.Insurance)+card('Other', totals.Other)+
+    card('Refunds/voids', -refundTotal)+card('Net total', grand);
+  var staff = Object.keys(byStaff).map(function(k){ return '<div>'+window.lcEsc(k)+': GHS '+money(byStaff[k])+'</div>'; }).join('');
   document.getElementById('cards').innerHTML += '<div class="card"><div>By staff</div>'+(staff||'<div>—</div>')+'</div>';
   document.getElementById('rows').innerHTML = rows.map(function(r){
-    return '<tr><td>'+r.time+'</td><td>'+r.patient+'</td><td>'+r.method+'</td><td>GHS '+money(r.amount)+'</td><td>'+r.by+'</td></tr>';
-  }).join('') || '<tr><td colspan="5">No payments this day</td></tr>';
+    return '<tr'+(r.refund?' style="color:#b3261e"':'')+'><td>'+window.lcEsc(r.time)+'</td><td>'+window.lcEsc(r.patient)+'</td><td>'+window.lcEsc(r.method)+'</td><td>'+window.lcEsc(r.reference||'—')+'</td><td>GHS '+money(r.amount)+'</td><td>'+window.lcEsc(r.by)+'</td></tr>';
+  }).join('') || '<tr><td colspan="6">No payments this day</td></tr>';
 }
 function card(l,v){ return '<div class="card"><div>'+l+'</div><div class="v">GHS '+money(v)+'</div></div>'; }
 function exportCsv(){
   var day = document.getElementById('day').value;
   var rows = collect(day);
-  var lines = ['Time,Patient,Method,Amount,By'];
-  rows.forEach(function(r){ lines.push([r.time,r.patient,r.method,r.amount.toFixed(2),r.by].join(',')); });
+  var lines = ['Time,Patient,Method,Reference,Amount,By'];
+  rows.forEach(function(r){ lines.push([r.time,r.patient,r.method,r.reference||'',r.amount.toFixed(2),r.by].map(window.lcCsvCell).join(',')); });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
   a.download = 'cash-up-'+day+'.csv';
   a.click();
 }
 render();
+loadPatients();
 </script>
 </body>
 </html>

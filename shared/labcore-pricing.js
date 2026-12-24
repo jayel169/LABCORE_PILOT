@@ -381,21 +381,49 @@
     }
     return best;
   };
-  window.lcEnsurePricesLoaded = async function () {
-    try {
-      if (window.lcApiGetPrices) {
-        var remote = await window.lcApiGetPrices();
-        if (remote && typeof remote === 'object') {
-          if (window.lcImportPrices) window.lcImportPrices(JSON.stringify(remote), true);
-          else {
-            ensureLoaded();
-            if (remote.labTests) priceData.labTests = Object.assign(priceData.labTests || {}, remote.labTests);
-            if (remote.imaging) priceData.imaging = Object.assign(priceData.imaging || {}, remote.imaging);
+  // Server prices are the source of truth. A fresh browser has an empty
+  // localStorage cache, so fetch them automatically on every page that
+  // loads this module instead of relying on Price Management having been
+  // visited first (that left Patient Registration showing GHS 0.00 and
+  // refusing to add tests). Pages can await window.lcPricesReady or call
+  // lcEnsurePricesLoaded() before rendering prices; concurrent calls
+  // share one request.
+  var pricesLoadPromise = null;
+  window.lcEnsurePricesLoaded = function () {
+    if (pricesLoadPromise) return pricesLoadPromise;
+    pricesLoadPromise = (async function () {
+      try {
+        if (window.lcApiGetPrices) {
+          var remote = await window.lcApiGetPrices();
+          if (remote && typeof remote === 'object') {
+            if (window.lcImportPrices) window.lcImportPrices(JSON.stringify(remote), true);
+            else {
+              ensureLoaded();
+              if (remote.labTests) priceData.labTests = Object.assign(priceData.labTests || {}, remote.labTests);
+              if (remote.imaging) priceData.imaging = Object.assign(priceData.imaging || {}, remote.imaging);
+            }
           }
         }
+      } catch (e) {
+        console.warn('price load failed', e);
+        pricesLoadPromise = null; // allow a later retry
       }
-    } catch (e) { console.warn('price load failed', e); }
-    ensureLoaded();
-    return priceData;
+      ensureLoaded();
+      try { window.dispatchEvent(new CustomEvent('labcore:prices-loaded', { detail: priceData })); } catch (e) {}
+      return priceData;
+    })();
+    return pricesLoadPromise;
   };
+  window.lcPricesReady = null;
+  function autoLoadPrices() {
+    if (!window.lcPricesReady) window.lcPricesReady = window.lcEnsurePricesLoaded();
+    return window.lcPricesReady;
+  }
+  // Some pages load this module before labcore-api.js; by DOMContentLoaded
+  // both have run, so the API helper exists either way.
+  if (typeof document !== 'undefined' && document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoLoadPrices);
+  } else {
+    autoLoadPrices();
+  }
 })();

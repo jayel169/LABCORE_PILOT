@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS stock_requests (
   handled_by_name TEXT,
   handled_at TEXT,
   admin_note TEXT,
+  stock_item_id TEXT,  -- v6: stock_items row this was raised from (optional)
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

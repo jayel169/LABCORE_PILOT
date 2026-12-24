@@ -3,7 +3,7 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
 const router = express.Router();
@@ -29,14 +29,14 @@ async function ensureTable() {
 }
 ensureTable().catch(() => {});
 
-router.get('/', requireAuth, async (req, res) => {
+router.get('/', requireAuth, requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doctor'), async (req, res) => {
   const rows = await db.prepare(
     'SELECT * FROM report_collections ORDER BY collected_at DESC LIMIT 200'
   ).all();
   res.json({ collections: rows });
 });
 
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, requireRole('admin', 'receptionist', 'scientist', 'nurse'), async (req, res) => {
   const p = req.body || {};
   if (!p.patientId || !p.collectedBy) {
     return res.status(400).json({ error: 'patientId and collectedBy required' });
@@ -52,9 +52,9 @@ router.post('/', requireAuth, async (req, res) => {
     p.patientId,
     p.visitId || null,
     p.studyId || null,
-    String(p.collectedBy).trim(),
+    String(p.collectedBy).trim().slice(0, 120),
     p.relation || null,
-    p.collectedAt || now,
+    now, // server-stamped; no backdating
     req.user && req.user.name || req.userId || 'staff',
     p.notes || null
   );

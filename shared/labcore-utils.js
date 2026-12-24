@@ -126,9 +126,31 @@
 
     // ---------- GENERATE ENCOUNTER ID ----------
     window.lcGenerateEncounterId = function() {
-        const d = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-        const seq = String(Math.floor(Math.random() * 9000) + 1000);
-        return "ENC-" + d + "-" + seq;
+        const d = new Date();
+        var shortCode = "LC";
+        var cfg = null;
+        try {
+            if (window.lcSettings && window.lcSettings.facilityShort) {
+                var s = window.lcSettings.facilityShort();
+                if (s) shortCode = s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "LC";
+            }
+            if (window.lcSettings && window.lcSettings.get) {
+                var formats = window.lcSettings.get().idFormats || {};
+                cfg = formats.visit || null;
+            }
+            if (!cfg && window.lcIds && window.lcIds.DEFAULT_FORMATS) cfg = window.lcIds.DEFAULT_FORMATS.visit;
+        } catch (e) {}
+        if (window.lcIds && cfg) {
+            var state = {};
+            try { state = JSON.parse(localStorage.getItem("labcore_id_state_visit") || "{}"); } catch (e) {}
+            var withState = Object.assign({}, cfg, { __state: state });
+            var generated = window.lcIds.generate(withState, shortCode, d);
+            localStorage.setItem("labcore_id_state_visit", JSON.stringify(generated.nextState));
+            return generated.id;
+        }
+        var datePart = d.toISOString().slice(0, 10).replace(/-/g, "");
+        var seq = String(Math.floor(Math.random() * 9000) + 1000);
+        return "VIS-" + datePart + "-" + seq;
     };
 
     // ---------- FUZZY SEARCH (simple implementation) ----------

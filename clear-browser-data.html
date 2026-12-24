@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clear local data | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 20px; color: #1a2e2a; }
+    h1 { font-size: 22px; }
+    p { line-height: 1.5; color: #3d4f4a; }
+    .box { background: #fff; border: 1px solid #DDE5E2; border-radius: 12px; padding: 20px; margin: 18px 0; }
+    button { background: #B3261E; color: #fff; border: 0; padding: 12px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; width: 100%; }
+    button.secondary { background: #0E6B61; margin-top: 10px; }
+    #log { font-size: 12px; white-space: pre-wrap; margin-top: 12px; color: #5F5B75; }
+  </style>
+</head>
+<body>
+  <h1>Clear browser data</h1>
+  <p>This removes <strong>this browser’s</strong> LabCore cache: patients, panels, prices, receipts, tokens, and offline copies. It does not wipe the server database — use Admin → Backup factory reset (or API) for that.</p>
+  <div class="box">
+    <button type="button" id="clearBtn">Clear all LabCore local data</button>
+    <button type="button" class="secondary" onclick="location.href='login.html'">Back to login</button>
+    <div id="log"></div>
+  </div>
+  <script>
+    document.getElementById('clearBtn').onclick = function () {
+      if (!confirm('Clear all LabCore data stored in this browser? You will need to sign in again.')) return;
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k) continue;
+        if (/^(labcore_|lc_|hms_|re_)/i.test(k) || k.indexOf('labcore') >= 0 || k.indexOf('hms_') === 0) {
+          keys.push(k);
+        }
+      }
+      keys.forEach(function (k) { localStorage.removeItem(k); });
+      try { sessionStorage.clear(); } catch (e) {}
+      document.getElementById('log').textContent = 'Removed ' + keys.length + ' keys:\n' + keys.sort().join('\n');
+    };
+  </script>
+</body>
+</html>

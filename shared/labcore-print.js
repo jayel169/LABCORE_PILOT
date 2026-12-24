@@ -36,7 +36,8 @@
   function setting(key, fallback) {
     try {
       if (window.lcSettings && typeof window.lcSettings.get === 'function') {
-        var all = window.lcSettings.get() || {};
+        var all = window.lcSettings.get() || {}
+  function safeDim(v, dflt) { return /^\d+(\.\d+)?(mm|cm|in)$/.test(String(v || '')) ? String(v) : dflt; };
         var v = all[key];
         if (v != null && String(v).trim() !== '') return v;
       }
@@ -268,7 +269,7 @@
      ========================================================= */
   var chosenPaper = null;
   function baseStyles(templateId, accent) {
-    var paper = chosenPaper || setting('receiptPaper', 'a5');
+    var paper = chosenPaper || setting('receiptPaper', 'a4-2up');
     var isReceipt = templateId === 'receipt' || templateId === 'invoice';
     var page = isReceipt
       ? (paper === '80mm'
@@ -278,7 +279,7 @@
             : paper === 'a5' || paper === 'a5-2up'
               ? '@page { size: A5; margin: 5mm; }\n'
               : paper === 'custom'
-                ? '@page { size: ' + (setting('receiptWidth', '148mm')) + ' ' + (setting('receiptHeight', '210mm')) + '; margin: 5mm; }\n'
+                ? '@page { size: ' + safeDim(setting('receiptWidth', '148mm'), '148mm') + ' ' + safeDim(setting('receiptHeight', '210mm'), '210mm') + '; margin: 5mm; }\n'
                 : '@page { size: A4; margin: 5mm; }\n')
       : '@page { size: A4; margin: 14mm 14mm 16mm 14mm;\n' +
         '  @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #7d8a95; } }\n';
@@ -313,6 +314,14 @@
         '.a5-sheet { display: flex; flex-direction: column; gap: 4mm; }\n' +
         '.a5 { width: 100%; min-height: 140mm; max-height: 145mm; overflow: hidden; border: 1px dashed #ccc; padding: 4mm; box-sizing: border-box; }\n' +
         '@media print { .a5 { border: none; } }\n' +
+        (paper === 'a4-2up' ?
+          'body { width: 210mm; height: 297mm; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; }\n' +
+          '.a4-sheet { height: 297mm; padding: 5mm 0; box-sizing: border-box; overflow: hidden; }\n' +
+          '.a4-half { height: 141mm; max-height: 141mm; overflow: hidden; padding: 4mm 9mm 3mm; box-sizing: border-box; position: relative; font-size: 11.5px; }\n' +
+          '.r-copy { position: absolute; top: 3mm; right: 9mm; font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: #245b86; border: 1px solid #245b86; border-radius: 3px; padding: 2px 7px; }\n' +
+          '.r-cut { height: 5mm; margin: 0 8mm; border-top: 1.5px dashed #666; text-align: center; font-size: 9px; color: #555; }\n' +
+          '.a4-half .r-items td { padding: 3px 0; font-size: 11.5px; }\n'
+          : '') +
         '.r-sub { font-size: 10px; color: #444; }\n' +
         '.r-rule { border-top: 1px dashed #000; margin: 6px 0; }\n' +
         '.r-title { font-weight: 700; letter-spacing: 2px; text-align: center; margin: 4px 0; }\n' +
@@ -696,7 +705,7 @@
 
   function buildStyles(templateId, themeId) {
     var theme = THEMES[themeId] || THEMES.classic;
-    var accent = setting('printAccent', theme.accent);
+    var accent = /^#[0-9a-fA-F]{3,8}$/.test(String(setting('printAccent', theme.accent))) ? setting('printAccent', theme.accent) : theme.accent;
     var css = baseStyles(templateId, accent);
     if (templateId !== 'receipt') css += theme.css;
     return css;
@@ -737,13 +746,22 @@
   }
 
   function patientAge(patient) {
-    if (!patient || !patient.dob) return '';
+    var dob = patient && (patient.dob || patient.dateOfBirth || patient.birthDate);
+    if (!dob) return '';
     try {
-      if (window.lcAgeFromDob && window.lcAgeFromDob(patient.dob) != null) {
-        return window.lcAgeFromDob(patient.dob) + ' yrs';
+      if (window.lcAgeFromDob && window.lcAgeFromDob(dob) != null) {
+        return window.lcAgeFromDob(dob) + ' yrs';
       }
     } catch (e) {}
-    return String(patient.dob);
+    // Imaging pages do not all load labcore-utils: compute here so the
+    // Age field never prints the date of birth itself.
+    var b = new Date(dob), t = new Date();
+    if (isNaN(b.getTime())) return '';
+    var a = t.getFullYear() - b.getFullYear();
+    var m = t.getMonth() - b.getMonth();
+    if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
+    if (a < 0 || a > 130) return '';
+    return a + ' yrs';
   }
 
   function field(label, value, wide) {
@@ -765,7 +783,7 @@
     html += '<div class="pt-card' + (opts.compact ? ' single' : '') + '">';
     html += '<div class="pt-left"><div class="pt-name">' + esc(patient.fullName || '—') + '</div><div class="pt-fields">';
     html += field('Patient ID', patient.id);
-    html += field('Sex', patient.sex);
+    html += field('Sex', patient.sex || patient.gender);
     html += field('Age', patientAge(patient));
     html += '</div></div>';
 
@@ -774,8 +792,8 @@
       if (opts.rightFields) {
         opts.rightFields.forEach(function (f) { html += field(f[0], f[1]); });
       } else {
-        html += field('Visit', encounter.visitId);
-        html += field('Requested by', encounter.consultant);
+        html += field('Visit', encounter.visitId || encounter.encounterId || encounter.id);
+        html += field('Requested by', encounter.consultant || encounter.requestingDoctor || encounter.doctor || encounter.referringDoctorName || encounter.referringDoctor);
         html += field('Collected', encounter.collectedAt ? fmtDate(encounter.collectedAt, true) : (encounter.date ? fmtDate(encounter.date) : ''));
         html += field('Specimen', opts.specimenId);
       }
@@ -882,6 +900,19 @@
     opts = opts || {};
     var params = parametersForOrder(order.item);
     var results = order.results || {};
+    if (!params.length && results && typeof results === 'object') {
+      // Fresh browser / panel config not cached yet: never print a blank
+      // report — fall back to the recorded result parameters themselves.
+      params = Object.keys(results).filter(function (k) {
+        return results[k] && typeof results[k] === 'object';
+      }).map(function (k) {
+        var r = results[k] || {};
+        return { name: k, code: r.code || '', unit: r.unit || '',
+          resultType: r.resultType || (r.mode === 'coded' ? 'qualitative' : 'quantitative'),
+          resultMode: r.mode || null, codedOptions: r.codedOptions || null,
+          numericRange: r.numericRange || null };
+      });
+    }
 
     var html = '<div class="panel-block">';
 
@@ -991,8 +1022,43 @@
   function renderStandard(ctx) {
     ctx = ctx || {};
     var patient = ctx.patient || {};
-    var encounter = ctx.encounter || {};
     var orders = Array.isArray(ctx.orders) ? ctx.orders : [];
+    // Some callers pass only a top-level visitId (and a full patient with
+    // encounters) instead of an encounter object. Resolve the encounter
+    // from the patient record so Visit / Requested by / Collected do not
+    // print blank when the data exists.
+    var encounter = ctx.encounter || {};
+    var wantedVisit = encounter.visitId || ctx.visitId || (orders[0] && (orders[0].encounterId || orders[0].visitId));
+    if (wantedVisit && Array.isArray(patient.encounters)) {
+      var found = patient.encounters.filter(function (e) {
+        return e && (e.visitId === wantedVisit || e.encounterId === wantedVisit);
+      })[0];
+      if (found) encounter = Object.assign({}, found, encounter);
+    }
+    if (!encounter.visitId && wantedVisit) encounter = Object.assign({}, encounter, { visitId: wantedVisit });
+    if (!encounter.consultant) {
+      encounter = Object.assign({}, encounter, {
+        consultant: encounter.referringDoctorName || encounter.referringDoctor ||
+          (orders[0] && (orders[0].consultant || orders[0].requestingDoctor || orders[0].doctor)) || ''
+      });
+    }
+    if (!encounter.collectedAt) {
+      var collectedTimes = orders.map(function (o) {
+        if (o.specimenCollectedAt || o.collectedAt || o.specimenReceivedAt || o.receivedAt) {
+          return o.specimenCollectedAt || o.collectedAt || o.specimenReceivedAt || o.receivedAt;
+        }
+        var d = o.specimenCollectedDate || o.specimenReceivedDate || o.collectedDate;
+        var t = o.specimenCollectedTime || o.specimenReceivedTime || o.collectedTime;
+        return d ? (t ? d + 'T' + t : d) : '';
+      }).filter(Boolean).sort();
+      if (collectedTimes.length) {
+        encounter = Object.assign({}, encounter, { collectedAt: collectedTimes[0] });
+      } else if (!encounter.date && orders[0]) {
+        encounter = Object.assign({}, encounter, {
+          date: orders[0].encounterDate || orders[0].orderedAt || ''
+        });
+      }
+    }
 
     var uniqueSpecimens = [];
     orders.forEach(function (o) {
@@ -1000,14 +1066,8 @@
         uniqueSpecimens.push(o.specimenId);
       }
     });
-    var specimenDisplay = '';
-    if (uniqueSpecimens.length === 1) {
-      specimenDisplay = uniqueSpecimens[0];
-    } else if (uniqueSpecimens.length > 1 && encounter.visitId) {
-      specimenDisplay = encounter.visitId;
-    } else if (encounter.visitId) {
-      specimenDisplay = encounter.visitId;
-    }
+    // Show the actual specimen number(s), not the visit ID.
+    var specimenDisplay = uniqueSpecimens.join(', ');
 
     var html = renderHeader(patient, encounter, {
       title: 'Laboratory Report',
@@ -1048,18 +1108,34 @@
     var isUS = String(study.modality || '').toUpperCase() === 'US';
     var signed = !!report.signedAt || ['Reported', 'Released', 'Verified'].indexOf(study.status) >= 0;
 
+    // Header data may arrive on the study DTO, the encounter, or both.
+    if (!patient.sex && study.sex) patient = Object.assign({}, patient, { sex: study.sex });
+    if (!patient.dob && study.dob) patient = Object.assign({}, patient, { dob: study.dob });
+    if (!patient.fullName && study.patientName) patient = Object.assign({}, patient, { fullName: study.patientName });
+    if (!patient.id && study.patientId) patient = Object.assign({}, patient, { id: study.patientId });
+    var requestedBy = encounter.requestingDoctor || encounter.consultant ||
+      encounter.referringDoctorName || encounter.referringDoctor ||
+      study.requestingDoctor || study.consultant || '';
     var html = '';
     if (!signed) html += '<div class="draft-mark">DRAFT</div>';
     html += renderHeader(patient, encounter, {
       title: isUS ? 'Ultrasound Report' : 'Radiology Report',
       tag: signed ? 'Final report' : 'Draft — not signed',
       rightFields: [
-        ['Visit', encounter.visitId],
-        ['Requested by', encounter.consultant],
-        ['Examined', study.performedAt ? fmtDate(study.performedAt, true) : ''],
+        ['Visit', encounter.visitId || study.visitId],
+        ['Accession', study.accessionNumber || study.accession || ''],
+        ['Requested by', requestedBy],
+        ['Examined', (study.performedAt || study.acquiredAt || study.createdAt) ? fmtDate(study.performedAt || study.acquiredAt || study.createdAt, true) : ''],
         ['Modality', study.modality]
       ]
     });
+    if (report.amendedReason || Number(report.version) > 1) {
+      html += '<div class="crit-banner" style="background:#FBF0DA;border-color:#e0b566;color:#9a5b00;">' +
+        '<div class="ttl">AMENDED REPORT' + (report.version ? ' — version ' + esc(report.version) : '') + '</div>' +
+        (report.amendedReason ? '<div>Reason: ' + repText(report.amendedReason) +
+          '. The previous signed version is preserved in the study history.</div>' : '') +
+        '</div>';
+    }
 
     html += '<div class="rep-exam"><div class="t">' + esc(study.studyDescription || 'Imaging study') + '</div>';
     if (study.bodyPart) html += '<div><label>Body part</label>' + esc(study.bodyPart) + '</div>';
@@ -1354,7 +1430,15 @@
     html += '<div class="r-rule"></div>';
     if (ctx.receiptNo) html += '<div style="display:flex;justify-content:center;margin-top:8px;">' + barcodeSVG(ctx.receiptNo, 34) + '</div>';
     html += '<div class="r-foot">Thank you. Please keep this receipt.<br>Results are released on presentation of this receipt or patient ID.</div>';
-    var paper = setting('receiptPaper', 'a5-2up');
+    var paper = chosenPaper || setting('receiptPaper', 'a4-2up');
+    if (paper === 'a4-2up') {
+      // One receipt = top half of A4; two-patient sheets are printed
+      // from Billing (lcPrintTwoReceipts) with a second patient's receipt.
+      return '<div class="a4-sheet">' +
+        '<div class="a4-half">' + html + '</div>' +
+        '<div class="r-cut">✂ Cut here</div>' +
+        '<div class="a4-half"></div></div>';
+    }
     if (paper === 'a5-2up') {
       return '<div class="a5-sheet"><div class="a5">' + html + '</div><div class="a5">' + html + '</div></div>';
     }
@@ -1488,7 +1572,11 @@
     }
     return lcPrintOpen('imaging', {
       patient: { id: study.patientId, fullName: study.patientName, sex: study.sex, dob: study.dob },
-      encounter: { visitId: study.visitId, consultant: study.consultant },
+      encounter: {
+        visitId: study.visitId,
+        consultant: study.requestingDoctor || study.consultant,
+        requestingDoctor: study.requestingDoctor || study.consultant
+      },
       study: study,
       report: report || {},
       docHtml: docHtml || ''

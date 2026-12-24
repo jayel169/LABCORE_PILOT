@@ -4,9 +4,43 @@ const { v4: uuid } = require('uuid');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const payment = require('../utils/payment');
+const { getConfiguredPrice } = require('../utils/pricing');
+const dayClose = require('../utils/day-close');
+
+// v7 day lock: a manual payment whose effective date (today, or an
+// explicit paymentDate/receivedAt in the request) falls on a signed-off
+// day is refused 409 unless an admin gives an override reason, which is
+// audit-logged. Online Paystack settlement is exempt: the patient has
+// already paid, so blocking settlement would lose the record. Refund
+// completions enforce the same lock in utils/refunds.js, and refunded
+// amounts reduce encounter.amountPaid there, so getBill's balance and
+// the payment rule already reflect refunds with no change needed here.
+async function checkDayLock(req) {
+  const body = req.body || {};
+  // Money lands today (server date); a client-supplied paymentDate can
+  // never move a payment into/out of a locked day.
+  const date = dayClose.today();
+  const override = await dayClose.assertDayOpen(date, {
+    role: req.user && req.user.role,
+    reason: body.dayLockOverrideReason
+  });
+  if (override) {
+    await writeAudit(req, 'day_close.lock_override', {
+      entity: 'day_close', entityId: date,
+      patientId: body.patientId || '', visitId: body.visitId || '',
+      note: 'Payment recorded on locked day ' + date + ' with admin override: ' + override.reason
+    });
+  }
+  return override;
+}
 
 const router = express.Router();
 const PAYSTACK_URL = 'https://api.paystack.co';
+function validAmount(v) {
+  return Number.isFinite(v) && v > 0 && v <= 10000000 &&
+    Math.abs(v * 100 - Math.round(v * 100)) < 0.001;
+}
 
 async function getBill(patientId, visitId) {
   const row = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(patientId);
@@ -14,10 +48,49 @@ async function getBill(patientId, visitId) {
   const patient = JSON.parse(row.data_json || '{}');
   const encounter = (patient.encounters || []).find(item => item.visitId === visitId);
   if (!encounter) return { error: 'Encounter not found', status: 404 };
-  if ((encounter.billing || []).some(item => item.needsPricing || !Number.isFinite(Number(item.amount)))) {
-    return { error: 'One or more services are missing configured prices', status: 409 };
+  if (encounter.deleted || encounter.deletedAt || encounter.status === 'Deleted') {
+    return { error: 'Encounter has been deleted', status: 409 };
   }
-  const total = (encounter.billing || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  let billingChanged = false;
+  for (const line of (encounter.billing || []).filter(l => !l.voided)) {
+    const amount = Number(line.amount);
+    if (line.needsPricing || !Number.isFinite(amount) || amount < 0) {
+      let category = line.category;
+      if (!category) {
+        const key = String(line.chargeKey || '').toLowerCase();
+        if (key.startsWith('order:') || key.startsWith('lab')) category = 'labTests';
+        else if (key.startsWith('imaging')) category = 'imaging';
+        else if (key.startsWith('dispense')) category = 'pharmacy';
+        else category = 'services';
+      }
+      if (category === 'Radiology' || category === 'Sonography') category = 'imaging';
+      const resolved = await getConfiguredPrice(category, line.item);
+      if (resolved != null && resolved > 0) {
+        line.amount = resolved;
+        line.unitPrice = resolved;
+        line.needsPricing = false;
+        billingChanged = true;
+      }
+    }
+  }
+  if (billingChanged) {
+    patient.encounters = patient.encounters.map(item =>
+      item.visitId === visitId ? encounter : item
+    );
+    await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(patient), new Date().toISOString(), patientId);
+  }
+  const missing = (encounter.billing || []).filter(item => !item.voided).filter(item =>
+    item.needsPricing || !Number.isFinite(Number(item.amount)) || Number(item.amount) < 0
+  ).map(item => String(item.item || 'Unnamed service'));
+  if (missing.length) {
+    return {
+      error: 'One or more services are missing configured prices',
+      status: 409,
+      missingItems: Array.from(new Set(missing))
+    };
+  }
+  const total = (encounter.billing || []).filter(l => !l.voided).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const paid = Number(encounter.amountPaid) || 0;
   return { patient, encounter, total, paid, balance: Math.max(0, total - paid) };
 }
@@ -26,7 +99,11 @@ async function settlePayment(payment, actor) {
   if (payment.status === 'successful') return { ok: true, alreadySettled: true };
 
   const bill = await getBill(payment.patient_id, payment.visit_id);
-  if (bill.error) throw Object.assign(new Error(bill.error), { status: bill.status });
+  if (bill.error) throw Object.assign(new Error(
+    bill.missingItems && bill.missingItems.length
+      ? bill.error + ': ' + bill.missingItems.join(', ')
+      : bill.error
+  ), { status: bill.status, missingItems: bill.missingItems || [] });
   if (payment.amount <= 0 || payment.amount > bill.balance + 0.001) {
     throw Object.assign(new Error('Payment exceeds the current outstanding balance'), { status: 409 });
   }
@@ -38,7 +115,7 @@ async function settlePayment(payment, actor) {
   bill.encounter.paidAt = now;
   bill.encounter.paidBy = actor;
   bill.encounter.payments = Array.isArray(bill.encounter.payments) ? bill.encounter.payments : [];
-  bill.encounter.payments.push({
+  bill.encounter.payments.push(Object.assign({
     paymentId: payment.id,
     amount: payment.amount,
     method: payment.method,
@@ -46,7 +123,11 @@ async function settlePayment(payment, actor) {
     at: now,
     by: actor,
     balanceAfter: Math.max(0, bill.total - bill.encounter.amountPaid)
-  });
+  }, payment.momo ? {
+    momoNetwork: payment.momo.network,
+    payerPhone: payment.momo.payerPhone,
+    recordedManually: true
+  } : {}));
   bill.patient.encounters = bill.patient.encounters.map(item =>
     item.visitId === payment.visit_id ? bill.encounter : item
   );
@@ -67,6 +148,11 @@ async function settlePayment(payment, actor) {
     }
     const freshBill = await getBill(payment.patient_id, payment.visit_id);
     if (freshBill.error || payment.amount > freshBill.balance + 0.001) {
+      if (freshBill.error) throw Object.assign(new Error(
+        freshBill.missingItems && freshBill.missingItems.length
+          ? freshBill.error + ': ' + freshBill.missingItems.join(', ')
+          : freshBill.error
+      ), { status: freshBill.status, missingItems: freshBill.missingItems || [] });
       throw Object.assign(new Error('Payment exceeds the current outstanding balance'), { status: 409 });
     }
     freshBill.encounter.amountPaid = freshBill.paid + payment.amount;
@@ -75,7 +161,7 @@ async function settlePayment(payment, actor) {
     freshBill.encounter.paidAt = now;
     freshBill.encounter.paidBy = actor;
     freshBill.encounter.payments = Array.isArray(freshBill.encounter.payments) ? freshBill.encounter.payments : [];
-    freshBill.encounter.payments.push({
+    freshBill.encounter.payments.push(Object.assign({
       paymentId: payment.id,
       amount: payment.amount,
       method: payment.method,
@@ -83,7 +169,11 @@ async function settlePayment(payment, actor) {
       at: now,
       by: actor,
       balanceAfter: Math.max(0, freshBill.total - freshBill.encounter.amountPaid)
-    });
+    }, payment.momo ? {
+      momoNetwork: payment.momo.network,
+      payerPhone: payment.momo.payerPhone,
+      recordedManually: true
+    } : {}));
     freshBill.patient.encounters = freshBill.patient.encounters.map(item =>
       item.visitId === payment.visit_id ? freshBill.encounter : item
     );
@@ -109,7 +199,12 @@ async function settlePayment(payment, actor) {
       amountPaid: payment.amount,
       balanceRemaining: Math.max(0, freshBill.total - freshBill.encounter.amountPaid),
       paymentMethod: payment.method,
-      paymentNote: payment.reference || payment.provider_reference || '',
+      paymentReference: payment.reference || payment.provider_reference || '',
+      momoNetwork: payment.momo ? payment.momo.network : '',
+      payerPhone: payment.momo ? payment.momo.payerPhone : '',
+      paymentNote: payment.momo
+        ? [payment.momo.network, 'Ref ' + payment.reference, payment.momo.payerPhone].filter(Boolean).join(' · ')
+        : (payment.reference || payment.provider_reference || ''),
       paymentId: payment.id,
       isReprint: false,
       reprintLog: []
@@ -137,7 +232,8 @@ async function settlePayment(payment, actor) {
         visitId: payment.visit_id,
         before: { paid: freshBill.paid },
         after: { paid: freshBill.encounter.amountPaid, balance: Math.max(0, freshBill.total - freshBill.encounter.amountPaid) },
-        note: `Payment: GHS ${Number(payment.amount).toFixed(2)} · ${payment.method}`
+        note: `Payment: GHS ${Number(payment.amount).toFixed(2)} · ${payment.method}` +
+          (payment.momo ? ` · ${payment.momo.network} · Ref ${payment.reference} · ${payment.momo.payerPhone} (recorded manually)` : '')
       });
     return {
       ok: true,
@@ -193,36 +289,145 @@ router.use('/claims', requireAuth);
 router.use('/payments', requireRole('admin', 'billing', 'receptionist'));
 router.use('/claims', requireRole('admin', 'billing', 'receptionist'));
 
+// ---- Payment check + authorised override -------------------------------
+// GET  /api/billing/visits/:visitId/payment-status  -> why work is / isn't allowed
+// POST /api/billing/visits/:visitId/override        -> admin/billing allow work with a reason
+// DELETE same                                       -> remove the override
+router.get('/visits/:visitId/payment-status', requireAuth, async (req, res) => {
+  const pay = await payment.getVisitPayment(req.params.visitId);
+  res.json({ ok: pay.ok, reason: pay.reason, billed: pay.billed, paid: pay.paid, balance: pay.balance, override: pay.override || null });
+});
+
+// POST /api/billing/visits/payment-status  { visitIds: [...] } -> { [visitId]: {ok, reason, balance, override} }
+router.post('/visits/payment-status', requireAuth, async (req, res) => {
+  const ids = Array.from(new Set(((req.body || {}).visitIds || []).map(String))).slice(0, 200);
+  const action = String((req.body || {}).action || '');
+  const out = {};
+  for (const id of ids) {
+    const p = await payment.getVisitPayment(id, null, action);
+    out[id] = {
+      ok: p.ok,
+      reason: p.reason,
+      balance: p.balance,
+      override: p.override || null,
+      policy: p.policy || null
+    };
+  }
+  res.json(out);
+});
+
+router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing'), async (req, res) => {
+  const reason = String((req.body || {}).reason || '').trim();
+  if (reason.length < 5) {
+    return res.status(400).json({ error: 'reason_required', message: 'Give a reason (at least 5 characters) for allowing work on an unpaid visit.' });
+  }
+  const enc = await db.prepare('SELECT visit_id, patient_id FROM encounters WHERE visit_id = ?').get(req.params.visitId);
+  if (!enc) return res.status(404).json({ error: 'encounter_not_found' });
+  const ov = { reason: reason.slice(0, 300), by: req.user.name, role: req.user.role, at: new Date().toISOString() };
+  await payment.setOverride(req.params.visitId, ov);
+  await writeAudit(req, 'bill.payment_override', {
+    entity: 'encounter', entityId: req.params.visitId, patientId: enc.patient_id,
+    after: ov, note: 'Work allowed without full payment: ' + ov.reason
+  });
+  res.json({ ok: true, override: ov });
+});
+
+router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing'), async (req, res) => {
+  const enc = await db.prepare('SELECT patient_id FROM encounters WHERE visit_id = ?').get(req.params.visitId);
+  await payment.setOverride(req.params.visitId, null);
+  await writeAudit(req, 'bill.payment_override_removed', {
+    entity: 'encounter', entityId: req.params.visitId, patientId: enc && enc.patient_id, note: 'Payment override removed'
+  });
+  res.json({ ok: true });
+});
+
 router.get('/payments', async (req, res) => {
   const rows = await db.prepare(
     "SELECT id, patient_id AS patientId, visit_id AS visitId, amount, method, status, reference, " +
-    "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy " +
+    "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy, data_json AS dataJson " +
     "FROM billing_payments WHERE status = ? ORDER BY created_at DESC LIMIT 200"
   ).all(req.query.status || 'pending');
-  res.json(rows);
+  res.json(rows.map(row => {
+    let data = {};
+    try { data = JSON.parse(row.dataJson || '{}'); } catch (e) { /* keep empty */ }
+    const out = Object.assign({}, row);
+    delete out.dataJson;
+    if (data.momoNetwork) out.momoNetwork = data.momoNetwork;
+    if (data.payerPhone) out.payerPhone = data.payerPhone;
+    if (data.recordedManually) out.recordedManually = true;
+    return out;
+  }));
 });
 
+const MOMO_NETWORKS = ['MTN', 'Telecel', 'AirtelTigo'];
+
 router.post('/payments', async (req, res) => {
+  await checkDayLock(req);
   const { patientId, visitId, amount, method, reference } = req.body || {};
   const bill = await getBill(patientId, visitId);
-  if (bill.error) return res.status(bill.status).json({ error: bill.error });
+  if (bill.error) return res.status(bill.status).json({
+    error: bill.missingItems && bill.missingItems.length
+      ? bill.error + ': ' + bill.missingItems.join(', ')
+      : bill.error,
+    missingItems: bill.missingItems || []
+  });
   const value = Number(amount);
-  if (!Number.isFinite(value) || value <= 0 || value > bill.balance + 0.001) {
-    return res.status(400).json({ error: 'Payment amount must be positive and no more than the balance' });
+  if (!validAmount(value) || value > bill.balance + 0.001) {
+    return res.status(400).json({ error: 'Payment amount must be positive (whole pesewas) and no more than the balance' });
   }
-  if (!['Cash', 'Card terminal'].includes(method)) {
-    return res.status(400).json({ error: 'Choose cash, a verified card terminal, online checkout, or bank transfer' });
+  if (!['Cash', 'Card terminal', 'Mobile Money'].includes(method)) {
+    return res.status(400).json({ error: 'Choose cash, a verified card terminal, manual Mobile Money, online checkout, or bank transfer' });
+  }
+
+  // Manual (walk-in) Mobile Money: staff record a payment the patient
+  // already sent to the centre's MoMo number. The transaction reference
+  // is required and must be unique, so the same MoMo payment cannot be
+  // recorded twice against two bills.
+  let momo = null;
+  const cleanReference = String(reference || '').trim();
+  if (method === 'Mobile Money') {
+    const network = MOMO_NETWORKS.find(n =>
+      n.toLowerCase() === String(req.body.momoNetwork || req.body.network || '').trim().toLowerCase());
+    if (!network) {
+      return res.status(400).json({ error: 'Choose the Mobile Money network (MTN, Telecel, or AirtelTigo)' });
+    }
+    if (!cleanReference) {
+      return res.status(400).json({ error: 'Enter the Mobile Money transaction reference' });
+    }
+    const payerPhone = String(req.body.payerPhone || '').replace(/[\s-]/g, '');
+    if (!/^(\+233|0)\d{9}$/.test(payerPhone)) {
+      return res.status(400).json({ error: 'Enter the payer phone number (e.g. 0241234567)' });
+    }
+    const duplicate = await db.prepare(
+      "SELECT id FROM billing_payments WHERE method = 'Mobile Money' " +
+      "AND LOWER(reference) = LOWER(?) AND status != 'rejected'"
+    ).get(cleanReference);
+    if (duplicate) {
+      return res.status(409).json({ error: 'That Mobile Money transaction reference has already been recorded' });
+    }
+    momo = { network, payerPhone };
   }
 
   const payment = {
     id: uuid(), patient_id: patientId, visit_id: visitId, amount: value, method,
-    reference: String(reference || '').trim(), provider_reference: null, role: req.user.role
+    reference: cleanReference, provider_reference: null, role: req.user.role, momo
   };
   const now = new Date().toISOString();
-  await db.prepare(
-    'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, created_at, data_json) ' +
-    'VALUES (?,?,?,?,?,?,?,?,?)'
-  ).run(payment.id, patientId, visitId, value, method, 'pending', payment.reference, now, JSON.stringify(req.body || {}));
+  const paymentData = momo
+    ? { momoNetwork: momo.network, payerPhone: momo.payerPhone, recordedManually: true, recordedBy: req.user.name }
+    : (req.body || {});
+  try {
+    await db.prepare(
+      'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, created_at, data_json) ' +
+      'VALUES (?,?,?,?,?,?,?,?,?)'
+    ).run(payment.id, patientId, visitId, value, method, 'pending', payment.reference, now, JSON.stringify(paymentData));
+  } catch (error) {
+    // Unique partial index on manual MoMo references (race-safe backstop).
+    if (momo && /unique|duplicate/i.test(String(error && error.message))) {
+      return res.status(409).json({ error: 'That Mobile Money transaction reference has already been recorded' });
+    }
+    throw error;
+  }
   try {
     const result = await settlePayment(payment, req.user.name);
     res.status(201).json(result);
@@ -233,12 +438,13 @@ router.post('/payments', async (req, res) => {
 });
 
 router.post('/payments/bank-transfer', async (req, res) => {
+  await checkDayLock(req);
   const { patientId, visitId, amount, reference } = req.body || {};
   const bill = await getBill(patientId, visitId);
   if (bill.error) return res.status(bill.status).json({ error: bill.error });
   const value = Number(amount);
   const bankReference = String(reference || '').trim();
-  if (!Number.isFinite(value) || value <= 0 || value > bill.balance + 0.001 || !bankReference) {
+  if (!validAmount(value) || value > bill.balance + 0.001 || !bankReference) {
     return res.status(400).json({ error: 'Enter a valid amount and bank transaction reference' });
   }
   if (await db.prepare(
@@ -251,7 +457,8 @@ router.post('/payments/bank-transfer', async (req, res) => {
   await db.prepare(
     'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, created_at, data_json) ' +
     'VALUES (?,?,?,?,?,?,?,?,?)'
-  ).run(id, patientId, visitId, value, 'Bank transfer', 'pending', bankReference, now, JSON.stringify(req.body || {}));
+  ).run(id, patientId, visitId, value, 'Bank transfer', 'pending', bankReference, now,
+    JSON.stringify({ createdById: req.user.id, createdBy: req.user.name }));
   await writeAudit(req, 'bill.bank_transfer_pending', {
     entity: 'payment', entityId: id, patientId, visitId,
     note: `Bank transfer pending reconciliation: GHS ${value.toFixed(2)}`
@@ -259,13 +466,21 @@ router.post('/payments/bank-transfer', async (req, res) => {
   res.status(201).json({ ok: true, paymentId: id, status: 'pending' });
 });
 
-router.post('/payments/:id/reconcile', async (req, res) => {
+router.post('/payments/:id/reconcile', requireRole('admin', 'billing'), async (req, res) => {
   const payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(req.params.id);
   if (!payment) return res.status(404).json({ error: 'Payment not found' });
   if (payment.method !== 'Bank transfer' || payment.status !== 'pending') {
     return res.status(409).json({ error: 'Only pending bank transfers can be reconciled' });
   }
   if (req.body.action === 'confirm') {
+    let pdata = {};
+    try { pdata = JSON.parse(payment.data_json || '{}'); } catch (e) {}
+    if (pdata.createdById && String(pdata.createdById) === String(req.user.id) &&
+        req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'second_person_required',
+        message: 'A different person must confirm this bank transfer.' });
+    }
+    await checkDayLock(req);
     return res.json(await settlePayment(Object.assign({}, payment, { role: req.user.role }), req.user.name));
   }
   if (req.body.action !== 'reject') return res.status(400).json({ error: 'Choose confirm or reject' });
@@ -418,6 +633,9 @@ router.patch('/claims/:id', async (req, res) => {
   if ((status === 'approved' || status === 'rejected') && claim.status !== 'submitted') {
     return res.status(409).json({ error: 'Only submitted claims can be approved or rejected' });
   }
+  if (req.user.role === 'receptionist') {
+    return res.status(403).json({ error: 'forbidden', message: 'Claims are approved by billing/admin.' });
+  }
   if (status === 'paid') {
     if (claim.status !== 'approved') return res.status(409).json({ error: 'Approve the claim before recording insurer payment' });
     let payment = await db.prepare(
@@ -434,6 +652,7 @@ router.patch('/claims/:id', async (req, res) => {
       payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(paymentId);
     }
     if (payment.status !== 'successful') {
+      await checkDayLock(req);
       try {
         await settlePayment(Object.assign({}, payment, { role: req.user.role }), req.user.name);
       } catch (error) {
@@ -447,8 +666,10 @@ router.patch('/claims/:id', async (req, res) => {
   data.status = status;
   data.updatedAt = now;
   data.resolutionNote = String(req.body.note || '').trim();
-  await db.prepare('UPDATE insurance_claims SET status = ?, updated_at = ?, data_json = ? WHERE id = ?')
-    .run(status, now, JSON.stringify(data), claim.id);
+  const cas = await db.prepare(
+    'UPDATE insurance_claims SET status = ?, updated_at = ?, data_json = ? WHERE id = ? AND status = ?')
+    .run(status, now, JSON.stringify(data), claim.id, claim.status);
+  if (!cas.changes) return res.status(409).json({ error: 'claim_changed_concurrently' });
   await writeAudit(req, `bill.insurance_claim_${status}`, {
     entity: 'insurance_claim', entityId: claim.id, patientId: claim.patient_id, visitId: claim.visit_id,
     note: data.resolutionNote

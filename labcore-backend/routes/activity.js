@@ -3,6 +3,7 @@
 // and what needs the receptionist's attention. Read-only; built from the audit log and live tables.
 const express = require('express');
 const db = require('../db');
+const { requestingDoctorName } = require('../utils/encounter-status');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -241,7 +242,7 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
    Only studies whose report has been verified are returned. */
 router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse'), async (req, res) => {
   const s = await db.prepare(
-    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant FROM imaging_studies s ' +
+    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data FROM imaging_studies s ' +
     'LEFT JOIN patients p ON p.id = s.patient_id LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(req.params.id);
   if (!s) return res.status(404).json({ error: 'not_found' });
@@ -250,7 +251,7 @@ router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse
   if (!r) return res.status(404).json({ error: 'no_report' });
   res.json({
     study: { id: s.id, patientId: s.patient_id, patientName: s.patient_name, visitId: s.visit_id, modality: s.modality, bodyPart: s.body_part,
-      studyDescription: s.study_description, status: s.status, dob: s.dob || null, sex: s.sex || null, consultant: s.consultant || null,
+      studyDescription: s.study_description, status: s.status, dob: s.dob || null, sex: s.sex || null, accessionNumber: s.accession_number || null, performedByName: s.performed_by_name, performedAt: s.performed_at, consultant: requestingDoctorName({ consultant: s.consultant, data_json: s.encounter_data }), requestingDoctor: requestingDoctorName({ consultant: s.consultant, data_json: s.encounter_data }),
       reportedByName: s.reported_by_name, reportedAt: s.reported_at, verifiedByName: s.verified_by_name, verifiedAt: s.verified_at, createdAt: s.created_at },
     report: { id: r.id, version: r.version, clinicalHistory: r.clinical_history, technique: r.technique, findings: r.findings, impression: r.impression,
       recommendation: r.recommendation, criticalFlag: !!r.critical_flag, writtenByName: r.written_by_name, writtenAt: r.written_at,

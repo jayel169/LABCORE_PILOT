@@ -4,9 +4,11 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
+const { rejectIfUnpaid } = require('../utils/payment');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { checkQcForOrder } = require('../utils/qc-gate');
 const { writeAudit } = require('../utils/audit');
+const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -25,6 +27,7 @@ function rowToEncounter(row) {
     service: row.service,
     department: row.department,
     consultant: row.consultant,
+    requestingDoctor: requestingDoctorName(row),
     chiefComplaint: row.chief_complaint,
     priority: row.priority,
     status: row.status,
@@ -89,6 +92,7 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
         typeof order.container !== 'string' || !order.container.trim())) {
     return res.status(400).json({ error: 'invalid_specimen_registration' });
   }
+  if (await rejectIfUnpaid(res, req.params.visitId, null, 'specimen')) return;
   const orderIds = orders.map(order => order.id);
   if (new Set(orderIds).size !== orderIds.length) {
     return res.status(400).json({ error: 'duplicate_order_id' });
@@ -202,6 +206,8 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
       .run(JSON.stringify(encounterData), req.params.visitId, rows[0].patient_id);
     await db.prepare('UPDATE patients SET data_json=?, updated_at=? WHERE id=?')
       .run(JSON.stringify(patientData), now, rows[0].patient_id);
+    // Specimen received = work started: Waiting -> In Progress.
+    await syncEncounterStatus(req.params.visitId, now);
     await db.exec('COMMIT');
   } catch (error) {
     await db.exec('ROLLBACK');
@@ -297,7 +303,13 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   }
 
   const savedOrder = row.data_json ? JSON.parse(row.data_json) : {};
-  const updated = Object.assign({}, savedOrder, order, {
+  // History/attribution fields are server-owned: a client cannot erase
+  // amendment history to make a validated result deletable.
+  const clientOrder = Object.assign({}, order);
+  ['amendments', 'previousValidation', 'amended', 'auditTrail', 'enteredById',
+   'submittedById', 'lastEditedById', 'validatedAt', 'validatedBy',
+   'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks'].forEach(f => delete clientOrder[f]);
+  const updated = Object.assign({}, savedOrder, clientOrder, {
     id: row.id,
     encounterId: row.encounter_id,
     patientId: row.patient_id,
@@ -326,6 +338,16 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
     if (!requestedStage || !RESULT_STAGES.has(requestedStage)) {
       return res.status(400).json({ error: 'invalid_result_status' });
     }
+    // Payment gate: results cannot be entered until reception has collected the bill.
+    // Only the FIRST entry is gated; once results exist, later saves and the
+    // validation step are never blocked by a bill change.
+    if (previousStage === 'Awaiting Results' &&
+        ['Draft', 'Preliminary', 'Awaiting Validation'].includes(requestedStage)) {
+      if (await rejectIfUnpaid(res, req.params.visitId, row.patient_id, 'result')) {
+        await db.prepare("DELETE FROM settings WHERE key = ?").run('lock:order:' + req.params.orderId).catch(function () {});
+        return;
+      }
+    }
     if (previousStage === 'Awaiting Validation') {
       if (requestedStage !== 'Validated' && requestedStage !== 'Rejected') {
         return res.status(409).json({
@@ -334,17 +356,29 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         });
       }
 
-      if (requestedStage === 'Validated' && row.entered_by && row.entered_by === req.user.name) {
-        let fourEyes = false;
-        try {
-          const fac = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
-          fourEyes = !!(fac && fac.value && JSON.parse(fac.value).fourEyes);
-        } catch (e) { fourEyes = false; }
-        if (fourEyes) {
-          return res.status(403).json({
-            error: 'four_eyes_required',
-            message: 'Four-eyes rule is on: a different person must validate results you entered.'
-          });
+      if (requestedStage === 'Validated') {
+        const data = row.data_json ? (function () { try { return JSON.parse(row.data_json); } catch (e) { return {}; } })() : {};
+        // Four-eyes compares the LAST editor/submitter, not only the
+        // original entrant (B editing A's work cannot validate it).
+        const editorIds = [data.enteredById, data.submittedById, data.lastEditedById]
+          .filter(Boolean).map(String);
+        const editorNames = [row.entered_by, data.enteredBy, data.submittedBy, data.lastEditedBy]
+          .filter(Boolean);
+        const samePerson = editorIds.length
+          ? editorIds.includes(String(req.user.id))
+          : editorNames.includes(req.user.name);
+        if (samePerson) {
+          let fourEyes = true; // v8 default ON, fail closed
+          try {
+            const fac = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+            if (fac && fac.value) fourEyes = JSON.parse(fac.value).fourEyes !== false;
+          } catch (e) { fourEyes = true; }
+          if (fourEyes) {
+            return res.status(403).json({
+              error: 'four_eyes_required',
+              message: 'Four-eyes rule is on: a different person must validate results you entered.'
+            });
+          }
         }
       }
       const event = requestedStage === 'Validated' ? 'Validated' : 'Rejected';
@@ -399,11 +433,15 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       updated.status = requestedStage;
       if (!savedOrder.enteredAt) updated.enteredAt = new Date().toISOString();
       if (!savedOrder.enteredBy) updated.enteredBy = req.user.name;
+      if (!savedOrder.enteredById) updated.enteredById = req.user.id;
       delete updated.submittedAt;
       delete updated.submittedBy;
+      updated.lastEditedById = req.user.id;
+      updated.lastEditedBy = req.user.name;
       if (requestedStage === 'Awaiting Validation') {
         updated.submittedAt = new Date().toISOString();
         updated.submittedBy = req.user.name;
+        updated.submittedById = req.user.id;
       }
       if (requestedStage === 'Preliminary' && previousStage === 'Validated') {
         if (!order.amendmentReason || !String(order.amendmentReason).trim()) {
@@ -411,7 +449,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         }
         const validatedAt = row.validated_at ? new Date(row.validated_at).getTime() : NaN;
         const elapsedMs = Date.now() - validatedAt;
-        const amendmentWindowMs = 10 * 60 * 1000;
+        const amendmentWindowMs = 72 * 60 * 60 * 1000;
         if (!Number.isFinite(validatedAt) || elapsedMs < 0 ||
             (elapsedMs > amendmentWindowMs && req.user.role !== 'admin')) {
           await db.prepare("DELETE FROM settings WHERE key = ?")
@@ -420,7 +458,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
             error: 'amendment_window_expired',
             elapsedMinutes: Number.isFinite(elapsedMs) ? Math.floor(elapsedMs / 60000) : null,
             validatedAt: row.validated_at,
-            message: 'The 10-minute amendment window has expired. Request admin approval to change this result.'
+            message: 'The 72-hour amendment window has expired. Request admin approval to change this result.'
           });
         }
         updated.validatedAt = null;
@@ -463,9 +501,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   const encounterData = encounter.data_json ? JSON.parse(encounter.data_json) : {};
   await db.exec('BEGIN IMMEDIATE');
   try {
-    await db.prepare(
+    const cas = await db.prepare(
       'UPDATE orders SET status=?, result_status=?, entered_at=?, entered_by=?, ' +
-      'validated_at=?, validated_by=?, requested_by_staff_id=?, data_json=? WHERE id=?'
+      'validated_at=?, validated_by=?, requested_by_staff_id=?, data_json=? ' +
+      "WHERE id=? AND COALESCE(result_status,'') = COALESCE(?,'') AND COALESCE(status,'') = COALESCE(?,'')"
     ).run(
       updated.status ?? row.status, updated.resultStatus ?? row.result_status,
       updated.enteredAt !== undefined ? updated.enteredAt : row.entered_at,
@@ -473,8 +512,11 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       updated.validatedAt !== undefined ? updated.validatedAt : row.validated_at,
       updated.validatedBy !== undefined ? updated.validatedBy : row.validated_by,
       updated.requestedByStaffId || row.requested_by_staff_id || null,
-      JSON.stringify(updated), row.id
+      JSON.stringify(updated), row.id, row.result_status, row.status
     );
+    if (!cas.changes) {
+      throw Object.assign(new Error('order_changed_concurrently'), { status: 409 });
+    }
     function syncOrderSnapshot(data) {
       let matched = false;
       (data.encounters || []).forEach(function (enc) {
@@ -532,6 +574,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
     await db.prepare('UPDATE patients SET data_json=?, updated_at=? WHERE id=?').run(
       JSON.stringify(patientData), new Date().toISOString(), row.patient_id
     );
+    // Lab completion: when every order/study on the visit is final the
+    // encounter closes (Completed) instead of staying Waiting/Pending;
+    // an amendment reopening a result moves it back to In Progress.
+    await syncEncounterStatus(req.params.visitId, new Date().toISOString());
     if (updated.type === 'Laboratory') {
       try {
         const { createCriticalAlert } = require('../utils/critical-alerts');
@@ -553,6 +599,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
     await db.exec('COMMIT');
   } catch (e) {
     await db.exec('ROLLBACK');
+    if (e.status === 409) return res.status(409).json({ error: e.message });
     console.error('[encounters] order update failed:', e);
     return res.status(500).json({ error: 'order_update_failed' });
   }
@@ -669,12 +716,13 @@ router.get('/', async (req, res) => {
   if (type)         { where.push('o.type = ?');          args.push(type); }
   if (resultStatus) { where.push('o.result_status = ?'); args.push(resultStatus); }
   if (status)       { where.push('o.status = ?');        args.push(status); }
-  if (from)         { where.push('e.created_at >= ?');   args.push(from); }
-  if (to)           { where.push('e.created_at <= ?');   args.push(to); }
+  if (from)         { where.push("COALESCE(o.ordered_at, e.created_at) >= ?"); args.push(from); }
+  if (to)           { where.push("COALESCE(o.ordered_at, e.created_at) <= ?"); args.push(to); }
 
   const sql =
     'SELECT o.*, e.visit_id AS enc_visit_id, e.patient_id AS enc_patient_id, ' +
-    '       e.date AS enc_date, e.service AS enc_service, e.consultant AS enc_consultant ' +
+    '       e.date AS enc_date, e.service AS enc_service, e.consultant AS enc_consultant, ' +
+    '       e.data_json AS enc_data ' +
     'FROM orders o ' +
     'JOIN encounters e ON e.visit_id = o.encounter_id ' +
     (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') +
@@ -688,11 +736,16 @@ router.get('/', async (req, res) => {
   const out = await Promise.all(rows.map(async function (r) {
     const o = rowToOrder(r);
     const p = await patientStmt.get(r.patient_id);
+    const requestingDoctor = requestingDoctorName({
+      consultant: r.enc_consultant, data_json: r.enc_data
+    });
     return Object.assign(o, {
       patientName: p ? p.full_name : '',
       encounterDate: r.enc_date,
       service: r.enc_service,
-      consultant: r.enc_consultant
+      // consultant kept for back-compat; both are the requesting doctor.
+      consultant: requestingDoctor,
+      requestingDoctor
     });
   }));
 
@@ -708,9 +761,10 @@ router.get('/:visitId/orders/:orderId/lock', requireAuth, async (req, res) => {
   try { res.json(JSON.parse(row.value)); } catch (e) { res.json(null); }
 });
 
-router.put('/:visitId/orders/:orderId/lock', requireAuth, async (req, res) => {
+router.put('/:visitId/orders/:orderId/lock', requireAuth, requireRole('admin', 'scientist'), async (req, res) => {
   const lock = {
     lockedBy: req.user.name,
+    lockedById: req.user.id,
     lockedAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
   };
@@ -721,134 +775,24 @@ router.put('/:visitId/orders/:orderId/lock', requireAuth, async (req, res) => {
   res.json(lock);
 });
 
-router.delete('/:visitId/orders/:orderId/lock', requireAuth, async (req, res) => {
+router.delete('/:visitId/orders/:orderId/lock', requireAuth, requireRole('admin', 'scientist'), async (req, res) => {
+  const row = await db.prepare('SELECT value FROM settings WHERE key = ?')
+    .get('lock:order:' + req.params.orderId);
+  if (row) {
+    let lock = null;
+    try { lock = JSON.parse(row.value); } catch (e) {}
+    const owner = lock && (lock.lockedById === req.user.id || lock.lockedBy === req.user.name);
+    if (!owner && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'lock_owned_by_another_user' });
+    }
+  }
   await db.prepare("DELETE FROM settings WHERE key = ?").run('lock:order:' + req.params.orderId);
   res.json({ ok: true });
 });
 /* =========================================================
-   PUT /:visitId/specimens
-   ---------------------------------------------------------
-   Called by Sample Registration when lab staff tick which
-   specimens have arrived. For each order supplied, updates
-   the order's specimen linkage and upserts the specimens row.
-   Admin/scientist/receptionist/nurse only.
-   ========================================================= */
-router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionist', 'nurse'), async (req, res) => {
-  const visitId = req.params.visitId;
-  const list = Array.isArray((req.body || {}).orders) ? req.body.orders : [];
-  if (!list.length) return res.status(400).json({ error: 'orders_required', message: 'Supply at least one order.' });
-
-  try {
-    const encounter = await db.prepare('SELECT * FROM encounters WHERE visit_id = ?').get(visitId);
-    if (!encounter) return res.status(404).json({ error: 'encounter_not_found' });
-
-    let updated = 0;
-    await db.exec('BEGIN IMMEDIATE');
-    try {
-      for (const item of list) {
-        if (!item || !item.id) continue;
-        const order = await db.prepare(
-          'SELECT * FROM orders WHERE id = ? AND encounter_id = ?'
-        ).get(item.id, visitId);
-        if (!order) continue;
-
-        // Never overwrite a specimen linkage on a finalized order.
-        const st = String(order.status || '').toLowerCase();
-        if (st === 'validated' || st === 'completed') continue;
-
-        const specimenId = item.specimenId || order.specimen_id;
-        if (!specimenId) continue;
-
-        await db.prepare(`
-          UPDATE orders
-          SET specimen_id = ?, status = ?, updated_at = ?
-          WHERE id = ?
-        `).run(
-          specimenId,
-          item.status || 'Specimen Received',
-          new Date().toISOString(),
-          order.id
-        );
-
-        // Upsert the specimen row — idempotent.
-        try {
-          await db.prepare(`
-            INSERT INTO specimens
-              (specimen_id, patient_id, patient_name, visit_id, tests, container,
-               specimen_type, priority, received_at, received_by, label_printed)
-            VALUES (?,?,?,?,?,?,?,?,?,?,0)
-            ON CONFLICT(specimen_id) DO UPDATE SET
-              patient_id = excluded.patient_id,
-              patient_name = excluded.patient_name,
-              visit_id = excluded.visit_id,
-              tests = excluded.tests,
-              container = excluded.container,
-              specimen_type = excluded.specimen_type,
-              priority = excluded.priority,
-              received_at = excluded.received_at,
-              received_by = excluded.received_by
-          `).run(
-            specimenId,
-            order.patient_id,
-            (await db.prepare('SELECT full_name FROM patients WHERE id = ?').get(order.patient_id) || {}).full_name || null,
-            visitId,
-            JSON.stringify([order.item || '']),
-            item.container || null,
-            item.specimenType || null,
-            item.priority || order.priority || 'Routine',
-            item.receivedAt || new Date().toISOString(),
-            req.user.name
-          );
-
-          // Add a specimen_events row only if this is a brand-new specimen.
-          const ev = await db.prepare(
-            "SELECT id FROM specimen_events WHERE specimen_id = ? AND status = 'received'"
-          ).get(specimenId);
-          if (!ev) {
-            await db.prepare(
-              'INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note) VALUES (?,?,?,?,?,?)'
-            ).run(
-              'SE-' + require('uuid').v4(),
-              specimenId, 'received',
-              item.receivedAt || new Date().toISOString(),
-              req.user.name,
-              'Specimen registered by Sample Registration'
-            );
-          }
-        } catch (specimenErr) {
-          // Non-fatal — the order update is the primary effect.
-          console.warn('[encounters] specimen upsert failed:', specimenErr.message);
-        }
-
-        await writeAudit(req, 'specimen.received', {
-          entity: 'order',
-          entityId: order.id,
-          patientId: order.patient_id,
-          visitId,
-          specimenId,
-          panel: order.item,
-          note: (item.specimenType || '') + ' · ' + (item.container || '')
-        });
-
-        updated++;
-      }
-      await db.exec('COMMIT');
-    } catch (error) {
-      await db.exec('ROLLBACK');
-      throw error;
-    }
-
-    res.json({ ok: true, count: list.length, updated });
-  } catch (error) {
-    console.error('[encounters] /specimens failed:', error);
-    res.status(500).json({ error: 'specimen_registration_failed', message: error.message });
-  }
-});
-
-/* =========================================================
    GET /admin/past-amendment-window
    ---------------------------------------------------------
-   Lists validated orders whose 10-minute amendment window
+   Lists validated orders whose 72-hour amendment window
    has expired.
    ========================================================= */
 router.get('/admin/past-amendment-window', requireRole('admin'), async (_req, res) => {
@@ -868,7 +812,7 @@ router.get('/admin/past-amendment-window', requireRole('admin'), async (_req, re
     `).all();
 
     const now = Date.now();
-    const cutoff = 10 * 60 * 1000;
+    const cutoff = 72 * 60 * 60 * 1000;
     const past = rows
       .map(r => {
         const elapsedMs = now - new Date(r.validated_at).getTime();
@@ -891,7 +835,7 @@ router.get('/admin/past-amendment-window', requireRole('admin'), async (_req, re
     })));
   } catch (error) {
     console.error('[encounters] past-amendment-window failed:', error);
-    res.status(500).json({ error: 'load_failed', message: error.message });
+    res.status(500).json({ error: 'load_failed' });
   }
 });
 module.exports = router;

@@ -1,21 +1,64 @@
 // middleware/money-policy.js
-// Financial visibility for the receptionist.
-// If an admin switches OFF Settings > Workflow > "Receptionist handles payments" (on by default):
-//   - billing, prices, analytics and similar money endpoints answer 403
-//   - amounts, bills and totals are removed from every other JSON response she receives
-// Runs for every /api request, reads the role from the signed token (no extra DB lookup per
-// request beyond a short-lived cache of the one setting).
+// Financial visibility, enforced on every /api response (v6 matrix):
+//
+//   admin        everything, including doctor commission.
+//   billing      income, billing, receipts, cash-up, analytics revenue —
+//                but NO commission data (endpoints 403, fields stripped).
+//   receptionist billing/receipts/income-list/cash-up while the admin
+//                setting "Receptionist handles payments" is ON (default);
+//                no income report, no analytics revenue, no commission.
+//                When the setting is OFF she is money-hidden (below).
+//   scientist / radiographer / radiologist / sonographer (clinical)
+//                and money-hidden receptionist: no amounts anywhere —
+//                billing/payments/totals are stripped from every JSON
+//                response (patients, encounters, ...), money endpoints
+//                answer 403, and only payment STATUS survives
+//                (paymentStatus: paid/partial/unpaid, ok/reason on the
+//                payment-status check) so clinical workflow still works.
+//   doctor / nurse / pharmacist: no income/commission/analytics/receipts
+//                endpoints; patient billing amounts unchanged from v5
+//                (consultation/pharmacy workflows display them).
+//
+// Runs for every /api request; role comes from the signed token.
 'use strict';
 
 const jwt = require('jsonwebtoken');
 const db = require('../db');
-const { JWT_SECRET } = require('./auth');
+const authModule = require('./auth');
+const { JWT_SECRET } = authModule;
+const extractToken = authModule.extractToken || (req => {
+  const header = req.headers.authorization || '';
+  return { token: header.startsWith('Bearer ') ? header.slice(7) : null };
+});
 
-const BLOCKED_PREFIXES = ['/billing', '/prices', '/analytics'];
+const CLINICAL_ROLES = ['scientist', 'radiographer', 'radiologist', 'sonographer'];
+
+// Endpoints a money-hidden user must never reach. Payment-status checks
+// are exempt (status-only after stripping) so work-blocking still works.
+const STATUS_ONLY_PATHS = [
+  /^\/billing\/visits\/payment-status$/,
+  /^\/billing\/visits\/[^/]+\/payment-status$/
+];
+const MONEY_HIDDEN_BLOCKED = ['/billing', '/analytics', '/income', '/commission', '/receipts', '/activity/money', '/management', '/refunds', '/golive'];
+const COMMISSION_BLOCKED_ROLES = ['billing', 'receptionist', 'scientist', 'radiographer',
+  'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
+const INCOME_BLOCKED_ROLES = ['receptionist', 'scientist', 'radiographer',
+  'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
+
 const MONEY_KEYS = new Set([
-  'billing', 'payments', 'payment', 'amount', 'amountPaid', 'amountDue', 'balance', 'price', 'unitPrice',
-  'sellingPrice', 'costPrice', 'cost', 'totalBilled', 'grandTotal', 'subtotal', 'charge', 'charges',
-  'needsPricing', 'fee', 'fees', 'discount', 'receipt', 'receipts', 'invoice', 'claims'
+  'billing', 'payments', 'payment', 'amount', 'amountPaid', 'amountDue', 'balance', 'billed', 'paid',
+  'price', 'unitPrice', 'sellingPrice', 'costPrice', 'cost', 'totalBilled', 'grandTotal', 'subtotal',
+  'charge', 'charges', 'needsPricing', 'fee', 'fees', 'discount', 'receipt', 'receipts', 'invoice', 'claims',
+  'totalAmount', 'totalPaid', 'paidAmount', 'amount_paid', 'balanceRemaining', 'totalCharged',
+  'previousPaid', 'overpayment', 'billingAdjustments', 'collected', 'revenue', 'outstanding',
+  'commission', 'commissionDue', 'commissionAccrued', 'accrued', 'accruedInPeriod', 'due', 'overpaid',
+  'payout', 'payouts', 'effectiveRate', 'totalBrought', 'grandCollected', 'grandBilled',
+  'total', 'netCollected', 'grossCollected', 'unitCost', 'commissionLiability', 'expected',
+  'counted', 'discrepancies', 'refunded', 'refunds', 'creditNote', 'liability'
+]);
+const COMMISSION_KEYS = new Set([
+  'commission', 'commissionDue', 'commissionAccrued', 'accrued', 'accruedInPeriod', 'due', 'overpaid',
+  'payout', 'payouts', 'effectiveRate', 'rates', 'byService'
 ]);
 
 let cache = { at: 0, value: true };
@@ -32,35 +75,77 @@ async function receptionSeesMoney() {
 }
 function resetCache() { cache = { at: 0, value: false }; }
 
-function strip(value, depth) {
+function strip(value, keys, depth) {
   if (depth > 12 || value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(v => strip(v, depth + 1));
+  if (Array.isArray(value)) return value.map(v => strip(v, keys, depth + 1));
   const out = {};
   for (const k of Object.keys(value)) {
-    if (MONEY_KEYS.has(k)) continue;
-    out[k] = strip(value[k], depth + 1);
+    if (keys.has(k)) continue;
+    out[k] = strip(value[k], keys, depth + 1);
   }
   return out;
 }
 
+function blocked(path, prefixes) {
+  return prefixes.some(p => path === p || path.startsWith(p + '/'));
+}
+
 async function moneyPolicy(req, res, next) {
+  let knownRole = null;
   try {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    const { token } = extractToken(req);
     if (!token) return next();
     let payload;
-    try { payload = jwt.verify(token, JWT_SECRET); } catch (e) { return next(); }
-    if (!payload || payload.role !== 'receptionist') return next();
-    if (await receptionSeesMoney()) return next();
+    try { payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }); } catch (e) { return next(); }
+    // Role from the database, not the token: a demoted account must lose
+    // money visibility immediately, not at token expiry.
+    let role = payload && payload.role;
+    knownRole = role;
+    try {
+      const staff = await db.prepare('SELECT role, status FROM staff WHERE id = ?').get(payload.sub);
+      if (staff && staff.status === 'active') { role = staff.role; knownRole = role; }
+    } catch (e) { /* fall back to token role */ }
+    if (!role || role === 'admin') return next();
 
     const path = req.path || '';
-    if (BLOCKED_PREFIXES.some(p => path === p || path.startsWith(p + '/'))) {
-      return res.status(403).json({ error: 'financial_access_restricted', message: 'Billing and amounts are not available to your role.' });
+    const moneyHidden = CLINICAL_ROLES.includes(role) ||
+      (role === 'receptionist' && !(await receptionSeesMoney()));
+
+    if (blocked(path, ['/commission']) && COMMISSION_BLOCKED_ROLES.includes(role)) {
+      return res.status(403).json({ error: 'financial_access_restricted', message: 'Doctor commission is available to administrators only.' });
     }
-    const json = res.json.bind(res);
-    res.json = body => json(strip(body, 0));
-  } catch (e) { /* never block a request because of this filter */ }
+    if (blocked(path, ['/income']) && INCOME_BLOCKED_ROLES.includes(role)) {
+      return res.status(403).json({ error: 'financial_access_restricted', message: 'Income reports are not available to your role.' });
+    }
+
+    if (moneyHidden) {
+      const statusOnly = STATUS_ONLY_PATHS.some(re => re.test(path));
+      const prefixes = role === 'receptionist'
+        ? MONEY_HIDDEN_BLOCKED.concat(['/prices', '/whatsapp', '/pharmacy'])
+        : MONEY_HIDDEN_BLOCKED;
+      if (!statusOnly && blocked(path, prefixes)) {
+        return res.status(403).json({ error: 'financial_access_restricted', message: 'Billing and amounts are not available to your role.' });
+      }
+      const json = res.json.bind(res);
+      res.json = body => json(strip(body, MONEY_KEYS, 0));
+      return next();
+    }
+
+    // Billing / money-visible receptionist / others: strip commission
+    // fields from any payload that happens to carry them (defence in
+    // depth; commission endpoints themselves are admin-only above).
+    if (role !== 'admin') {
+      const json = res.json.bind(res);
+      res.json = body => json(strip(body, COMMISSION_KEYS, 0));
+    }
+  } catch (e) {
+    // Fail closed for money-hidden roles on money surfaces.
+    if (knownRole && CLINICAL_ROLES.includes(knownRole) &&
+        blocked(req.path || '', MONEY_HIDDEN_BLOCKED)) {
+      return res.status(403).json({ error: 'financial_access_restricted' });
+    }
+  }
   next();
 }
 
-module.exports = { moneyPolicy, resetCache, receptionSeesMoney };
+module.exports = { moneyPolicy, resetCache, receptionSeesMoney, CLINICAL_ROLES };

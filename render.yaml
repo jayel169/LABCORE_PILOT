@@ -24,6 +24,18 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 12h
+      - key: BACKUP_ENCRYPTION_KEY
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: AUDIT_HMAC_KEY
+        generateValue: true
+      - key: REQUIRE_ADMIN_MFA
+        value: "true"
+      # Render terminates TLS in front of the app; trust its proxy hop
+      # so rate limits see real client IPs.
+      - key: TRUST_PROXY
+        value: "1"
       - key: PUBLIC_APP_URL
         sync: false
       # No remote backup on the free tier. Set to "false" once BACKUP_S3_BUCKET + AWS_REGION are configured.

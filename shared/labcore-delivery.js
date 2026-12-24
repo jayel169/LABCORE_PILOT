@@ -46,10 +46,10 @@
   }
 
   function newPin() {
-    // 6 digits, cryptographically reasonable (not Math.random for real prod)
+    // 8 digits, matching the backend delivery PIN (routes/deliveries.js makePin)
     var buf = new Uint32Array(1);
     try { crypto.getRandomValues(buf); } catch (e) { buf[0] = Math.random() * 1e9; }
-    return String(buf[0] % 1000000).padStart(6, '0');
+    return String(buf[0] % 100000000).padStart(8, '0');
   }
 
   function currentUser() {
@@ -134,7 +134,7 @@
       var localHostWarning = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname)
         ? '\n\nThis app is using localhost. A phone cannot open that address; use a network-reachable LabCore URL before sharing the QR.'
         : '';
-      window.alert('Secure report QR created. Relay this 6-digit PIN separately to the recipient: ' + delivery.pin +
+      window.alert('Secure report QR created. Relay this 8-digit PIN separately to the recipient: ' + delivery.pin +
         '\n\nThe QR link allows repeat access for 7 days and can be revoked in Delivery History.' + localHostWarning);
       return await window.lcPrintOpen('standard', Object.assign({}, context, {
         reportUrl: window.lcDeliveryViewerURL(delivery.id),
@@ -270,7 +270,7 @@
     return 'LabCore: A laboratory report is ready.\n' +
            'View securely (expires in ' + ttlHours + 'h):\n' +
            url + '\n' +
-           'You will be asked for a 6-digit PIN, sent separately by the lab.';
+           'You will be asked for an 8-digit PIN, sent separately by the lab.';
   };
 
   /* =========================================================
@@ -308,7 +308,7 @@
   window.lcSendTelegramDelivery = function (delivery) {
     var url = 'https://t.me/share/url' +
       '?url=' + encodeURIComponent(window.lcDeliveryViewerURL(delivery.id)) +
-      '&text=' + encodeURIComponent('LabCore: A laboratory report is ready. You will be asked for a 6-digit PIN, sent separately by the lab.');
+      '&text=' + encodeURIComponent('LabCore: A laboratory report is ready. You will be asked for an 8-digit PIN, sent separately by the lab.');
     return !!window.open(url, '_blank');
   };
 

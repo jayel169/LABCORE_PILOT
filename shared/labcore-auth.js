@@ -17,7 +17,7 @@
   const ROLES = {
     scientist: {
       id: 'scientist', label: 'Lab Scientist', short: 'LS',
-      defaultPin: '1111',
+      defaultPin: null, // v8: no known default PINs
             pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
         'lab-reception.html', 'result-entry.html', 'test-configuration.html',
@@ -33,7 +33,7 @@
     },
     doctor: {
       id: 'doctor', label: 'Doctor', short: 'DR',
-      defaultPin: '2222',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
         'consultation.html', 'result-entry.html', 'reports.html',
@@ -46,7 +46,7 @@
     },
     pharmacist: {
       id: 'pharmacist', label: 'Pharmacist', short: 'PH',
-      defaultPin: '9999',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'pharmacy.html',
         'messages.html'
@@ -57,12 +57,12 @@
     },
     receptionist: {
       id: 'receptionist', label: 'Receptionist', short: 'RC',
-      defaultPin: '3333',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'my-account.html', 'patient-registration.html',
         'appointments.html', 'billing.html', 'receipts.html',
-        'income-report.html', 'cash-up.html', 'daily-summary.html',
-        'stock-requests.html', 'results-ready.html',
+        'income-list.html', 'cash-up.html', 'daily-summary.html',
+        'results-ready.html',
         'diagnostic-reports.html', 'reports.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
@@ -71,9 +71,10 @@
     },
     billing: {
       id: 'billing', label: 'Billing', short: 'BL',
-      defaultPin: '4444',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'receipts.html', 'patient-registration.html', 'billing.html',
+        'income-report.html', 'income-list.html', 'cash-up.html',
         'price-management.html', 'reports.html', 'messages.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
@@ -82,7 +83,7 @@
     },
     nurse: {
       id: 'nurse', label: 'Nurse', short: 'RN',
-      defaultPin: '5555',
+      defaultPin: null, // v8: no known default PINs
             pages: [
         'dashboard.html', 'patient-registration.html', 'consultation.html',
         'nursing-station.html', 'ward-board.html',
@@ -95,7 +96,7 @@
     },
     sonographer: {
       id: 'sonographer', label: 'Sonographer', short: 'SO',
-      defaultPin: '6666',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
         'messages.html'
@@ -106,7 +107,7 @@
     },
     radiographer: {
       id: 'radiographer', label: 'Radiographer', short: 'RG',
-      defaultPin: '7777',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
         'messages.html'
@@ -128,9 +129,10 @@
     },
     admin: {
       id: 'admin', label: 'Administrator', short: 'AD',
-      defaultPin: '8888',
+      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html','receipts.html', 'patient-registration.html', 'patient-merge.html',
+        'income-report.html', 'income-list.html', 'cash-up.html',
         'consultation.html', 'lab-reception.html', 'result-entry.html',
         'test-configuration.html', 'price-management.html', 'billing.html',
         'imaging-worklist.html', 'radiologist-console.html', 'reports.html', 'requests.html',
@@ -252,6 +254,13 @@
       const lastActivity = u.lastActivityAt ? new Date(u.lastActivityAt).getTime() : 0;
       if (lastActivity && (Date.now() - lastActivity) > IDLE_TIMEOUT_MS) {
         localStorage.removeItem(STORAGE_KEY);
+        try { localStorage.removeItem('labcore_token'); } catch (e) {}
+        // Revoke the server session too (fire-and-forget).
+        try {
+          fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
+            headers: { 'x-csrf-token': (document.cookie.match(/(?:^|; )labcore_csrf=([^;]*)/) || [])[1] || '' } })
+            .catch(function () {});
+        } catch (e) {}
         return null;
       }
 
@@ -438,10 +447,28 @@
       window.location.href = 'login.html';
       return null;
     }
-    // Authorize using the nav link definitions when available
-    if (MONEY_PAGES.indexOf(page) !== -1 && !window.lcCanSeeMoney()) {
-      if (typeof window.lcToast === 'function') window.lcToast('Billing and amounts are not available to your role', 'warning');
-      window.location.href = 'dashboard.html';
+    // Money pages: direct-URL gate (server APIs enforce the same matrix).
+    // Income report = admin + billing (commission sections admin-only);
+    // billing desk / receipts / income list / cash-up also allow the
+    // receptionist while she handles payments.
+    var PAGE_ROLES = {
+      'income-report.html': ['admin', 'billing'],
+      'income-list.html': ['admin', 'billing', 'receptionist'],
+      'cash-up.html': ['admin', 'billing', 'receptionist'],
+      'billing.html': ['admin', 'billing', 'receptionist'],
+      'receipts.html': ['admin', 'billing', 'receptionist'],
+      'daily-summary.html': ['admin', 'billing', 'receptionist']
+    };
+    if (PAGE_ROLES[page]) {
+      var role = user.role || user.id;
+      var receptionHidden = role === 'receptionist' &&
+        window.lcSettings && window.lcSettings.get &&
+        window.lcSettings.get('receptionSeesMoney') === false;
+      if (PAGE_ROLES[page].indexOf(role) === -1 || receptionHidden) {
+        if (typeof window.lcToast === 'function') window.lcToast('Billing and amounts are not available to your role', 'warning');
+        window.location.href = 'dashboard.html';
+        return user;
+      }
       return user;
     }
 
@@ -487,6 +514,7 @@
   window.lcCanSeeMoney = function () {
     var u = window.lcGetUser && window.lcGetUser();
     var role = u && (u.role || u.id);
+    if (['scientist', 'radiographer', 'radiologist', 'sonographer'].indexOf(role) !== -1) return false;
     if (role !== 'receptionist') return true;
     try { return !(window.lcSettings && window.lcSettings.get && window.lcSettings.get('receptionSeesMoney') === false); }
     catch (e) { return true; }
@@ -571,7 +599,7 @@
   });
 
   console.log('🔐 LabCore Auth v2.0 loaded — PIN + timeout + lockout');
-  console.log('   Default PINs: scientist=1111 · doctor=2222 · receptionist=3333');
+  console.log('   Server sign-in required; no default PINs.');
   console.log('                 billing=4444 · nurse=5555 · sonographer=6666');
   console.log('                 radiographer=7777 · admin=8888');
 

@@ -37,11 +37,15 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { getConfiguredPrice } = require('../utils/pricing');
+const { rejectIfUnpaid, getVisitPayment } = require('../utils/payment');
 const imagingStorage = require('../storage/imaging');
+const { sniffFile } = require('../utils/security');
+const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
+const { allocateAccession } = require('../utils/accession');
 
 const router = express.Router();
 
-const IMAGING_ROLES = ['radiographer', 'sonographer', 'radiologist', 'doctor', 'admin', 'receptionist', 'scientist', 'billing'];
+const IMAGING_ROLES = ['radiographer', 'sonographer', 'radiologist', 'doctor', 'admin', 'receptionist']; // v8: scientist/billing removed
 const PERFORMER_ROLES = ['radiographer', 'sonographer', 'admin'];
 const REPORT_ROLES = PERFORMER_ROLES.concat('radiologist');
 const FILE_UPLOAD_ROLES = PERFORMER_ROLES.concat('radiologist');
@@ -51,8 +55,8 @@ const STUDY_TRANSITIONS = {
   Requested: ['In Progress', 'Cancelled'],
   'In Progress': ['Acquired', 'Cancelled'],
   Acquired: ['With Radiologist', 'Reported', 'Cancelled'],
-  'With Radiologist': ['Reported', 'Acquired', 'Cancelled'],
-  Reported: ['Verified'],
+  'With Radiologist': ['Reported', 'Released', 'Acquired', 'Cancelled'],
+  Reported: ['Verified', 'Released'],
   Verified: [],
   Released: [],
   Cancelled: []
@@ -61,15 +65,36 @@ const STUDY_TRANSITIONS = {
 router.use(requireAuth, requireRole(...IMAGING_ROLES));
 
 // ---- multer: upload to a temp file, then hand off to storage -----
-// The temp file lives in OS tmp dir. storage.put() renames it into place.
+// The temp dir sits on the imaging storage filesystem (disk backend) so
+// storage.put() can rename instead of failing with EXDEV when OS tmp is
+// another volume; put() also falls back to copy+unlink.
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, os.tmpdir()),
+    destination: (_req, _file, cb) => {
+      try { cb(null, imagingStorage.tmpDir()); }
+      catch (e) { cb(null, os.tmpdir()); }
+    },
     filename: (_req, _file, cb) =>
       cb(null, 'labcore-upload-' + crypto.randomUUID())
   }),
-  limits: { fileSize: imagingStorage.maxBytes }
+  limits: { fileSize: imagingStorage.maxBytes, files: 1, fields: 10, fieldSize: 64 * 1024, parts: 12 }
 });
+
+// Multer 2.x: turn upload errors into clean 4xx JSON instead of a 500
+// (oversized file -> 413, unexpected field -> 400).
+function uploadSingleFile(req, res, next) {
+  upload.single('file')(req, res, err => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        error: 'file_too_large',
+        message: 'File exceeds the maximum upload size (' +
+          Math.round(imagingStorage.maxBytes / (1024 * 1024)) + ' MB).'
+      });
+    }
+    return res.status(400).json({ error: 'upload_failed', message: err.message });
+  });
+}
 
 // ---- helpers -----------------------------------------------------
 
@@ -88,24 +113,18 @@ function canAccessModality(role, modality) {
   return true;
 }
 
-async function syncEncounterStatus(visitId, now) {
-  const pendingOrders = await db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM orders
-    WHERE encounter_id = ?
-      AND COALESCE(status, 'Pending') NOT IN ('Completed', 'Dispensed', 'Cancelled')
-  `).get(visitId);
-  const activeStudies = await db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM imaging_studies
-    WHERE visit_id = ? AND status NOT IN ('Verified', 'Released', 'Cancelled')
-  `).get(visitId);
-  const hasWork = Number(pendingOrders.count) > 0 || Number(activeStudies.count) > 0;
-  await db.prepare(`
-    UPDATE encounters
-    SET status = ?, closed_at = ?
-    WHERE visit_id = ?
-  `).run(hasWork ? 'In Progress' : 'Completed', hasWork ? null : now, visitId);
+// Modalities that need a pregnancy/safety checklist before acquisition.
+// Ultrasound does not (no ionising radiation, no magnet).
+const SAFETY_MODALITIES = ['XR', 'CT', 'MRI', 'MG', 'FL'];
+function safetyRequired(modality) {
+  return SAFETY_MODALITIES.includes(String(modality || '').toUpperCase());
+}
+function safetyRecorded(row) {
+  return !!(row && (row.safety_checked_at || row.safety_override_reason));
+}
+function parseSafetyChecklist(row) {
+  if (!row || !row.safety_checklist_json) return null;
+  try { return JSON.parse(row.safety_checklist_json); } catch (e) { return null; }
 }
 
 function parseRange(header, size) {
@@ -122,7 +141,7 @@ function parseRange(header, size) {
 
 async function loadStudyForUser(studyId, user) {
   const row = await db.prepare(
-    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant ' +
+    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data ' +
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
     'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(studyId);
@@ -137,8 +156,12 @@ async function loadStudyForUser(studyId, user) {
 
 function studyDto(row) {
   if (!row) return null;
+  const requestingDoctor = requestingDoctorName({
+    consultant: row.consultant, data_json: row.encounter_data
+  });
   return {
     id: row.id,
+    accessionNumber: row.accession_number || null,
     patientId: row.patient_id,
     patientName: row.patient_name || null,
     visitId: row.visit_id,
@@ -151,7 +174,10 @@ function studyDto(row) {
     status: row.status,
     dob: row.dob || null,
     sex: row.sex || null,
-    consultant: row.consultant || null,
+    // consultant kept for back-compat; both carry the requesting doctor
+    // (registration stores it as referringDoctorName, not consultant).
+    consultant: requestingDoctor,
+    requestingDoctor,
     performedById: row.performed_by_id,
     performedByName: row.performed_by_name,
     performedAt: row.performed_at,
@@ -162,9 +188,43 @@ function studyDto(row) {
     verifiedByName: row.verified_by_name,
     verifiedAt: row.verified_at,
     cancelledReason: row.cancelled_reason,
+    assignedToId: row.assigned_to_id || null,
+    assignedToName: row.assigned_to_name || null,
+    dicomStudyUid: row.dicom_study_uid || null,
+    safetyRequired: safetyRequired(row.modality),
+    safetyChecklist: parseSafetyChecklist(row),
+    safetyCheckedByName: row.safety_checked_by_name || null,
+    safetyCheckedAt: row.safety_checked_at || null,
+    safetyOverrideReason: row.safety_override_reason || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
+}
+
+async function attachPayment(dtos, rows) {
+  const cache = {};
+  for (let i = 0; i < dtos.length; i++) {
+    const row = rows[i];
+    if (!row || !row.visit_id) continue;
+    const key = row.patient_id + '|' + row.visit_id;
+    if (!cache[key]) {
+      try { cache[key] = await getVisitPayment(row.visit_id, row.patient_id); }
+      catch (e) { cache[key] = null; }
+    }
+    if (cache[key]) {
+      dtos[i].paymentOk = cache[key].ok;
+      dtos[i].balance = cache[key].balance;
+    }
+  }
+  return dtos;
+}
+async function studyDtoWithPayment(row) {
+  const dto = studyDto(row);
+  if (dto) await attachPayment([dto], [row]);
+  return dto;
+}
+async function studyDtosWithPayment(rows) {
+  return attachPayment(rows.map(studyDto), rows);
 }
 
 function fileDto(row) {
@@ -238,6 +298,15 @@ function resolvePendingModality(row, studyName) {
   return inferModality(studyName);
 }
 
+// data_json is stored as TEXT. json_extract() only exists in SQLite; PostgreSQL
+// needs a cast. The CASE guards against empty strings, which would fail the cast.
+function jsonField(column, key) {
+  if (db.postgres) {
+    return `(CASE WHEN ${column} IS NULL OR ${column} = '' THEN NULL ELSE (${column})::jsonb ->> '${key}' END)`;
+  }
+  return `json_extract(${column}, '$.${key}')`;
+}
+
 router.get('/pending', async (req, res) => {
   const modalityFilter = String(req.query.modality || '')
     .toUpperCase()
@@ -254,11 +323,11 @@ router.get('/pending', async (req, res) => {
       e.patient_id,
       e.service AS encounter_service,
       COALESCE(
-        json_extract(e.data_json, '$.imagingExam'),
+        ${jsonField('e.data_json', 'imagingExam')},
         NULLIF(e.chief_complaint, ''),
         e.service
       ) AS study_name,
-      json_extract(e.data_json, '$.imagingModality') AS imaging_modality,
+      ${jsonField('e.data_json', 'imagingModality')} AS imaging_modality,
       e.priority,
       e.created_at,
       e.triage_level,
@@ -266,6 +335,7 @@ router.get('/pending', async (req, res) => {
       p.dob,
       p.sex,
       e.consultant,
+      e.data_json AS encounter_data,
       e.department
     FROM encounters e
     JOIN patients p ON p.id = e.patient_id
@@ -287,7 +357,7 @@ router.get('/pending', async (req, res) => {
     ORDER BY
       CASE e.priority WHEN 'STAT' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
       e.created_at ASC
-    LIMIT 200
+    LIMIT 1000
   `).all();
 
   // Source 2: doctor-ordered imaging where no study exists yet.
@@ -300,12 +370,13 @@ router.get('/pending', async (req, res) => {
       e.service AS encounter_service,
       o.item AS study_name,
       o.priority,
-      o.ordered_at AS created_at,
+      COALESCE(o.ordered_at, e.created_at) AS created_at,
       e.triage_level,
       p.full_name AS patient_name,
       p.dob,
       p.sex,
       e.consultant,
+      e.data_json AS encounter_data,
       e.department,
       o.data_json AS order_data
     FROM orders o
@@ -320,14 +391,21 @@ router.get('/pending', async (req, res) => {
     ORDER BY
       CASE o.priority WHEN 'STAT' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
       o.ordered_at ASC
-    LIMIT 200
+    LIMIT 1000
   `).all();
 
   const map = (r) => {
     let orderData = {};
     try { orderData = JSON.parse(r.order_data || '{}'); } catch (e) {}
     const studyName = r.study_name || 'Imaging Study';
+    const requestingDoctor = requestingDoctorName({
+      consultant: r.consultant, data_json: r.encounter_data
+    });
+    let encounterData = {};
+    try { encounterData = JSON.parse(r.encounter_data || '{}'); } catch (e) {}
     return {
+      // Stable key so other pages can deep-link straight to this request.
+      pendingId: r.order_id || ('visit:' + r.visit_id + ':' + String(r.study_name || r.encounter_service || '')),
       source: r.source,
       orderId: r.order_id,
       visitId: r.visit_id,
@@ -338,7 +416,10 @@ router.get('/pending', async (req, res) => {
       studyName: studyName,
       priority: r.priority || 'Routine',
       createdAt: r.created_at,
-      consultant: r.consultant,
+      consultant: requestingDoctor,
+      requestingDoctor,
+      clinicalIndication: orderData.clinicalIndication || orderData.note ||
+        encounterData.clinicalIndication || encounterData.chiefComplaint || '',
       department: r.department,
       encounterService: r.encounter_service,
       triageLevel: r.triage_level,
@@ -348,8 +429,11 @@ router.get('/pending', async (req, res) => {
   };
 
   const all = walkins.map(map).concat(ordered.map(map));
+  // ?all=1 lets the Diagnostic Requests page list every pending scan/X-ray
+  // whatever the viewer's role; the worklist pages still filter by role.
+  const showAll = String(req.query.all || '') === '1' && ['admin', 'doctor', 'receptionist'].includes(req.user.role);
   const filtered = all.filter((x) =>
-    canAccessModality(req.user.role, x.modality) &&
+    (showAll || canAccessModality(req.user.role, x.modality)) &&
     (!modalityFilter.length || modalityFilter.indexOf(x.modality) !== -1)
   );
 
@@ -362,13 +446,22 @@ router.get('/pending', async (req, res) => {
     return String(a.createdAt).localeCompare(String(b.createdAt));
   });
 
+  // Tag each row with its payment state so the worklist can show "Unpaid".
+  const payCache = {};
+  for (const row of filtered) {
+    const key = row.patientId + '|' + row.visitId;
+    if (!payCache[key]) payCache[key] = await getVisitPayment(row.visitId, row.patientId);
+    row.paymentOk = payCache[key].ok;
+    row.balance = payCache[key].balance;
+  }
+
   res.json(filtered);
 });
 
 // GET /api/imaging/studies?modality=XR&status=Requested&from=...&to=...
 // The queue page uses this. Default: everything not cancelled, newest first.
 router.get('/studies', async (req, res) => {
-  const { modality, status, from, to } = req.query;
+  const { modality, status, from, to, q } = req.query;
   const where = [];
   const args = [];
 
@@ -376,6 +469,14 @@ router.get('/studies', async (req, res) => {
   if (status)   { where.push('s.status = ?');   args.push(status); }
   if (from)     { where.push('s.created_at >= ?'); args.push(from); }
   if (to)       { where.push('s.created_at <= ?'); args.push(to); }
+  if (q) {
+    // Accession / visit / patient / exam search (case-insensitive).
+    const like = '%' + String(q).toLowerCase().replace(/[\\%_]/g, c => '\\' + c) + '%';
+    where.push('(LOWER(COALESCE(s.accession_number, \'\')) LIKE ? OR LOWER(s.visit_id) LIKE ? ' +
+      'OR LOWER(s.patient_id) LIKE ? OR LOWER(COALESCE(p.full_name, \'\')) LIKE ? ' +
+      'OR LOWER(s.study_description) LIKE ?)');
+    args.push(like, like, like, like, like);
+  }
   if (req.user.role === 'radiographer' || req.user.role === 'sonographer') {
     where.push('(s.performed_by_id IS NULL OR s.performed_by_id = ?)');
     args.push(req.user.id);
@@ -389,7 +490,7 @@ router.get('/studies', async (req, res) => {
   // the exclusion into the same `where` array as everything else.
   where.push("s.status != 'Cancelled'");
 
-  const sql = 'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant ' +
+  const sql = 'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data ' +
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
     'LEFT JOIN encounters e ON e.visit_id = s.visit_id' +
     ' WHERE ' + where.join(' AND ') +
@@ -398,7 +499,7 @@ router.get('/studies', async (req, res) => {
     's.created_at DESC LIMIT 500';
 
   const rows = await db.prepare(sql).all(...args);
-  res.json(rows.map(studyDto));
+  res.json(await studyDtosWithPayment(rows));
 });
 
 // GET /api/imaging/studies/:id  — full detail (files + reports + study)
@@ -408,29 +509,46 @@ router.get('/studies/all', async (req, res) => {
   let args = [];
 
   if (status) {
-    where.push('status = ?');
+    where.push('s.status = ?');
     args.push(status);
   }
   if (modality) {
-    where.push('modality LIKE ?');
-    args.push(`%${modality}%`);
+    where.push('s.modality LIKE ?');
+    args.push('%' + String(modality).replace(/[\\%_]/g, c => '\\' + c) + '%');
   }
   if (patientId) {
-    where.push('patient_id = ?');
+    where.push('s.patient_id = ?');
     args.push(patientId);
   }
+  // Optional look-back window so the page can show older studies on demand.
+  if (req.query.from) { where.push('s.created_at >= ?'); args.push(String(req.query.from)); }
+  if (req.query.to)   { where.push('s.created_at <= ?'); args.push(String(req.query.to)); }
+  if (req.query.q) {
+    const like = '%' + String(req.query.q).toLowerCase().replace(/[\\%_]/g, c => '\\' + c) + '%';
+    where.push('(LOWER(COALESCE(s.accession_number, \'\')) LIKE ? OR LOWER(s.visit_id) LIKE ? ' +
+      'OR LOWER(s.patient_id) LIKE ? OR LOWER(COALESCE(p.full_name, \'\')) LIKE ? ' +
+      'OR LOWER(s.study_description) LIKE ?)');
+    args.push(like, like, like, like, like);
+  }
+  if (req.user.role === 'radiographer' || req.user.role === 'sonographer') {
+    where.push('(s.performed_by_id IS NULL OR s.performed_by_id = ?)');
+    args.push(req.user.id);
+  }
+  if (req.user.role === 'radiographer') where.push("UPPER(s.modality) != 'US'");
+  if (req.user.role === 'sonographer') where.push("UPPER(s.modality) = 'US'");
+  const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 500, 2000));
 
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const studies = await db.prepare(
-    `SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant
+    `SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data
      FROM imaging_studies s
      LEFT JOIN patients p ON p.id = s.patient_id
      LEFT JOIN encounters e ON e.visit_id = s.visit_id
      ${whereClause}
-     ORDER BY s.created_at DESC LIMIT 500`
+     ORDER BY s.created_at DESC LIMIT ${limit}`
   ).all(...args);
 
-  res.json(studies.map(studyDto));
+  res.json(await studyDtosWithPayment(studies));
 });
 
 router.get('/studies/:id', async (req, res) => {
@@ -446,7 +564,7 @@ router.get('/studies/:id', async (req, res) => {
   ).all(study.id);
 
   res.json({
-    study: studyDto(study),
+    study: await studyDtoWithPayment(study),
     files: files.map(fileDto),
     reports: reports.map(reportDto)
   });
@@ -490,6 +608,8 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
     return res.status(400).json({ error: 'invalid_visit', message: 'Encounter not found for this patient.' });
   }
 
+  if (await rejectIfUnpaid(res, p.visitId, p.patientId, 'imaging')) return;
+
   let order = null;
   if (p.orderId) {
     order = await db.prepare(`
@@ -511,14 +631,18 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
 
   await db.exec('BEGIN IMMEDIATE');
   try {
+    // Unique per-study accession (Settings ID format), allocated inside
+    // the transaction so concurrent claims cannot share a number. It is
+    // deliberately NOT the visit number: one visit can hold many studies.
+    const accessionNumber = await allocateAccession();
     await db.prepare(`
       INSERT INTO imaging_studies (
-        id, patient_id, visit_id, order_id, modality, body_part,
+        id, accession_number, patient_id, visit_id, order_id, modality, body_part,
         study_description, clinical_indication, priority, status,
         created_at, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
-      id, p.patientId, p.visitId, p.orderId || null,
+      id, accessionNumber, p.patientId, p.visitId, p.orderId || null,
       modality, p.bodyPart || null,
       p.studyDescription, p.clinicalIndication || null,
       p.priority || 'Routine', 'Requested',
@@ -531,9 +655,13 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
     const encounter = (patient.encounters || []).find(item => item.visitId === p.visitId);
     if (!encounter) throw Object.assign(new Error('invalid_visit'), { status: 409 });
     encounter.billing = Array.isArray(encounter.billing) ? encounter.billing : [];
+    // The exam may already be billed via its order (chargeKey 'order:<id>',
+    // added when the encounter was saved) or via an earlier study. Charging
+    // again here would reopen a settled bill with a duplicate line.
     const alreadyCharged = encounter.billing.some(line =>
       String(line.item || '').trim().toLowerCase() === String(p.studyDescription).trim().toLowerCase() &&
-      String(line.chargeKey || '').startsWith('imaging')
+      (String(line.chargeKey || '').startsWith('imaging') ||
+        (p.orderId && String(line.chargeKey || '') === 'order:' + p.orderId))
     );
     if (!alreadyCharged) {
       const price = await getConfiguredPrice('imaging', p.studyDescription);
@@ -576,9 +704,85 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
   });
 
   const row = await db.prepare(
-    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?'
+    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data ' +
+    'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
+    'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(id);
-  res.status(201).json(studyDto(row));
+  res.status(201).json(await studyDtoWithPayment(row));
+});
+
+// PUT /api/imaging/studies/:id/safety-checklist
+// Pregnancy/safety checklist captured before acquisition (XR/CT/MRI/MG/FL).
+// Stored on the study, shown to the radiologist, audited. An emergency
+// override (overrideReason) documents why the checklist could not be
+// completed and lets acquisition proceed — it never silently skips.
+router.put('/studies/:id/safety-checklist', requireRole(...PERFORMER_ROLES), async (req, res) => {
+  const study = await loadStudyForUser(req.params.id, req.user);
+  if (!study) return res.status(404).json({ error: 'not_found' });
+  if (['Verified', 'Released', 'Cancelled'].includes(study.status)) {
+    return res.status(409).json({ error: 'study_locked', message: 'The safety checklist cannot change after release.' });
+  }
+  const body = req.body || {};
+  const overrideReason = String(body.overrideReason || '').trim().slice(0, 500);
+  const pregnancyStatus = String(body.pregnancyStatus || '').trim();
+  const PREGNANCY = ['not_pregnant', 'pregnant', 'possibly_pregnant', 'not_applicable', 'declined', 'unknown'];
+  const checklist = {
+    pregnancyStatus: PREGNANCY.includes(pregnancyStatus) ? pregnancyStatus : '',
+    lastMenstrualPeriod: String(body.lastMenstrualPeriod || '').slice(0, 40),
+    metalImplants: String(body.metalImplants || '').slice(0, 200),
+    contrastAllergy: String(body.contrastAllergy || '').slice(0, 200),
+    kidneyIssues: String(body.kidneyIssues || '').slice(0, 200),
+    shieldingUsed: body.shieldingUsed === true,
+    identityConfirmed: body.identityConfirmed === true,
+    examConfirmed: body.examConfirmed === true,
+    pregnancyRiskAcknowledged: body.pregnancyRiskAcknowledged === true,
+    notes: String(body.notes || '').slice(0, 1000)
+  };
+  if (!overrideReason) {
+    if (!checklist.identityConfirmed || !checklist.examConfirmed) {
+      return res.status(400).json({
+        error: 'safety_checklist_incomplete',
+        message: 'Confirm patient identity and the requested exam, or record an emergency override reason.'
+      });
+    }
+    if (safetyRequired(study.modality) && String(study.modality).toUpperCase() !== 'MRI' &&
+        !checklist.pregnancyStatus) {
+      return res.status(400).json({
+        error: 'pregnancy_status_required',
+        message: 'Record the pregnancy status (or not applicable / declined), or an emergency override reason.'
+      });
+    }
+    if (['pregnant', 'possibly_pregnant'].includes(checklist.pregnancyStatus) &&
+        !checklist.pregnancyRiskAcknowledged) {
+      return res.status(400).json({
+        error: 'pregnancy_risk_acknowledgement_required',
+        message: 'Pregnancy is recorded: acknowledge that the risk/benefit was discussed and shielding/justification documented in notes before proceeding.'
+      });
+    }
+  } else if (overrideReason.length < 5) {
+    return res.status(400).json({
+      error: 'override_reason_too_short',
+      message: 'Give a short emergency override reason (at least 5 characters).'
+    });
+  }
+  const now = nowIso();
+  await db.prepare(`
+    UPDATE imaging_studies SET
+      safety_checklist_json = ?, safety_checked_by_id = ?,
+      safety_checked_by_name = ?, safety_checked_at = ?,
+      safety_override_reason = ?, updated_at = ?
+    WHERE id = ?
+  `).run(JSON.stringify(checklist), req.user.id, req.user.name, now,
+    overrideReason || null, now, study.id);
+  await writeAudit(req, overrideReason
+    ? 'imaging.safety_checklist.override' : 'imaging.safety_checklist.recorded', {
+    entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id,
+    after: { pregnancyStatus: checklist.pregnancyStatus || null, override: !!overrideReason },
+    note: overrideReason || ('Pregnancy: ' + (checklist.pregnancyStatus || 'n/a'))
+  });
+  const row = await loadStudyForUser(study.id, req.user);
+  res.json(await studyDtoWithPayment(row));
 });
 
 // PATCH /api/imaging/studies/:id/status
@@ -598,14 +802,28 @@ router.patch('/studies/:id/status', async (req, res) => {
     });
   }
 
+  // No payment check here on purpose: the check happens once, when the study is
+  // created (POST /studies). After that a bill change must never freeze the study.
+
   // Permission rules
   const role = req.user.role;
   const modality = String(study.modality || '').toUpperCase();
   const isUS = modality === 'US';
 
-  if (next === 'In Progress' || next === 'Acquired') {
+  const sendingBack = next === 'Acquired' && study.status === 'With Radiologist';
+  if (next === 'In Progress' || (next === 'Acquired' && !sendingBack)) {
     if (!PERFORMER_ROLES.includes(role)) {
       return res.status(403).json({ error: 'forbidden', message: 'Only a radiographer or sonographer can start or acquire a study.' });
+    }
+  }
+  // Safety checklist before acquisition / hand-over (not ultrasound, and
+  // not when the radiologist sends a study back for more images).
+  if ((next === 'Acquired' && !sendingBack) || next === 'With Radiologist') {
+    if (safetyRequired(modality) && !safetyRecorded(study)) {
+      return res.status(409).json({
+        error: 'safety_checklist_required',
+        message: 'Complete the pregnancy/safety checklist (or record an emergency override) before acquisition.'
+      });
     }
   }
   if (next === 'Verified' && !['doctor', 'radiologist', 'admin'].includes(role)) {
@@ -619,10 +837,9 @@ router.patch('/studies/:id/status', async (req, res) => {
       return res.status(403).json({ error: 'forbidden', message: 'Ultrasound studies are reported by the sonographer.' });
     }
   }
-  if (next === 'Reported') {
+  if (next === 'Reported' || next === 'Released') {
     const canReport = (isUS && (role === 'sonographer' || role === 'admin')) ||
-                      (!isUS && (role === 'radiologist' || role === 'admin')) ||
-                      role === 'admin';
+                      (!isUS && (role === 'radiologist' || role === 'admin'));
     if (!canReport) {
       return res.status(403).json({ error: 'forbidden', message: 'You cannot finalize this report.' });
     }
@@ -646,7 +863,8 @@ router.patch('/studies/:id/status', async (req, res) => {
     }
     patch.performed_at = study.performed_at || now;
   }
-  if (next === 'Verified') {
+  if (next === 'Verified' || next === 'Released' || next === 'Reported') {
+    // Signing stamps verified_* so Verified Today / turnaround count it.
     patch.verified_by_id = req.user.id;
     patch.verified_by_name = req.user.name;
     patch.verified_at = now;
@@ -683,7 +901,7 @@ router.patch('/studies/:id/status', async (req, res) => {
       if (!signed.changes) throw Object.assign(new Error('report_already_signed'), { status: 409 });
     }
 
-    if (study.order_id && next === 'Reported') {
+    if (study.order_id && (next === 'Reported' || next === 'Released')) {
       await db.prepare(
         "UPDATE orders SET status = 'Completed' WHERE id = ? AND status IN ('Pending', 'In Progress')"
       ).run(study.order_id);
@@ -709,8 +927,9 @@ router.patch('/studies/:id/status', async (req, res) => {
       : (patch.cancelled_reason || '')
   });
 
-  const row = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
-  res.json(studyDto(row));
+  const row = await loadStudyForUser(study.id, req.user) ||
+    await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
+  res.json(await studyDtoWithPayment(row));
 });
 
 // ============================================================
@@ -726,7 +945,7 @@ router.patch('/studies/:id/status', async (req, res) => {
 router.post(
   '/studies/:id/files',
   requireRole(...FILE_UPLOAD_ROLES),
-  upload.single('file'),
+  uploadSingleFile,
   async (req, res) => {
     const study = await loadStudyForUser(req.params.id, req.user);
     if (!study) {
@@ -748,12 +967,17 @@ router.post(
     const category = (String(req.body.category || 'image').toLowerCase() === 'report')
       ? 'report' : 'image';
 
-    // v2.0: MIME-vs-category cross-check.
-    const mime = String(req.file.mimetype || '').toLowerCase();
+    // v8: sniff magic bytes — client MIME/extension are never trusted.
+    const sniffed = await sniffFile(req.file.path).catch(() => null);
+    if (!sniffed) {
+      try { fs.unlinkSync(req.file.path); } catch (e) {}
+      return res.status(415).json({ error: 'unsupported_file_content', message: 'File content is not a supported image, video, DICOM or document.' });
+    }
+    const mime = sniffed.mime;
     const isPdf   = mime === 'application/pdf';
     const isDoc   = mime === 'application/msword' ||
                     mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    const isImage = mime.startsWith('image/') || mime === 'application/dicom';
+    const isImage = mime.startsWith('image/') || mime === 'application/dicom' || mime.startsWith('video/');
 
     if (category === 'image' && !isImage) {
       try { fs.unlinkSync(req.file.path); } catch (e) {}
@@ -775,7 +999,7 @@ router.post(
 
     try {
       const stored = await imagingStorage.put(
-        study.id, fileId, req.file.originalname, req.file.mimetype, req.file.path
+        study.id, fileId, req.file.originalname, mime, req.file.path
       );
 
       await db.prepare(`
@@ -784,8 +1008,8 @@ router.post(
           sha256, caption, category, uploaded_by_id, uploaded_by_name, uploaded_at
         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
       `).run(
-        fileId, study.id, req.file.originalname, stored.storageKey,
-        req.file.mimetype, stored.sizeBytes, stored.sha256, caption, category,
+        fileId, study.id, String(req.file.originalname || '').slice(0, 255), stored.storageKey,
+        mime, stored.sizeBytes, stored.sha256, caption, category,
         req.user.id, req.user.name, nowIso()
       );
 
@@ -810,6 +1034,7 @@ router.post(
 // GET /api/imaging/studies/:id/files/:fileId
 // Streams the file to the browser. Supports Range so video seeking works.
 router.get('/studies/:id/files/:fileId', async (req, res) => {
+  if (req.user.role === 'receptionist') return res.status(403).json({ error: 'forbidden' });
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
 
@@ -821,12 +1046,21 @@ router.get('/studies/:id/files/:fileId', async (req, res) => {
   const rangeHeader = req.headers.range;
   let totalSize = file.size_bytes;
   const parsedRange = parseRange(rangeHeader, totalSize);
+  if (rangeHeader && (!parsedRange || parsedRange.start > parsedRange.end || parsedRange.start >= totalSize)) {
+    res.setHeader('Content-Range', 'bytes */' + totalSize);
+    return res.status(416).json({ error: 'range_not_satisfiable' });
+  }
 
   try {
     const result = await imagingStorage.getStream(file.storage_key, parsedRange);
+    const isDocument = file.category === 'report' ||
+      ['application/pdf', 'application/msword',
+       'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mime_type);
     res.setHeader('Content-Type', file.mime_type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (isDocument) res.setHeader('Content-Security-Policy', 'sandbox');
     res.setHeader('Content-Disposition',
-      'inline; filename="' + encodeURIComponent(file.filename) + '"');
+      (isDocument ? 'attachment' : 'inline') + '; filename="' + encodeURIComponent(file.filename) + '"');
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('X-File-SHA256', file.sha256);
 
@@ -854,7 +1088,7 @@ router.get('/studies/:id/files/:fileId', async (req, res) => {
   } catch (err) {
     const status = err.status || 500;
     console.error('[imaging] download failed:', err.message);
-    res.status(status).json({ error: 'download_failed', message: err.message });
+    res.status(status).json({ error: 'download_failed' });
   }
 });
 
@@ -876,6 +1110,13 @@ router.delete('/studies/:id/files/:fileId', async (req, res) => {
     return res.status(403).json({
       error: 'forbidden',
       message: 'You can only delete images you uploaded yourself.'
+    });
+  }
+  if (['Verified', 'Released', 'Reported', 'Completed'].includes(study.status) &&
+      (!isAdmin || String((req.body || {}).reason || '').trim().length < 10)) {
+    return res.status(403).json({
+      error: 'final_study_file_locked',
+      message: 'Files on a finalised study can only be removed by an admin with a reason.'
     });
   }
 
@@ -901,15 +1142,21 @@ router.delete('/studies/:id/files/:fileId', async (req, res) => {
 
 // POST /api/imaging/studies/:id/reports
 // Creates a report version. If a report already exists, the new one
-// becomes version N+1 with is_current=1 and the previous is flipped.
-// Requires amendedReason when version > 1.
+// becomes version N+1 with is_current=1 and the previous is preserved
+// (is_current=0, never edited or deleted).
+// Amendment: changing a signed/final (Reported/Verified/Released) report
+// requires amendedReason AND release=true in the same call, so the signed
+// original stays current until the amended version is signed and
+// re-released — there is no window where an unsigned draft is the
+// released report. Only the reporting clinician for the modality
+// (radiologist, or sonographer for ultrasound) or an admin may amend.
 router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
   if (study.status === 'Cancelled') {
     return res.status(409).json({ error: 'study_cancelled' });
   }
-  if (!['Acquired', 'With Radiologist', 'Reported'].includes(study.status)) {
+  if (!['Acquired', 'With Radiologist', 'Reported', 'Verified', 'Released'].includes(study.status)) {
     return res.status(409).json({
       error: 'invalid_transition',
       message: 'A report can only be created after acquisition.'
@@ -918,8 +1165,17 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
 
   const p = req.body || {};
   const release = p.release === true;
-  if (release && req.user.role !== 'radiologist' && req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'forbidden', message: 'Only a radiologist can sign and release a report.' });
+  const isUS = String(study.modality || '').toUpperCase() === 'US';
+  const canSign = isUS
+    ? ['sonographer', 'admin'].includes(req.user.role)
+    : ['radiologist', 'admin'].includes(req.user.role);
+  if (release && !canSign) {
+    return res.status(403).json({
+      error: 'forbidden',
+      message: isUS
+        ? 'Only a sonographer can sign and release an ultrasound report.'
+        : 'Only a radiologist can sign and release a report.'
+    });
   }
   if (!p.findings || !p.impression) {
     return res.status(400).json({
@@ -950,12 +1206,29 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
     'SELECT version, signed_at FROM imaging_reports WHERE study_id = ? ORDER BY version DESC LIMIT 1'
   ).get(study.id);
   const version = prev ? Number(prev.version) + 1 : 1;
-  const amending = !!(prev && prev.signed_at);   // only changing a SIGNED report needs a reason
-  if (amending && !p.amendedReason) {
-    return res.status(400).json({
-      error: 'amended_reason_required',
-      message: 'Amending a report requires a reason.'
-    });
+  const finalStatus = ['Reported', 'Verified', 'Released'].includes(study.status);
+  const amending = !!(prev && (prev.signed_at || finalStatus));
+  if (amending) {
+    if (!canSign) {
+      return res.status(403).json({
+        error: 'forbidden',
+        message: isUS
+          ? 'Only a sonographer or admin can amend a released ultrasound report.'
+          : 'Only a radiologist or admin can amend a released report.'
+      });
+    }
+    if (!String(p.amendedReason || '').trim()) {
+      return res.status(400).json({
+        error: 'amended_reason_required',
+        message: 'Amending a released report requires a reason.'
+      });
+    }
+    if (!release) {
+      return res.status(409).json({
+        error: 'amendment_requires_release',
+        message: 'An amended report must be signed and re-released in the same step; the signed original remains current until then.'
+      });
+    }
   }
 
   const id = newId('REP');
@@ -985,22 +1258,30 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       release ? now : null
     );
 
+    const newStatus = release ? 'Released'
+      : (study.status === 'With Radiologist' ? 'With Radiologist' : 'Reported');
     const updated = await db.prepare(`
       UPDATE imaging_studies SET
         status = ?,
         reported_by_id = ?, reported_by_name = ?, reported_at = ?,
+        verified_by_id = ?, verified_by_name = ?, verified_at = ?,
         updated_at = ?
       WHERE id = ? AND status = ?
     `).run(
       // Signing releases the report. A draft saved by the radiologist stays "With Radiologist"
       // (not visible to the radiographer as a finished report).
-      release ? 'Released' : (study.status === 'With Radiologist' ? 'With Radiologist' : 'Reported'),
-      req.user.id, req.user.name, now, now, study.id, study.status);
+      // verified_* is stamped on release so Verified Today counts it.
+      newStatus,
+      req.user.id, req.user.name, now,
+      release ? req.user.id : study.verified_by_id,
+      release ? req.user.name : study.verified_by_name,
+      release ? now : study.verified_at,
+      now, study.id, study.status);
     if (!updated.changes) {
       throw Object.assign(new Error('invalid_transition'), { status: 409 });
     }
 
-    if (study.order_id) {
+    if (study.order_id && newStatus !== 'With Radiologist') {
       await db.prepare(
         "UPDATE orders SET status = 'Completed' WHERE id = ? AND status IN ('Pending', 'In Progress')"
       ).run(study.order_id);
@@ -1042,15 +1323,16 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
     }
   }
 
-  await writeAudit(req, release
-    ? 'imaging.report.released'
-    : (amending ? 'imaging.report.amended' : 'imaging.report.created'), {
+  await writeAudit(req, amending
+    ? 'imaging.report.amended'
+    : (release ? 'imaging.report.released' : 'imaging.report.created'), {
     entity: 'imaging_report', entityId: id,
     patientId: study.patient_id, visitId: study.visit_id,
-    after: { version: version, critical: !!p.criticalFlag },
-    note: release
-      ? 'Signed and released by ' + req.user.name
-      : (amending ? String(p.amendedReason).slice(0, 200) : 'Version ' + version)
+    before: amending ? { version: Number(prev.version), status: study.status } : undefined,
+    after: { version: version, critical: !!p.criticalFlag, status: release ? 'Released' : study.status },
+    note: amending
+      ? 'Amended and re-released by ' + req.user.name + ': ' + String(p.amendedReason).slice(0, 200)
+      : (release ? 'Signed and released by ' + req.user.name : 'Version ' + version)
   });
 
   const row = await db.prepare('SELECT * FROM imaging_reports WHERE id = ?').get(id);
@@ -1062,19 +1344,22 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
 // ============================================================
 
 router.get('/patients/:patientId', async (req, res) => {
-  const where = ['patient_id = ?'];
+  const where = ['s.patient_id = ?'];
   const args = [req.params.patientId];
   if (req.user.role === 'radiographer' || req.user.role === 'sonographer') {
-    where.push('(performed_by_id IS NULL OR performed_by_id = ?)');
+    where.push('(s.performed_by_id IS NULL OR s.performed_by_id = ?)');
     args.push(req.user.id);
   }
-  if (req.user.role === 'radiographer') where.push("UPPER(modality) != 'US'");
-  if (req.user.role === 'sonographer') where.push("UPPER(modality) = 'US'");
+  if (req.user.role === 'radiographer') where.push("UPPER(s.modality) != 'US'");
+  if (req.user.role === 'sonographer') where.push("UPPER(s.modality) = 'US'");
   const rows = await db.prepare(
-    'SELECT * FROM imaging_studies WHERE ' + where.join(' AND ') +
-    ' ORDER BY created_at DESC LIMIT 100'
+    'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data ' +
+    'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
+    'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE ' +
+    where.join(' AND ') +
+    ' ORDER BY s.created_at DESC LIMIT 100'
   ).all(...args);
-  res.json(rows.map(studyDto));
+  res.json(await studyDtosWithPayment(rows));
 });
 
 
@@ -1166,12 +1451,35 @@ router.post('/procedures', requireRole('radiographer', 'sonographer', 'admin'), 
   if (!name || !modality) {
     return res.status(400).json({ error: 'missing_fields', message: 'name and modality are required' });
   }
-  const id = p.id || ('PROC-' + crypto.randomUUID());
   const now = new Date().toISOString();
-  const dup = await db.prepare(
-    'SELECT id FROM imaging_exams WHERE LOWER(name) = LOWER(?) AND modality = ? AND id != ?'
-  ).get(name, modality, id);
-  if (dup) return res.status(409).json({ error: 'procedure_exists' });
+  const existing = await db.prepare(
+    'SELECT * FROM imaging_exams WHERE LOWER(name) = LOWER(?) AND modality = ?'
+  ).get(name, modality);
+  if (existing && (!p.id || p.id === existing.id)) {
+    await db.prepare(`
+      UPDATE imaging_exams SET
+        active = 1,
+        body_part = COALESCE(body_part, ?),
+        code = COALESCE(code, ?),
+        updated_at = ?
+      WHERE id = ?
+    `).run(p.bodyPart || null, p.code || null, now, existing.id);
+    await writeAudit(req, 'imaging.procedure.saved', {
+      entity: 'imaging_exam', entityId: existing.id,
+      note: name + ' (' + modality + ') already in catalogue — kept existing entry'
+    });
+    const kept = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(existing.id);
+    return res.status(200).json({
+      id: kept.id, name: kept.name, modality: kept.modality,
+      bodyPart: kept.body_part, code: kept.code, active: !!kept.active,
+      alreadyExisted: true
+    });
+  }
+  if (existing && p.id && p.id !== existing.id) {
+    // Renaming another entry onto an existing name would duplicate it.
+    return res.status(409).json({ error: 'procedure_exists' });
+  }
+  const id = p.id || ('PROC-' + crypto.randomUUID());
 
   await db.prepare(`
     INSERT INTO imaging_exams (id, name, modality, body_part, code, active, sort_order, created_at, updated_at)

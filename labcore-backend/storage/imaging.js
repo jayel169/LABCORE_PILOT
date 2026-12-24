@@ -72,10 +72,10 @@ function assertAllowed(mimeType) {
   }
 }
 
+// Extension is derived ONLY from the (sniffed) MIME type. The original
+// filename extension is attacker-controlled and is never preserved —
+// that is what turned uploads into same-origin .html files (v8 fix).
 function safeExt(originalName, mimeType) {
-  const ext = path.extname(String(originalName || '')).toLowerCase();
-  if (ext && /^\.[a-z0-9]{1,8}$/.test(ext)) return ext;
-  // Fall back to a known extension for the MIME.
   const map = {
     'image/jpeg': '.jpg',
     'image/png': '.png',
@@ -94,6 +94,45 @@ function safeExt(originalName, mimeType) {
   return map[String(mimeType || '').toLowerCase()] || '.bin';
 }
 
+// Study/file IDs become path segments, so they must be opaque tokens.
+// Anything else (../, slashes, dots) is rejected before touching disk/S3.
+function assertSafeId(id, label) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(String(id || ''))) {
+    throw Object.assign(new Error('Invalid ' + (label || 'id')), { status: 400 });
+  }
+}
+function assertContained(absPath) {
+  const root = path.resolve(DISK_ROOT);
+  const resolved = path.resolve(absPath);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw Object.assign(new Error('Invalid storage key'), { status: 400 });
+  }
+  return resolved;
+}
+
+// Move a file, falling back to copy+unlink across filesystems. Multer's
+// temp dir and the imaging disk root can be different volumes (EXDEV),
+// which used to fail every upload in that deployment shape.
+async function moveFile(src, dest, renameFn) {
+  const rename = renameFn || fsp.rename;
+  try {
+    await rename(src, dest);
+  } catch (err) {
+    if (!err || err.code !== 'EXDEV') throw err;
+    await fsp.copyFile(src, dest);
+    await fsp.unlink(src).catch(() => {});
+  }
+}
+
+// Temp dir for uploads: on the imaging disk filesystem when using the
+// disk backend (rename stays same-volume), OS tmp for S3.
+function tmpDir() {
+  if (BACKEND === 's3') return require('os').tmpdir();
+  const dir = path.join(DISK_ROOT, '.tmp');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
 function sha256FileOnDisk(absPath) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
@@ -109,25 +148,26 @@ function sha256FileOnDisk(absPath) {
 const disk = {
   async put(studyId, fileId, originalName, mimeType, tmpPath) {
     assertAllowed(mimeType);
+    assertSafeId(studyId, 'study id');
+    assertSafeId(fileId, 'file id');
+    assertSafeId(studyId, 'study id');
+    assertSafeId(fileId, 'file id');
     const stat = await fsp.stat(tmpPath);
     if (stat.size > MAX_BYTES) {
       throw Object.assign(new Error('File exceeds maximum size'), { status: 413 });
     }
-    const dir = path.join(DISK_ROOT, studyId);
-    await fsp.mkdir(dir, { recursive: true });
+    const dir = assertContained(path.join(DISK_ROOT, studyId));
+    await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
     const key = path.join(studyId, fileId + safeExt(originalName, mimeType));
-    const absPath = path.join(DISK_ROOT, key);
-    await fsp.rename(tmpPath, absPath);
+    const absPath = assertContained(path.join(DISK_ROOT, key));
+    await moveFile(tmpPath, absPath);
+    await fsp.chmod(absPath, 0o600).catch(() => {});
     const sha256 = await sha256FileOnDisk(absPath);
     return { storageKey: key, sizeBytes: stat.size, sha256 };
   },
 
   async getStream(storageKey, range) {
-    const absPath = path.join(DISK_ROOT, storageKey);
-    // Path containment check — storage_key must resolve inside DISK_ROOT.
-    if (!path.resolve(absPath).startsWith(path.resolve(DISK_ROOT) + path.sep)) {
-      throw Object.assign(new Error('Invalid storage key'), { status: 400 });
-    }
+    const absPath = assertContained(path.join(DISK_ROOT, String(storageKey || '')));
     const stat = await fsp.stat(absPath);
     const start = range && range.start != null ? range.start : 0;
     const end = range && range.end != null ? range.end : stat.size - 1;
@@ -142,17 +182,14 @@ const disk = {
   },
 
   async delete(storageKey) {
-    const absPath = path.join(DISK_ROOT, storageKey);
-    if (!path.resolve(absPath).startsWith(path.resolve(DISK_ROOT) + path.sep)) {
-      throw Object.assign(new Error('Invalid storage key'), { status: 400 });
-    }
+    const absPath = assertContained(path.join(DISK_ROOT, String(storageKey || '')));
     try { await fsp.unlink(absPath); } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
   },
 
   async verify(storageKey, expectedSha256) {
-    const absPath = path.join(DISK_ROOT, storageKey);
+    const absPath = assertContained(path.join(DISK_ROOT, String(storageKey || '')));
     const actual = await sha256FileOnDisk(absPath);
     return { ok: actual === String(expectedSha256 || '').toLowerCase(), actual };
   }
@@ -195,6 +232,8 @@ async function streamToHash(stream) {
 const s3 = {
   async put(studyId, fileId, originalName, mimeType, tmpPath) {
     assertAllowed(mimeType);
+    assertSafeId(studyId, 'study id');
+    assertSafeId(fileId, 'file id');
     const { PutObjectCommand } = require('@aws-sdk/client-s3');
     const { client, bucket, keyFor } = s3Setup();
     const stat = await fsp.stat(tmpPath);
@@ -205,7 +244,7 @@ const s3 = {
     const key = studyId + '/' + fileId + safeExt(originalName, mimeType);
     await client.send(new PutObjectCommand({
       Bucket: bucket, Key: keyFor(key), Body: fs.createReadStream(tmpPath),
-      ContentLength: stat.size, ContentType: mimeType
+      ContentLength: stat.size, ContentType: mimeType, ServerSideEncryption: 'AES256'
     }));
     await fsp.unlink(tmpPath).catch(() => {});
     return { storageKey: key, sizeBytes: stat.size, sha256 };
@@ -246,10 +285,24 @@ const s3 = {
 
 const backend = BACKEND === 's3' ? s3 : disk;
 
+async function clearAllFiles() {
+  if (BACKEND !== 'disk') return { skipped: 's3' };
+  const fs = require('fs');
+  if (fs.existsSync(DISK_ROOT)) {
+    for (const entry of fs.readdirSync(DISK_ROOT)) {
+      fs.rmSync(path.join(DISK_ROOT, entry), { recursive: true, force: true });
+    }
+  }
+  return { ok: true };
+}
+
 module.exports = {
+  clearAllFiles,
   backend: BACKEND,
   allowedMime: Array.from(ALLOWED_MIME),
   maxBytes: MAX_BYTES,
+  tmpDir,
+  _moveFile: moveFile, // exported for the EXDEV unit test
   put: backend.put,
   getStream: backend.getStream,
   delete: backend.delete,

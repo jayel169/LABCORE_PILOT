@@ -54,11 +54,11 @@ th { color:#6b6864; font-size:12px; }
       </select>
     </div>
     <div id="customFrom" style="display:none">
-      <label>From</label>
+      <label for="fromDate">From</label>
       <input type="date" id="fromDate">
     </div>
     <div id="customTo" style="display:none">
-      <label>To</label>
+      <label for="toDate">To</label>
       <input type="date" id="toDate">
     </div>
     <div>
@@ -159,10 +159,10 @@ function render() {
   Object.keys(data.groups).sort().forEach(function(g){
     var tests = data.groups[g];
     var rows = Object.keys(tests).sort().map(function(name){
-      return '<tr><td>' + name + '</td><td class="num">' + tests[name] + '</td></tr>';
+      return '<tr><td>' + window.lcEsc(name) + '</td><td class="num">' + tests[name] + '</td></tr>';
     }).join('');
     var subtotal = Object.values(tests).reduce(function(a,b){return a+b;}, 0);
-    html += '<div class="week-group"><h3>' + g + '</h3><table><thead><tr><th>Test</th><th class="num">Count</th></tr></thead><tbody>' +
+    html += '<div class="week-group"><h3>' + window.lcEsc(g) + '</h3><table><thead><tr><th>Test</th><th class="num">Count</th></tr></thead><tbody>' +
             rows + '<tr class="total"><td>Subtotal</td><td class="num">' + subtotal + '</td></tr></tbody></table></div>';
   });
   if (!data.total) html += '<p>No validated tests in this period.</p>';
@@ -174,7 +174,7 @@ function exportCSV() {
   var lines = ['Period,Test,Count'];
   Object.keys(data.groups).forEach(function(g){
     Object.keys(data.groups[g]).forEach(function(name){
-      lines.push('"' + g + '","' + name.replace(/"/g,'""') + '",' + data.groups[g][name]);
+      lines.push(window.lcCsvCell(g) + ',' + window.lcCsvCell(name) + ',' + data.groups[g][name]);
     });
   });
   var blob = new Blob([lines.join('\n')], { type: 'text/csv' });

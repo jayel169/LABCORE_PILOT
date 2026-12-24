@@ -126,7 +126,8 @@
       var u = new URL(clean);
       var deliveryId = u.searchParams.get('t');
       if (deliveryId && /\/report-viewer\.html$/i.test(u.pathname)) {
-        window.location.href = u.href;
+        // Only ever navigate within this app (attacker QR defence).
+        window.location.href = '/report-viewer.html?t=' + encodeURIComponent(deliveryId);
         return;
       }
       var c = u.searchParams.get('c') || u.searchParams.get('visit');
@@ -188,7 +189,7 @@
         cell('Sex', p.sex) +
         cell('Date of birth', p.dob) +
         cell('Visit', e.visitId) +
-        cell('Requested by', e.consultant) +
+        cell('Requested by', e.requestingDoctor || e.consultant) +
         cell('Encounter date', e.date) +
       '</div></div></div>';
 

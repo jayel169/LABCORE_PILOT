@@ -1,5 +1,9 @@
 // shared/labcore-connectivity.js
-// Simple online / offline banner. Purely cosmetic — does not queue or sync.
+// Online/offline banner + live connectivity indicator (v7):
+// server reachable, last successful sync time, and pending queue counts
+// (WhatsApp outbox, analyser results waiting) from
+// GET /api/golive/connectivity. Polls every 60s while signed in and the
+// tab is visible; failures show "server unreachable" instead of guessing.
 (function () {
   'use strict';
 
@@ -7,6 +11,8 @@
   window.__lcConnectivityLoaded = true;
 
   var banner = null;
+  var pill = null;
+  var lastSyncAt = null;
 
   function ensureBanner() {
     if (banner) return banner;
@@ -18,37 +24,98 @@
       'padding:6px 16px;font-size:12px;font-weight:600;' +
       'letter-spacing:0.02em;box-shadow:0 2px 6px rgba(0,0,0,0.15);' +
       'transform:translateY(-100%);transition:transform 0.25s ease;';
-    banner.textContent = '📡 Offline — you can still view cached data. New registrations and payments will sync when you are back online.';
+    banner.textContent = 'Offline — you can still view cached data. New registrations and payments will sync when you are back online.';
     document.body.appendChild(banner);
     return banner;
   }
 
-  function show() {
-    var el = ensureBanner();
-    el.style.transform = 'translateY(0)';
+  function ensurePill() {
+    if (pill) return pill;
+    pill = document.createElement('div');
+    pill.id = 'lcConnectivityPill';
+    pill.style.cssText =
+      'position:fixed;left:12px;bottom:12px;z-index:9998;' +
+      'background:rgba(255,255,255,0.95);color:#444;border:1px solid #e6e4e0;' +
+      'border-radius:20px;padding:5px 12px;font-size:11px;font-weight:600;' +
+      'box-shadow:0 2px 6px rgba(0,0,0,0.12);display:none;';
+    document.body.appendChild(pill);
+    return pill;
   }
 
-  function hide() {
-    if (!banner) return;
-    banner.style.transform = 'translateY(-100%)';
+  function timeOf(date) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  function sync() {
-    if (navigator.onLine) hide(); else show();
+  function renderPill(state, data) {
+    var el = ensurePill();
+    var dot = state === 'online' ? '#15803d' : state === 'offline' ? '#b3261e' : '#b45309';
+    var text;
+    if (state === 'offline') {
+      text = 'Offline' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+    } else if (state === 'unreachable') {
+      text = 'Server unreachable' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+    } else {
+      var queues = [];
+      if (data && data.whatsappQueued != null) queues.push('WhatsApp queue ' + data.whatsappQueued);
+      if (data && data.analyserPending != null && data.analyserPending > 0) {
+        queues.push('analyser waiting ' + data.analyserPending);
+      }
+      if (data && data.backupAlert) queues.push('backup warning');
+      text = 'Online · synced ' + timeOf(lastSyncAt || new Date()) +
+        (queues.length ? ' · ' + queues.join(' · ') : '');
+    }
+    el.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' +
+      dot + ';margin-right:6px"></span>' + text;
+    el.style.display = '';
+  }
+
+  async function poll() {
+    if (!navigator.onLine) {
+      ensureBanner().style.transform = 'translateY(0)';
+      renderPill('offline');
+      return;
+    }
+    if (banner) banner.style.transform = 'translateY(-100%)';
+    var token = null;
+    try { token = localStorage.getItem('labcore_current_user'); } catch (e) { /* private mode */ }
+    if (!token || document.hidden) return;
+    var base = window.LABCORE_API_BASE || (window.location.origin + '/api');
+    // Clinical roles are money-hidden and /golive is blocked for them by
+    // money-policy, so they poll the plain health endpoint instead:
+    // reachability + last sync, no queue counts.
+    var role = '';
+    try {
+      role = (JSON.parse(localStorage.getItem('labcore_current_user') || '{}').role) || '';
+    } catch (e) { /* ignore */ }
+    var moneyRole = ['admin', 'billing', 'receptionist'].indexOf(role) >= 0;
+    try {
+      var res = await fetch(base + (moneyRole ? '/golive/connectivity' : '/health'), {
+        headers: {}
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      lastSyncAt = new Date();
+      renderPill(data && data.ok ? 'online' : 'unreachable', data);
+    } catch (e) {
+      renderPill('unreachable');
+    }
+  }
+
+  function start() {
+    ensureBanner();
+    poll();
+    setInterval(poll, 60000);
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      ensureBanner();
-      sync();
-    });
+    document.addEventListener('DOMContentLoaded', start);
   } else {
-    ensureBanner();
-    sync();
+    start();
   }
 
-  window.addEventListener('online', hide);
-  window.addEventListener('offline', show);
-
-  console.log('📡 LabCore Connectivity banner loaded');
+  window.addEventListener('online', poll);
+  window.addEventListener('offline', poll);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) poll();
+  });
 })();

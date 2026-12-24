@@ -19,6 +19,7 @@ const { v4: uuid } = require('uuid');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const { checkDeletion } = require('../utils/deletion-policy');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -33,6 +34,7 @@ const VALID_ENTITY_TYPES = new Set([
 // Anything else throws unsupported_entity_type so the admin sees a clean error.
 const SUPPORTED_TYPES = new Set([
   'encounter', 'order', 'result',
+  'patient',
   'specimen', 'payment', 'prescription', 'imaging',
   'vitals', 'nursing-note'
 ]);
@@ -88,6 +90,8 @@ async function computeImpact(row) {
       await impactSpecimen(row, parts, meta);
     } else if (row.entity_type === 'payment') {
       await impactPayment(row, parts, meta);
+    } else if (row.entity_type === 'patient') {
+      await impactPatient(row, parts, meta);
     } else if (row.entity_type === 'vitals' || row.entity_type === 'nursing-note') {
       await impactJsonEntry(row, parts, meta);
     }
@@ -206,10 +210,10 @@ async function impactOrder(row, parts, meta) {
     const elapsedMs = Date.now() - new Date(order.validated_at).getTime();
     const minutesAgo = Math.floor(elapsedMs / 60000);
     meta.minutesSinceValidation = minutesAgo;
-    if (elapsedMs > 10 * 60 * 1000) {
+    if (elapsedMs > 72 * 60 * 60 * 1000) {
       parts.push('Validated ' + minutesAgo + ' min ago by ' +
         String(order.validated_by || 'unknown').split(' ')[0] +
-        ' — result is outside the 10-minute amendment window.');
+        ' — result is outside the 72-hour amendment window.');
     }
   }
 }
@@ -305,6 +309,35 @@ async function impactJsonEntry(row, parts, meta) {
   }
 }
 
+
+async function impactPatient(row, parts, meta) {
+  const patient = await db.prepare('SELECT id, full_name, status FROM patients WHERE id = ?')
+    .get(row.entity_id || row.patient_id);
+  if (!patient) {
+    meta.entityAlreadyGone = true;
+    parts.push('Patient not found — may already be deleted.');
+    return;
+  }
+  if (patient.status === 'deleted') {
+    meta.entityAlreadyGone = true;
+    parts.push('Patient is already marked deleted.');
+  }
+  const encounters = await db.prepare(
+    "SELECT COUNT(*) AS c FROM encounters WHERE patient_id = ? AND (status IS NULL OR status != 'Deleted')"
+  ).get(patient.id);
+  const orders = await db.prepare(
+    "SELECT COUNT(*) AS c FROM orders WHERE patient_id = ? AND status != 'deleted'"
+  ).get(patient.id);
+  const encCount = Number(encounters && encounters.c) || 0;
+  const orderCount = Number(orders && orders.c) || 0;
+  parts.push('Patient: ' + (patient.full_name || patient.id) + '.');
+  if (encCount) parts.push(encCount + ' active encounter(s).');
+  if (orderCount) parts.push(orderCount + ' order(s) remain linked.');
+  parts.push('Approval soft-deletes the patient (history retained; hidden from active lists).');
+  meta.encounterCount = encCount;
+  meta.orderCount = orderCount;
+}
+
 // ---------------------------------------------------------------------------
 // NOTIFICATIONS
 // ---------------------------------------------------------------------------
@@ -383,11 +416,11 @@ router.post('/', async (req, res) => {
     if (!Number.isFinite(suppliedValidation) || suppliedValidation !== actualValidation) {
       return res.status(409).json({ error: 'validated_result_changed', message: 'Reload the current result before requesting a change.' });
     }
-    if (elapsedMs <= 10 * 60 * 1000) {
+    if (elapsedMs <= 72 * 60 * 60 * 1000) {
       return res.status(409).json({
         error: 'amendment_window_open',
         elapsedMinutes: Math.floor(elapsedMs / 60000),
-        message: 'This result can still be amended within the 10-minute window.'
+        message: 'This result can still be amended within the 72-hour window.'
       });
     }
     patientId = order.patient_id;
@@ -397,10 +430,48 @@ router.post('/', async (req, res) => {
     if (patient) patientName = patient.full_name;
   }
 
+  // Identity is derived from the entity itself, never trusted from the
+  // client (approver must see the real patient/visit being deleted).
+  if (requestType !== 'Change validated result') {
+    if (entityType === 'patient') {
+      patientId = entityId; visitId = null;
+    } else if (entityType === 'encounter') {
+      const enc = await db.prepare(
+        'SELECT patient_id FROM encounters WHERE visit_id = ?').get(entityId).catch(() => null);
+      if (!enc) return res.status(404).json({ error: 'encounter_not_found' });
+      patientId = enc.patient_id; visitId = entityId;
+    } else if (['order', 'result', 'imaging', 'prescription'].includes(entityType)) {
+      const order = await db.prepare(
+        'SELECT patient_id, encounter_id FROM orders WHERE id = ?').get(entityId).catch(() => null);
+      if (order) { patientId = order.patient_id; visitId = order.encounter_id; }
+      else if (entityType === 'imaging') {
+        const study = await db.prepare(
+          'SELECT patient_id, visit_id FROM imaging_studies WHERE id = ?').get(entityId).catch(() => null);
+        if (!study) return res.status(404).json({ error: 'entity_not_found' });
+        patientId = study.patient_id; visitId = study.visit_id;
+      } else return res.status(404).json({ error: 'entity_not_found' });
+    } else if (entityType === 'specimen') {
+      const spec = await db.prepare(
+        'SELECT patient_id, visit_id FROM specimens WHERE specimen_id = ?').get(entityId).catch(() => null);
+      if (spec) { patientId = spec.patient_id; visitId = spec.visit_id; }
+    }
+    if (patientId) {
+      const p = await db.prepare('SELECT full_name FROM patients WHERE id = ?')
+        .get(patientId).catch(() => null);
+      patientName = p ? p.full_name : null;
+    }
+  }
+
   const existing = await db.prepare(
     "SELECT id FROM deletion_requests WHERE entity_type = ? AND entity_id = ? AND status = 'pending'"
   ).get(entityType, entityId);
   if (existing) return res.status(409).json({ error: 'already_pending', id: existing.id });
+
+  const refused = await checkDeletion({
+    entity_type: entityType, entity_id: entityId, patient_id: patientId,
+    visit_id: visitId, request_type: requestType, reason
+  });
+  if (refused) return res.status(409).json(refused);
 
   const id = 'DRQ-' + uuid().slice(0, 12).toUpperCase();
   const now = new Date().toISOString();
@@ -417,6 +488,13 @@ router.post('/', async (req, res) => {
   if (!patientName && patientId) {
     const p = await db.prepare('SELECT full_name FROM patients WHERE id = ?').get(patientId).catch(() => null);
     if (p) patientName = p.full_name;
+  }
+  const deptVisitId = visitId || (entityType === 'encounter' ? entityId : null);
+  if (deptVisitId) {
+    const encRow = await db.prepare(
+      'SELECT service, department FROM encounters WHERE visit_id = ?'
+    ).get(deptVisitId).catch(() => null);
+    if (encRow) department = encRow.department || encRow.service || department;
   }
 
   await db.prepare(`
@@ -497,6 +575,8 @@ router.get('/', requireRole('admin'), async (req, res) => {
       if (imp.meta && imp.meta.entityAlreadyGone) {
         dto.entityAlreadyGone = true;
       }
+      const refused = await checkDeletion(r, req.user);
+      if (refused) dto.blocked = refused.message;
     }
     out.push(dto);
   }
@@ -591,6 +671,7 @@ async function performDeletion(req, request, impactMeta) {
 
     await patchEncounterData(enc.visit_id, enc.patient_id, (e) => {
       e.status = 'Deleted';
+      e.deleted = true;
       e.deletedAt = now;
       e.deletedBy = actor;
       e.deletionReason = reason;
@@ -747,6 +828,30 @@ async function performDeletion(req, request, impactMeta) {
     return { deleted: type, entryId: id };
   }
 
+  // ---------- PATIENT ----------
+  if (type === 'patient') {
+    const patient = await db.prepare('SELECT * FROM patients WHERE id = ?').get(id || patientId);
+    if (!patient) return { deleted: 'patient', alreadyGone: true, patientId: id || patientId };
+    if (patient.status === 'deleted') {
+      return { deleted: 'patient', alreadyGone: true, patientId: patient.id };
+    }
+    await db.prepare(
+      "UPDATE patients SET status = 'deleted', updated_at = ? WHERE id = ?"
+    ).run(now, patient.id);
+    try {
+      const data = safeParse(patient.data_json) || {};
+      data.status = 'deleted';
+      data.deletedAt = now;
+      data.deletedBy = actor;
+      data.deletionReason = reason;
+      await db.prepare('UPDATE patients SET data_json = ? WHERE id = ?')
+        .run(JSON.stringify(data), patient.id);
+    } catch (e) {
+      console.warn('[deletion-requests] patient data_json stamp failed:', e.message);
+    }
+    return { deleted: 'patient', patientId: patient.id, softDeleted: true };
+  }
+
   throw Object.assign(new Error('unsupported_entity_type'), { status: 400 });
 }
 
@@ -876,7 +981,7 @@ async function authorizeResultChange(req, request) {
       UPDATE deletion_requests
       SET status = 'approved', reviewed_by_id = ?, reviewed_by_name = ?,
           reviewed_at = ?, review_note = ?, action_taken_json = ?
-      WHERE id = ? AND status = 'pending'
+      WHERE id = ? AND status IN ('pending', 'approved') AND action_taken_json IS NULL
     `).run(
       req.user.id, req.user.name, now,
       String((req.body || {}).note || '').trim(),
@@ -919,6 +1024,16 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
 
   const note = String((req.body || {}).note || '').trim();
 
+  // Checked again here: the record or the rules may have changed since the request.
+  const refused = await checkDeletion(request, req.user);
+  if (refused) {
+    await writeAudit(req, 'deletion.request.blocked', {
+      entity: 'deletion_request', entityId: request.id, patientId: request.patient_id,
+      patientName: request.patient_name, visitId: request.visit_id, note: refused.message
+    });
+    return res.status(409).json(refused);
+  }
+
   // Snapshot the impact the admin saw. Recompute fresh so we store exactly
   // what was current at approval time.
   let impactSnapshot = null;
@@ -929,6 +1044,12 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
     console.warn('[deletion-requests] impact snapshot failed:', e.message);
   }
 
+  // Claim the request atomically so approve/reject cannot race.
+  const claim = await db.prepare(
+    "UPDATE deletion_requests SET status = 'approved', reviewed_by_id = ?, " +
+    "reviewed_by_name = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'"
+  ).run(req.user.id, req.user.name, new Date().toISOString(), request.id);
+  if (!claim.changes) return res.status(409).json({ error: 'already_reviewed' });
   try {
     const isResultChange = request.entity_type === 'result' &&
       request.request_type === 'Change validated result';
@@ -946,17 +1067,10 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
 
     await db.prepare(`
       UPDATE deletion_requests SET
-        status = 'approved',
-        reviewed_by_id = ?,
-        reviewed_by_name = ?,
-        reviewed_at = ?,
         review_note = ?,
         action_taken_json = ?
       WHERE id = ?
-    `).run(
-      req.user.id, req.user.name, now, note,
-      JSON.stringify(fullAction), request.id
-    );
+    `).run(note, JSON.stringify(fullAction), request.id);
 
     await writeAudit(req, 'deletion.request.approved', {
       entity: 'deletion_request',
@@ -983,6 +1097,10 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
 
     res.json({ ok: true, actionTaken });
   } catch (err) {
+    // Release the claim so the request can be reviewed again.
+    await db.prepare(
+      "UPDATE deletion_requests SET status = 'pending' WHERE id = ? AND status = 'approved' AND action_taken_json IS NULL"
+    ).run(request.id).catch(() => {});
     const status = err.status || 500;
     await writeAudit(req, 'deletion.request.approve_failed', {
       entity: 'deletion_request',
@@ -1008,15 +1126,22 @@ router.post('/:id/reject', requireRole('admin'), async (req, res) => {
   if (!note) return res.status(400).json({ error: 'rejection_note_required' });
 
   const now = new Date().toISOString();
-  await db.prepare(`
+  const cas = await db.prepare(`
     UPDATE deletion_requests SET
       status = 'rejected',
       reviewed_by_id = ?,
       reviewed_by_name = ?,
       reviewed_at = ?,
       review_note = ?
-    WHERE id = ?
+    WHERE id = ? AND status = 'pending'
   `).run(req.user.id, req.user.name, now, note, request.id);
+  if (!cas.changes) return res.status(409).json({ error: 'already_reviewed' });
+
+  if (request.entity_type === 'patient') {
+    const previous = (safeParse(request.payload_json) || {}).previousStatus || 'active';
+    await db.prepare("UPDATE patients SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending_deletion'")
+      .run(previous, now, request.entity_id);
+  }
 
   await writeAudit(req, 'deletion.request.rejected', {
     entity: 'deletion_request',

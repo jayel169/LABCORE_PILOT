@@ -63,8 +63,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       <option value="custom">Custom dates</option>
     </select>
     <span id="customRange" style="display:none;gap:8px;align-items:center">
-      <input type="date" id="fromDate" onchange="render()">
-      <input type="date" id="toDate" onchange="render()">
+      <label for="fromDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input type="date" id="fromDate" onchange="render()">
+      <label for="toDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="toDate" onchange="render()">
     </span>
     <input type="search" id="q" placeholder="Search ID, patient, test, visit…" oninput="render()">
     <select id="payFilter" onchange="render()">
@@ -107,6 +107,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <script>
 (function () {
   var ROWS = [];
+  var PAYMENTS = [];
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -198,9 +199,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
       (patients || []).forEach(function (p) {
         (p.encounters || []).forEach(function (e) {
+          if (e.deleted || e.deletedAt || e.status === 'Deleted') return;
           var billed = 0;
           var items = [];
-          (e.billing || []).forEach(function (b) {
+          (e.billing || []).filter(function (b) { return !b.voided; }).forEach(function (b) {
             var amt = Number(b.amount);
             if (!Number.isFinite(amt) || amt === 0) {
               if (window.lcResolvePrice && b.item) amt = Number(window.lcResolvePrice(b.item)) || 0;
@@ -258,6 +260,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         var payments = await window.lcApiFetch('/billing/payments?status=successful').catch(function () { return null; });
         if (!payments) payments = await window.lcApiFetch('/billing/payments').catch(function () { return []; });
         var list = Array.isArray(payments) ? payments : (payments && payments.payments) || [];
+        PAYMENTS = list;
         var paidByVisit = {};
         var timeByVisit = {};
         list.forEach(function (pay) {
@@ -373,13 +376,35 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       else unpaid++;
     });
 
+    // Collected-by-method breakdown (successful payments in range):
+    // manual Mobile Money and Paystack MoMo count as Mobile Money,
+    // separately from Cash / Card / Bank.
+    var byMethod = { Cash: 0, 'Mobile Money': 0, Card: 0, Bank: 0, Other: 0 };
+    PAYMENTS.forEach(function (pay) {
+      if (!pay) return;
+      var st = String(pay.status || '').toLowerCase();
+      if (st && st !== 'successful' && st !== 'paid' && st !== 'completed') return;
+      var t = pay.received_at || pay.receivedAt || pay.created_at || pay.createdAt;
+      if (!inRange(t, range)) return;
+      var m = String(pay.method || '').toLowerCase();
+      var group = (m.indexOf('mobile') >= 0 || m.indexOf('momo') >= 0) ? 'Mobile Money'
+        : m.indexOf('card') >= 0 ? 'Card'
+        : m.indexOf('bank') >= 0 ? 'Bank'
+        : m.indexOf('cash') >= 0 ? 'Cash' : 'Other';
+      byMethod[group] += Number(pay.amount) || 0;
+    });
+
     document.getElementById('tiles').innerHTML = [
       ['Visits', rows.length],
       ['Amount paid', money(totalPaid)],
       ['Billed', money(totalBilled)],
       ['Fully paid', fully],
       ['Partial', partial],
-      ['Unpaid', unpaid]
+      ['Unpaid', unpaid],
+      ['Cash collected', money(byMethod.Cash)],
+      ['Mobile Money collected', money(byMethod['Mobile Money'])],
+      ['Card collected', money(byMethod.Card)],
+      ['Bank collected', money(byMethod.Bank)]
     ].map(function (t) {
       return '<div class="tile"><small>' + t[0] + '</small><b>' + t[1] + '</b></div>';
     }).join('');
@@ -442,7 +467,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     } else {
       var csv = 'Timestamp,VisitId,PatientId,PatientName,Tests,Billed,AmountPaid,Status\n' +
         data.map(function (d) {
-          return [d.Timestamp, d.VisitId, d.PatientId, d.PatientName, '"' + d.Tests + '"', d.Billed, d.AmountPaid, d.Status].join(',');
+          return [d.Timestamp, d.VisitId, d.PatientId, d.PatientName, d.Tests, d.Billed, d.AmountPaid, d.Status].map(window.lcCsvCell).join(',');
         }).join('\n');
       var a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));

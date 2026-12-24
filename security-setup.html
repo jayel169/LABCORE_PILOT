@@ -34,6 +34,20 @@
       <input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
       <button class="btn" id="saveButton" type="submit">Set password and secure account</button>
     </form>
+    <div id="mfaSection" style="display:none">
+      <h2 style="font-size:18px;margin:18px 0 6px">Set up two-factor authentication</h2>
+      <p>Administrators must use an authenticator app. Add this secret to your app
+      (Google Authenticator, Microsoft Authenticator, Authy…), then enter the 6-digit code.</p>
+      <div class="secret" id="mfaSecret">…</div>
+      <label for="mfaCode">Authenticator code</label>
+      <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code">
+      <button class="btn" id="mfaButton" type="button">Enable two-factor authentication</button>
+      <div id="recoveryBox" style="display:none;margin-top:14px">
+        <p><strong>Save these recovery codes somewhere safe.</strong> Each works once if you lose your phone.</p>
+        <div class="secret" id="recoveryCodes"></div>
+        <button class="btn" id="continueButton" type="button">I have saved them — continue</button>
+      </div>
+    </div>
     <div class="foot">If you did not start this setup, <a href="#" id="cancelButton">cancel and sign out</a>.</div>
   </main>
   <script src="shared/labcore-api.js"></script>
@@ -66,13 +80,51 @@
         $('notice').style.display = 'none';
         $('saveButton').disabled = true;
         try {
-          await window.lcApiCompleteSecuritySetup({ password: password });
+          var result = await window.lcApiCompleteSecuritySetup({ password: password });
+          if (result && result.mfaEnrolmentRequired) { showMfa(); return; }
           window.location.href = 'dashboard.html';
         } catch (error) {
           showError('Account setup was not completed: ' + error.message);
           $('saveButton').disabled = false;
         }
       });
+      async function showMfa() {
+        $('setupForm').style.display = 'none';
+        $('mfaSection').style.display = 'block';
+        $('accountText').textContent = 'One more step: two-factor authentication is required for administrators.';
+        try {
+          var start = await window.lcApiFetch('/auth/mfa/enroll/start', { method: 'POST', body: '{}' });
+          $('mfaSecret').textContent = start.secret;
+        } catch (e) { showError('Could not start MFA enrolment: ' + e.message); }
+      }
+      $('mfaButton').addEventListener('click', async function () {
+        var code = $('mfaCode').value.trim();
+        if (!code) { showError('Enter the 6-digit code from your authenticator app.'); return; }
+        $('mfaButton').disabled = true;
+        try {
+          var data = await window.lcApiFetch('/auth/mfa/enroll/confirm', {
+            method: 'POST', body: JSON.stringify({ code: code })
+          });
+          if (data && data.user) window.lcStoreUserFromLogin(data.user);
+          if (data && data.recoveryCodes) {
+            $('recoveryCodes').textContent = data.recoveryCodes.join('  ');
+            $('recoveryBox').style.display = 'block';
+            $('mfaButton').style.display = 'none';
+          } else {
+            window.location.href = 'dashboard.html';
+          }
+        } catch (e) {
+          showError('MFA was not enabled: ' + e.message);
+          $('mfaButton').disabled = false;
+        }
+      });
+      $('continueButton').addEventListener('click', function () {
+        window.location.href = 'dashboard.html';
+      });
+      // Arriving with password already set but MFA outstanding?
+      window.lcApiFetch('/auth/security/setup', { method: 'POST', body: '{}' })
+        .then(function (r) { if (r && r.mfaEnrolmentRequired) showMfa(); })
+        .catch(function () { /* password setup still needed */ });
     }());
   </script>
 </body>

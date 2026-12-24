@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>End-of-Day Close</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
+  .main{margin-left:244px;padding:24px;max-width:1000px}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  .card{background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:16px;margin:14px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{font-size:12px;font-weight:600;color:#666;display:block;margin-bottom:4px}
+  input,textarea{padding:8px 10px;border:1px solid #ddd;border-radius:8px;font:inherit}
+  button{padding:8px 14px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+  button.primary{background:#0f766e;color:#fff;border-color:#0f766e}
+  button.danger{color:#b3261e;border-color:#e5b4b0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
+  .num{text-align:right}
+  .muted{color:#666;font-size:12px}
+  .err{color:#b3261e}.ok{color:#15803d}.warn{color:#b45309}
+  .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#eee}
+  .badge.closed{background:#dcfce7}.badge.reopened{background:#fef3c7}
+  #zReport{display:none}
+  @media print{
+    body *{visibility:hidden}
+    #zReport,#zReport *{visibility:visible}
+    #zReport{display:block;position:absolute;top:0;left:0;width:100%;padding:24px;font-family:monospace}
+  }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>End-of-day close</h1>
+  <p class="muted">Count the money, compare it with what the system expects (payments received minus
+  refunds/voids completed, by method), explain any difference, then sign off. Signing off
+  <strong>locks the day</strong>: payments and refunds for a locked day are refused unless an
+  administrator reopens it or records an audited override.</p>
+  <div id="msg"></div>
+  <div class="card">
+    <div class="row">
+      <div><label for="date">Day</label><input type="date" id="date" onchange="load()"></div>
+      <button onclick="load()">Refresh</button>
+      <span id="lockState"></span>
+    </div>
+    <div id="totals"></div>
+    <div id="commission"></div>
+    <div id="closeForm"></div>
+  </div>
+  <div class="card">
+    <h2>Recent closes</h2>
+    <div id="history"></div>
+  </div>
+</div>
+<div id="zReport"></div>
+
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-connectivity.js"></script>
+<script>
+if (window.lcRequireAuth) window.lcRequireAuth();
+var user = window.lcGetUser ? window.lcGetUser() : null;
+var role = user && (user.role || user.id);
+var isAdmin = role === 'admin';
+var GROUPS = [['cash','Cash'],['momo','Mobile Money'],['card','Card'],['insurance','Insurance'],['other','Other (bank / online)']];
+var current = null;
+document.getElementById('date').value = new Date().toISOString().slice(0,10);
+if (!['admin','billing'].includes(role)) {
+  document.querySelector('.main').innerHTML =
+    '<h1>End-of-day close</h1><p class="err">The day close is available to billing and administrators.</p>';
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function money(n){return 'GHS '+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function showMsg(text, ok){
+  document.getElementById('msg').innerHTML = text
+    ? '<div class="card '+(ok?'ok':'err')+'">'+esc(text)+'</div>' : '';
+}
+
+async function load(){
+  var date = document.getElementById('date').value;
+  try {
+    current = await window.lcApiFetch('/golive/day-close?date=' + date);
+    render();
+    var closes = await window.lcApiFetch('/golive/day-close/list?limit=30');
+    document.getElementById('history').innerHTML = closes.length
+      ? '<table><thead><tr><th>Day</th><th>Status</th><th class="num">Expected</th><th>Signed by</th><th></th></tr></thead><tbody>' +
+        closes.map(function(c){
+          return '<tr><td>'+esc(c.date)+'</td><td><span class="badge '+esc(c.status)+'">'+esc(c.status)+'</span></td>' +
+            '<td class="num">'+money(c.totals ? c.totals.expectedTotal : 0)+'</td><td>'+esc(c.signedBy)+
+            (c.status==='reopened' ? '<div class="muted">reopened by '+esc(c.reopenedBy)+': '+esc(c.reopenReason)+'</div>' : '') +
+            '</td><td><button onclick="document.getElementById(\'date\').value=\''+esc(c.date)+'\';load()">Open</button></td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="muted">No day has been closed yet.</p>';
+  } catch(e){ showMsg(e.message); }
+}
+
+function render(){
+  var t = current.totals;
+  var close = current.close;
+  document.getElementById('lockState').innerHTML = current.locked
+    ? '<span class="badge closed">Locked — signed off by '+esc(close.signedBy)+' '+esc(String(close.signedAt||'').slice(0,16).replace('T',' '))+'</span>'
+    : (close ? '<span class="badge reopened">Reopened — not locked</span>' : '<span class="badge">Open</span>');
+  var counted = close && close.counted ? close.counted : {};
+  document.getElementById('totals').innerHTML =
+    '<table><thead><tr><th>Method</th><th class="num">Received</th><th class="num">Refunds/voids</th>' +
+    '<th class="num">Expected</th><th class="num">Counted</th><th class="num">Difference</th></tr></thead><tbody>' +
+    GROUPS.map(function(g){
+      var key = g[0];
+      return '<tr><td>'+g[1]+'</td><td class="num">'+money(t.gross[key])+'</td>' +
+        '<td class="num">−'+money(t.refunds[key])+'</td><td class="num"><strong>'+money(t.expected[key])+'</strong></td>' +
+        '<td class="num"><input id="counted_'+key+'" type="number" step="0.01" min="0" style="width:120px;text-align:right" ' +
+        'value="'+(counted[key] != null ? counted[key] : '')+'" '+(current.locked?'disabled':'')+' oninput="diffs()"></td>' +
+        '<td class="num" id="diff_'+key+'">—</td></tr>';
+    }).join('') +
+    '<tr><td><strong>Total</strong></td><td class="num"><strong>'+money(t.grossTotal)+'</strong></td>' +
+    '<td class="num"><strong>−'+money(t.refundsTotal)+'</strong></td>' +
+    '<td class="num"><strong>'+money(t.expectedTotal)+'</strong></td>' +
+    '<td class="num" id="countedTotal">—</td><td class="num" id="diffTotal">—</td></tr>' +
+    '</tbody></table>' +
+    '<p class="muted">'+t.paymentCount+' payment(s), '+t.refundCount+' refund(s)/void(s) on '+esc(current.date)+
+    (Object.keys(t.rawMethods||{}).length
+      ? ' · by recorded method: ' + Object.keys(t.rawMethods).map(function(m){return esc(m)+' '+money(t.rawMethods[m]);}).join(', ')
+      : '') + '</p>';
+
+  var comm = document.getElementById('commission');
+  if (current.commission) {
+    comm.innerHTML = '<p>Doctor commission liability at this day: <strong>' + money(current.commission.totalDue) +
+      ' due</strong>' + (current.commission.totalOverpaid > 0
+        ? ' · <span class="warn">' + money(current.commission.totalOverpaid) + ' overpaid (refunds after payout)</span>' : '') +
+      (current.commission.doctors.length
+        ? '<br><span class="muted">' + current.commission.doctors.map(function(d){
+            return esc(d.name) + ': due ' + money(d.due) + (d.overpaid ? ', overpaid ' + money(d.overpaid) : '');
+          }).join(' · ') + '</span>' : '') + '</p>';
+  } else comm.innerHTML = '';
+
+  var form = document.getElementById('closeForm');
+  if (current.locked) {
+    form.innerHTML = '<div class="row"><button onclick="printZ()">Print Z-report</button>' +
+      (isAdmin ? '<button class="danger" onclick="reopen()">Reopen day (admin)</button>' : '') + '</div>';
+  } else {
+    form.innerHTML =
+      '<div><label for="explanation">Explanation (required if counted ≠ expected)</label>' +
+      '<textarea id="explanation" rows="2" style="width:100%" placeholder="e.g. GHS 6 short — MoMo fee taken at source"></textarea></div>' +
+      '<div class="row" style="margin-top:10px"><button class="primary" onclick="signOff()">Sign off &amp; lock day</button>' +
+      '<button onclick="printZ()">Print Z-report</button></div>';
+  }
+  diffs();
+}
+
+function diffs(){
+  if (!current) return;
+  var totalCounted = 0, totalDiff = 0;
+  GROUPS.forEach(function(g){
+    var key = g[0];
+    var input = document.getElementById('counted_'+key);
+    var cell = document.getElementById('diff_'+key);
+    if (!input || !cell) return;
+    if (input.value === '') { cell.textContent = '—'; return; }
+    var counted = Number(input.value) || 0;
+    var diff = Math.round((counted - current.totals.expected[key]) * 100) / 100;
+    totalCounted += counted; totalDiff += diff;
+    cell.innerHTML = diff === 0 ? '<span class="ok">balanced</span>'
+      : '<span class="warn">' + (diff > 0 ? '+' : '−') + money(Math.abs(diff)) + '</span>';
+  });
+  var ct = document.getElementById('countedTotal');
+  var dt = document.getElementById('diffTotal');
+  if (ct) ct.innerHTML = '<strong>' + money(totalCounted) + '</strong>';
+  if (dt) dt.innerHTML = totalDiff === 0 ? '<span class="ok">balanced</span>'
+    : '<span class="warn">' + (totalDiff > 0 ? '+' : '−') + money(Math.abs(totalDiff)) + '</span>';
+}
+
+async function signOff(){
+  var counted = {};
+  GROUPS.forEach(function(g){
+    var v = document.getElementById('counted_'+g[0]).value;
+    counted[g[0]] = v === '' ? 0 : Number(v);
+  });
+  if (!confirm('Sign off ' + current.date + ' and lock the day? Payments and refunds for this day will be refused afterwards.')) return;
+  try {
+    await window.lcApiFetch('/golive/day-close', {
+      method:'POST',
+      body: JSON.stringify({
+        date: current.date, counted: counted,
+        explanation: document.getElementById('explanation').value.trim()
+      })
+    });
+    showMsg('Day signed off and locked.', true);
+    load();
+  } catch(e){ showMsg(e.message); }
+}
+
+async function reopen(){
+  var reason = prompt('Reason for reopening ' + current.date + ' (required, audit-logged):');
+  if (!reason || reason.trim().length < 5) { if (reason !== null) showMsg('Give a reason of at least 5 characters.'); return; }
+  try {
+    await window.lcApiFetch('/golive/day-close/reopen', {
+      method:'POST', body: JSON.stringify({ date: current.date, reason: reason.trim() })
+    });
+    showMsg('Day reopened. Sign it off again when corrections are done.', true);
+    load();
+  } catch(e){ showMsg(e.message); }
+}
+
+function printZ(){
+  if (!current) return;
+  var t = current.totals;
+  var close = current.close;
+  var lines = GROUPS.map(function(g){
+    var key = g[0];
+    var counted = close && close.counted ? close.counted[key] : null;
+    var diff = close && close.discrepancies ? close.discrepancies[key] : null;
+    return '<tr><td>'+g[1]+'</td><td class="num">'+money(t.gross[key])+'</td><td class="num">−'+money(t.refunds[key])+
+      '</td><td class="num">'+money(t.expected[key])+'</td><td class="num">'+(counted==null?'—':money(counted))+
+      '</td><td class="num">'+(diff==null?'—':money(diff))+'</td></tr>';
+  }).join('');
+  document.getElementById('zReport').innerHTML =
+    '<h1>Z-Report — ' + esc(current.date) + '</h1>' +
+    '<p>' + (current.locked ? 'Signed off by ' + esc(close.signedBy) + ' at ' + esc(String(close.signedAt||'').slice(0,16).replace('T',' '))
+      : 'Not signed off (preview)') + '</p>' +
+    '<table><thead><tr><th>Method</th><th class="num">Received</th><th class="num">Refunds</th><th class="num">Expected</th><th class="num">Counted</th><th class="num">Difference</th></tr></thead><tbody>' +
+    lines +
+    '<tr><td><strong>Total</strong></td><td class="num"><strong>'+money(t.grossTotal)+'</strong></td>' +
+    '<td class="num"><strong>−'+money(t.refundsTotal)+'</strong></td><td class="num"><strong>'+money(t.expectedTotal)+'</strong></td>' +
+    '<td></td><td></td></tr></tbody></table>' +
+    '<p>' + t.paymentCount + ' payment(s) · ' + t.refundCount + ' refund(s)/void(s)</p>' +
+    (current.commission ? '<p>Commission liability: ' + money(current.commission.totalDue) + ' due' +
+      (current.commission.totalOverpaid ? ', ' + money(current.commission.totalOverpaid) + ' overpaid' : '') + '</p>' : '');
+  window.print();
+}
+
+load();
+</script>
+</body>
+</html>

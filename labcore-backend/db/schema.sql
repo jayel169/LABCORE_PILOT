@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS staff (
   created_at      TEXT NOT NULL,
   created_by      TEXT,
   last_login_at   TEXT,
-  login_count     INTEGER DEFAULT 0
+  login_count     INTEGER DEFAULT 0,
+  failed_login_count INTEGER DEFAULT 0,
+  locked_until    TEXT
 );
 
 -- ---------- SESSIONS (audit-friendly) ----------
@@ -147,6 +149,10 @@ CREATE TABLE IF NOT EXISTS orders (
   entered_by      TEXT,
   validated_at    TEXT,
   validated_by    TEXT,
+  deleted_at      TEXT,
+  deleted_by      TEXT,
+  delete_reason   TEXT,
+  updated_at      TEXT,
   data_json       TEXT,            -- results{}, panelComment, auditTrail, etc.
   FOREIGN KEY (encounter_id) REFERENCES encounters(visit_id) ON DELETE CASCADE
 );
@@ -243,7 +249,7 @@ CREATE TABLE IF NOT EXISTS critical_alerts (
   requesting_name     TEXT,
   created_at          TEXT NOT NULL,
   status              TEXT NOT NULL DEFAULT 'pending'
-                      CHECK (status IN ('pending', 'acknowledged', 'unassigned')),
+                      CHECK (status IN ('pending', 'acknowledged', 'unassigned', 'prompted')),
   is_active           INTEGER NOT NULL DEFAULT 1,
   superseded_at       TEXT,
   superseded_by       TEXT,
@@ -430,6 +436,11 @@ CREATE TABLE IF NOT EXISTS billing_payments (
 );
 CREATE INDEX IF NOT EXISTS idx_billing_payments_status ON billing_payments(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_billing_payments_visit ON billing_payments(visit_id, created_at);
+-- Manual Mobile Money references must be unique (same payment cannot be
+-- recorded twice). Partial index: other methods may reuse references.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_payments_momo_ref
+  ON billing_payments (LOWER(reference))
+  WHERE method = 'Mobile Money' AND reference IS NOT NULL AND reference <> '';
 
 -- ---------- INSURANCE CLAIMS ----------
 CREATE TABLE IF NOT EXISTS insurance_claims (
@@ -447,3 +458,44 @@ CREATE TABLE IF NOT EXISTS insurance_claims (
   data_json      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_insurance_claims_status ON insurance_claims(status, created_at);
+-- ---------- DOCTOR COMMISSION (v6, server-side) ----------
+-- Replaces browser localStorage (labcore_service_commission,
+-- labcore_commission_payouts, labcore_referring_doctors). CREATE IF NOT
+-- EXISTS runs on every startup for both SQLite and PostgreSQL, so existing
+-- databases gain these tables automatically (migration v3, see db/index.js).
+CREATE TABLE IF NOT EXISTS referring_doctors (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  phone      TEXT,
+  location   TEXT,
+  active     INTEGER NOT NULL DEFAULT 1,
+  source     TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  created_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_referring_doctors_name ON referring_doctors(name);
+
+CREATE TABLE IF NOT EXISTS commission_rates (
+  service    TEXT PRIMARY KEY,          -- lab | rad | sono
+  rate       REAL NOT NULL DEFAULT 0,   -- percent, 0..100
+  updated_at TEXT,
+  updated_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS commission_payouts (
+  id                TEXT PRIMARY KEY,
+  doctor_id         TEXT NOT NULL,
+  doctor_name       TEXT,
+  amount            REAL NOT NULL,
+  note              TEXT,
+  period_from       TEXT,
+  period_to         TEXT,
+  paid_at           TEXT NOT NULL,
+  paid_by_id        TEXT,
+  paid_by_name      TEXT,
+  source            TEXT NOT NULL DEFAULT 'server',  -- server | local-import
+  import_key        TEXT UNIQUE,        -- dedupe key for localStorage import
+  client_request_id TEXT UNIQUE          -- idempotency key for mark-paid
+);
+CREATE INDEX IF NOT EXISTS idx_commission_payouts_doctor ON commission_payouts(doctor_id, paid_at);

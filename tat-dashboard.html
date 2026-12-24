@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TAT Dashboard | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-nav.css">
+  <link rel="stylesheet" href="shared/labcore-responsive.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
+    .main{margin-left:var(--lc-sidebar-w);padding:28px}
+    h1{margin:0 0 5px;font-size:25px}h2{margin:0 0 10px;font-size:16px}
+    p{margin:0;color:var(--lc-muted);font-size:13px;line-height:1.5}
+    .panel{background:#fff;border:1px solid var(--lc-border);border-radius:7px;padding:15px;margin-bottom:14px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+    .card{background:#fff;border:1px solid var(--lc-border);border-radius:7px;padding:12px 14px}
+    .card span{display:block;color:var(--lc-muted);font-size:12px}.card strong{display:block;font-size:23px;margin-top:4px}
+    label{display:block;font-weight:600;font-size:12px;margin-bottom:4px}
+    input{border:1px solid var(--lc-border);border-radius:5px;padding:8px 10px;font:inherit;font-size:13px;background:#fff}
+    .btn{border:1px solid var(--lc-border);background:#fff;border-radius:5px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}
+    .btn-primary{background:var(--lc-brand-primary);border-color:var(--lc-brand-primary);color:#fff}
+    .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+    table{width:100%;border-collapse:collapse;min-width:640px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--lc-border);font-size:12px;vertical-align:top}
+    th{color:var(--lc-muted);text-transform:uppercase;font-size:10px}
+    .wrap{overflow-x:auto}.sub{color:var(--lc-muted);font-size:11px;display:block;margin-top:2px}
+    .badge{display:inline-block;padding:2px 8px;border-radius:12px;background:var(--lc-danger-bg);color:var(--lc-danger);font-size:11px;font-weight:700}
+    .badge.ok{background:var(--lc-success-bg);color:var(--lc-success)}
+    .notice{display:none;padding:10px 12px;margin-bottom:12px;border-radius:5px;background:var(--lc-danger-bg);color:var(--lc-danger);font-size:13px}
+    .alert{border-left:4px solid var(--lc-warning);background:#fff;padding:10px 12px;margin-bottom:8px;font-size:13px}
+    @media(max-width:900px){.main{margin-left:0;padding:76px 16px 18px}}
+  </style>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+  <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
+  <main class="main">
+    <h1>Turnaround Time Dashboard</h1>
+    <p id="definitions" style="margin-bottom:14px">Loading…</p>
+    <div class="notice" id="notice" role="status"></div>
+    <div class="filters">
+      <div><label for="from">From</label><input id="from" type="date"></div>
+      <div><label for="to">To</label><input id="to" type="date"></div>
+      <button class="btn btn-primary" id="apply">Apply</button>
+      <button class="btn" id="exportCsv">Export CSV</button>
+      <button class="btn" id="refresh">Refresh</button>
+    </div>
+    <section class="cards" id="cards"></section>
+    <div id="bottlenecks"></div>
+    <section class="panel"><h2>By test / study</h2><div class="wrap" id="byTest"></div></section>
+    <section class="panel"><h2>By department</h2><div class="wrap" id="byDepartment"></div></section>
+    <section class="panel"><h2>By staff (validator / assignee)</h2><div class="wrap" id="byStaff"></div></section>
+    <section class="panel"><h2>By requesting doctor</h2><div class="wrap" id="byDoctor"></div></section>
+    <section class="panel"><h2>Overdue open orders</h2><div class="wrap" id="overdue"></div></section>
+    <section class="panel"><h2>Specimen rejections by reason</h2><div id="rejections"></div></section>
+  </main>
+  <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script>
+  <script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+  <script src="shared/labcore-settings.js"></script><script src="shared/labcore-nav.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function hours(v) { return v == null ? '—' : Number(v).toFixed(1) + ' h'; }
+    function query() {
+      var q = [];
+      if ($('from').value) q.push('from=' + encodeURIComponent($('from').value));
+      if ($('to').value) q.push('to=' + encodeURIComponent($('to').value + 'T23:59:59'));
+      return q.length ? '?' + q.join('&') : '';
+    }
+    function groupTable(rows) {
+      if (!rows.length) return '<p>No data in this period.</p>';
+      return '<table><thead><tr><th>Name</th><th>Completed</th><th>Median</th><th>p90</th>' +
+        '<th>Mean</th><th>Target</th><th>Within target</th><th>Open</th><th>Overdue</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          var breach = r.targetHours != null && r.p90Hours != null && r.p90Hours > r.targetHours;
+          return '<tr><td>' + esc(r.name) + '</td><td>' + r.count + '</td><td>' + hours(r.medianHours) +
+            '</td><td>' + hours(r.p90Hours) + (breach ? ' <span class="badge">over target</span>' : '') +
+            '</td><td>' + hours(r.meanHours) + '</td><td>' + hours(r.targetHours) + '</td><td>' +
+            (r.withinTargetPercent == null ? '—' : r.withinTargetPercent + '%') +
+            '</td><td>' + r.open + '</td><td>' + (r.overdue ? '<span class="badge">' + r.overdue + '</span>' : '0') +
+            '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    async function load() {
+      try {
+        var data = await window.lcApiFetch('/labpower/tat' + query());
+        $('notice').style.display = 'none';
+        $('definitions').textContent = 'Lab: ' + data.definitions.lab + ' Imaging: ' + data.definitions.imaging;
+        var s = data.summary;
+        $('cards').innerHTML = [
+          ['Completed', s.count], ['Median TAT', hours(s.medianHours)],
+          ['p90 TAT', hours(s.p90Hours)], ['Open', s.open],
+          ['Overdue open', s.overdue], ['Rejected attempts', s.rejectedAttempts]
+        ].map(function (c) {
+          return '<div class="card"><span>' + esc(c[0]) + '</span><strong>' + esc(c[1]) + '</strong></div>';
+        }).join('');
+        $('bottlenecks').innerHTML = data.bottlenecks.map(function (b) {
+          return '<div class="alert"><b>Bottleneck:</b> ' + esc(b.message) + '</div>';
+        }).join('');
+        $('byTest').innerHTML = groupTable(data.byTest);
+        $('byDepartment').innerHTML = groupTable(data.byDepartment);
+        $('byStaff').innerHTML = groupTable(data.byStaff);
+        $('byDoctor').innerHTML = groupTable(data.byDoctor);
+        $('overdue').innerHTML = data.overdueList.length
+          ? '<table><thead><tr><th>Patient</th><th>Test</th><th>Specimen</th><th>Priority</th><th>Age</th><th>Target</th></tr></thead><tbody>' +
+            data.overdueList.map(function (o) {
+              return '<tr><td>' + esc(o.patientName) + '<span class="sub">' + esc(o.patientId) + ' · ' + esc(o.visitId) +
+                '</span></td><td>' + esc(o.test) + '</td><td>' + esc(o.specimenId) + '</td><td>' + esc(o.priority) +
+                '</td><td><span class="badge">' + hours(o.hours) + '</span></td><td>' + hours(o.targetHours) + '</td></tr>';
+            }).join('') + '</tbody></table>'
+          : '<p>No overdue open orders against configured targets. Set targets in Turnaround Monitor.</p>';
+        $('rejections').innerHTML = data.rejectionsByReason.length
+          ? '<table style="min-width:0"><thead><tr><th>Reason</th><th>Count</th></tr></thead><tbody>' +
+            data.rejectionsByReason.map(function (r) {
+              return '<tr><td>' + esc(r.reason) + '</td><td>' + r.count + '</td></tr>';
+            }).join('') + '</tbody></table>'
+          : '<p>No specimen rejections recorded.</p>';
+      } catch (e) {
+        $('notice').textContent = 'Could not load TAT data: ' + e.message;
+        $('notice').style.display = 'block';
+      }
+    }
+    $('apply').addEventListener('click', load);
+    $('refresh').addEventListener('click', load);
+    $('exportCsv').addEventListener('click', async function () {
+      try {
+        var res = await fetch(window.LABCORE_API_BASE + '/labpower/tat.csv' + query(), {
+          headers: { Authorization: 'Bearer ' + window.lcGetToken() } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var blob = await res.blob();
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'labcore-tat.csv'; a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (e) { $('notice').textContent = 'CSV export failed: ' + e.message; $('notice').style.display = 'block'; }
+    });
+    load();
+  }());
+  </script>
+</body>
+</html>

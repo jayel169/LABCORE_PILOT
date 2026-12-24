@@ -35,11 +35,11 @@
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
   <h1>Stock Requests</h1>
-  <div class="sub" id="sub">Requests from Laboratory, Radiography and Sonography</div>
+  <div class="sub" id="sub">Requests from Laboratory, Radiography and Sonography. Fulfilling a request deducts stock automatically (earliest expiry first); if there is not enough usable stock it stays approved and tells you how much is available.</div>
   <div class="tabs" id="tabs"></div>
   <div class="card tbl">
     <table>
-      <thead><tr><th>Date</th><th>Department</th><th>Item</th><th>Qty</th><th>By</th><th>Note</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Department</th><th>Item</th><th>Qty</th><th>In stock</th><th>By</th><th>Note</th><th>Status</th><th></th></tr></thead>
       <tbody id="reqBody"></tbody>
     </table>
   </div>
@@ -52,7 +52,12 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script>
-var rows = [], filter = 'pending', isAdmin = false;
+var rows = [], filter = 'pending', isAdmin = false, stockItems = [];
+function usableStock(r) {
+  var today = new Date().toISOString().slice(0,10);
+  return stockItems.filter(function(i){ return i.department === r.department && i.name.toLowerCase() === String(r.itemName).toLowerCase() && String(i.unit).toLowerCase() === String(r.unit).toLowerCase() && !(i.expiryDate && i.expiryDate < today); })
+    .reduce(function(sum, i){ return sum + Number(i.quantity || 0); }, 0);
+}
 function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function role() { try { return (JSON.parse(localStorage.getItem('labcore_current_user') || '{}').role || ''); } catch (e) { return ''; } }
 function renderTabs() {
@@ -66,26 +71,35 @@ function setFilter(f) { filter = f; render(); }
 async function load() {
   try {
     rows = await window.lcApiFetch('/stock-requests');
+    try { stockItems = (await window.lcApiFetch('/stock')).items || []; } catch (e) { stockItems = []; }
     isAdmin = role() === 'admin';
-    if (!isAdmin) { filter = 'all'; document.getElementById('sub').textContent = 'Your requests to the administrator'; }
+    if (!isAdmin) {
+      filter = 'all';
+      var dept = { scientist:'Laboratory', radiographer:'Radiography', radiologist:'Radiography', sonographer:'Sonography' }[role()] || 'your department';
+      document.getElementById('sub').textContent = dept + ' requests to the administrator — your department only';
+    }
     render();
   } catch (e) {
-    document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#b3261e">Could not load requests: ' + esc(e.message) + '</td></tr>';
+    document.getElementById('reqBody').innerHTML = '<tr><td colspan="9" style="color:#b3261e">Could not load requests: ' + esc(e.message) + '</td></tr>';
   }
 }
 async function setStatus(id, status) {
   var note = '';
   if (status === 'rejected') { note = prompt('Reason for rejecting (optional):') || ''; }
+  if (status === 'fulfilled') {
+    var r = rows.find(function(x){ return x.id === id; });
+    if (r && !confirm('Fulfil ' + r.quantity + ' ' + r.unit + ' of ' + r.itemName + '? This deducts it from ' + r.department + ' stock (earliest expiry first).')) return;
+  }
   try {
     await window.lcApiFetch('/stock-requests/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status: status, adminNote: note }) });
     if (window.lcToast) window.lcToast('Request ' + status, 'success');
     load();
-  } catch (e) { alert('Could not update: ' + e.message); }
+  } catch (e) { alert(e.message); load(); }
 }
 function render() {
   renderTabs();
   var list = rows.filter(function(r){ return filter === 'all' || r.status === filter; });
-  if (!list.length) { document.getElementById('reqBody').innerHTML = '<tr><td colspan="8" style="color:#888">No requests here</td></tr>'; return; }
+  if (!list.length) { document.getElementById('reqBody').innerHTML = '<tr><td colspan="9" style="color:#888">No requests here</td></tr>'; return; }
   document.getElementById('reqBody').innerHTML = list.map(function(r){
     var actions = '';
     if (isAdmin && r.status === 'pending') actions = '<button class="btn ok" onclick="setStatus(\'' + esc(r.id) + '\',\'approved\')">Approve</button><button class="btn no" onclick="setStatus(\'' + esc(r.id) + '\',\'rejected\')">Reject</button>';
@@ -93,6 +107,7 @@ function render() {
     var note = esc(r.note) + (r.adminNote ? '<br><small>Admin: ' + esc(r.adminNote) + '</small>' : '');
     return '<tr><td>' + esc(String(r.createdAt).slice(0,10)) + '</td><td>' + esc(r.department) + '</td><td>' + esc(r.itemName) +
       (r.urgency === 'urgent' ? ' <span class="urgent">URGENT</span>' : '') + '</td><td>' + esc(r.quantity) + ' ' + esc(r.unit) +
+      '</td><td>' + (function(){ var have = usableStock(r); var short = (r.status === 'pending' || r.status === 'approved') && have < Number(r.quantity); return '<span' + (short ? ' class="urgent"' : '') + '>' + esc(have) + ' ' + esc(r.unit) + (short ? ' — not enough' : '') + '</span>'; })() +
       '</td><td>' + esc(r.requestedBy) + '</td><td>' + note + '</td><td><span class="badge ' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>' + actions + '</td></tr>';
   }).join('');
 }

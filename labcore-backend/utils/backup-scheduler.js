@@ -1,5 +1,6 @@
 const path = require('path');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 
 function delayUntilNextBackup(now) {
   const next = new Date(now);
@@ -8,11 +9,33 @@ function delayUntilNextBackup(now) {
   return next.getTime() - now.getTime();
 }
 
+function startLocalSchedule() {
+  let lastRunDate = '';
+  const tick = async () => {
+    try {
+      const golive = require('./golive');
+      const config = await golive.backupConfig();
+      if (!config.enabled) return;
+      const now = new Date();
+      const hhmm = String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0');
+      const today = now.toISOString().slice(0, 10);
+      if (hhmm === (config.timeUtc || '02:00') && lastRunDate !== today) {
+        lastRunDate = today;
+        await golive.runScheduledBackup();
+        console.log('[backup] scheduled local backup completed.');
+      }
+    } catch (e) { console.error('[backup] scheduled local backup failed:', e.message); }
+  };
+  const timer = setInterval(tick, 60 * 1000);
+  timer.unref();
+}
+
 function startBackupScheduler() {
+  startLocalSchedule();
   const bucket = process.env.BACKUP_S3_BUCKET;
   const region = process.env.AWS_REGION;
   if (!bucket && !region) {
-    console.warn('[backup] remote backup is not configured; automatic backups are disabled.');
+    console.warn('[backup] remote S3 backup is not configured; local scheduled backups still run per Go-Live settings.');
     return;
   }
   if (!bucket || !region) {
@@ -23,9 +46,20 @@ function startBackupScheduler() {
   let retryCount = 0;
   let running = false;
 
+  async function recordRun(status, detail, startedAt) {
+    try {
+      const db = require('../db');
+      const now = new Date().toISOString();
+      await db.prepare(
+        'INSERT INTO backup_runs (id, kind, status, destination, size_bytes, checksum, detail, started_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?)'
+      ).run(crypto.randomUUID(), 'scheduled', status, 's3://' + bucket, 0, '', detail, startedAt, now);
+    } catch (e) { console.error('[backup] could not record run:', e.message); }
+  }
+
   function runBackup() {
     if (running) return;
     running = true;
+    const startedAt = new Date().toISOString();
     const child = spawn(process.execPath, [backupScript], {
       env: process.env,
       stdio: 'inherit'
@@ -43,8 +77,10 @@ function startBackupScheduler() {
       if (code === 0) {
         retryCount = 0;
         console.log('[backup] run completed successfully.');
+        recordRun('success', 'Scheduled S3 backup completed', startedAt);
       } else {
         console.error('[backup] process exited with code', code);
+        recordRun('failed', 'Scheduled S3 backup exited with code ' + code, startedAt);
         scheduleRetry();
       }
     });

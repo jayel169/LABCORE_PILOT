@@ -9,7 +9,7 @@ const router = express.Router();
 /** GET /api/audit  — list newest first. Optional filters: ?from= &to= &by= &event= &q= &limit= */
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   const { from, to, by, event, q } = req.query;
-  const limit = Math.min(Number(req.query.limit) || 2000, 5000);
+  const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 2000, 5000));
 
   const where = [];
   const args = [];
@@ -19,7 +19,7 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   if (event){ where.push('event = ?'); args.push(event); }
   if (q) {
     where.push(`(LOWER(note) LIKE ? OR LOWER(patient_name) LIKE ? OR LOWER(panel) LIKE ?)`);
-    const like = `%${String(q).toLowerCase()}%`;
+    const like = '%' + String(q).toLowerCase().replace(/[\\%_]/g, c => '\\' + c) + '%';
     args.push(like, like, like);
   }
   const sql = `SELECT * FROM audit_log ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
@@ -52,9 +52,33 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
 });
 
 /** POST /api/audit  — the frontend can push an audit event (mirrors lcAudit) */
+const CLIENT_AUDIT_EVENTS = new Set([
+  'specimen.received', 'specimen.rejected', 'patient.updated', 'patient.merged',
+  'patient.unmerged', 'vitals.recorded', 'care-plan.created', 'care-plan.evaluated',
+  'care-plan.resolved', 'fluid.recorded', 'nursing-note.added', 'handover.saved',
+  'receipt.printed', 'receipt.reprinted', 'admission.created', 'admission.discharged',
+  'admission.transferred', 'ward-round.started', 'medication.prescribed',
+  'medication.administered', 'report.link_opened', 'report.link_revoked',
+  'ranges.seeded_urinalysis'
+]);
 router.post('/', requireAuth, async (req, res) => {
   const p = req.body || {};
-  await writeAudit(req, p.event || 'unknown.event', p);
+  const event = String(p.event || '');
+  // v8: clients may only record allowlisted UI events, namespaced as
+  // client.* so they can never masquerade as server money/clinical events
+  // (bill.paid, refund.completed, patient.registered, ...).
+  if (!CLIENT_AUDIT_EVENTS.has(event)) {
+    return res.status(403).json({ error: 'audit_event_not_allowed' });
+  }
+  const cleanId = v => (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 .()_\/-]{0,127}$/.test(v)) ? v : null;
+  await writeAudit(req, 'client.' + event, {
+    entity: typeof p.entity === 'string' ? p.entity.slice(0, 40) : null,
+    entityId: cleanId(p.entityId),
+    patientId: cleanId(p.patientId),
+    visitId: cleanId(p.visitId),
+    specimenId: cleanId(p.specimenId),
+    note: typeof p.note === 'string' ? p.note.slice(0, 500) : null
+  });
   res.json({ ok: true });
 });
 

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS imaging_studies (
   patient_id         TEXT NOT NULL,
   visit_id           TEXT NOT NULL,
   order_id           TEXT,
+  accession_number   TEXT,
   modality           TEXT NOT NULL CHECK (modality IN ('XR', 'CT', 'MRI', 'US', 'MG', 'FL')),  -- XR | CT | MRI | US | MG | FL
   body_part          TEXT,
   study_description  TEXT NOT NULL,
@@ -36,6 +37,13 @@ CREATE TABLE IF NOT EXISTS imaging_studies (
   verified_by_name   TEXT,
   verified_at        TEXT,
   cancelled_reason   TEXT,
+  -- v6: pregnancy/safety checklist captured before acquisition
+  -- (radiography/CT/MRI/mammography/fluoroscopy; not ultrasound).
+  safety_checklist_json TEXT,
+  safety_checked_by_id   TEXT,
+  safety_checked_by_name TEXT,
+  safety_checked_at      TEXT,
+  safety_override_reason TEXT,
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL,
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,
@@ -117,3 +125,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_imaging_exams_name_lower
   ON imaging_exams (LOWER(name));
 CREATE INDEX IF NOT EXISTS idx_imaging_exams_modality
   ON imaging_exams(modality, active);
+-- v6: accession_number is unique per study. The unique index is created
+-- in db/index.js AFTER the backfill renumbers legacy studies that shared
+-- their visit number; putting it here would crash startup on those
+-- databases. Do not add it back.

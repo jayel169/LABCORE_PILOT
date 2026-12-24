@@ -291,7 +291,9 @@
         <div class="sync-banner">
             <div>
                 <strong>🔄 Auto-sync from Test Configuration:</strong>
-                Laboratory tests are automatically pulled from your configured panels.
+                Lab panels are automatically pulled from your configured panels.
+                Individual analytes are priced through their panel — use the
+                "Analytes (optional)" tab only if you sell an analyte on its own.
                 <span id="syncInfo">Loading tests...</span>
             </div>
             <button class="btn btn-sm" onclick="syncFromTestConfig()">🔄 Sync Now</button>
@@ -304,6 +306,7 @@
             <button class="filter-tab" data-filter="imaging" onclick="setFilter('imaging')">🩻 Imaging <span class="count" id="countImaging">0</span></button>
             <button class="filter-tab" data-filter="pharmacy" onclick="setFilter('pharmacy')">💊 Pharmacy <span class="count" id="countPharmacy">0</span></button>
             <button class="filter-tab" data-filter="missing" onclick="setFilter('missing')">⚠️ Missing Prices <span class="count" id="countMissing">0</span></button>
+            <button class="filter-tab" data-filter="analytes" onclick="setFilter('analytes')">🧫 Analytes (optional) <span class="count" id="countAnalytes">0</span></button>
         </div>
 
         <div class="bulk-toolbar">
@@ -448,6 +451,23 @@
             'pharmacy': 'pharmacy'
         };
 
+        // An analyte is a component test inside a panel. It is normally
+        // priced through its panel, so an unpriced analyte is NOT a
+        // missing price. It only needs its own price if the centre
+        // deliberately sells it individually (Analytes tab); billing's
+        // missing-price guard still catches an unpriced individual order.
+        function isAnalyte(item) { return item.kind === 'analyte'; }
+        function isMissingPrice(item) {
+            if (isAnalyte(item)) return false;
+            if (item.category === 'consultation' && item.key === 'Other') return false; // intentionally free-form
+            return !(Number(item.price) > 0);
+        }
+        function isPrimaryItem(item) {
+            // Main lists show panels/exams/services/pharmacy, plus any
+            // analyte that has deliberately been given its own price.
+            return !isAnalyte(item) || Number(item.price) > 0;
+        }
+
         // =========================================================
         // LOAD TEST CONFIGURATION
         // =========================================================
@@ -478,25 +498,37 @@
         function ensureDefaultEntries() {
             if (!window.lcAddPriceEntry || !window.lcGetPrice) return;
 
+            // Names/codes match the server-seeded imaging catalogue exactly,
+            // so these placeholders merge with seeded prices instead of
+            // creating divergent zero-price duplicates.
             const defaultImaging = {
-                'Chest X-Ray': { code: 'IMG-CXR', category: 'Radiology' },
-                'Abdominal Ultrasound': { code: 'IMG-AUS', category: 'Ultrasound' },
-                'Pelvic Ultrasound': { code: 'IMG-PUS', category: 'Ultrasound' },
-                'Obstetric Ultrasound': { code: 'IMG-OUS', category: 'Ultrasound' },
-                'Transvaginal Ultrasound': { code: 'IMG-TVUS', category: 'Ultrasound' },
-                'Thyroid Ultrasound': { code: 'IMG-TUS', category: 'Ultrasound' },
-                'Breast Ultrasound': { code: 'IMG-BUS', category: 'Ultrasound' },
-                'Scrotal Ultrasound': { code: 'IMG-SUS', category: 'Ultrasound' },
-                'Doppler Ultrasound': { code: 'IMG-DOPPLER', category: 'Ultrasound' },
-                'Echocardiogram': { code: 'IMG-ECHO', category: 'Ultrasound' },
-                'Mammogram': { code: 'IMG-MAMMO', category: 'Radiology' },
-                'CT Scan Head': { code: 'IMG-CTH', category: 'CT Scan' },
-                'CT Scan Abdomen': { code: 'IMG-CTA', category: 'CT Scan' },
-                'MRI Brain': { code: 'IMG-MRIB', category: 'MRI' },
-                'MRI Spine': { code: 'IMG-MRIS', category: 'MRI' },
-                'Limb X-Ray': { code: 'IMG-LXR', category: 'Radiology' },
-                'Skull X-Ray': { code: 'IMG-SXR', category: 'Radiology' },
-                'Spine X-Ray': { code: 'IMG-SPX', category: 'Radiology' }
+                "X-Ray Chest PA": { code: "XR-CHEST-PA", category: "XR" },
+                "X-Ray Chest AP": { code: "XR-CHEST-AP", category: "XR" },
+                "X-Ray Chest Lateral": { code: "XR-CHEST-LAT", category: "XR" },
+                "X-Ray Skull AP/Lateral": { code: "XR-SKULL", category: "XR" },
+                "X-Ray Spine Cervical": { code: "XR-CSPINE", category: "XR" },
+                "X-Ray Spine Lumbar": { code: "XR-LSPINE", category: "XR" },
+                "X-Ray Abdomen Erect": { code: "XR-ABD", category: "XR" },
+                "X-Ray Pelvis": { code: "XR-PELVIS", category: "XR" },
+                "X-Ray Upper Limb": { code: "XR-ULIMB", category: "XR" },
+                "X-Ray Lower Limb": { code: "XR-LLIMB", category: "XR" },
+                "CT Scan Head": { code: "CT-HEAD", category: "CT" },
+                "CT Scan Chest": { code: "CT-CHEST", category: "CT" },
+                "CT Scan Abdomen": { code: "CT-ABD", category: "CT" },
+                "MRI Brain": { code: "MRI-BRAIN", category: "MRI" },
+                "MRI Spine": { code: "MRI-SPINE", category: "MRI" },
+                "Mammogram Bilateral": { code: "MG-BILAT", category: "MG" },
+                "Fluoroscopy Barium Swallow": { code: "FL-BARIUM", category: "FL" },
+                "Obstetric Ultrasound": { code: "US-OBS", category: "US" },
+                "Abdominal Ultrasound": { code: "US-ABD", category: "US" },
+                "Pelvic Ultrasound": { code: "US-PELVIS", category: "US" },
+                "Transvaginal Ultrasound": { code: "US-TV", category: "US" },
+                "Thyroid Ultrasound": { code: "US-THYROID", category: "US" },
+                "Breast Ultrasound": { code: "US-BREAST", category: "US" },
+                "Scrotal Ultrasound": { code: "US-SCROTAL", category: "US" },
+                "Doppler Ultrasound": { code: "US-DOPPLER", category: "US" },
+                "Echocardiogram": { code: "US-ECHO", category: "US" },
+                "Abdominopelvic Ultrasound": { code: "US-ABDPELV", category: "US" }
             };
 
             Object.keys(defaultImaging).forEach(function(name) {
@@ -510,39 +542,10 @@
                 }
             });
 
-            const defaultPharmacy = {
-                'Paracetamol 500mg': { code: 'RX-PAR' },
-                'Ibuprofen 400mg': { code: 'RX-IBU' },
-                'Amoxicillin 500mg': { code: 'RX-AMOX' },
-                'Ciprofloxacin 500mg': { code: 'RX-CIP' },
-                'Metronidazole 400mg': { code: 'RX-MET' },
-                'Artemether-Lumefantrine': { code: 'RX-AL' },
-                'Amlodipine 5mg': { code: 'RX-AML' },
-                'Lisinopril 10mg': { code: 'RX-LIS' },
-                'Metformin 500mg': { code: 'RX-METF' },
-                'Omeprazole 20mg': { code: 'RX-OME' },
-                'Cetirizine 10mg': { code: 'RX-CET' },
-                'ORS Sachet': { code: 'RX-ORS' },
-                'Normal Saline 500ml': { code: 'RX-NS' },
-                "Ringer's Lactate 500ml": { code: 'RX-RL' },
-                'Diclofenac 50mg': { code: 'RX-DIC' },
-                'Tramadol 50mg': { code: 'RX-TRA' },
-                'Azithromycin 500mg': { code: 'RX-AZI' },
-                'Doxycycline 100mg': { code: 'RX-DOX' },
-                'Ceftriaxone 1g': { code: 'RX-CEF' },
-                'Gentamicin 80mg': { code: 'RX-GEN' }
-            };
-
-            Object.keys(defaultPharmacy).forEach(function(name) {
-                if (!window.lcGetPrice('pharmacy', name)) {
-                    window.lcAddPriceEntry('pharmacy', name, {
-                        price: 0,
-                        code: defaultPharmacy[name].code,
-                        category: 'General',
-                        name: name
-                    });
-                }
-            });
+            // Pharmacy items are NOT auto-created at price 0 any more:
+            // a suggested drug list is not stock, and zero-price rows
+            // drowned the Missing Prices list. Pharmacy prices appear
+            // here once the centre actually prices/stocks an item.
         }
 
         // =========================================================
@@ -588,6 +591,7 @@
                     price: (pricedSvc && pricedSvc.price != null) ? pricedSvc.price : 0,
                     subCategory: (pricedSvc && pricedSvc.category) || '',
                     source: 'system',
+                    kind: 'service',
                     fromConfig: false
                 });
             });
@@ -596,10 +600,12 @@
             const testNames = new Set();
             const panelTests = [];
 
+            // Pass 1: panels first, so a panel whose name matches an
+            // analyte in another panel (e.g. "Malaria RDT") is listed
+            // as the orderable panel, not swallowed as an analyte.
             panels.forEach(function(panel) {
                 const panelName = panel.name || panel.code || 'Panel';
                 const panelCode = panel.code || '';
-
                 if (panelName && !testNames.has(panelName)) {
                     testNames.add(panelName);
                     panelTests.push({
@@ -607,10 +613,14 @@
                         code: panelCode,
                         category: panel.category || panel.department || 'Laboratory',
                         source: 'panel',
+                        kind: 'panel',
                         panel: panelName
                     });
                 }
-
+            });
+            // Pass 2: analytes (component tests), grouped under their panel.
+            panels.forEach(function(panel) {
+                const panelName = panel.name || panel.code || 'Panel';
                 (panel.tests || []).forEach(function(test) {
                     const testName = test.name || test.code || 'Test';
                     if (testName && !testNames.has(testName)) {
@@ -620,6 +630,7 @@
                             code: test.code || '',
                             category: panel.category || panel.department || 'Laboratory',
                             source: 'test',
+                            kind: 'analyte',
                             panel: panelName
                         });
                     }
@@ -651,6 +662,7 @@
                         code: labPrices[name].code || '',
                         category: labPrices[name].category || 'Laboratory',
                         source: 'pricing',
+                        kind: 'standalone',
                         panel: ''
                     });
                 }
@@ -668,6 +680,7 @@
                     price: (priced && priced.price != null) ? priced.price : 0,
                     subCategory: test.category || (priced && priced.category) || '',
                     source: test.source || (priced ? 'pricing' : 'config'),
+                    kind: test.kind || 'standalone',
                     fromConfig: true,
                     panel: test.panel || ''
                 });
@@ -681,6 +694,7 @@
                     name: key,
                     category: 'imaging',
                     categoryLabel: 'Imaging',
+                    kind: 'imaging',
                     categoryClass: 'imaging',
                     code: (pricedImg && pricedImg.code) || '',
                     price: (pricedImg && pricedImg.price != null) ? pricedImg.price : 0,
@@ -698,6 +712,7 @@
                     name: key,
                     category: 'pharmacy',
                     categoryLabel: 'Pharmacy',
+                    kind: 'pharmacy',
                     categoryClass: 'pharmacy',
                     code: (pricedRx && pricedRx.code) || '',
                     price: (pricedRx && pricedRx.price != null) ? pricedRx.price : 0,
@@ -778,13 +793,12 @@ if (window.lcApiGetImagingProcedures) {
                 }
             }
 
+            // Panels only. Analytes are priced through their panel;
+            // auto-adding every analyte at 0 created the Missing Prices
+            // noise. Price an analyte deliberately via the Analytes tab.
             panels.forEach(function(panel) {
                 const panelName = panel.name || panel.code || 'Panel';
                 addIfMissing(panelName, panel.code, panel.category || panel.department);
-                (panel.tests || []).forEach(function(test) {
-                    const testName = test.name || test.code || 'Test';
-                    addIfMissing(testName, test.code, panel.category || panel.department);
-                });
             });
 
             try {
@@ -800,22 +814,22 @@ if (window.lcApiGetImagingProcedures) {
 
             const syncInfo = document.getElementById('syncInfo');
             if (syncInfo) {
-                syncInfo.textContent = '✅ Synced! Added ' + addedCount + ' new test(s).';
+                syncInfo.textContent = '✅ Synced! Added ' + addedCount + ' new panel(s).';
             }
-            window.lcToast('Synced from Test Configuration: ' + addedCount + ' tests added', 'success');
+            window.lcToast('Synced from Test Configuration: ' + addedCount + ' panels added', 'success');
         }
 
         // =========================================================
         // UPDATE STATS
         // =========================================================
         function updateStats() {
-            const services = allItems.filter(function(i) { return i.category === 'consultation'; });
-            const lab = allItems.filter(function(i) { return i.category === 'lab'; });
-            const imaging = allItems.filter(function(i) { return i.category === 'imaging'; });
-            const pharmacy = allItems.filter(function(i) { return i.category === 'pharmacy'; });
-            const missing = allItems.filter(function(i) {
-                return i.price === 0 || i.price === null || i.price === undefined;
-            });
+            const primary = allItems.filter(isPrimaryItem);
+            const services = primary.filter(function(i) { return i.category === 'consultation'; });
+            const lab = primary.filter(function(i) { return i.category === 'lab'; });
+            const imaging = primary.filter(function(i) { return i.category === 'imaging'; });
+            const pharmacy = primary.filter(function(i) { return i.category === 'pharmacy'; });
+            const analytes = allItems.filter(isAnalyte);
+            const missing = allItems.filter(isMissingPrice);
 
             var setText = function (id, value) {
               var el = document.getElementById(id);
@@ -825,18 +839,19 @@ if (window.lcApiGetImagingProcedures) {
             setText('statLabTests', lab.length);
             setText('statImaging', imaging.length);
             setText('statPharmacy', pharmacy.length);
-            setText('countAll', allItems.length);
+            setText('countAll', primary.length);
+            setText('countAnalytes', analytes.length);
             setText('countConsultation', services.length);
             setText('countLab', lab.length);
             setText('countImaging', imaging.length);
             setText('countPharmacy', pharmacy.length);
             setText('countMissing', missing.length);
-            setText('totalItems', allItems.length + ' items');
+            setText('totalItems', primary.length + ' items');
 
-            const fromConfig = allItems.filter(function(i) { return i.fromConfig === true; });
+            const fromConfig = primary.filter(function(i) { return i.fromConfig === true; });
             document.getElementById('syncInfo').textContent =
-                fromConfig.length + ' tests loaded from Test Configuration, ' +
-                (allItems.length - fromConfig.length) + ' system items.';
+                fromConfig.length + ' panels/tests loaded from Test Configuration, ' +
+                analytes.length + ' analytes priced via their panels.';
         }
 
         // =========================================================
@@ -866,13 +881,15 @@ if (window.lcApiGetImagingProcedures) {
             let filtered = allItems;
 
             if (currentFilter === 'missing') {
-                filtered = filtered.filter(function(item) {
-                    return item.price === 0 || item.price === null || item.price === undefined;
-                });
+                filtered = filtered.filter(isMissingPrice);
+            } else if (currentFilter === 'analytes') {
+                filtered = filtered.filter(isAnalyte);
             } else if (currentFilter !== 'all') {
                 filtered = filtered.filter(function(item) {
-                    return item.category === currentFilter;
+                    return item.category === currentFilter && isPrimaryItem(item);
                 });
+            } else {
+                filtered = filtered.filter(isPrimaryItem);
             }
 
             if (currentSearch) {
@@ -897,10 +914,12 @@ if (window.lcApiGetImagingProcedures) {
 
             tbody.innerHTML = filtered.map(function(item, index) {
                 const hasPrice = item.price > 0 && item.price !== null && item.price !== undefined;
-                const fromConfigLabel = item.fromConfig
+                const fromConfigLabel = isAnalyte(item)
+                    ? '🧫 Analyte'
+                    : item.fromConfig
                     ? '📋 Config'
                     : (item.source === 'pricing' ? '💰 Pricing' : '⚙️ System');
-                const missingClass = !hasPrice ? 'missing' : '';
+                const missingClass = isMissingPrice(item) ? 'missing' : '';
 
                 return (
                     '<tr>' +
@@ -915,9 +934,9 @@ if (window.lcApiGetImagingProcedures) {
                     '<td><input type="number" step="0.01" min="0" class="price-input ' + missingClass + '" ' +
                     'value="' + (hasPrice ? Number(item.price).toFixed(2) : '') + '" ' +
                     'data-category="' + item.category + '" data-key="' + esc(item.key) + '" ' +
-                    'placeholder="Set price" onchange="onPriceChange(this)" onfocus="this.select()"></td>' +
-                    '<td><span style="font-size:10px;color:' + (hasPrice ? 'var(--lc-green)' : 'var(--lc-warning)') + ';">' +
-                    (hasPrice ? '✅ Active' : '⚠️ No price') + '</span></td>' +
+                    'placeholder="' + (isAnalyte(item) ? 'Optional' : 'Set price') + '" onchange="onPriceChange(this)" onfocus="this.select()"></td>' +
+                    '<td><span style="font-size:10px;color:' + (hasPrice ? 'var(--lc-green)' : isAnalyte(item) ? 'var(--lc-muted)' : 'var(--lc-warning)') + ';">' +
+                    (hasPrice ? '✅ Active' : isAnalyte(item) ? 'Via panel (optional)' : '⚠️ No price') + '</span></td>' +
                     '<td>' +
                     '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">✏️</button> ' +
                     (!item.fromConfig
@@ -941,11 +960,15 @@ if (window.lcApiGetImagingProcedures) {
             // Same filter logic used by renderTable — reuse currentFilter + currentSearch
             let filtered = allItems.slice();
             if (currentFilter === 'missing') {
-                filtered = filtered.filter(function(item) {
-                    return item.price === 0 || item.price === null || item.price === undefined;
-                });
+                filtered = filtered.filter(isMissingPrice);
+            } else if (currentFilter === 'analytes') {
+                filtered = filtered.filter(isAnalyte);
             } else if (currentFilter !== 'all') {
-                filtered = filtered.filter(function(item) { return item.category === currentFilter; });
+                filtered = filtered.filter(function(item) {
+                    return item.category === currentFilter && isPrimaryItem(item);
+                });
+            } else {
+                filtered = filtered.filter(isPrimaryItem);
             }
             if (currentSearch) {
                 filtered = filtered.filter(function(item) {
@@ -1221,7 +1244,7 @@ if (window.lcApiGetImagingProcedures) {
             var date = new Date().toISOString().slice(0, 10);
             if (kind === 'word') {
               var html = '<html><body><h1>Price list</h1><table border="1"><tr><th>Category</th><th>Name</th><th>Code</th><th>Price</th><th>TAT</th></tr>' +
-                rows.map(function (r) { return '<tr><td>' + r.Category + '</td><td>' + r.Name + '</td><td>' + r.Code + '</td><td>' + r.Price + '</td><td>' + r.TAT + '</td></tr>'; }).join('') +
+                rows.map(function (r) { return '<tr><td>' + window.lcEsc(r.Category) + '</td><td>' + window.lcEsc(r.Name) + '</td><td>' + window.lcEsc(r.Code) + '</td><td>' + window.lcEsc(r.Price) + '</td><td>' + window.lcEsc(r.TAT) + '</td></tr>'; }).join('') +
                 '</table></body></html>';
               var a = document.createElement('a');
               a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
@@ -1232,7 +1255,7 @@ if (window.lcApiGetImagingProcedures) {
             if (kind === 'pdf') {
               var w = window.open('', '_blank');
               w.document.write('<html><head><title>Price list</title></head><body><h1>Price list</h1><table border="1" cellpadding="6"><tr><th>Category</th><th>Name</th><th>Code</th><th>Price</th><th>TAT</th></tr>' +
-                rows.map(function (r) { return '<tr><td>' + r.Category + '</td><td>' + r.Name + '</td><td>' + r.Code + '</td><td>' + r.Price + '</td><td>' + r.TAT + '</td></tr>'; }).join('') +
+                rows.map(function (r) { return '<tr><td>' + window.lcEsc(r.Category) + '</td><td>' + window.lcEsc(r.Name) + '</td><td>' + window.lcEsc(r.Code) + '</td><td>' + window.lcEsc(r.Price) + '</td><td>' + window.lcEsc(r.TAT) + '</td></tr>'; }).join('') +
                 '</table><script>window.print()<\/script></body></html>');
               w.document.close();
               return;
@@ -1489,8 +1512,22 @@ if (window.lcApiGetImagingProcedures) {
 
         let resolveServerPricesReady;
         const serverPricesReady = new Promise(resolve => { resolveServerPricesReady = resolve; });
+        async function syncPanelsFromServer() {
+            if (!window.lcApiFetch) return;
+            try {
+                const panels = await window.lcApiFetch('/config/panels');
+                if (Array.isArray(panels) && panels.length) {
+                    localStorage.setItem('labcore_panels', JSON.stringify(panels));
+                    testConfigPanels = panels;
+                }
+            } catch (error) {
+                console.warn('[price-management] could not sync panels:', error.message);
+            }
+        }
+
         setTimeout(async function() {
             try {
+                await syncPanelsFromServer();
                 ensureDefaultEntries();
                 if (window.lcReloadPrices) window.lcReloadPrices();
                 await initializeServerPrices();

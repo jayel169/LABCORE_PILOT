@@ -36,6 +36,26 @@
         <button class="btn" type="submit">Update password</button>
       </form>
     </section>
+    <section class="panel">
+      <h2>Two-factor authentication (MFA)</h2>
+      <p id="mfaStatus">Checking…</p>
+      <div id="mfaEnroll" style="display:none">
+        <p>Add this secret to your authenticator app, then enter the 6-digit code:</p>
+        <p><code id="mfaSecret" style="font-size:16px;word-break:break-all"></code></p>
+        <label for="mfaCode">Authenticator code</label>
+        <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code">
+        <br><button class="btn" id="mfaConfirmBtn" type="button">Enable MFA</button>
+        <p id="recoveryCodes" style="display:none"></p>
+      </div>
+      <button class="btn" id="mfaStartBtn" type="button" style="display:none">Set up MFA</button>
+      <button class="btn" id="mfaDisableBtn" type="button" style="display:none;background:var(--lc-danger)">Disable MFA</button>
+    </section>
+    <section class="panel">
+      <h2>Active sessions</h2>
+      <p>Sessions sign out automatically after 30 minutes idle. Signing in elsewhere ends other sessions.</p>
+      <div id="sessionList">Loading…</div>
+      <button class="btn" id="revokeOthersBtn" type="button">Sign out other sessions</button>
+    </section>
   </main>
   <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-nav.js"></script>
@@ -59,6 +79,81 @@
           this.reset();
         } catch (error) { show('Password was not changed: ' + error.message, true); }
       });
+      var esc = window.lcEsc || function (v) { return String(v == null ? '' : v); };
+      async function loadMfa() {
+        try {
+          var me = await window.lcApiFetch('/auth/me');
+          var status = document.getElementById('mfaStatus');
+          if (me.mfaEnabled) {
+            status.textContent = 'MFA is enabled. You will be asked for an authenticator code at sign-in.';
+            document.getElementById('mfaDisableBtn').style.display = '';
+            document.getElementById('mfaStartBtn').style.display = 'none';
+          } else {
+            status.textContent = 'MFA is not enabled yet. Administrators must enable it in production.';
+            document.getElementById('mfaStartBtn').style.display = '';
+            document.getElementById('mfaDisableBtn').style.display = 'none';
+          }
+        } catch (e) {
+          document.getElementById('mfaStatus').textContent = 'Could not check MFA status.';
+        }
+      }
+      document.getElementById('mfaStartBtn').addEventListener('click', async function () {
+        try {
+          var data = await window.lcApiFetch('/auth/mfa/enroll/start', { method: 'POST', body: '{}' });
+          document.getElementById('mfaSecret').textContent = data.secret;
+          document.getElementById('mfaEnroll').style.display = '';
+          this.style.display = 'none';
+        } catch (e) { show('Could not start MFA setup: ' + e.message, true); }
+      });
+      document.getElementById('mfaConfirmBtn').addEventListener('click', async function () {
+        try {
+          var data = await window.lcApiFetch('/auth/mfa/enroll/confirm', {
+            method: 'POST',
+            body: JSON.stringify({ code: document.getElementById('mfaCode').value.trim() })
+          });
+          var rc = document.getElementById('recoveryCodes');
+          rc.style.display = '';
+          rc.textContent = 'Recovery codes (shown once — store offline): ' +
+            (data.recoveryCodes || []).join('  ');
+          show('MFA enabled.', false);
+          loadMfa();
+        } catch (e) { show('MFA was not enabled: ' + e.message, true); }
+      });
+      document.getElementById('mfaDisableBtn').addEventListener('click', async function () {
+        var password = window.prompt('Enter your password to disable MFA');
+        if (!password) return;
+        var code = window.prompt('Enter an authenticator or recovery code');
+        if (!code) return;
+        try {
+          await window.lcApiFetch('/auth/mfa/disable', {
+            method: 'POST', body: JSON.stringify({ password: password, code: code })
+          });
+          show('MFA disabled.', false);
+          loadMfa();
+        } catch (e) { show('MFA was not disabled: ' + e.message, true); }
+      });
+      async function loadSessions() {
+        var list = document.getElementById('sessionList');
+        try {
+          var rows = await window.lcApiFetch('/auth/sessions');
+          if (!rows.length) { list.textContent = 'No sessions found.'; return; }
+          list.innerHTML = rows.map(function (r) {
+            return '<p>' + (r.current ? '<strong>This device</strong>' : 'Session ' + esc(r.id)) +
+              ' · signed in ' + esc(r.issuedAt || '') +
+              (r.ip ? ' · ' + esc(r.ip) : '') +
+              (r.revoked ? ' · revoked' : '') + '</p>';
+          }).join('');
+        } catch (e) { list.textContent = 'Could not load sessions.'; }
+      }
+      document.getElementById('revokeOthersBtn').addEventListener('click', async function () {
+        try {
+          await window.lcApiFetch('/auth/sessions/revoke-others', { method: 'POST', body: '{}' });
+          show('Other sessions signed out.', false);
+          loadSessions();
+        } catch (e) { show('Could not sign out other sessions: ' + e.message, true); }
+      });
+      loadMfa();
+      loadSessions();
     }());
   </script>
 </body>

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Management Reports — LabCore Diagnostic</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; --other:#9ca3af; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .main { margin-left:240px; padding:24px; min-height:100vh; }
+  @media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px; }
+  .toolbar label { font-size:12px; font-weight:600; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+  .toolbar select, .toolbar input, .toolbar button { padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:#fff; font-size:13px; }
+  .toolbar button { cursor:pointer; }
+  .toolbar button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .card .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .card .value { font-size:23px; font-weight:700; margin-top:4px; }
+  .card .count { font-size:12px; color:var(--muted); margin-top:2px; }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; overflow-x:auto; }
+  .section h2 { margin:0 0 6px; font-size:15px; }
+  .section .hint { color:var(--muted); font-size:12px; margin-bottom:10px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 9px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .bar-row { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  .bar-label { width:150px; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; }
+  .bar-track { flex:1; height:22px; background:#f0eeeb; border-radius:4px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:4px; display:flex; align-items:center; padding-left:6px; color:#fff; font-size:11px; font-weight:600; min-width:2px; background:var(--accent); }
+  .bar-fill.lab { background:var(--lab); } .bar-fill.rad { background:var(--rad); }
+  .bar-fill.sono { background:var(--sono); } .bar-fill.other { background:var(--other); }
+  .day-chart { display:flex; align-items:flex-end; gap:3px; height:160px; padding-top:8px; overflow-x:auto; }
+  .day-col { flex:1 0 18px; display:flex; flex-direction:column; align-items:center; height:100%; justify-content:flex-end; }
+  .day-bar { width:100%; background:var(--accent); border-radius:3px 3px 0 0; min-height:2px; }
+  .day-label { font-size:9px; color:var(--muted); margin-top:4px; writing-mode:vertical-rl; }
+  .ok { color:var(--accent); font-weight:700; } .bad { color:var(--bad); font-weight:700; }
+  .notes { font-size:12px; color:var(--muted); }
+  #status { font-size:12px; color:var(--muted); margin-bottom:10px; }
+  @media print {
+    .sidebar, .lc-sidebar-overlay, .toolbar, #status { display:none !important; }
+    .main { margin-left:0; padding:0; }
+    .section, .card { break-inside:avoid; }
+  }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <h1>Management Reports</h1>
+  <div class="sub">Revenue (collected basis), unpaid balances, refunds<span class="admin-only">, commission liability, staff productivity, test volume and stock</span> — server figures, shared by every computer.</div>
+
+  <div id="status"></div>
+  <div class="toolbar">
+    <label>Period
+      <select id="preset" onchange="toggleCustom(); render()">
+        <option value="today">Today</option>
+        <option value="week">This week</option>
+        <option value="month" selected>This month</option>
+        <option value="custom">Custom dates</option>
+      </select>
+    </label>
+    <span id="customRange" style="display:none;gap:10px">
+      <label>From <input type="date" id="fromDate" onchange="render()"></label>
+      <label>To <input type="date" id="toDate" onchange="render()"></label>
+    </span>
+    <label>Department <select id="fDepartment" onchange="render()"><option value="">All departments</option></select></label>
+    <label>Service
+      <select id="fService" onchange="render()">
+        <option value="">All services</option>
+        <option value="lab">Laboratory</option>
+        <option value="rad">Radiography</option>
+        <option value="sono">Sonography</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <label>Requesting doctor <select id="fDoctor" onchange="render()"><option value="">All doctors</option><option value="walk-in">Walk-in</option></select></label>
+    <label>Payment method <select id="fMethod" onchange="render()"><option value="">All methods</option></select></label>
+    <button onclick="render()">Refresh</button>
+    <button class="primary" onclick="exportReport('csv')">CSV</button>
+    <button onclick="exportReport('xls')">Excel</button>
+    <button onclick="exportReport('doc')">Word</button>
+    <button onclick="exportReport('pdf')">PDF (print)</button>
+    <button onclick="window.print()">Print page</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div id="report"></div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script>
+// Management reports: admin sees everything; billing sees revenue,
+// ageing and refunds only (the server omits the rest). Every other
+// role is turned away here and gets 403 from the API.
+if (window.lcRequireAuth) window.lcRequireAuth();
+var currentUser = window.lcGetUser ? window.lcGetUser() : null;
+var role = currentUser && (currentUser.role || currentUser.id);
+var isAdmin = role === 'admin';
+if (role !== 'admin' && role !== 'billing') {
+  document.getElementById('status').textContent = 'Management reports are not available to your role.';
+  setTimeout(function () { window.location.href = 'dashboard.html'; }, 1200);
+}
+if (!isAdmin) {
+  document.querySelectorAll('.admin-only').forEach(function (el) { el.style.display = 'none'; });
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+function money(n) {
+  return 'GHS ' + (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function num(n) {
+  return (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function isoDay(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function getRange() {
+  var now = new Date();
+  var sel = document.getElementById('preset').value;
+  if (sel === 'custom') {
+    return { from: document.getElementById('fromDate').value || isoDay(now),
+             to: document.getElementById('toDate').value || isoDay(now) };
+  }
+  if (sel === 'today') return { from: isoDay(now), to: isoDay(now) };
+  if (sel === 'week') {
+    var mon = new Date(now);
+    mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    return { from: isoDay(mon), to: isoDay(sun) };
+  }
+  var first = new Date(now.getFullYear(), now.getMonth(), 1);
+  var last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return { from: isoDay(first), to: isoDay(last) };
+}
+function toggleCustom() {
+  document.getElementById('customRange').style.display =
+    document.getElementById('preset').value === 'custom' ? 'inline-flex' : 'none';
+}
+function filterParams() {
+  var range = getRange();
+  return {
+    from: range.from, to: range.to,
+    department: document.getElementById('fDepartment').value,
+    service: document.getElementById('fService').value,
+    doctorId: document.getElementById('fDoctor').value,
+    method: document.getElementById('fMethod').value
+  };
+}
+function queryString(p) {
+  return Object.keys(p).filter(function (k) { return p[k]; })
+    .map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+}
+
+function table(head, rows) {
+  if (!rows.length) return '<div class="hint">Nothing in this period.</div>';
+  return '<table><thead><tr>' + head.map(function (h, i) {
+    return '<th' + (i > 0 ? ' class="num"' : '') + '>' + esc(h) + '</th>';
+  }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
+    return '<tr>' + r.map(function (c, i) {
+      return '<td' + (i > 0 ? ' class="num"' : '') + '>' + c + '</td>';
+    }).join('') + '</tr>';
+  }).join('') + '</tbody></table>';
+}
+function section(title, hint, body) {
+  return '<div class="section"><h2>' + esc(title) + '</h2>' +
+    (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + body + '</div>';
+}
+function bars(rows, cls) {
+  var max = Math.max.apply(null, rows.map(function (r) { return Math.abs(r.value); }).concat([1]));
+  return rows.map(function (r) {
+    var pct = Math.max(1, Math.round(Math.abs(r.value) / max * 100));
+    return '<div class="bar-row"><div class="bar-label">' + esc(r.label) + '</div>' +
+      '<div class="bar-track"><div class="bar-fill ' + esc(cls ? cls(r) : '') +
+      '" style="width:' + pct + '%">' + esc(num(r.value)) + '</div></div></div>';
+  }).join('');
+}
+function revTable(rows, labelKey) {
+  return table(['', 'Visits billed', 'Billed', 'Gross collected', 'Refunds', 'Net collected', 'Balance'],
+    rows.map(function (r) {
+      return [esc(r[labelKey]), r.cases, num(r.billed), num(r.grossCollected),
+        num(r.refunds), '<strong>' + num(r.netCollected) + '</strong>', num(r.balance)];
+    }));
+}
+
+var lastReport = null;
+async function render() {
+  if (role !== 'admin' && role !== 'billing') return;
+  var status = document.getElementById('status');
+  status.textContent = 'Loading…';
+  try {
+    var data = await window.lcApiFetch('/management/reports?' + queryString(filterParams()));
+    lastReport = data;
+    status.textContent = data.period.from + ' to ' + data.period.to +
+      ' · generated ' + new Date(data.generatedAt).toLocaleString() +
+      (data.reconciliation.ok ? ' · reconciliation OK' : ' · RECONCILIATION DIFFERENCE — see below');
+    draw(data);
+  } catch (e) {
+    status.textContent = 'Could not load report: ' + e.message;
+  }
+}
+
+function draw(d) {
+  var t = d.revenue.totals;
+  var cards = [
+    ['Billed', money(t.billed), t.encounters + ' visit(s) billed'],
+    ['Net collected', money(t.netCollected), 'gross ' + money(t.grossCollected) + ' · refunds ' + money(t.refunds)],
+    ['Owed (ageing)', money(d.ageing.totalAmount), d.ageing.totalVisits + ' visit(s) with a balance'],
+    ['Refunds', money(d.refunds.totalAmount), d.refunds.count + ' completed in period']
+  ];
+  if (d.commissionLiability) {
+    cards.push(['Commission due', money(d.commissionLiability.totalDue),
+      'paid in period ' + money(d.commissionLiability.paidInPeriod)]);
+  }
+  document.getElementById('cards').innerHTML = cards.map(function (c) {
+    return '<div class="card"><div class="label">' + esc(c[0]) + '</div>' +
+      '<div class="value">' + esc(c[1]) + '</div><div class="count">' + esc(c[2]) + '</div></div>';
+  }).join('');
+
+  var html = '';
+  html += section('Net collected by service', 'Collected basis; refunds deducted.',
+    bars(d.revenue.byServiceCategory.map(function (r) {
+      return { label: r.serviceLabel, value: r.netCollected, service: r.service };
+    }), function (r) { return r.service; }) +
+    revTable(d.revenue.byServiceCategory, 'serviceLabel'));
+
+  var maxDay = Math.max.apply(null, d.revenue.byDay.map(function (r) {
+    return Math.abs(r.netCollected);
+  }).concat([1]));
+  html += section('Net collected by day', '',
+    '<div class="day-chart">' + d.revenue.byDay.map(function (r) {
+      var h = Math.max(2, Math.round(Math.abs(r.netCollected) / maxDay * 120));
+      return '<div class="day-col" title="' + esc(r.date) + ': ' + esc(money(r.netCollected)) + '">' +
+        '<div class="day-bar" style="height:' + h + 'px"></div>' +
+        '<div class="day-label">' + esc(r.date.slice(5)) + '</div></div>';
+    }).join('') + '</div>' +
+    table(['Date', 'Billed', 'Gross collected', 'Refunds', 'Net collected'],
+      d.revenue.byDay.map(function (r) {
+        return [esc(r.date), num(r.billed), num(r.grossCollected), num(r.refunds), num(r.netCollected)];
+      })));
+
+  html += section('Revenue by requesting doctor', 'Walk-ins earn no commission and are counted once.',
+    revTable(d.revenue.byDoctor, 'doctor'));
+  html += section('Revenue by department', '', revTable(d.revenue.byDepartment, 'department'));
+  html += section('Revenue by payment method', 'Billed has no method until paid, so this table is collected-only.',
+    table(['Method', 'Payments', 'Gross collected', 'Refunds', 'Net collected'],
+      d.revenue.byPaymentMethod.map(function (r) {
+        return [esc(r.method), r.payments, num(r.grossCollected), num(r.refunds), num(r.netCollected)];
+      })));
+  html += section('Revenue by service item', 'Top items by net collected.',
+    table(['Item', 'Service', 'Lines billed', 'Billed', 'Net collected'],
+      d.revenue.byServiceItem.map(function (r) {
+        return [esc(r.item), esc(r.serviceLabel), r.lines, num(r.billed), num(r.netCollected)];
+      })));
+
+  html += section('Unpaid balances ageing', 'Balances owed as of ' + d.ageing.asOf + '. A completed refund reopens the balance.',
+    bars(d.ageing.buckets.map(function (b) { return { label: b.label, value: b.amount }; })) +
+    table(['Age', 'Visits', 'Amount owed'],
+      d.ageing.buckets.map(function (b) { return [esc(b.label), b.visits, num(b.amount)]; })) +
+    '<h2 style="margin-top:14px">Balance detail' + (d.ageing.truncated ? ' (oldest first, truncated)' : '') + '</h2>' +
+    table(['Patient', 'Visit', 'Date', 'Age (days)', 'Department', 'Doctor', 'Billed', 'Paid (net)', 'Balance'],
+      d.ageing.rows.map(function (r) {
+        return [esc(r.patientName) + ' (' + esc(r.patientId) + ')', esc(r.visitId), esc(r.date),
+          r.ageDays, esc(r.department), esc(r.doctor), num(r.billed), num(r.paidNet),
+          '<strong>' + num(r.balance) + '</strong>'];
+      })));
+
+  html += section('Refunds', d.refunds.available ? 'Completed refunds only.' : 'Refund table not available yet.',
+    table(['Method', 'Count', 'Amount'],
+      d.refunds.byMethod.map(function (r) { return [esc(r.method), r.count, num(r.amount)]; })) +
+    table(['Reason', 'Count', 'Amount'],
+      d.refunds.byReason.map(function (r) { return [esc(r.reason), r.count, num(r.amount)]; })) +
+    table(['Date', 'Patient', 'Visit', 'Kind', 'Method', 'Reason', 'Amount'],
+      d.refunds.rows.map(function (r) {
+        return [esc(r.date), esc(r.patientName), esc(r.visitId), esc(r.kind),
+          esc(r.method), esc(r.reason), num(r.amount)];
+      })));
+
+  html += section('Reconciliation', 'Totals must tie to the income report; any difference is flagged, not hidden.',
+    table(['Check', 'Expected', 'Actual', 'Difference', 'OK'],
+      d.reconciliation.checks.map(function (c) {
+        return [esc(c.name) + (c.note ? '<br><span style="color:var(--muted)">' + esc(c.note) + '</span>' : ''),
+          num(c.expected), num(c.actual), num(c.difference),
+          c.ok === null ? 'n/a' : (c.ok ? '<span class="ok">Yes</span>' : '<span class="bad">NO</span>')];
+      })) +
+    (d.dayCloses.length
+      ? '<h2 style="margin-top:14px">End-of-day closes in period</h2>' +
+        table(['Date', 'Status', 'Signed by'],
+          d.dayCloses.map(function (c) { return [esc(c.closeDate), esc(c.status), esc(c.signedBy)]; }))
+      : ''));
+
+  if (d.commissionLiability) {
+    var c = d.commissionLiability;
+    html += section('Commission liability', 'Accrued on collected money only, minus payouts recorded. As of ' + c.asOf + '.',
+      table(['Doctor', 'Cases', 'Collected', 'Accrued (period)', 'Accrued (total)', 'Paid (total)', 'Paid (period)', 'Due'],
+        c.doctors.map(function (r) {
+          return [esc(r.doctor), r.cases, num(r.collected), num(r.accruedInPeriod),
+            num(r.accruedTotal), num(r.paidTotal), num(r.paidInPeriod),
+            '<strong>' + num(r.due) + '</strong>'];
+        })) +
+      '<h2 style="margin-top:14px">Payouts in period</h2>' +
+      table(['Doctor', 'Amount', 'Paid at', 'Paid by', 'Note'],
+        c.payoutsInPeriod.map(function (p) {
+          return [esc(p.doctor), num(p.amount), esc(String(p.at || '').slice(0, 10)),
+            esc(p.paidBy), esc(p.note)];
+        })));
+  }
+  if (d.productivity) {
+    html += section('Staff productivity',
+      'Registrations from the audit log; results/validations from order timestamps; imaging from study timestamps.',
+      table(['Staff', 'Registrations', 'Results entered', 'Validations', 'Imaging acquired', 'Imaging reported'],
+        d.productivity.rows.map(function (r) {
+          return [esc(r.staff), r.registrations, r.resultsEntered, r.validations,
+            r.imagingAcquired, r.imagingReported];
+        })));
+  }
+  if (d.volumeTat) {
+    html += section('Test volume and turnaround', d.volumeTat.note,
+      '<h2>Laboratory</h2>' +
+      table(['Panel / test', 'Count', 'Validated', 'Median TAT (hours)'],
+        d.volumeTat.lab.map(function (r) {
+          return [esc(r.item), r.count, r.validated, r.medianTatHours == null ? '—' : r.medianTatHours];
+        })) +
+      '<h2 style="margin-top:14px">Imaging</h2>' +
+      table(['Exam', 'Modality', 'Count', 'Reported', 'Median TAT (hours)'],
+        d.volumeTat.imaging.map(function (r) {
+          return [esc(r.item), esc(r.modality), r.count, r.reported,
+            r.medianTatHours == null ? '—' : r.medianTatHours];
+        })));
+  }
+  if (d.stock) {
+    html += section('Stock value and expiry risk', d.stock.note + ' Snapshot as of ' + d.stock.asOf + '.',
+      table(['Department', 'Batches', 'Quantity', 'Low stock', 'Expired', 'Expiring soon', 'Value'],
+        d.stock.byDepartment.map(function (r) {
+          return [esc(r.department), r.batches, r.quantity, r.lowStock,
+            r.expiredBatches + ' batch(es), ' + r.expiredQuantity,
+            r.expiringSoonBatches + ' batch(es), ' + r.expiringSoonQuantity,
+            r.value === null ? 'quantity only' : num(r.value)];
+        })));
+  }
+
+  document.getElementById('report').innerHTML = html;
+  document.getElementById('notes').innerHTML =
+    d.notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
+}
+
+function downloadBlob(text, name, type) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type }));
+  a.download = name;
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+}
+// Exports are generated on the server (audit-logged, role-filtered).
+async function exportReport(format) {
+  var p = filterParams();
+  try {
+    var data = await window.lcApiFetch('/management/export', {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({ format: format }, p))
+    });
+    var text = data.raw || '';
+    if (format === 'pdf') {
+      var w = window.open('', '_blank');
+      if (w) { w.document.write(text); w.document.close(); }
+      return;
+    }
+    var types = { csv: 'text/csv', xls: 'application/vnd.ms-excel', doc: 'application/msword' };
+    downloadBlob(text, 'management-report-' + p.from + '-to-' + p.to + '.' + format, types[format]);
+  } catch (e) {
+    if (window.lcToast) window.lcToast('Export failed: ' + e.message, 'error');
+  }
+}
+
+async function loadFilters() {
+  if (role !== 'admin' && role !== 'billing') return;
+  try {
+    var f = await window.lcApiFetch('/management/filters');
+    var dept = document.getElementById('fDepartment');
+    f.departments.forEach(function (name) {
+      var o = document.createElement('option'); o.value = name; o.textContent = name; dept.appendChild(o);
+    });
+    var doc = document.getElementById('fDoctor');
+    f.doctors.forEach(function (d) {
+      var o = document.createElement('option'); o.value = d.id; o.textContent = d.name; doc.appendChild(o);
+    });
+    var method = document.getElementById('fMethod');
+    f.methods.forEach(function (name) {
+      var o = document.createElement('option'); o.value = name; o.textContent = name; method.appendChild(o);
+    });
+  } catch (e) { /* filters stay at "all" */ }
+}
+loadFilters().then(render);
+</script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analyser Integration | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-nav.css">
+  <link rel="stylesheet" href="shared/labcore-responsive.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
+    .main{margin-left:var(--lc-sidebar-w);padding:28px}
+    h1{margin:0 0 5px;font-size:25px}h2{margin:0 0 10px;font-size:16px}
+    p{margin:0;color:var(--lc-muted);font-size:13px;line-height:1.5}
+    .panel{background:#fff;border:1px solid var(--lc-border);border-radius:7px;padding:15px;margin-bottom:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+    label{display:block;font-weight:600;font-size:12px;margin:8px 0 4px}
+    input,select,textarea{width:100%;border:1px solid var(--lc-border);border-radius:5px;padding:8px 10px;font:inherit;font-size:13px;background:#fff;color:var(--lc-text)}
+    textarea{min-height:120px;font-family:monospace;font-size:12px}
+    .btn{border:1px solid var(--lc-border);background:#fff;border-radius:5px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer;margin:6px 6px 0 0}
+    .btn-primary{background:var(--lc-brand-primary);border-color:var(--lc-brand-primary);color:#fff}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--lc-border);font-size:12px;vertical-align:top}
+    th{color:var(--lc-muted);text-transform:uppercase;font-size:10px}
+    .notice{display:none;padding:10px 12px;margin-bottom:12px;border-radius:5px;background:var(--lc-info-bg);color:var(--lc-info);font-size:13px}
+    .notice.error{background:var(--lc-danger-bg);color:var(--lc-danger)}
+    .badge{display:inline-block;padding:2px 8px;border-radius:12px;background:var(--lc-info-bg);color:var(--lc-info);font-size:11px;font-weight:700}
+    .sub{color:var(--lc-muted);font-size:11px;display:block;margin-top:2px}
+    .inline{display:flex;gap:6px}.inline>*{flex:1}
+    @media(max-width:900px){.main{margin-left:0;padding:76px 16px 18px}}
+  </style>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+  <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
+  <main class="main">
+    <h1>Analyser Integration</h1>
+    <p style="margin-bottom:14px">Import HL7 ORU, ASTM or CSV result files from laboratory analysers.
+    Results are matched by specimen barcode and entered as <b>Preliminary</b> — they are never
+    auto-validated. QC and four-eyes validation still apply in Result Entry.
+    See <b>ANALYSER-DICOM-SETUP.md</b> for connection details.</p>
+    <div class="notice" id="notice" role="status"></div>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Analysers</h2>
+        <div id="analyserList"></div>
+        <label for="anName">New analyser name</label><input id="anName" placeholder="e.g. Haematology analyser">
+        <div class="inline">
+          <div><label for="anProtocol">Protocol</label>
+            <select id="anProtocol"><option value="hl7">HL7 ORU^R01</option><option value="astm">ASTM</option><option value="csv">CSV</option></select></div>
+          <div><label for="anDept">Department</label><input id="anDept" value="Laboratory"></div>
+        </div>
+        <button class="btn btn-primary" id="addAnalyser">Add analyser</button>
+      </section>
+
+      <section class="panel">
+        <h2>Test-code mappings</h2>
+        <p>Map each analyser code to a LabCore panel + analyte. Unmapped codes go to the queue below.</p>
+        <label for="mapAnalyser">Analyser</label><select id="mapAnalyser"></select>
+        <div class="inline">
+          <div><label for="mapCode">Analyser code</label><input id="mapCode" placeholder="HB"></div>
+          <div><label for="mapUnit">Unit</label><input id="mapUnit" placeholder="g/dL"></div>
+        </div>
+        <label for="mapPanel">Panel (exact LabCore name)</label><input id="mapPanel" placeholder="Full Blood Count (FBC)">
+        <label for="mapAnalyte">Analyte</label><input id="mapAnalyte" placeholder="Hemoglobin">
+        <button class="btn btn-primary" id="addMapping">Save mapping</button>
+        <div id="mappingList" style="margin-top:10px"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Import results</h2>
+      <div class="inline">
+        <div><label for="impAnalyser">Analyser</label><select id="impAnalyser"></select></div>
+        <div><label for="impProtocol">Protocol</label>
+          <select id="impProtocol"><option value="hl7">HL7</option><option value="astm">ASTM</option><option value="csv">CSV</option></select></div>
+        <div><label for="impFile">Or upload file</label><input id="impFile" type="file"></div>
+      </div>
+      <label for="impText">Paste message</label>
+      <textarea id="impText" placeholder="MSH|^~\&amp;|...  or  specimen,code,value,unit"></textarea>
+      <button class="btn btn-primary" id="doImport">Import</button>
+      <button class="btn" id="doUpload">Upload file</button>
+      <span class="sub">Re-importing the same file is safe: identical specimen/code/value rows are counted as duplicates.</span>
+      <div id="importResult" style="margin-top:10px"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Simulator (demo)</h2>
+      <p>Generate a fictional message for a specimen already on the worklist, using this analyser's mappings.</p>
+      <div class="inline">
+        <div><label for="simSpecimen">Specimen ID</label><input id="simSpecimen" placeholder="Specimen barcode"></div>
+        <div><label for="simProtocol">Protocol</label>
+          <select id="simProtocol"><option value="hl7">HL7</option><option value="astm">ASTM</option><option value="csv">CSV</option></select></div>
+      </div>
+      <button class="btn" id="doSimulate">Generate</button>
+      <button class="btn btn-primary" id="doSimulateImport">Generate + import</button>
+    </section>
+
+    <section class="panel">
+      <h2>Unmatched queue <span class="badge" id="unmatchedCount">0</span></h2>
+      <p>Results that could not be matched (unmapped code, unknown specimen, locked order).
+      Resolve by mapping the code to a panel/analyte, or ignore.</p>
+      <div style="overflow-x:auto"><table><thead><tr>
+        <th>Specimen</th><th>Code</th><th>Value</th><th>Reason</th><th>Resolve: panel / analyte</th><th></th>
+      </tr></thead><tbody id="unmatchedRows"></tbody></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Recent imports</h2>
+      <div style="overflow-x:auto"><table><thead><tr>
+        <th>When</th><th>Source</th><th>Matched</th><th>Duplicates</th><th>Unmatched</th><th>By</th>
+      </tr></thead><tbody id="importRows"></tbody></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Delta checks &amp; critical escalation (admin)</h2>
+      <p>Delta flag when a result changes from the previous validated result by at least the
+      percent (or per-analyte absolute) threshold. Escalation levels are minutes after a
+      critical alert is raised; contacts are escalated to in order.</p>
+      <div class="inline">
+        <div><label for="cfgDeltaPercent">Default delta %</label><input id="cfgDeltaPercent" type="number" min="1"></div>
+        <div><label for="cfgEscMinutes">Escalation minutes (comma list)</label><input id="cfgEscMinutes" placeholder="15,30,60"></div>
+      </div>
+      <label for="cfgDeltaAnalytes">Per-analyte thresholds (JSON, e.g. {"Hemoglobin":{"percent":20,"absolute":2}})</label>
+      <textarea id="cfgDeltaAnalytes" style="min-height:56px"></textarea>
+      <label for="cfgEscContacts">Escalation contacts (JSON list of {"name","role","phone"})</label>
+      <textarea id="cfgEscContacts" style="min-height:56px"></textarea>
+      <button class="btn btn-primary" id="saveConfig">Save configuration</button>
+      <button class="btn" id="runSweep">Run escalation sweep now</button>
+    </section>
+  </main>
+  <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script>
+  <script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+  <script src="shared/labcore-settings.js"></script><script src="shared/labcore-nav.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    var analysers = [];
+    function notice(msg, error) {
+      var el = $('notice'); el.textContent = msg || '';
+      el.classList.toggle('error', !!error); el.style.display = msg ? 'block' : 'none';
+    }
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function api(path, opts) { return window.lcApiFetch(path, opts); }
+
+    function renderAnalysers() {
+      var options = analysers.map(function (a) {
+        return '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (' + esc(a.protocol) + ')</option>';
+      }).join('');
+      $('mapAnalyser').innerHTML = options; $('impAnalyser').innerHTML = options;
+      $('analyserList').innerHTML = analysers.length ? '<table><thead><tr><th>Name</th><th>Protocol</th><th>Mappings</th></tr></thead><tbody>' +
+        analysers.map(function (a) {
+          return '<tr><td>' + esc(a.name) + '<span class="sub">' + esc(a.department || '') + (a.active ? '' : ' · inactive') + '</span></td>' +
+            '<td><span class="badge">' + esc(a.protocol.toUpperCase()) + '</span></td><td>' + a.mappings.length + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<p>No analysers yet — add one below.</p>';
+      renderMappings();
+    }
+    function renderMappings() {
+      var a = analysers.find(function (x) { return x.id === $('mapAnalyser').value; });
+      $('mappingList').innerHTML = a && a.mappings.length
+        ? '<table><thead><tr><th>Code</th><th>Panel / analyte</th><th></th></tr></thead><tbody>' +
+          a.mappings.map(function (m) {
+            return '<tr><td>' + esc(m.analyserCode) + '</td><td>' + esc(m.panel) + ' / ' + esc(m.analyte) +
+              (m.unit ? ' (' + esc(m.unit) + ')' : '') + '</td>' +
+              '<td><button class="btn" data-del-map="' + esc(m.id) + '">Delete</button></td></tr>';
+          }).join('') + '</tbody></table>'
+        : '<p class="sub">No mappings for this analyser yet.</p>';
+      document.querySelectorAll('[data-del-map]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          try {
+            await api('/labpower/analysers/' + encodeURIComponent(a.id) + '/mappings/' +
+              encodeURIComponent(btn.getAttribute('data-del-map')), { method: 'DELETE' });
+            await load();
+          } catch (e) { notice(e.message, true); }
+        });
+      });
+    }
+    async function loadUnmatched() {
+      var rows = await api('/labpower/unmatched');
+      $('unmatchedCount').textContent = rows.length;
+      $('unmatchedRows').innerHTML = rows.length ? rows.map(function (u) {
+        var reason = String(u.raw || '').split(' :: ')[0];
+        return '<tr><td>' + esc(u.specimenId || '—') + '<span class="sub">' + esc(u.analyserName || '') + '</span></td>' +
+          '<td>' + esc(u.code) + '</td><td>' + esc(u.value) + ' ' + esc(u.unit || '') + '</td>' +
+          '<td>' + esc(reason) + '</td>' +
+          '<td><input placeholder="Panel" id="panel-' + esc(u.id) + '" style="margin-bottom:4px">' +
+          '<input placeholder="Analyte" id="analyte-' + esc(u.id) + '"></td>' +
+          '<td><button class="btn btn-primary" data-resolve="' + esc(u.id) + '">Resolve</button>' +
+          '<button class="btn" data-ignore="' + esc(u.id) + '">Ignore</button></td></tr>';
+      }).join('') : '<tr><td colspan="6">Queue is empty.</td></tr>';
+      document.querySelectorAll('[data-resolve]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var id = btn.getAttribute('data-resolve');
+          try {
+            await api('/labpower/unmatched/' + encodeURIComponent(id) + '/resolve', {
+              method: 'POST', body: JSON.stringify({
+                panel: $('panel-' + id).value, analyte: $('analyte-' + id).value, saveMapping: true })
+            });
+            notice('Unmatched result resolved and entered as Preliminary.');
+            await load();
+          } catch (e) { notice('Resolve failed: ' + e.message, true); }
+        });
+      });
+      document.querySelectorAll('[data-ignore]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          try {
+            await api('/labpower/unmatched/' + encodeURIComponent(btn.getAttribute('data-ignore')) + '/ignore',
+              { method: 'POST', body: '{}' });
+            await load();
+          } catch (e) { notice(e.message, true); }
+        });
+      });
+    }
+    async function loadImports() {
+      var rows = await api('/labpower/imports');
+      $('importRows').innerHTML = rows.length ? rows.map(function (r) {
+        return '<tr><td>' + esc(new Date(r.createdAt).toLocaleString()) + '</td><td>' + esc(r.source) +
+          '</td><td>' + r.matched + '</td><td>' + r.duplicates + '</td><td>' + r.unmatched +
+          '</td><td>' + esc(r.createdBy || '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="6">No imports yet.</td></tr>';
+    }
+    async function loadConfig() {
+      try {
+        var cfg = await api('/labpower/config');
+        $('cfgDeltaPercent').value = cfg.deltaThresholds.defaultPercent;
+        $('cfgDeltaAnalytes').value = JSON.stringify(cfg.deltaThresholds.analytes || {});
+        $('cfgEscMinutes').value = (cfg.criticalEscalation.minutes || []).join(',');
+        $('cfgEscContacts').value = JSON.stringify(cfg.criticalEscalation.contacts || []);
+      } catch (e) { /* config optional */ }
+    }
+    async function load() {
+      analysers = await api('/labpower/analysers');
+      renderAnalysers();
+      await Promise.all([loadUnmatched(), loadImports(), loadConfig()]);
+    }
+    function showImport(summary) {
+      $('importResult').innerHTML = '<p><b>Import complete:</b> ' + summary.matched + ' matched, ' +
+        summary.duplicates + ' duplicate, ' + summary.unmatched + ' unmatched (of ' + summary.total + ').</p>' +
+        '<table><thead><tr><th>Specimen</th><th>Code</th><th>Value</th><th>Outcome</th></tr></thead><tbody>' +
+        summary.details.map(function (d) {
+          return '<tr><td>' + esc(d.specimenId) + '</td><td>' + esc(d.code) + '</td><td>' + esc(d.value) +
+            '</td><td>' + esc(d.outcome) + (d.reason ? ' · ' + esc(d.reason) : '') +
+            (d.flag ? ' · flag ' + esc(d.flag) : '') + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    $('addAnalyser').addEventListener('click', async function () {
+      try {
+        await api('/labpower/analysers', { method: 'POST', body: JSON.stringify({
+          name: $('anName').value, protocol: $('anProtocol').value, department: $('anDept').value }) });
+        $('anName').value = ''; notice('Analyser saved.'); await load();
+      } catch (e) { notice(e.message, true); }
+    });
+    $('mapAnalyser').addEventListener('change', renderMappings);
+    $('addMapping').addEventListener('click', async function () {
+      try {
+        await api('/labpower/analysers/' + encodeURIComponent($('mapAnalyser').value) + '/mappings', {
+          method: 'POST', body: JSON.stringify({ analyserCode: $('mapCode').value,
+            panel: $('mapPanel').value, analyte: $('mapAnalyte').value, unit: $('mapUnit').value }) });
+        notice('Mapping saved.'); await load();
+      } catch (e) { notice(e.message, true); }
+    });
+    $('doImport').addEventListener('click', async function () {
+      try {
+        var summary = await api('/labpower/import', { method: 'POST', body: JSON.stringify({
+          analyserId: $('impAnalyser').value, protocol: $('impProtocol').value, text: $('impText').value }) });
+        showImport(summary); notice(''); await load();
+      } catch (e) { notice('Import failed: ' + e.message, true); }
+    });
+    $('doUpload').addEventListener('click', async function () {
+      var file = $('impFile').files[0];
+      if (!file) { notice('Choose a file first.', true); return; }
+      var form = new FormData();
+      form.append('file', file);
+      form.append('analyserId', $('impAnalyser').value);
+      form.append('protocol', $('impProtocol').value);
+      try {
+        var res = await fetch(window.LABCORE_API_BASE + '/labpower/import/file', {
+          method: 'POST', body: form });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error || res.status);
+        showImport(data); await load();
+      } catch (e) { notice('Upload failed: ' + e.message, true); }
+    });
+    async function simulate(doImport) {
+      try {
+        var r = await api('/labpower/simulate', { method: 'POST', body: JSON.stringify({
+          analyserId: $('impAnalyser').value, specimenId: $('simSpecimen').value,
+          protocol: $('simProtocol').value, import: !!doImport }) });
+        $('impText').value = r.text; $('impProtocol').value = r.protocol;
+        if (r.import) { showImport(r.import); await load(); }
+        else notice('Demo message generated below — review, then Import.');
+      } catch (e) { notice(e.message, true); }
+    }
+    $('doSimulate').addEventListener('click', function () { simulate(false); });
+    $('doSimulateImport').addEventListener('click', function () { simulate(true); });
+    $('saveConfig').addEventListener('click', async function () {
+      try {
+        await api('/labpower/config', { method: 'PUT', body: JSON.stringify({
+          deltaThresholds: { defaultPercent: Number($('cfgDeltaPercent').value) || 25,
+            analytes: JSON.parse($('cfgDeltaAnalytes').value || '{}') },
+          criticalEscalation: {
+            minutes: $('cfgEscMinutes').value.split(',').map(Number).filter(Boolean),
+            contacts: JSON.parse($('cfgEscContacts').value || '[]') }
+        }) });
+        notice('Configuration saved.');
+      } catch (e) { notice('Save failed (admin only / check JSON): ' + e.message, true); }
+    });
+    $('runSweep').addEventListener('click', async function () {
+      try {
+        var r = await api('/labpower/escalation/sweep', { method: 'POST', body: '{}' });
+        notice('Escalation sweep: ' + r.escalated.length + ' alert(s) escalated of ' + r.checked + ' checked.');
+      } catch (e) { notice(e.message, true); }
+    });
+
+    load().catch(function (e) { notice('Could not load: ' + e.message, true); });
+  }());
+  </script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refunds &amp; Voids</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
+  .main{margin-left:244px;padding:24px;max-width:1100px}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  .card{background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:16px;margin:14px 0}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  label{font-size:12px;font-weight:600;color:#666;display:block;margin-bottom:4px}
+  input,select,textarea{padding:8px 10px;border:1px solid #ddd;border-radius:8px;font:inherit}
+  button{padding:8px 14px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+  button.primary{background:#0f766e;color:#fff;border-color:#0f766e}
+  button.danger{color:#b3261e;border-color:#e5b4b0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
+  .num{text-align:right}
+  .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#eee}
+  .badge.pending{background:#fef3c7}.badge.completed{background:#dcfce7}.badge.rejected{background:#fee2e2}
+  .muted{color:#666;font-size:12px}
+  .err{color:#b3261e}.ok{color:#15803d}
+  #creditNote{display:none}
+  @media print{
+    body *{visibility:hidden}
+    #creditNote,#creditNote *{visibility:visible}
+    #creditNote{display:block;position:absolute;top:0;left:0;width:100%;padding:24px}
+  }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Refunds &amp; voids</h1>
+  <p class="muted">Request a refund or void here; an administrator approves it and the money is
+  returned by the original payment method. A credit note is issued on approval, the visit balance
+  and doctor commission are adjusted automatically, and every step is audit-logged.
+  Pending requests reserve their amount, so a visit can never be over-refunded.</p>
+  <div id="msg"></div>
+
+  <div class="card">
+    <h2>Find a visit</h2>
+    <div class="row">
+      <div><label for="q">Patient name, mobile or visit ID</label>
+      <input id="q" size="34" placeholder="Search…" onkeydown="if(event.key==='Enter')searchVisits()"></div>
+      <button class="primary" onclick="searchVisits()">Search</button>
+    </div>
+    <div id="visitResults"></div>
+    <div id="visitDetail"></div>
+  </div>
+
+  <div class="card">
+    <h2>Requests</h2>
+    <div class="row">
+      <div><label for="statusFilter">Status</label>
+      <select id="statusFilter" onchange="loadRequests()">
+        <option value="">All</option><option value="pending">Pending</option>
+        <option value="completed">Completed</option><option value="rejected">Rejected</option>
+      </select></div>
+      <button onclick="loadRequests()">Refresh</button>
+    </div>
+    <div id="requests"></div>
+  </div>
+</div>
+
+<div id="creditNote"></div>
+
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-connectivity.js"></script>
+<script>
+if (window.lcRequireAuth) window.lcRequireAuth();
+var user = window.lcGetUser ? window.lcGetUser() : null;
+var role = user && (user.role || user.id);
+var isAdmin = role === 'admin';
+var selectedVisit = null;
+var lastRequests = [];
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function money(n){return 'GHS '+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function showMsg(text, ok){
+  document.getElementById('msg').innerHTML = text
+    ? '<div class="card '+(ok?'ok':'err')+'">'+esc(text)+'</div>' : '';
+}
+if (!['admin','billing','receptionist'].includes(role)) {
+  document.querySelector('.main').innerHTML =
+    '<h1>Refunds &amp; voids</h1><p class="err">Refunds are not available to your role.</p>';
+}
+
+async function searchVisits(){
+  var q = document.getElementById('q').value.trim();
+  try {
+    var rows = await window.lcApiFetch('/refunds/visits?q=' + encodeURIComponent(q));
+    document.getElementById('visitResults').innerHTML = rows.length
+      ? '<table><thead><tr><th>Patient</th><th>Visit</th><th>Date</th><th class="num">Billed</th><th class="num">Paid</th><th class="num">Balance</th><th></th></tr></thead><tbody>' +
+        rows.map(function(v){
+          return '<tr><td>'+esc(v.patientName)+'<div class="muted">'+esc(v.mobile)+'</div></td><td>'+esc(v.visitId)+
+            '<div class="muted">'+esc(v.service)+'</div></td><td>'+esc(v.date)+'</td><td class="num">'+money(v.billed)+
+            '</td><td class="num">'+money(v.paid)+'</td><td class="num">'+money(v.balance)+
+            '</td><td><button onclick="selectVisit(\''+esc(v.patientId)+'\',\''+esc(v.visitId)+'\')">Open</button></td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="muted">No visits with a bill found.</p>';
+  } catch(e){ showMsg(e.message); }
+}
+
+async function selectVisit(patientId, visitId){
+  try {
+    var v = await window.lcApiFetch('/refunds/visit/' + encodeURIComponent(patientId) + '/' + encodeURIComponent(visitId));
+    selectedVisit = v;
+    var payRows = (v.payments||[]).map(function(p){
+      return '<tr><td>'+esc(String(p.receivedAt||'').slice(0,16).replace('T',' '))+'</td><td>'+esc(p.method)+
+        '<div class="muted">'+esc(p.reference)+'</div></td><td>'+esc(p.status)+'</td><td class="num">'+money(p.amount)+
+        '</td><td class="num">'+money(p.refundedAmount)+'</td><td class="num">'+money(p.refundable)+'</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">No payment rows (legacy visit — refund uses the recorded amount paid).</td></tr>';
+    var payOptions = '<option value="">Whole visit (oldest payments first)</option>' +
+      (v.payments||[]).map(function(p){
+        return '<option value="'+esc(p.id)+'">'+esc(p.method)+' '+money(p.amount)+' · '+esc(p.status)+
+          ' · refundable '+money(p.refundable)+'</option>';
+      }).join('');
+    document.getElementById('visitDetail').innerHTML =
+      '<h3>'+esc(v.patientName)+' · '+esc(v.visitId)+'</h3>' +
+      '<p>Billed <strong>'+money(v.billed)+'</strong> · Paid <strong>'+money(v.paid)+'</strong> · Balance <strong>'+
+      money(v.balance)+'</strong> · Refundable <strong>'+money(v.refundable)+'</strong>' +
+      (v.reservedTotal ? ' · Reserved by pending requests '+money(v.reservedTotal) : '') + '</p>' +
+      '<table><thead><tr><th>Received</th><th>Method</th><th>Status</th><th class="num">Amount</th><th class="num">Refunded</th><th class="num">Refundable</th></tr></thead><tbody>'+
+      payRows+'</tbody></table>' +
+      '<h3>New request</h3><div class="row">' +
+      '<div><label for="kind">Type</label><select id="kind" onchange="kindChanged()">' +
+      '<option value="refund">Refund (money back, partial or full)</option>' +
+      '<option value="void">Void (settled payment in full / pending payment / unpaid bill)</option></select></div>' +
+      '<div><label for="paymentId">Payment</label><select id="paymentId">'+payOptions+'</select></div>' +
+      '<div id="amountWrap"><label for="amount">Amount (GHS)</label><input id="amount" type="number" min="0" step="0.01"></div>' +
+      '<div style="flex:1;min-width:220px"><label for="reason">Reason (required)</label>' +
+      '<input id="reason" style="width:100%" placeholder="Why is money being returned / voided?"></div>' +
+      '<button class="primary" onclick="createRequest()">Submit request</button></div>' +
+      '<p class="muted">A void of a settled payment always returns its full remaining amount. ' +
+      'Choose no payment to void an unpaid bill. Approval is by an administrator' +
+      (isAdmin ? '' : ' — your request will wait in the list below') + '.</p>';
+  } catch(e){ showMsg(e.message); }
+}
+function kindChanged(){
+  document.getElementById('amountWrap').style.display =
+    document.getElementById('kind').value === 'void' ? 'none' : '';
+}
+
+async function createRequest(){
+  if (!selectedVisit) return;
+  var body = {
+    patientId: selectedVisit.patientId, visitId: selectedVisit.visitId,
+    paymentId: document.getElementById('paymentId').value || null,
+    kind: document.getElementById('kind').value,
+    amount: Number(document.getElementById('amount').value) || undefined,
+    reason: document.getElementById('reason').value.trim()
+  };
+  try {
+    await window.lcApiFetch('/refunds', { method:'POST', body: JSON.stringify(body) });
+    showMsg('Request submitted. It reserves the amount until an administrator approves or rejects it.', true);
+    selectVisit(selectedVisit.patientId, selectedVisit.visitId);
+    loadRequests();
+  } catch(e){ showMsg(e.message); }
+}
+
+async function loadRequests(){
+  var status = document.getElementById('statusFilter').value;
+  try {
+    lastRequests = await window.lcApiFetch('/refunds' + (status ? '?status=' + status : ''));
+    document.getElementById('requests').innerHTML = lastRequests.length
+      ? '<table><thead><tr><th>Requested</th><th>Patient / visit</th><th>Type</th><th class="num">Amount</th><th>Method</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>' +
+        lastRequests.map(function(r){
+          var actions = '';
+          if (r.status === 'pending' && isAdmin) {
+            actions = '<button class="primary" onclick="review(\''+r.id+'\',\'approve\')">Approve</button> ' +
+              '<button class="danger" onclick="review(\''+r.id+'\',\'reject\')">Reject</button>';
+          }
+          if (r.status === 'completed' && r.creditNoteNumber) {
+            actions = '<button onclick="printCreditNote(\''+r.id+'\')">Credit note</button>';
+          }
+          return '<tr><td>'+esc(String(r.createdAt||'').slice(0,16).replace('T',' '))+
+            '<div class="muted">by '+esc(r.requestedBy)+'</div></td>' +
+            '<td>'+esc(r.patientName)+'<div class="muted">'+esc(r.visitId)+'</div></td>' +
+            '<td>'+esc(r.kind)+'</td><td class="num">'+money(r.amount)+'</td><td>'+esc(r.method)+'</td>' +
+            '<td>'+esc(r.reason)+(r.reviewNote?'<div class="muted">'+esc(r.reviewNote)+'</div>':'')+'</td>' +
+            '<td><span class="badge '+esc(r.status)+'">'+esc(r.status)+'</span>' +
+            (r.creditNoteNumber?'<div class="muted">'+esc(r.creditNoteNumber)+'</div>':'')+'</td>' +
+            '<td>'+actions+'</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="muted">No requests.</p>';
+  } catch(e){ showMsg(e.message); }
+}
+
+async function review(id, action){
+  var note = '';
+  if (action === 'reject') {
+    note = prompt('Reason for rejecting (optional):') || '';
+  } else if (!confirm('Approve and complete this refund/void now? Money is returned by the original method and a credit note is issued.')) {
+    return;
+  }
+  try {
+    var result = await window.lcApiFetch('/refunds/' + id + '/' + action, {
+      method:'POST', body: JSON.stringify({ note: note })
+    });
+    var extra = '';
+    if (result.commissionEffect) {
+      extra = ' Commission due for ' + result.commissionEffect.doctorName + ': ' +
+        money(result.commissionEffect.dueBefore) + ' → ' + money(result.commissionEffect.dueAfter) +
+        (result.commissionEffect.overpaidAfter > 0
+          ? ' (overpaid ' + money(result.commissionEffect.overpaidAfter) + ' to recover/offset)' : '') + '.';
+    }
+    showMsg(action === 'approve'
+      ? 'Completed. Credit note ' + (result.creditNoteNumber || '') + '.' + extra
+      : 'Request rejected; the reserved amount is released.', true);
+    loadRequests();
+    if (selectedVisit) selectVisit(selectedVisit.patientId, selectedVisit.visitId);
+  } catch(e){
+    if (action === 'approve' && /closed and locked/i.test(e.message)) {
+      var override = prompt(e.message + '\n\nAdmin override reason (leave blank to cancel):');
+      if (override && override.trim().length >= 5) {
+        try {
+          var retried = await window.lcApiFetch('/refunds/' + id + '/approve', {
+            method:'POST', body: JSON.stringify({ overrideReason: override.trim() })
+          });
+          showMsg('Completed with day-lock override. Credit note ' + (retried.creditNoteNumber || '') + '.', true);
+          loadRequests();
+          return;
+        } catch(e2){ showMsg(e2.message); return; }
+      }
+    }
+    showMsg(e.message);
+  }
+}
+
+function printCreditNote(id){
+  var r = lastRequests.find(function(x){ return x.id === id; });
+  if (!r) return;
+  document.getElementById('creditNote').innerHTML =
+    '<h1>Credit Note</h1>' +
+    '<p><strong>' + esc(r.creditNoteNumber) + '</strong> · ' + esc(String(r.completedAt||'').slice(0,10)) + '</p>' +
+    '<table>' +
+    '<tr><td>Patient</td><td>' + esc(r.patientName) + '</td></tr>' +
+    '<tr><td>Visit</td><td>' + esc(r.visitId) + '</td></tr>' +
+    '<tr><td>Type</td><td>' + esc(r.kind) + '</td></tr>' +
+    '<tr><td>Amount credited</td><td><strong>' + money(r.amount) + '</strong></td></tr>' +
+    '<tr><td>Returned by</td><td>' + esc(r.method) + '</td></tr>' +
+    '<tr><td>Reason</td><td>' + esc(r.reason) + '</td></tr>' +
+    '<tr><td>Requested by</td><td>' + esc(r.requestedBy) + '</td></tr>' +
+    '<tr><td>Approved by</td><td>' + esc(r.reviewedBy) + '</td></tr>' +
+    '</table><p>Please keep this credit note for your records.</p>';
+  window.print();
+}
+
+loadRequests();
+</script>
+</body>
+</html>

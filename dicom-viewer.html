@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DICOM Viewer | LabCore</title>
+  <link rel="stylesheet" href="shared/labcore-nav.css">
+  <link rel="stylesheet" href="shared/labcore-responsive.css">
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
+    .main{margin-left:var(--lc-sidebar-w);padding:28px}
+    h1{margin:0 0 5px;font-size:25px}h2{margin:0 0 10px;font-size:16px}
+    p{margin:0;color:var(--lc-muted);font-size:13px;line-height:1.5}
+    .panel{background:#fff;border:1px solid var(--lc-border);border-radius:7px;padding:15px;margin-bottom:14px}
+    label{display:block;font-weight:600;font-size:12px;margin:8px 0 4px}
+    input,select{border:1px solid var(--lc-border);border-radius:5px;padding:8px 10px;font:inherit;font-size:13px;background:#fff;color:var(--lc-text)}
+    .btn{border:1px solid var(--lc-border);background:#fff;border-radius:5px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer;margin:4px 4px 0 0}
+    .btn-primary{background:var(--lc-brand-primary);border-color:var(--lc-brand-primary);color:#fff}
+    .btn.active{background:var(--lc-brand-primary);color:#fff}
+    .notice{display:none;padding:10px 12px;margin-bottom:12px;border-radius:5px;background:var(--lc-info-bg);color:var(--lc-info);font-size:13px}
+    .notice.error{background:var(--lc-danger-bg);color:var(--lc-danger)}
+    .layout{display:grid;grid-template-columns:300px 1fr;gap:14px;align-items:start}
+    .thumbs{display:grid;grid-template-columns:repeat(auto-fill,72px);gap:8px}
+    .thumb{border:2px solid var(--lc-border);border-radius:5px;padding:3px;cursor:pointer;background:#111;text-align:center}
+    .thumb.selected{border-color:var(--lc-brand-primary)}
+    .thumb canvas{width:64px;height:64px;object-fit:contain}
+    .thumb span{display:block;color:#ddd;font-size:10px;margin-top:2px}
+    .viewports{display:grid;grid-template-columns:1fr;gap:12px}
+    .viewports.compare{grid-template-columns:1fr 1fr}
+    .viewport{background:#000;border-radius:7px;overflow:hidden;position:relative}
+    .viewport canvas{display:block;width:100%;height:520px;cursor:grab;touch-action:none}
+    .viewport .cap{position:absolute;left:8px;top:8px;color:#fff;font-size:12px;text-shadow:0 1px 3px #000;pointer-events:none}
+    .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:10px}
+    .controls .ctl{min-width:170px;flex:1}
+    input[type=range]{width:100%}
+    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--lc-border);font-size:12px;vertical-align:top}
+    th{color:var(--lc-muted);text-transform:uppercase;font-size:10px}
+    .badge{display:inline-block;padding:2px 8px;border-radius:12px;background:var(--lc-info-bg);color:var(--lc-info);font-size:11px;font-weight:700}
+    .badge.stat{background:var(--lc-danger-bg);color:var(--lc-danger)}
+    .sub{color:var(--lc-muted);font-size:11px;display:block;margin-top:2px}
+    @media(max-width:1100px){.layout{grid-template-columns:1fr}.viewports.compare{grid-template-columns:1fr}}
+    @media(max-width:900px){.main{margin-left:0;padding:76px 16px 18px}}
+  </style>
+  <link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+  <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
+  <main class="main">
+    <h1>DICOM Viewer</h1>
+    <p style="margin-bottom:14px">View uncompressed DICOM (Explicit VR Little Endian) imported from
+    modalities/PACS. Compressed files import metadata only — re-export uncompressed to view pixels.
+    Drag on the image to adjust window/level; use Measure for a distance line.</p>
+    <div class="notice" id="notice" role="status"></div>
+
+    <section class="panel">
+      <h2>Import DICOM</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+        <div><label for="upFile">DICOM file (.dcm)</label><input id="upFile" type="file" accept=".dcm,application/dicom"></div>
+        <div><label for="upPatient">Patient ID (optional)</label><input id="upPatient" placeholder="Patient ID"></div>
+        <div><label for="upStudy">Study ID (optional)</label><input id="upStudy" placeholder="Imaging study ID"></div>
+        <button class="btn btn-primary" id="doUpload">Upload</button>
+        <button class="btn" id="doDemo">Add synthetic demo image</button>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>Instances</h2>
+        <label for="filterPatient">Filter by patient ID</label>
+        <div style="display:flex;gap:6px"><input id="filterPatient" style="flex:1" placeholder="Patient ID">
+        <button class="btn" id="applyFilter">Filter</button></div>
+        <div class="thumbs" id="thumbs" style="margin-top:12px"></div>
+        <div id="metaBox" style="margin-top:12px"></div>
+      </section>
+
+      <section class="panel">
+        <h2 id="viewerTitle">Viewer</h2>
+        <div class="viewports" id="viewports">
+          <div class="viewport"><canvas id="canvasMain" width="640" height="520"></canvas>
+            <div class="cap" id="capMain"></div></div>
+          <div class="viewport" id="priorWrap" style="display:none">
+            <canvas id="canvasPrior" width="640" height="520"></canvas>
+            <div class="cap" id="capPrior"></div></div>
+        </div>
+        <div class="controls">
+          <div class="ctl"><label for="winCenter">Window centre <span id="winCenterVal"></span></label>
+            <input id="winCenter" type="range"></div>
+          <div class="ctl"><label for="winWidth">Window width <span id="winWidthVal"></span></label>
+            <input id="winWidth" type="range" min="1"></div>
+          <div class="ctl"><label for="zoom">Zoom <span id="zoomVal"></span></label>
+            <input id="zoom" type="range" min="50" max="400" value="100"></div>
+        </div>
+        <div>
+          <button class="btn" id="btnInvert">Invert</button>
+          <button class="btn" id="btnMeasure">Measure</button>
+          <button class="btn" id="btnResetView">Reset view</button>
+          <button class="btn" id="btnPrior">Compare with prior study</button>
+          <span id="measureOut" style="font-size:13px;font-weight:700"></span>
+        </div>
+        <p class="sub" style="margin-top:8px">Drag = window/level · Shift-drag or right-drag = pan · Measure: click two points.</p>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Radiologist worklist balancing</h2>
+      <p id="queueSummary"></p>
+      <div id="radiologistCounts" style="margin:8px 0"></div>
+      <div style="overflow-x:auto"><table><thead><tr>
+        <th>Priority</th><th>Study</th><th>Patient</th><th>Age</th><th>Status</th><th>Assigned to</th><th></th>
+      </tr></thead><tbody id="queueRows"></tbody></table></div>
+      <div id="tatByAssignee" style="margin-top:10px"></div>
+    </section>
+  </main>
+  <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script>
+  <script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+  <script src="shared/labcore-settings.js"></script><script src="shared/labcore-nav.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function notice(msg, error) {
+      var el = $('notice'); el.textContent = msg || '';
+      el.classList.toggle('error', !!error); el.style.display = msg ? 'block' : 'none';
+    }
+    var instances = [];
+    var current = null;      // { instance, pixels:Float32Array, rows, columns, spacing, mono1 }
+    var prior = null;
+    var view = { center: 0, width: 1, zoom: 1, panX: 0, panY: 0, invert: false };
+    var measure = { on: false, points: [] };
+
+    function decodePixels(data) {
+      var raw = atob(data.pixelsBase64);
+      var out = new Float32Array(data.rows * data.columns);
+      var slope = data.rescaleSlope != null ? data.rescaleSlope : 1;
+      var intercept = data.rescaleIntercept != null ? data.rescaleIntercept : 0;
+      for (var i = 0; i < out.length; i++) {
+        var v;
+        if (data.encoding === 'uint8') v = raw.charCodeAt(i);
+        else {
+          v = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8);
+          if (v > 32767) v -= 65536;
+        }
+        out[i] = v * slope + intercept;
+      }
+      return out;
+    }
+
+    function draw(canvas, img, isPrior) {
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (!img) {
+        ctx.fillStyle = '#888'; ctx.font = '14px sans-serif';
+        ctx.fillText(isPrior ? 'No prior study selected' : 'Select an instance', 20, 40);
+        return;
+      }
+      var off = document.createElement('canvas');
+      off.width = img.columns; off.height = img.rows;
+      var octx = off.getContext('2d');
+      var imageData = octx.createImageData(img.columns, img.rows);
+      var lo = view.center - view.width / 2;
+      for (var i = 0; i < img.pixels.length; i++) {
+        var t = (img.pixels[i] - lo) / Math.max(1, view.width);
+        t = Math.max(0, Math.min(1, t));
+        if (img.mono1) t = 1 - t;
+        if (view.invert) t = 1 - t;
+        var g = Math.round(t * 255);
+        imageData.data[i * 4] = g; imageData.data[i * 4 + 1] = g;
+        imageData.data[i * 4 + 2] = g; imageData.data[i * 4 + 3] = 255;
+      }
+      octx.putImageData(imageData, 0, 0);
+      var scale = Math.min(canvas.width / img.columns, canvas.height / img.rows) * view.zoom;
+      var w = img.columns * scale, h = img.rows * scale;
+      var x = (canvas.width - w) / 2 + view.panX, y = (canvas.height - h) / 2 + view.panY;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(off, x, y, w, h);
+      img._geom = { x: x, y: y, scale: scale };
+      if (!isPrior && measure.points.length) {
+        ctx.strokeStyle = '#ffd54f'; ctx.fillStyle = '#ffd54f'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        measure.points.forEach(function (pt, idx) {
+          var px = x + pt.col * scale, py = y + pt.row * scale;
+          if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          ctx.fillRect(px - 3, py - 3, 6, 6);
+        });
+        ctx.stroke();
+      }
+    }
+    function redraw() {
+      draw($('canvasMain'), current, false);
+      if (prior) draw($('canvasPrior'), prior, true);
+      $('winCenterVal').textContent = Math.round(view.center);
+      $('winWidthVal').textContent = Math.round(view.width);
+      $('zoomVal').textContent = Math.round(view.zoom * 100) + '%';
+    }
+
+    async function loadInstance(instance, isPrior) {
+      var data = await window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instance.id) + '/pixels');
+      var img = {
+        instance: instance, pixels: decodePixels(data),
+        rows: data.rows, columns: data.columns, spacing: data.pixelSpacing,
+        mono1: data.photometricInterpretation === 'MONOCHROME1'
+      };
+      if (isPrior) {
+        prior = img;
+        $('priorWrap').style.display = 'block';
+        $('viewports').classList.add('compare');
+        $('capPrior').textContent = 'Prior · ' + (instance.studyDescription || '') + ' · ' +
+          new Date(instance.createdAt).toLocaleDateString();
+      } else {
+        current = img;
+        var center = data.windowCenter != null ? data.windowCenter : (data.min + data.max) / 2;
+        var width = data.windowWidth != null && data.windowWidth > 0 ? data.windowWidth : Math.max(1, data.max - data.min);
+        view = { center: center, width: width, zoom: 1, panX: 0, panY: 0, invert: false };
+        $('winCenter').min = Math.floor(data.min); $('winCenter').max = Math.ceil(data.max);
+        $('winCenter').value = center;
+        $('winWidth').max = Math.max(2, Math.ceil((data.max - data.min) * 1.5));
+        $('winWidth').value = width;
+        $('zoom').value = 100;
+        measure.points = []; $('measureOut').textContent = '';
+        $('capMain').textContent = (instance.modality || '') + ' · ' +
+          (instance.studyDescription || '') + ' · #' + instance.instanceNumber;
+        $('metaBox').innerHTML = '<p><b>' + esc(instance.studyDescription || 'DICOM instance') + '</b>' +
+          '<span class="sub">Patient ' + esc(instance.patientId || '—') + ' · ' +
+          esc(instance.rows) + '×' + esc(instance.columns) + ' · ' + esc(instance.bitsAllocated) + '-bit</span>' +
+          '<span class="sub">Study UID ' + esc(instance.studyUid || '—') + '</span>' +
+          '<span class="sub">Transfer syntax ' + esc(instance.transferSyntax || '—') + '</span></p>';
+        document.querySelectorAll('.thumb').forEach(function (t) {
+          t.classList.toggle('selected', t.getAttribute('data-id') === instance.id);
+        });
+      }
+      redraw();
+    }
+
+    async function renderThumbs() {
+      var box = $('thumbs'); box.innerHTML = '';
+      if (!instances.length) { box.innerHTML = '<p>No DICOM instances yet. Upload one or add the synthetic demo.</p>'; return; }
+      for (var i = 0; i < instances.length; i++) {
+        (function (instance) {
+          var div = document.createElement('div');
+          div.className = 'thumb'; div.setAttribute('data-id', instance.id);
+          div.title = (instance.studyDescription || '') + ' #' + instance.instanceNumber;
+          var canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+          var label = document.createElement('span');
+          label.textContent = (instance.modality || 'DCM') + ' #' + instance.instanceNumber +
+            (instance.supported ? '' : ' (meta)');
+          div.appendChild(canvas); div.appendChild(label); box.appendChild(div);
+          div.addEventListener('click', function () {
+            loadInstance(instance, false).catch(function (e) { notice(e.message, true); });
+          });
+          if (instance.supported) {
+            window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instance.id) + '/pixels')
+              .then(function (data) {
+                var pixels = decodePixels(data);
+                var ctx = canvas.getContext('2d');
+                var imgData = ctx.createImageData(64, 64);
+                var lo = data.min, range = Math.max(1, data.max - data.min);
+                for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) {
+                  var src = Math.floor(y / 64 * data.rows) * data.columns + Math.floor(x / 64 * data.columns);
+                  var g = Math.round(Math.max(0, Math.min(1, (pixels[src] - lo) / range)) * 255);
+                  var o = (y * 64 + x) * 4;
+                  imgData.data[o] = g; imgData.data[o + 1] = g; imgData.data[o + 2] = g; imgData.data[o + 3] = 255;
+                }
+                ctx.putImageData(imgData, 0, 0);
+              }).catch(function () {});
+          }
+        }(instances[i]));
+      }
+    }
+
+    async function loadInstances() {
+      var patient = $('filterPatient').value.trim();
+      var params = new URLSearchParams(window.location.search);
+      var studyId = params.get('studyId');
+      var path = '/dicom/instances' + (patient ? '?patientId=' + encodeURIComponent(patient)
+        : studyId ? '?studyId=' + encodeURIComponent(studyId) : '');
+      instances = await window.lcApiFetch(path);
+      await renderThumbs();
+      var wanted = params.get('instanceId');
+      var first = instances.find(function (i) { return i.id === wanted; }) ||
+        instances.find(function (i) { return i.supported; });
+      if (first) await loadInstance(first, false);
+      else redraw();
+    }
+
+    async function loadWorklist() {
+      try {
+        var data = await window.lcApiFetch('/dicom/worklist');
+        $('queueSummary').textContent = data.queue.length + ' open stud' +
+          (data.queue.length === 1 ? 'y' : 'ies') + ' · ' + data.unassigned +
+          ' unassigned · oldest/STAT first.';
+        $('radiologistCounts').innerHTML = data.radiologists.length
+          ? data.radiologists.map(function (r) {
+              return '<span class="badge" style="margin-right:6px">' + esc(r.name) + ': ' +
+                r.assigned + ' assigned' + (r.stat ? ' (' + r.stat + ' STAT)' : '') + '</span>';
+            }).join('')
+          : '<p class="sub">No active radiologist accounts.</p>';
+        var user = window.lcGetUser && window.lcGetUser();
+        var canAssign = user && ['radiologist', 'admin'].includes(user.role || user.id);
+        $('queueRows').innerHTML = data.queue.length ? data.queue.map(function (s) {
+          return '<tr><td><span class="badge' + (s.priority === 'STAT' ? ' stat' : '') + '">' +
+            esc(s.priority) + '</span></td><td>' + esc(s.studyDescription) +
+            '<span class="sub">' + esc(s.modality) + ' · ' + esc(s.accessionNumber || s.id) + '</span></td>' +
+            '<td>' + esc(s.patientName || s.patientId) + '</td><td>' + s.ageHours + ' h</td>' +
+            '<td>' + esc(s.status) + '</td><td>' + esc(s.assignedToName || '—') + '</td>' +
+            '<td>' + (canAssign
+              ? '<button class="btn" data-claim="' + esc(s.id) + '">Claim</button>' +
+                '<select data-assign="' + esc(s.id) + '"><option value="">Assign to…</option>' +
+                data.radiologists.map(function (r) {
+                  return '<option value="' + esc(r.id) + '">' + esc(r.name) + '</option>';
+                }).join('') + '<option value="__none">Unassign</option></select>'
+              : '') +
+            '<a class="btn" href="dicom-viewer.html?studyId=' + encodeURIComponent(s.id) + '">DICOM</a></td></tr>';
+        }).join('') : '<tr><td colspan="7">Queue is empty.</td></tr>';
+        document.querySelectorAll('[data-claim]').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            try {
+              await window.lcApiFetch('/dicom/studies/' + encodeURIComponent(btn.getAttribute('data-claim')) + '/claim',
+                { method: 'POST', body: '{}' });
+              await loadWorklist();
+            } catch (e) { notice(e.message, true); }
+          });
+        });
+        document.querySelectorAll('[data-assign]').forEach(function (sel) {
+          sel.addEventListener('change', async function () {
+            try {
+              await window.lcApiFetch('/dicom/studies/' + encodeURIComponent(sel.getAttribute('data-assign')) + '/assign',
+                { method: 'POST', body: JSON.stringify({ staffId: sel.value === '__none' ? null : sel.value }) });
+              await loadWorklist();
+            } catch (e) { notice(e.message, true); }
+          });
+        });
+        $('tatByAssignee').innerHTML = data.turnaroundByAssignee.length
+          ? '<p><b>Reporting turnaround by radiologist:</b> ' + data.turnaroundByAssignee.map(function (t) {
+              return esc(t.name || t.id) + ' median ' + t.medianHours + ' h, p90 ' + t.p90Hours +
+                ' h (' + t.count + ' reported)';
+            }).join(' · ') + '</p>' : '';
+      } catch (e) { notice('Worklist failed: ' + e.message, true); }
+    }
+
+    $('doUpload').addEventListener('click', async function () {
+      var file = $('upFile').files[0];
+      if (!file) { notice('Choose a DICOM file first.', true); return; }
+      var form = new FormData();
+      form.append('file', file);
+      if ($('upPatient').value.trim()) form.append('patientId', $('upPatient').value.trim());
+      if ($('upStudy').value.trim()) form.append('studyId', $('upStudy').value.trim());
+      try {
+        var res = await fetch(window.LABCORE_API_BASE + '/dicom/upload', {
+          method: 'POST', body: form });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error || res.status);
+        notice(data.supported ? 'DICOM imported.' :
+          'Imported metadata only: ' + ((data.metadata && data.metadata.unsupportedReason) || 'unsupported transfer syntax'));
+        await loadInstances();
+      } catch (e) { notice('Upload failed: ' + e.message, true); }
+    });
+    $('doDemo').addEventListener('click', async function () {
+      try {
+        await window.lcApiFetch('/dicom/demo', { method: 'POST', body: JSON.stringify({
+          patientId: $('upPatient').value.trim() || 'DEMO-PATIENT',
+          studyId: $('upStudy').value.trim() || undefined }) });
+        notice('Synthetic demo image added (fictional).');
+        await loadInstances();
+      } catch (e) { notice(e.message, true); }
+    });
+    $('applyFilter').addEventListener('click', function () {
+      loadInstances().catch(function (e) { notice(e.message, true); });
+    });
+    $('winCenter').addEventListener('input', function () { view.center = Number(this.value); redraw(); });
+    $('winWidth').addEventListener('input', function () { view.width = Math.max(1, Number(this.value)); redraw(); });
+    $('zoom').addEventListener('input', function () { view.zoom = Number(this.value) / 100; redraw(); });
+    $('btnInvert').addEventListener('click', function () {
+      view.invert = !view.invert; this.classList.toggle('active', view.invert); redraw();
+    });
+    $('btnMeasure').addEventListener('click', function () {
+      measure.on = !measure.on; measure.points = [];
+      this.classList.toggle('active', measure.on);
+      $('measureOut').textContent = measure.on ? 'Click two points…' : '';
+      redraw();
+    });
+    $('btnResetView').addEventListener('click', function () {
+      if (current) loadInstance(current.instance, false).catch(function () {});
+    });
+    $('btnPrior').addEventListener('click', async function () {
+      if (!current) { notice('Select an instance first.', true); return; }
+      try {
+        var priors = await window.lcApiFetch('/dicom/instances/' +
+          encodeURIComponent(current.instance.id) + '/priors');
+        var first = priors.find(function (p) { return p.supported; });
+        if (!first) { notice('No prior DICOM study for this patient.', true); return; }
+        await loadInstance(first, true);
+      } catch (e) { notice(e.message, true); }
+    });
+
+    var drag = null;
+    var canvas = $('canvasMain');
+    canvas.addEventListener('pointerdown', function (e) {
+      canvas.setPointerCapture(e.pointerId);
+      if (measure.on && current && current._geom) {
+        var rect = canvas.getBoundingClientRect();
+        var cx = (e.clientX - rect.left) * canvas.width / rect.width;
+        var cy = (e.clientY - rect.top) * canvas.height / rect.height;
+        var col = (cx - current._geom.x) / current._geom.scale;
+        var row = (cy - current._geom.y) / current._geom.scale;
+        measure.points.push({ col: col, row: row });
+        if (measure.points.length === 2) {
+          var a = measure.points[0], b = measure.points[1];
+          var dCol = b.col - a.col, dRow = b.row - a.row;
+          if (current.spacing && current.spacing.length >= 2) {
+            var mm = Math.sqrt(Math.pow(dRow * current.spacing[0], 2) +
+              Math.pow(dCol * current.spacing[1], 2));
+            $('measureOut').textContent = mm.toFixed(1) + ' mm';
+          } else {
+            $('measureOut').textContent = Math.sqrt(dCol * dCol + dRow * dRow).toFixed(1) +
+              ' px (no pixel spacing in file)';
+          }
+          measure.points = measure.points.slice();
+        } else if (measure.points.length > 2) measure.points = [measure.points[2]];
+        redraw();
+        return;
+      }
+      drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2,
+        center: view.center, width: view.width, panX: view.panX, panY: view.panY };
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (drag.pan) { view.panX = drag.panX + dx; view.panY = drag.panY + dy; }
+      else {
+        view.width = Math.max(1, drag.width + dx * (drag.width / 150));
+        view.center = drag.center + dy * (drag.width / 150);
+        $('winCenter').value = view.center; $('winWidth').value = view.width;
+      }
+      redraw();
+    });
+    canvas.addEventListener('pointerup', function () { drag = null; });
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    loadInstances().catch(function (e) { notice('Could not load instances: ' + e.message, true); });
+    loadWorklist();
+  }());
+  </script>
+</body>
+</html>

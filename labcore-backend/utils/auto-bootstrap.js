@@ -11,16 +11,17 @@ async function bootstrapFirstAdmin() {
   const name = String(process.env.ADMIN_NAME || '').trim();
   const pin = String(process.env.ADMIN_PIN || '').trim();
   if (!email || !name || !pin) return;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{4,}$/.test(pin)) {
-    console.warn('[bootstrap] ADMIN_EMAIL must be valid and ADMIN_PIN at least 4 digits; skipping.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{8,}$/.test(pin)) {
+    console.warn('[bootstrap] ADMIN_EMAIL must be valid and ADMIN_PIN at least 8 digits; skipping.');
     return;
   }
   const existing = await db.prepare('SELECT COUNT(*) AS n FROM staff').get();
   if (Number(existing.n) > 0) return;
   await db.prepare(`
-    INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash, status, created_at, created_by)
-    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, 'active', ?, 'bootstrap')
-  `).run(uuid(), 'EMP-00001', name, email, bcrypt.hashSync(pin, 12), new Date().toISOString());
+    INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash, pin_expires_at, status, created_at, created_by)
+    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap')
+  `).run(uuid(), 'EMP-00001', name, email, bcrypt.hashSync(pin, 12),
+    new Date(Date.now() + 72 * 3600 * 1000).toISOString(), new Date().toISOString());
   console.log('[bootstrap] First admin created for', email, '- sign in and set a password, then remove ADMIN_* variables.');
 }
 module.exports = { bootstrapFirstAdmin };

@@ -271,7 +271,7 @@
 
   /* Greeting bar (injected by labcore-lively.js as first child of .app) must span the
      full grid row instead of occupying the 320px worklist column. */
-  .app > .lc-live-bar { grid-column:1 / -1; margin:0; }
+  .app > .lc-live-bar { grid-column:1 / -1; margin:0; align-self:start; height:fit-content; }
 
   /* Narrower desktops (sidebar visible): give the workspace room */
   @media (max-width: 1360px) {
@@ -331,10 +331,33 @@
   @media (hover:hover) { .queue-row:hover, .study-row:hover { background:#f8fafc; } }
   @media (pointer:coarse) { button, .btn { min-height:40px; } }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
+  /* ===== v6 imaging redesign (radiographer) ===== */
+  .app { grid-template-columns: 348px minmax(0,1fr); gap:16px; padding:16px 20px 32px; }
+  @media (max-width: 1180px) { .app { grid-template-columns: 1fr; } .worklist { position:static; max-height:none; } .queue-list { max-height:min(380px,52vh); } }
+  .worklist { border-radius:12px; }
+  .worklist-head h2 { font-size:17px; }
+  .wl-title-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .wl-sub { font-size:12px; color:var(--lc-img-muted); margin:3px 0 10px; }
+  .worklist-search input { font-size:13px; padding:10px 12px; border-radius:9px; }
+  .worklist-filters select, .worklist-filters input { width:100%; padding:8px; border:1px solid var(--lc-img-line); border-radius:8px; font-size:12px; background:#fff; min-height:36px; }
+  .worklist-tabs { padding:8px 10px 0; }
+  .worklist-tab { font-size:12px; padding:8px 9px; border:0; background:none; font-family:inherit; }
+  .tabs { border-radius:12px; overflow-x:auto; }
+  .tab { border:0; background:none; font-family:inherit; }
+  .tab-body { grid-template-columns: minmax(0,.92fr) minmax(0,1.08fr); }
+  @media (max-width: 1360px) { .tab-body { grid-template-columns: 1fr; } }
+  .gallery-grid { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); }
+  .gal-card { border-radius:10px; }
+  .gal-thumb { aspect-ratio:4/3; }
+  .ws-empty { border-radius:12px; }
+  button.gal-card { font:inherit; text-align:left; padding:0; }
+  .gal-thumb, .gal-meta, .gal-meta .gname, .gal-meta .gcat { display:block; }
+  .gal-thumb { display:flex; }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-imaging.css">
 </head>
-<body>
+<body class="lc-imaging lc-radiographer">
 
 <aside class="sidebar"></aside>
 
@@ -342,30 +365,49 @@
   <!-- ============ PENDING WORKLIST ============ -->
   <section class="worklist">
     <div class="worklist-head">
-      <h2>Pending Worklist <span class="badge-count" id="worklistCount">0</span></h2>
-      <button type="button" class="btn btn-sm btn-primary" id="addNewExamBtn" style="margin-right:8px;">+ New Exam</button>
+      <div class="wl-title-row">
+        <h2>Radiographer Worklist <span class="badge-count" id="worklistCount">0</span></h2>
+        <button type="button" class="btn btn-sm btn-primary" id="addNewExamBtn">+ New Exam</button>
+      </div>
+      <p class="wl-sub">STAT and urgent requests first. Select a patient to claim the study and acquire images. <span class="lc-keys">Press <kbd>/</kbd> to search.</span></p>
+      <div class="lc-counts" id="worklistCounts" aria-live="polite"></div>
       <div class="worklist-search">
-        <input type="text" id="worklistSearch" placeholder="Search patients or study…" oninput="renderWorklist()">
-        <button class="btn-filter" title="Filters">☰</button>
+        <input type="search" id="worklistSearch" placeholder="Search name, patient ID, accession, doctor…" aria-label="Search worklist" oninput="renderWorklist()">
+      </div>
+      <div class="worklist-filters" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
+        <select id="filterPriority" aria-label="Priority" onchange="renderWorklist()">
+          <option value="">Any priority</option><option value="STAT">STAT</option><option value="Urgent">Urgent</option><option value="Routine">Routine</option>
+        </select>
+        <select id="filterType" aria-label="Study type" onchange="renderWorklist()">
+          <option value="">All modalities</option><option value="XR">X-Ray</option><option value="CT">CT</option><option value="MRI">MRI</option><option value="MG">Mammography</option><option value="FL">Fluoroscopy</option>
+        </select>
+        <span><label for="filterFrom" style="font-size:11px;font-weight:700;color:var(--lc-img-muted)">From</label><input type="date" id="filterFrom" aria-label="From date" onchange="renderWorklist()"></span>
+        <span><label for="filterTo" style="font-size:11px;font-weight:700;color:var(--lc-img-muted)">To</label><input type="date" id="filterTo" aria-label="To date" onchange="renderWorklist()"></span>
+        <select id="filterSex" aria-label="Patient sex" onchange="renderWorklist()">
+          <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+        </select>
+        <button type="button" class="btn btn-sm" id="clearFiltersBtn">Clear filters</button>
       </div>
     </div>
     <div class="worklist-tabs" id="worklistTabs">
-      <div class="worklist-tab active" data-status="all">All <span class="c" id="cAll">0</span></div>
-      <div class="worklist-tab" data-status="Requested">New <span class="c" id="cRequested">0</span></div>
-      <div class="worklist-tab" data-status="In Progress">Imaging <span class="c" id="cInProgress">0</span></div>
-      <div class="worklist-tab" data-status="With Radiologist">With Radiologist <span class="c" id="cWithRad">0</span></div>
-      <div class="worklist-tab" data-status="Reported">Report Ready <span class="c" id="cReported">0</span></div>
+      <button type="button" class="worklist-tab active" data-status="all">All <span class="c" id="cAll">0</span></button>
+      <button type="button" class="worklist-tab" data-status="Requested">New <span class="c" id="cRequested">0</span></button>
+      <button type="button" class="worklist-tab" data-status="In Progress">Imaging <span class="c" id="cInProgress">0</span></button>
+      <button type="button" class="worklist-tab" data-status="With Radiologist">With Radiologist <span class="c" id="cWithRad">0</span></button>
+      <button type="button" class="worklist-tab" data-status="Reported">Report Ready <span class="c" id="cReported">0</span></button>
+      <button type="button" class="worklist-tab" data-status="Verified">Verified <span class="c" id="cVerified">0</span></button>
     </div>
     <div class="queue-list" id="queueList">
-      <div class="empty-list">Loading worklist…</div>
+      <div class="lc-skeleton" aria-label="Loading worklist"><i></i><i></i><i></i></div>
     </div>
   </section>
 
   <!-- ============ WORKSPACE ============ -->
   <main class="workspace" id="workspace">
-    <div class="ws-empty">
-      <div class="big">🩻</div>
-      <div>Select a study from the worklist to begin.</div>
+    <div class="ws-empty lc-empty">
+      <span class="lc-empty-icon">🩻</span>
+      <strong>No study selected</strong>
+      Select a request from the worklist to claim it, check safety, acquire images and send them to the radiologist.
     </div>
   </main>
 </div>
@@ -430,6 +472,7 @@
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-imaging-ui.js"></script>
 
 <script>
 (function () {
@@ -444,6 +487,10 @@
     filtered: [],
     statusFilter: 'all',
     search: '',
+    from: '',
+    to: '',
+    sex: '',
+    type: '',
     selected: null,
     activeStudy: null,
     activeTab: 'images',
@@ -505,7 +552,7 @@
   // Acquired is an internal step: for the radiographer it is still "Imaging".
   function statusGroup(st) {
     if (st === 'Acquired') return 'In Progress';
-    if (st === 'Released' || st === 'Verified') return 'Reported';
+    if (st === 'Released' || st === 'Verified') return 'Verified';
     return st;
   }
   function isFinal(st) { return st === 'Reported' || st === 'Released' || st === 'Verified'; }
@@ -537,55 +584,75 @@
         var studies = Array.isArray(res[0]) ? res[0] : [];
         var pending = Array.isArray(res[1]) ? res[1] : [];
 
-        // Normalize studies
+        // Normalize studies — keep every field the API sends (accession,
+        // requesting doctor, safety checklist, payment…) so new backend
+        // fields appear in the UI without another client change.
         state.studies = studies
           .filter(function (s) { return MODALITIES.indexOf(String(s.modality || '').toUpperCase()) >= 0; })
           .map(function (s) {
-            return {
-              id: s.id,
+            return Object.assign({}, s, {
               kind: 'study',
-              patientId: s.patientId,
-              patientName: s.patientName || 'Unknown',
               patientDob: s.dob || null,
               patientSex: s.sex || null,
-              visitId: s.visitId,
-              studyDescription: s.studyDescription,
-              modality: s.modality,
               priority: s.priority || 'Routine',
               status: s.status || 'Requested',
               createdAt: s.createdAt,
-              consultant: s.consultant
-            };
+              accessionNumber: s.accessionNumber || null,
+              clinicalIndication: s.clinicalIndication || '',
+              consultant: s.requestingDoctor || s.consultant,
+              requestingDoctor: s.requestingDoctor || s.consultant
+            });
           });
 
         // Normalize pending (unclaimed) as 'Requested' stubs
         pending.forEach(function (p) {
-          state.studies.push({
+          state.studies.push(Object.assign({}, p, {
             id: null,
             kind: 'pending',
             pendingId: p.pendingId || p.id || p.orderId || ('p-' + Math.random()),
-            patientId: p.patientId,
-            patientName: p.patientName || 'Unknown',
             patientDob: p.dob || null,
             patientSex: p.sex || null,
-            visitId: p.visitId,
             studyDescription: p.studyName || p.studyDescription || 'Imaging Study',
-            modality: p.modality,
             priority: p.priority || 'Routine',
             status: 'Requested',
             createdAt: p.orderedAt || p.createdAt,
+            clinicalIndication: p.clinicalIndication || p.note || '',
+            consultant: p.requestingDoctor || p.consultant,
+            requestingDoctor: p.requestingDoctor || p.consultant,
             orderId: p.orderId || null,
             source: p.source || (p.orderId ? 'ordered' : 'walkin')
-          });
+          }));
         });
 
         renderCounts();
         renderWorklist();
+        openFromLink();
       })
       .catch(function (err) {
         console.error('worklist load failed:', err);
-        $('queueList').innerHTML = '<div class="empty-list">Could not load worklist: ' + esc(err.message) + '</div>';
+        $('queueList').innerHTML = '<div class="lc-error">Could not load the worklist: ' + esc(err.message) +
+          '<br><button type="button" class="lc-btn lc-btn--sm" style="margin-top:8px" onclick="window.__lcReloadWorklist && window.__lcReloadWorklist()">Retry</button></div>';
       });
+  }
+
+  window.__lcReloadWorklist = loadWorklist;
+
+  // Deep link from Diagnostic Requests:  ?pending=<id>  starts that request,
+  // ?study=<id> opens an existing study. Runs once per page load.
+  var linkHandled = false;
+  function openFromLink() {
+    if (linkHandled) return;
+    linkHandled = true;
+    var params = new URLSearchParams(window.location.search);
+    var pendingId = params.get('pending');
+    var studyId = params.get('study');
+    if (studyId) { loadStudy(studyId); return; }
+    if (!pendingId) return;
+    var item = state.studies.find(function (s) { return s.kind === 'pending' && s.pendingId === pendingId; });
+    if (!item) { toast('That request is no longer waiting — it may already have been started.', 'err'); return; }
+    var role = ((window.lcGetUser && window.lcGetUser()) || {}).role;
+    if (role === 'radiographer' || role === 'admin') selectStudy(item);
+    else renderWorklist();
   }
 
   function renderCounts() {
@@ -596,28 +663,65 @@
     $('cInProgress').textContent = n('In Progress');
     $('cWithRad').textContent = n('With Radiologist');
     $('cReported').textContent = n('Reported');
+    $('cVerified').textContent = n('Verified');
+    var L = window.LcImaging;
+    var stat = state.studies.filter(function (s) { return L.priority(s) === 'STAT' && !isFinal(s.status); }).length;
+    var urgent = state.studies.filter(function (s) { return L.priority(s) === 'Urgent' && !isFinal(s.status); }).length;
+    var unpaid = state.studies.filter(function (s) { return s.paymentOk === false; }).length;
+    var host = $('worklistCounts');
+    if (host) host.innerHTML =
+      '<span class="lc-count"><b>' + n('Requested') + '</b> new</span>' +
+      '<span class="lc-count"><b>' + n('In Progress') + '</b> imaging</span>' +
+      '<span class="lc-count"><b>' + n('With Radiologist') + '</b> with radiologist</span>' +
+      (stat ? '<span class="lc-count lc-count--alert"><b>' + stat + '</b> STAT</span>' : '') +
+      (urgent ? '<span class="lc-count"><b>' + urgent + '</b> urgent</span>' : '') +
+      (unpaid ? '<span class="lc-count lc-count--alert"><b>' + unpaid + '</b> unpaid</span>' : '');
   }
 
   function renderWorklist() {
+    var L = window.LcImaging;
     var q = ($('worklistSearch').value || '').toLowerCase().trim();
     var status = state.statusFilter;
+    var from = $('filterFrom') ? $('filterFrom').value : '';
+    var to = $('filterTo') ? $('filterTo').value : '';
+    var sex = $('filterSex') ? $('filterSex').value : '';
+    var type = $('filterType') ? $('filterType').value : '';
+    var pri = $('filterPriority') ? $('filterPriority').value : '';
 
     var filtered = state.studies.filter(function (s) {
       if (status !== 'all' && statusGroup(s.status) !== status) return false;
+      if (pri && L.priority(s) !== pri) return false;
+      if (sex && String(s.patientSex || s.sex || '').toLowerCase() !== sex.toLowerCase()) return false;
+      if (type && String(s.modality || '').toUpperCase() !== type) return false;
+      if (from || to) {
+        var created = String(s.createdAt || '').slice(0, 10);
+        if (from && created < from) return false;
+        if (to && created > to) return false;
+      }
       if (q) {
-        var blob = (s.patientName + ' ' + (s.patientId || '') + ' ' + (s.studyDescription || '')).toLowerCase();
+        var blob = [s.patientName, s.patientId, s.studyDescription, s.modality,
+          L.accession(s), s.visitId, L.requestingDoctor(s), L.indication(s)]
+          .join(' ').toLowerCase();
         if (blob.indexOf(q) < 0) return false;
       }
       return true;
     });
-
+    // STAT first, then urgent, then oldest waiting first within a priority.
+    filtered.sort(function (a, b) {
+      var d = L.priorityRank(a) - L.priorityRank(b);
+      if (d) return d;
+      var doneA = isFinal(a.status) ? 1 : 0, doneB = isFinal(b.status) ? 1 : 0;
+      if (doneA !== doneB) return doneA - doneB;
+      return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+    });
     state.filtered = filtered;
 
     var host = $('queueList');
     if (!filtered.length) {
-      host.innerHTML = '<div class="empty-list">' +
-        (q ? 'No studies match "' + esc(q) + '".' : 'No studies yet.') +
-        '<br><br><small style="color:#94a3b8">Register a patient with service <strong>Radiographer</strong>, or have a doctor order imaging.</small>' +
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">🩻</span>' +
+        '<strong>' + (q || pri || type || sex || from || to ? 'No requests match these filters' : 'Worklist is clear') + '</strong>' +
+        (q ? 'Nothing matches "' + esc(q) + '". Try a name, patient ID or accession number.'
+           : 'New imaging requests will appear here as soon as they are registered or ordered.') +
         '</div>';
       return;
     }
@@ -627,18 +731,22 @@
         (state.selected.id && state.selected.id === s.id) ||
         (state.selected.pendingId && state.selected.pendingId === s.pendingId)
       );
-      return '<div class="queue-row ' + (isActive ? 'active' : '') + '" data-queue-id="' +
-        (s.id || s.pendingId) + '">' +
-        '  <div class="row-top">' +
-        '    <div>' +
-        '      <div class="pname">' + esc(s.patientName) + '</div>' +
-        '      <div class="pid">' + esc(s.patientId) + ' · ' + esc(s.studyDescription || '') + '</div>' +
-        '    </div>' +
-        '    <span class="badge ' + badgeClass(s.status) + '">' + esc(statusLabel(s.status)) + '</span>' +
-        '  </div>' +
-        '  <div class="study">' + esc(s.studyDescription || '') + '</div>' +
-        '  <div class="time">' + fmtTime(s.createdAt) + ' · ' + esc(s.modality) + '</div>' +
-        '</div>';
+      var acc = L.accession(s);
+      var doctor = L.requestingDoctor(s);
+      var ind = L.indication(s);
+      var meta = [esc(s.patientId || ''), L.ageSex(s), acc ? 'Acc ' + esc(acc) : (s.visitId ? 'Visit ' + esc(s.visitId) : ''),
+                  doctor ? 'Req: ' + esc(doctor) : ''].filter(Boolean).join(' · ');
+      return '<button type="button" class="queue-row lc-row lc-row--' + L.priority(s).toLowerCase() + (isActive ? ' active' : '') +
+        '" data-queue-id="' + esc(s.id || s.pendingId) + '" aria-current="' + (isActive ? 'true' : 'false') + '">' +
+        '<span class="lc-row-top"><span class="lc-row-name">' + esc(s.patientName) + '</span>' +
+        L.statusBadge(s.status, statusLabel(s.status)) + '</span>' +
+        '<span class="lc-row-exam">' + L.modalityChip(s) + esc(s.studyDescription || 'Imaging study') + '</span>' +
+        '<span class="lc-row-meta">' + meta + '</span>' +
+        (ind ? '<span class="lc-row-indication">' + esc(ind) + '</span>' : '') +
+        '<span class="lc-row-badges">' + L.priorityBadge(s) + L.paymentBadge(s) + L.safetyBadge(s) +
+        (s.createdAt ? '<span class="lc-badge lc-badge--routine">' + esc(fmtTime(s.createdAt)) +
+        (L.waitLabel(s.createdAt) && !isFinal(s.status) ? ' · ' + esc(L.waitLabel(s.createdAt)) : '') + '</span>' : '') + '</span>' +
+        '</button>';
     }).join('');
 
     host.querySelectorAll('[data-queue-id]').forEach(function (row) {
@@ -650,6 +758,7 @@
       });
     });
   }
+  window.renderWorklist = renderWorklist;
 
   function selectStudy(study) {
     state.selected = study;
@@ -677,7 +786,9 @@
       visitId: item.visitId,
       modality: item.modality || 'XR',
       studyDescription: item.studyDescription,
-      priority: item.priority || 'Routine'
+      priority: item.priority || 'Routine',
+      clinicalIndication: window.LcImaging.indication(item) || undefined,
+      requestingDoctor: window.LcImaging.requestingDoctor(item) || undefined
     };
     if (item.orderId) payload.orderId = item.orderId;
 
@@ -722,6 +833,9 @@
         status: study.status
       };
       state.activeTab = 'images';
+      var row = state.studies.find(function (x) { return x.id === study.id; });
+      if (row) { Object.assign(row, study, { kind: 'study' }); renderCounts(); }
+      renderWorklist();
       renderWorkspace();
     }).catch(function (err) {
       toast('Could not load study: ' + (err.message || err), 'err');
@@ -729,49 +843,69 @@
   }
 
   // ---------- workspace ----------
+  // Safety state comes from the server only (safetyChecklist +
+  // safetyCheckedAt / safetyOverrideReason). There is no device-local
+  // ticking: the backend requires a recorded checklist (or emergency
+  // override) before Acquired / With Radiologist for XR/CT/MRI/MG/FL.
+  function safetyStateFor(s) {
+    var sf = window.LcImaging.safety(s);
+    return { server: sf, recorded: sf.recorded, complete: sf.complete,
+             required: sf.required, overrideReason: sf.overrideReason };
+  }
+  function safetyDone(s) { return !!(s && (s.safetyCheckedAt || s.safetyOverrideReason)); }
+
   function renderWorkspace() {
     var s = state.activeStudy;
     if (!s) return;
+    var L = window.LcImaging;
     var ws = $('workspace');
     var wf = workflowSteps(s.status);
     var imageFiles = state.files.filter(function (f) { return (f.category || 'image') === 'image'; });
     var reportFiles = state.files.filter(function (f) { return f.category === 'report'; });
+    var acc = L.accession(s);
+    var doctor = L.requestingDoctor(s);
+    var ind = L.indication(s);
+    var facts = [
+      ['Exam', L.modalityChip(s) + ' ' + esc(s.studyDescription || '—')],
+      ['Accession', acc ? '<span class="mono">' + esc(acc) + '</span>' : '<span style="color:var(--lc-img-muted)">Not assigned yet</span>'],
+      ['Visit', s.visitId ? '<span class="mono">' + esc(s.visitId) + '</span>' : '—'],
+      ['Requesting doctor', doctor ? esc(doctor) : '<span style="color:var(--lc-img-muted)">Not recorded</span>'],
+      ['Priority', L.priorityBadge(s)],
+      ['Payment', L.paymentBadge(s) || '<span style="color:var(--lc-img-muted)">—</span>'],
+      ['Safety', L.safetyBadge(s) || '—'],
+      ['Requested', esc(fmtTime(s.createdAt))],
+      ['Acquired by', s.performedByName ? esc(s.performedByName) : '—']
+    ];
 
     ws.innerHTML =
-      // ---- patient header card ----
-      '<section class="patient-card">' +
-      '  <div class="patient-top">' +
-      '    <div class="avatar">' + esc(initials(s.patientName)) + '</div>' +
-      '    <div>' +
-      '      <div class="p-name">' + esc(s.patientName || 'Patient') + '</div>' +
-      '      <div class="p-meta">' + esc(s.patientId) + ' · ' + ageFromDob(s.dob) +
-      '        · DOB: ' + esc(s.dob || '—') + '</div>' +
-      '    </div>' +
-      '    <div class="separator"></div>' +
-      '    <div class="kv"><div class="k">Study Date</div><div class="v">' + fmtTime(s.createdAt) + '</div></div>' +
-      '    <div class="kv"><div class="k">Exam</div><div class="v">' + esc(s.studyDescription) + '</div></div>' +
-      '    <div class="status-pill ' + statusPillClass(s.status) + '">' + esc(statusLabel(s.status)) + '</div>' +
+      '<section class="lc-patient-banner" aria-label="Patient and study">' +
+      '  <div class="lc-pb-top">' +
+      '    <div class="lc-avatar" aria-hidden="true">' + esc(L.initials(s.patientName)) + '</div>' +
+      '    <div class="lc-pb-id"><div class="lc-pb-name">' + esc(s.patientName || 'Patient') + '</div>' +
+      '      <div class="lc-pb-meta">' + esc(s.patientId || '') +
+      (L.ageSex(s) ? ' · ' + esc(L.ageSex(s)) : '') +
+      (s.dob ? ' · DOB ' + esc(L.fmtDate(s.dob)) : '') + '</div></div>' +
+      '    ' + L.statusBadge(s.status, statusLabel(s.status)) +
       '  </div>' +
-      // ---- workflow bar ----
-      '  <div class="workflow">' +
+      '  <div class="lc-pb-facts">' +
+      facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
+      '  </div>' +
+      (ind ? '<div class="lc-pb-indication"><b>Clinical indication:</b> ' + esc(ind) + '</div>' : '') +
+      '  <div class="lc-steps" aria-label="Study progress">' +
       wf.map(function (st) {
-        return '<div class="wf-step ' + st.cls + '">' +
-          '  <div class="wf-dot">' + (st.done ? '✓' : st.num) + '</div>' +
-          '  <div class="wf-label">' + st.label + '</div>' +
-          '</div>';
+        return '<div class="lc-step ' + st.cls + '"><div class="lc-step-dot">' + (st.done ? '✓' : st.num) + '</div>' +
+          '<div class="lc-step-label">' + st.label + '</div></div>';
       }).join('') +
       '  </div>' +
       '</section>' +
 
+      '<div id="safetyPanel"></div>' +
       '<div id="submitBar"></div>' +
 
-      // ---- tabs ----
-      '<div class="tabs">' +
-      '  <div class="tab ' + (state.activeTab === 'images' ? 'active' : '') + '" data-tab="images">🖼 Images <span class="c">(' + imageFiles.length + ')</span></div>' +
-      '  <div class="tab ' + (state.activeTab === 'report' ? 'active' : '') + '" data-tab="report">📝 Report</div>' +
+      '<div class="tabs" role="tablist">' +
+      '  <button type="button" role="tab" class="tab ' + (state.activeTab === 'images' ? 'active' : '') + '" data-tab="images">Images <span class="c">(' + imageFiles.length + ')</span></button>' +
+      '  <button type="button" role="tab" class="tab ' + (state.activeTab === 'report' ? 'active' : '') + '" data-tab="report">Report</button>' +
       '</div>' +
-
-      // ---- tab body ----
       '<div id="tabBody"></div>';
 
     if (state.activeTab === 'actions') state.activeTab = 'images';
@@ -784,6 +918,7 @@
 
     if (state.activeTab === 'images')   renderImagesTab(imageFiles, reportFiles);
     if (state.activeTab === 'report')   renderReportTab();
+    renderSafetyPanel();
     renderSubmitBar(imageFiles);
   }
 
@@ -801,72 +936,73 @@
   // ---------- images tab ----------
   function renderImagesTab(imageFiles, reportFiles) {
     var body = $('tabBody');
+    var canAdd = canSubmit(state.activeStudy.status);
     body.innerHTML =
       '<div class="tab-body">' +
-      '  <div class="panel">' +
-      '    <div class="gallery-section-title">' +
-      '      <h4>Image Gallery</h4>' +
-      '      <div style="display:flex; gap:8px; align-items:center;flex-wrap:wrap;">' +
-      '        <span class="gallery-count-pill">' + imageFiles.length + ' image' + (imageFiles.length === 1 ? '' : 's') + '</span>' +
-      '        <button class="btn btn-sm" id="btnRetrieveMachine" type="button">📡 Retrieve from X-ray machine</button>' +
-      '        <button class="btn btn-sm btn-primary" id="btnAddMore">+ Add More</button>' +
-      '      </div>' +
-      '    </div>' +
-      '    <div class="dropzone" id="dropzoneImages">' +
-      '      📤 Drag &amp; drop images or click to choose · JPG · PNG · WebP · DICOM · or retrieve from the X-ray machine' +
-      '      <input type="file" id="inputImages" accept="image/*,application/dicom" multiple>' +
-      '    </div>' +
-      '    <div class="gallery-grid" id="galleryGrid"></div>' +
-      '    <div style="margin-top:16px;">' +
-      '      <div class="gallery-section-title"><h4>Attachments</h4><span class="gallery-count-pill">' +
-      '        ' + reportFiles.length + ' doc' + (reportFiles.length === 1 ? '' : 's') + '</span></div>' +
-      '      <div class="dropzone" id="dropzoneDocs" style="padding:14px;">' +
-      '        📎 Attach a Word (DOCX) or PDF report · a DOCX is printed in the lab report template' +
-      '        <input type="file" id="inputDocs" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple>' +
-      '      </div>' +
+      '  <div class="lc-panel">' +
+      '    <div class="lc-panel-head"><div><h3>Acquire images</h3>' +
+      '      <p class="lc-panel-sub">' + (canAdd
+            ? 'Images save automatically as they upload. Check identity and quality before submitting.'
+            : 'This study has been handed over — images can no longer be added.') + '</p></div>' +
+      '      <span class="gallery-count-pill">' + imageFiles.length + ' image' + (imageFiles.length === 1 ? '' : 's') + ' saved</span></div>' +
+      (canAdd
+        ? '    <div class="lc-dropzone" id="dropzoneImages" role="button" tabindex="0" aria-label="Upload images">' +
+          '      <strong>Drop images here or click to choose</strong>JPG · PNG · WebP · DICOM' +
+          '      <input type="file" id="inputImages" accept="image/*,application/dicom" multiple></div>' +
+          '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
+          '      <button class="lc-btn lc-btn--sm" id="btnRetrieveMachine" type="button">Retrieve from X-ray machine</button>' +
+          '      <button class="lc-btn lc-btn--sm lc-btn--primary" id="btnAddMore" type="button">+ Add images</button></div>' +
+          '    <div class="lc-upload-list" id="uploadList" aria-live="polite"></div>'
+        : '') +
+      '    <div class="gallery-grid" id="galleryGrid" style="margin-top:14px;"></div>' +
+      '    <div style="margin-top:18px;">' +
+      '      <div class="lc-panel-head"><h3>Report documents</h3><span class="gallery-count-pill">' +
+      reportFiles.length + ' doc' + (reportFiles.length === 1 ? '' : 's') + '</span></div>' +
+      '      <div class="lc-dropzone" id="dropzoneDocs" role="button" tabindex="0" style="padding:14px;">' +
+      '        <strong style="font-size:12.5px;">Attach a Word (DOCX) or PDF report</strong>A DOCX is printed in the lab report template' +
+      '        <input type="file" id="inputDocs" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple></div>' +
+      '      <div class="lc-upload-list" id="uploadListDocs" aria-live="polite"></div>' +
       '      <ul class="attach-list" id="attachList"></ul>' +
       '    </div>' +
       '  </div>' +
-      '  <div class="panel">' +
-      '    <div class="panel-head"><h3 id="viewerTitle">Image Viewer</h3><span class="kv" id="viewerCount"></span></div>' +
-      '    <div class="viewer-main" id="viewerMain"></div>' +
+      '  <div class="lc-panel">' +
+      '    <div class="lc-panel-head"><div><h3 id="viewerTitle">Image viewer</h3>' +
+      '      <p class="lc-panel-sub">Drag to pan · scroll to zoom · <span class="lc-keys"><kbd>←</kbd> <kbd>→</kbd> images, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fit</span></p></div>' +
+      '      <span class="kv" id="viewerCount"></span></div>' +
+      '    <div id="viewerMain"></div>' +
       '  </div>' +
       '</div>';
 
-    // gallery + attachments
     var grid = $('galleryGrid');
     if (!imageFiles.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--muted);font-size:12px;">No images yet. Upload the first one above.</div>';
+      grid.innerHTML = '<div class="lc-empty" style="grid-column:1/-1;"><span class="lc-empty-icon">🖼</span>' +
+        '<strong>No images yet</strong>Upload the first image above — it is saved to this study immediately.</div>';
     } else {
       grid.innerHTML = imageFiles.map(function (f, i) {
-        return '<div class="gal-card ' + (i === state.viewer.index ? 'active' : '') + '" data-img-idx="' + i + '">' +
-          '  <div class="gal-thumb" data-thumb="' + esc(f.id) + '"><div class="placeholder">loading</div></div>' +
-          '  <div class="gal-meta"><div class="gname" title="' + esc(f.filename) + '">' + esc(f.filename) + '</div>' +
-          '  <div class="gcat">' + fmtBytes(f.sizeBytes) + '</div></div>' +
-          (i === state.viewer.index ? '<div class="gal-check">✓</div>' : '') +
-          '</div>';
+        return '<button type="button" class="gal-card ' + (i === state.viewer.index ? 'active' : '') +
+          '" data-img-idx="' + i + '" aria-label="View image ' + (i + 1) + ': ' + esc(f.filename) + '">' +
+          '  <span class="gal-thumb" data-thumb="' + esc(f.id) + '"><span class="placeholder">loading…</span></span>' +
+          '  <span class="gal-meta"><span class="gname" title="' + esc(f.filename) + '">' + esc(f.filename) + '</span>' +
+          '  <span class="gcat">' + fmtBytes(f.sizeBytes) + (f.uploadedAt ? ' · ' + fmtTime(f.uploadedAt) : '') + '</span></span>' +
+          (i === state.viewer.index ? '<span class="gal-check">✓</span>' : '') +
+          '</button>';
       }).join('');
-
-      // Load thumbnails
       imageFiles.forEach(function (f) {
         loadBlob(state.activeStudy.id, f.id, function (url) {
           var el = grid.querySelector('[data-thumb="' + cssAttr(f.id) + '"]');
           if (!el) return;
-          el.innerHTML = url ? '<img src="' + url + '" alt="">' : '<div class="placeholder">no preview</div>';
+          el.innerHTML = url ? '<img src="' + url + '" alt="">' : '<span class="placeholder">no preview</span>';
         });
       });
-
       grid.querySelectorAll('[data-img-idx]').forEach(function (card) {
         card.addEventListener('click', function () {
           state.viewer.index = Number(card.getAttribute('data-img-idx'));
-          state.viewer.zoom = 1;
-          state.viewer.rotation = 0;
+          state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0;
           renderWorkspace();
         });
       });
     }
 
-    // attachments
     var list = $('attachList');
     if (!reportFiles.length) {
       list.innerHTML = '<li style="color:var(--muted);justify-content:center;">No report documents attached.</li>';
@@ -876,24 +1012,22 @@
         return '<li><span class="attach-type">' + esc(ext) + '</span>' +
           '  <span class="afname">' + esc(f.filename) + '</span>' +
           '  <span class="ameta">' + fmtBytes(f.sizeBytes) + '</span>' +
-          '  <button class="btn btn-sm" data-dl="' + esc(f.id) + '">Download</button>' +
-          '</li>';
+          '  <button class="btn btn-sm" data-dl="' + esc(f.id) + '">Download</button></li>';
       }).join('');
       list.querySelectorAll('[data-dl]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          downloadBlob(state.activeStudy.id, b.getAttribute('data-dl'));
-        });
+        b.addEventListener('click', function () { downloadBlob(state.activeStudy.id, b.getAttribute('data-dl')); });
       });
     }
 
-    // dropzones
-    wireDrop($('dropzoneImages'), $('inputImages'), 'image');
+    if (canAdd) {
+      wireDrop($('dropzoneImages'), $('inputImages'), 'image');
+      $('btnAddMore').addEventListener('click', function () { $('inputImages').click(); });
+      var retBtn = $('btnRetrieveMachine');
+      if (retBtn) retBtn.addEventListener('click', function () {
+        if (window.openMachineRetrieveModal) window.openMachineRetrieveModal();
+      });
+    }
     wireDrop($('dropzoneDocs'), $('inputDocs'), 'report');
-    $('btnAddMore').addEventListener('click', function () { $('inputImages').click(); });
-    var retBtn = $('btnRetrieveMachine');
-    if (retBtn) retBtn.addEventListener('click', openMachineRetrieveModal);
-
-    // render viewer
     renderViewer(imageFiles);
   }
 
@@ -901,68 +1035,96 @@
     var host = $('viewerMain');
     if (!host) return;
     if (!imageFiles.length) {
-      host.innerHTML = '<div style="padding:60px;text-align:center;color:#475569;">No images to display</div>';
+      host.innerHTML = '<div class="lc-stage"><div class="lc-stage-empty">No images to display yet.<br>Uploaded images will appear here for quality checking.</div></div>';
       return;
     }
     var i = Math.max(0, Math.min(state.viewer.index, imageFiles.length - 1));
     state.viewer.index = i;
     var f = imageFiles[i];
-    var title = $('viewerTitle');
-    var count = $('viewerCount');
-    if (title) title.textContent = f.filename || 'Image Viewer';
+    var title = $('viewerTitle'), count = $('viewerCount');
+    if (title) title.textContent = f.filename || 'Image viewer';
     if (count) count.textContent = (i + 1) + ' / ' + imageFiles.length;
+    state.viewer.panX = state.viewer.panX || 0;
+    state.viewer.panY = state.viewer.panY || 0;
 
     host.innerHTML =
-      '<div class="viewer-img-wrap">' +
-      '  <button class="viewer-nav viewer-prev" id="vPrev" ' + (i === 0 ? 'disabled' : '') + '>‹</button>' +
-      '  <img class="viewer-img" id="vImg" alt="" ' +
-      '       style="transform:scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg);">' +
-      '  <button class="viewer-nav viewer-next" id="vNext" ' + (i === imageFiles.length - 1 ? 'disabled' : '') + '>›</button>' +
-      '</div>' +
-      '<div class="viewer-toolbar">' +
-      '  <div class="tools">' +
-      '    <button class="viewer-btn" id="vZoomOut">−</button>' +
-      '    <span class="viewer-zoom" id="vZoomLabel">' + Math.round(state.viewer.zoom * 100) + '%</span>' +
-      '    <button class="viewer-btn" id="vZoomIn">+</button>' +
-      '    <button class="viewer-btn" id="vReset">⟲</button>' +
-      '    <button class="viewer-btn" id="vRotL">↶</button>' +
-      '    <button class="viewer-btn" id="vRotR">↷</button>' +
+      '<div class="lc-stage">' +
+      '  <div class="lc-stage-view" id="stageView">' +
+      '    <button type="button" class="lc-stage-nav lc-stage-prev" id="vPrev" aria-label="Previous image" ' + (i === 0 ? 'disabled' : '') + '>‹</button>' +
+      '    <img id="vImg" alt="Study image ' + (i + 1) + ' of ' + imageFiles.length + '">' +
+      '    <span class="lc-stage-count">' + (i + 1) + ' / ' + imageFiles.length + '</span>' +
+      '    <button type="button" class="lc-stage-nav lc-stage-next" id="vNext" aria-label="Next image" ' + (i === imageFiles.length - 1 ? 'disabled' : '') + '>›</button>' +
       '  </div>' +
-      '  <div class="tools">' +
-      '    <button class="viewer-btn" id="vFull">⛶</button>' +
-      '    <button class="viewer-btn" id="vDownload">↓</button>' +
+      '  <div class="lc-stage-bar">' +
+      '    <button type="button" class="lc-tool" id="vZoomOut" aria-label="Zoom out">−</button>' +
+      '    <span class="lc-zoom-label" id="vZoomLabel">' + Math.round(state.viewer.zoom * 100) + '%</span>' +
+      '    <button type="button" class="lc-tool" id="vZoomIn" aria-label="Zoom in">+</button>' +
+      '    <button type="button" class="lc-tool" id="vReset">Fit</button>' +
+      '    <button type="button" class="lc-tool" id="vRotL" aria-label="Rotate left">↶</button>' +
+      '    <button type="button" class="lc-tool" id="vRotR" aria-label="Rotate right">↷</button>' +
+      '    <span style="flex:1"></span>' +
+      '    <button type="button" class="lc-tool" id="vFull">Full screen</button>' +
+      '    <button type="button" class="lc-tool" id="vDownload">Download</button>' +
       '  </div>' +
       '</div>';
 
-    // load image
     loadBlob(state.activeStudy.id, f.id, function (url) {
       var img = $('vImg');
       if (img && url) img.src = url;
+      else if (img) img.alt = 'Preview unavailable for this file';
     });
+    updateViewerTransform();
 
-    $('vPrev').addEventListener('click', function () {
-      if (state.viewer.index > 0) { state.viewer.index--; state.viewer.zoom = 1; state.viewer.rotation = 0; renderWorkspace(); }
-    });
-    $('vNext').addEventListener('click', function () {
-      if (state.viewer.index < imageFiles.length - 1) { state.viewer.index++; state.viewer.zoom = 1; state.viewer.rotation = 0; renderWorkspace(); }
-    });
-    $('vZoomIn').addEventListener('click', function () { state.viewer.zoom = Math.min(5, state.viewer.zoom + 0.25); updateViewerTransform(); });
+    function step(d) {
+      var n = state.viewer.index + d;
+      if (n < 0 || n >= imageFiles.length) return;
+      state.viewer.index = n; state.viewer.zoom = 1; state.viewer.rotation = 0;
+      state.viewer.panX = 0; state.viewer.panY = 0;
+      renderWorkspace();
+    }
+    state.viewerStep = step;
+    $('vPrev').addEventListener('click', function () { step(-1); });
+    $('vNext').addEventListener('click', function () { step(1); });
+    $('vZoomIn').addEventListener('click', function () { state.viewer.zoom = Math.min(6, state.viewer.zoom + 0.25); updateViewerTransform(); });
     $('vZoomOut').addEventListener('click', function () { state.viewer.zoom = Math.max(0.25, state.viewer.zoom - 0.25); updateViewerTransform(); });
-    $('vReset').addEventListener('click', function () { state.viewer.zoom = 1; state.viewer.rotation = 0; updateViewerTransform(); });
+    $('vReset').addEventListener('click', function () { state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0; updateViewerTransform(); });
     $('vRotL').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation - 90) % 360; updateViewerTransform(); });
     $('vRotR').addEventListener('click', function () { state.viewer.rotation = (state.viewer.rotation + 90) % 360; updateViewerTransform(); });
     $('vFull').addEventListener('click', function () {
-      var wrap = document.querySelector('.viewer-img-wrap');
-      if (!wrap) return;
-      if (wrap.requestFullscreen) wrap.requestFullscreen();
+      var wrap = $('stageView');
+      if (wrap && wrap.requestFullscreen) wrap.requestFullscreen();
     });
     $('vDownload').addEventListener('click', function () { downloadBlob(state.activeStudy.id, f.id); });
+
+    // pan (mouse + touch) and wheel zoom
+    var stage = $('stageView'), dragging = false, sx = 0, sy = 0, px = 0, py = 0;
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      dragging = true; sx = e.clientX; sy = e.clientY;
+      px = state.viewer.panX; py = state.viewer.panY;
+      stage.classList.add('grabbing');
+      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      state.viewer.panX = px + (e.clientX - sx);
+      state.viewer.panY = py + (e.clientY - sy);
+      updateViewerTransform();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (ev) {
+      stage.addEventListener(ev, function () { dragging = false; stage.classList.remove('grabbing'); });
+    });
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      state.viewer.zoom = Math.max(0.25, Math.min(6, state.viewer.zoom + (e.deltaY < 0 ? 0.15 : -0.15)));
+      updateViewerTransform();
+    }, { passive: false });
   }
 
   function updateViewerTransform() {
-    var img = $('vImg');
-    var label = $('vZoomLabel');
-    if (img) img.style.transform = 'scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg)';
+    var img = $('vImg'), label = $('vZoomLabel');
+    if (img) img.style.transform = 'translate(' + (state.viewer.panX || 0) + 'px,' + (state.viewer.panY || 0) +
+      'px) scale(' + state.viewer.zoom + ') rotate(' + state.viewer.rotation + 'deg)';
     if (label) label.textContent = Math.round(state.viewer.zoom * 100) + '%';
   }
 
@@ -970,6 +1132,9 @@
   function wireDrop(dz, input, category) {
     if (!dz || !input) return;
     dz.addEventListener('click', function () { input.click(); });
+    dz.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
     dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('dragover'); });
     dz.addEventListener('dragleave', function () { dz.classList.remove('dragover'); });
     dz.addEventListener('drop', function (e) {
@@ -989,29 +1154,58 @@
     if (!window.lcApiUploadImagingFile) { toast('Upload API unavailable', 'err'); return; }
     var s = state.activeStudy;
     if (!s) return;
-
     if (category !== 'report' && !canSubmit(s.status)) {
       toast('Images can only be added before they are sent to the radiologist.', 'err');
       return;
     }
-    var done = 0;
+    var listHost = $(category === 'report' ? 'uploadListDocs' : 'uploadList');
+    var done = 0, failed = 0;
     var chain = Promise.resolve();
-    // First image on a new study quietly starts the exam.
     if (category !== 'report' && s.status === 'Requested') {
       chain = chain.then(function () { return setStatus(s.id, 'In Progress').catch(function () {}); });
     }
     files.forEach(function (file) {
+      // preview + progress row, shown before the upload starts
+      var row = null, bar = null, stateEl = null, previewUrl = null;
+      if (listHost) {
+        row = document.createElement('div');
+        row.className = 'lc-upload-item';
+        var isImg = /^image\//.test(file.type || '');
+        if (isImg && window.URL && URL.createObjectURL) previewUrl = URL.createObjectURL(file);
+        row.innerHTML =
+          (previewUrl ? '<img class="lc-upload-thumb" src="' + previewUrl + '" alt="">'
+                      : '<span class="lc-upload-thumb" style="display:flex;align-items:center;justify-content:center;color:#9DB8B1;font-size:18px;">▦</span>') +
+          '<span class="lc-upload-main"><span class="lc-upload-name">' + esc(file.name) + '</span>' +
+          '<span class="lc-upload-meta">' + fmtBytes(file.size) + ' · queued</span>' +
+          '<span class="lc-progress"><i></i></span></span>' +
+          '<span class="lc-upload-state busy">Waiting</span>';
+        listHost.appendChild(row);
+        bar = row.querySelector('.lc-progress > i');
+        stateEl = row.querySelector('.lc-upload-state');
+      }
       chain = chain.then(function () {
-        return window.lcApiUploadImagingFile(s.id, file, category, function () {})
-          .then(function () { done++; })
-          .catch(function (err) {
-            toast('Failed: ' + file.name + ' — ' + (err.message || err), 'err');
-          });
+        if (stateEl) stateEl.textContent = 'Uploading…';
+        return window.lcApiUploadImagingFile(s.id, file, category, function (frac) {
+          if (bar) bar.style.width = Math.round(frac * 100) + '%';
+          if (stateEl) stateEl.textContent = Math.round(frac * 100) + '%';
+        }).then(function () {
+          done++;
+          if (bar) bar.style.width = '100%';
+          if (stateEl) { stateEl.textContent = '✓ Saved'; stateEl.className = 'lc-upload-state ok'; }
+        }).catch(function (err) {
+          failed++;
+          if (row) row.classList.add('failed');
+          if (stateEl) { stateEl.textContent = '✗ Failed'; stateEl.className = 'lc-upload-state err'; }
+          toast('Failed: ' + file.name + ' — ' + (err.message || err), 'err');
+        }).then(function () {
+          if (previewUrl) setTimeout(function () { try { URL.revokeObjectURL(previewUrl); } catch (e) {} }, 4000);
+        });
       });
     });
     chain.then(function () {
-      if (done) toast('Saved ' + done + ' file' + (done === 1 ? '' : 's'), 'ok');
+      if (done) toast('Saved ' + done + ' file' + (done === 1 ? '' : 's') + (failed ? ' (' + failed + ' failed)' : ''), failed ? 'warn' : 'ok');
       loadStudy(s.id);
+      loadWorklist();
     });
   }
 
@@ -1019,7 +1213,7 @@
     if (state.viewer.blobUrls[fileId]) { cb(state.viewer.blobUrls[fileId]); return; }
     if (!window.lcGetToken) { cb(null); return; }
     var url = window.lcApiGetImagingFileUrl(studyId, fileId);
-    fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } })
+    fetch(url, { headers: {} })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
       .then(function (blob) {
         var objUrl = URL.createObjectURL(blob);
@@ -1032,7 +1226,7 @@
   function downloadBlob(studyId, fileId) {
     if (!window.lcGetToken) return;
     var url = window.lcApiGetImagingFileUrl(studyId, fileId);
-    fetch(url, { headers: { 'Authorization': 'Bearer ' + window.lcGetToken() } })
+    fetch(url, { headers: {} })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
       .then(function (blob) {
         var a = document.createElement('a');
@@ -1062,21 +1256,35 @@
     var s = state.activeStudy;
     var current = (state.reports.find(function (r) { return r.isCurrent; })) || state.reports[0] || {};
     var body = $('tabBody');
-    var finalised = s.status === 'Reported' || s.status === 'Released' || s.status === 'Verified';
+    var finalised = isFinal(s.status);
+    function section(label, value, strong) {
+      return '<div class="lc-field"><label>' + label + '</label>' +
+        '<div style="white-space:pre-wrap;line-height:1.6;font-size:13.5px;' + (strong ? 'font-weight:700;' : '') + '">' +
+        esc(value || '—') + '</div></div>';
+    }
     body.innerHTML =
-      '<div class="tab-body" style="grid-template-columns:1fr;">' +
-      '  <div class="panel">' +
-      '    <div class="panel-head"><h3>Report' + (finalised ? ' (Signed)' : ' (not yet available)') + '</h3></div>' +
+      '<div class="tab-body" style="grid-template-columns:1fr;"><div class="lc-panel">' +
+      '<div class="lc-panel-head"><div><h3>' + (finalised ? 'Signed report' : 'Report') + '</h3>' +
+      '<p class="lc-panel-sub">' + (finalised
+        ? 'Signed' + (current.signedByName ? ' by ' + esc(current.signedByName) : '') +
+          (current.signedAt ? ' · ' + esc(fmtTime(current.signedAt)) : '') +
+          (current.version ? ' · version ' + esc(current.version) : '') + '. Read-only — corrections are made by the radiologist as an amendment.'
+        : 'The report will appear here as soon as the radiologist signs it.') + '</p></div>' +
+      (finalised ? '<button class="lc-btn lc-btn--primary" id="btnPrintReport">Print Report</button>' : '') +
+      '</div>' +
       (finalised
-        ? '<div class="form-row"><label>Clinical Indication</label><div style="padding:8px 0;">' + esc(current.clinicalHistory || s.clinicalIndication || '—') + '</div></div>' +
-          '<div class="form-row"><label>Technique</label><div style="padding:8px 0;">' + esc(current.technique || '—') + '</div></div>' +
-          '<div class="form-row"><label>Findings</label><div style="padding:8px 0;white-space:pre-wrap;">' + esc(current.findings || '—') + '</div></div>' +
-          '<div class="form-row"><label>Impression</label><div style="padding:8px 0;white-space:pre-wrap;font-weight:600;">' + esc(current.impression || '—') + '</div></div>' +
-          (current.recommendation ? '<div class="form-row"><label>Recommendation</label><div style="padding:8px 0;">' + esc(current.recommendation) + '</div></div>' : '') +
-          '<div class="report-actions"><button class="btn btn-primary" id="btnPrintReport">Print Report</button></div>'
-        : '<div style="padding:24px;text-align:center;color:var(--muted);">The report will appear here after the radiologist signs it.</div>') +
-      '  </div>' +
-      '</div>';
+        ? section('Clinical Indication', current.clinicalHistory || s.clinicalIndication) +
+          section('Technique', current.technique) +
+          section('Findings', current.findings) +
+          section('Impression', current.impression, true) +
+          (current.recommendation ? section('Recommendation', current.recommendation) : '') +
+          (current.criticalFlag ? '<div class="lc-critical open"><strong style="color:var(--lc-img-danger)">⚠ Critical finding</strong>' +
+            '<div style="margin-top:6px;font-size:13px;">' + esc(current.criticalNote || '') + '</div></div>' : '')
+        : '<div class="lc-empty"><span class="lc-empty-icon">📝</span><strong>Not reported yet</strong>' +
+          (s.status === 'With Radiologist'
+            ? 'This study is with the radiologist. You will be able to print the report here once it is signed.'
+            : 'Submit the images to the radiologist to start reporting.') + '</div>') +
+      '</div></div>';
     var printBtn = $('btnPrintReport');
     if (printBtn) printBtn.addEventListener('click', function () { printImagingReport(s); });
   }
@@ -1086,25 +1294,144 @@
     toast('Print template not loaded.', 'err');
   }
 
+  // ---------- pregnancy / safety checklist (backend-backed) ----------
+  // Single definition. Saves via PUT /imaging/studies/:id/safety-checklist
+  // (lcApiSaveSafetyChecklist) with the full payload; recorded state and
+  // any emergency override are shown from the server response.
+  function renderSafetyPanel(forceEdit) {
+    var host = $('safetyPanel'), s = state.activeStudy;
+    if (!host || !s) return;
+    if (!s.safetyRequired) { host.innerHTML = ''; return; }
+    var c = s.safetyChecklist || {};
+    var recorded = safetyDone(s);
+    if (recorded && !forceEdit) {
+      var details = [];
+      if (s.safetyOverrideReason) details.push('Emergency override: ' + esc(s.safetyOverrideReason));
+      if (c.pregnancyStatus) details.push('Pregnancy: ' + esc(String(c.pregnancyStatus).replace(/_/g, ' ')));
+      if (c.lastMenstrualPeriod) details.push('LMP: ' + esc(c.lastMenstrualPeriod));
+      if (c.metalImplants) details.push('Metal/implants: ' + esc(c.metalImplants));
+      if (c.contrastAllergy) details.push('Contrast allergy: ' + esc(c.contrastAllergy));
+      if (c.identityConfirmed) details.push('Identity confirmed');
+      if (c.examConfirmed) details.push('Exam confirmed');
+      if (c.shieldingUsed) details.push('Shielding used');
+      if (c.pregnancyRiskAcknowledged) details.push('Pregnancy risk discussed/justified');
+      if (c.notes) details.push('Notes: ' + esc(c.notes));
+      host.innerHTML =
+        '<section class="lc-safety lc-safety--complete" id="safetyCard" aria-label="Safety checklist">' +
+        '<div class="lc-safety-head"><h3>🛡 Safety checklist</h3>' +
+        window.LcImaging.safetyBadge(s) + '</div>' +
+        '<p class="lc-safety-note"><strong>' +
+        (s.safetyOverrideReason ? 'Emergency override recorded' : 'Safety checklist recorded') + '</strong>' +
+        (s.safetyCheckedByName ? ' by ' + esc(s.safetyCheckedByName) : '') +
+        (s.safetyCheckedAt ? ' · ' + esc(fmtTime(s.safetyCheckedAt)) : '') + '.' +
+        (details.length ? '<br>' + details.join(' · ') : '') + '</p>' +
+        (canSubmit(s.status)
+          ? '<button type="button" class="lc-btn lc-btn--sm" id="btnEditSafety">Update checklist</button>'
+          : '') +
+        '</section>';
+      var edit = $('btnEditSafety');
+      if (edit) edit.addEventListener('click', function () { renderSafetyPanel(true); });
+      return;
+    }
+    if (!canSubmit(s.status)) {
+      host.innerHTML =
+        '<section class="lc-safety" id="safetyCard" aria-label="Safety checklist">' +
+        '<div class="lc-safety-head"><h3>🛡 Safety checklist</h3>' +
+        window.LcImaging.safetyBadge(s) + '</div>' +
+        '<p class="lc-safety-note">No safety checklist is recorded for this study.</p></section>';
+      return;
+    }
+    var pregOpts = [['', 'Select…'], ['not_pregnant', 'Not pregnant'], ['pregnant', 'Pregnant'],
+      ['possibly_pregnant', 'Possibly pregnant'], ['not_applicable', 'Not applicable'],
+      ['declined', 'Declined to answer'], ['unknown', 'Unknown']]
+      .map(function (o) {
+        return '<option value="' + o[0] + '"' + (c.pregnancyStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('');
+    function field(label, inner) {
+      return '<label style="font-size:12px;font-weight:650;">' + label + inner + '</label>';
+    }
+    var inputStyle = ' style="display:block;width:100%;margin-top:4px;"';
+    host.innerHTML =
+      '<section class="lc-safety" id="safetyCard" aria-label="Safety checklist">' +
+      '<div class="lc-safety-head"><h3>🛡 Pregnancy / safety checklist</h3>' +
+      '<span class="lc-badge lc-badge--safety-part">Required before acquisition</span></div>' +
+      '<p class="lc-safety-note">Work through these checks with the patient before exposure. ' +
+      'Saving records the checklist on the server; the study cannot move to Acquired or ' +
+      'With Radiologist until it is recorded (or an emergency override is given).</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">' +
+      field('Pregnancy status *', '<select id="safetyPregnancy"' + inputStyle + '>' + pregOpts + '</select>') +
+      field('Last menstrual period', '<input id="safetyLmp" placeholder="e.g. 2026-12-01 / unknown" value="' + esc(c.lastMenstrualPeriod || '') + '"' + inputStyle + '>') +
+      field('Metal / implants (MRI)', '<input id="safetyMetal" placeholder="None / describe" value="' + esc(c.metalImplants || '') + '"' + inputStyle + '>') +
+      field('Contrast allergy', '<input id="safetyAllergy" placeholder="None / describe" value="' + esc(c.contrastAllergy || '') + '"' + inputStyle + '>') +
+      field('Notes', '<input id="safetyNotes" placeholder="Justification, shielding…" value="' + esc(c.notes || '') + '"' + inputStyle + '>') +
+      field('Emergency override reason', '<input id="safetyOverride" placeholder="Only if checklist cannot be completed" value="' + esc(s.safetyOverrideReason || '') + '"' + inputStyle + '>') +
+      '</div>' +
+      '<div class="lc-safety-grid" style="margin-top:10px;">' +
+      '<label class="lc-safety-item"><input type="checkbox" id="safetyIdentity"' + (c.identityConfirmed ? ' checked' : '') + '><span>Identity confirmed *</span></label>' +
+      '<label class="lc-safety-item"><input type="checkbox" id="safetyExam"' + (c.examConfirmed ? ' checked' : '') + '><span>Exam confirmed *</span></label>' +
+      '<label class="lc-safety-item"><input type="checkbox" id="safetyShielding"' + (c.shieldingUsed ? ' checked' : '') + '><span>Shielding used</span></label>' +
+      '<label class="lc-safety-item"><input type="checkbox" id="safetyAck"' + (c.pregnancyRiskAcknowledged ? ' checked' : '') + '><span>Pregnancy risk discussed / justified</span></label>' +
+      '</div>' +
+      '<button type="button" class="lc-btn lc-btn--primary" id="btnSaveSafety" style="margin-top:12px;">Save safety checklist</button>' +
+      '</section>';
+    $('btnSaveSafety').addEventListener('click', saveSafetyChecklist);
+  }
+  function saveSafetyChecklist() {
+    var s = state.activeStudy;
+    if (!s || !window.lcApiSaveSafetyChecklist) { toast('Safety checklist API unavailable', 'err'); return; }
+    var payload = {
+      pregnancyStatus: $('safetyPregnancy').value,
+      lastMenstrualPeriod: $('safetyLmp').value.trim(),
+      metalImplants: $('safetyMetal').value.trim(),
+      contrastAllergy: $('safetyAllergy').value.trim(),
+      notes: $('safetyNotes').value.trim(),
+      overrideReason: $('safetyOverride').value.trim(),
+      identityConfirmed: $('safetyIdentity').checked,
+      examConfirmed: $('safetyExam').checked,
+      shieldingUsed: $('safetyShielding').checked,
+      pregnancyRiskAcknowledged: $('safetyAck').checked
+    };
+    var btn = $('btnSaveSafety');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    window.lcApiSaveSafetyChecklist(s.id, payload).then(function () {
+      toast(payload.overrideReason ? 'Emergency override recorded' : 'Safety checklist saved', 'ok');
+      loadStudy(s.id);
+      loadWorklist();
+    }).catch(function (err) {
+      btn.disabled = false; btn.textContent = 'Save safety checklist';
+      toast(err.message || 'Could not save safety checklist', 'err');
+    });
+  }
+
   // ---------- one-click hand-off ----------
   function renderSubmitBar(imageFiles) {
     var s = state.activeStudy, host = $('submitBar');
     if (!s || !host) return;
     var n = imageFiles.length, st = s.status, html = '';
+    var sf = safetyStateFor(s);
     if (canSubmit(st)) {
-      html = '<div class="submit-bar">' +
-        '<div class="sb-text"><strong>' + (n ? n + ' image' + (n === 1 ? '' : 's') + ' saved' : 'Take the images and upload them below') + '</strong>' +
-        '<span>' + (n ? 'Happy with them? Send them to the radiologist.' : 'They are saved automatically as you upload.') + '</span></div>' +
-        '<button class="btn btn-primary" id="btnSubmitRad"' + (n ? '' : ' disabled') + '>Submit to Radiologist →</button></div>';
+      html = '<div class="lc-actionbar"><div><strong>' +
+        (n ? n + ' image' + (n === 1 ? '' : 's') + ' saved' : 'No images yet') +
+        (!sf.required ? '' : sf.overrideReason ? ' · safety emergency override recorded'
+          : sf.complete ? ' · safety checklist complete' : ' · safety checklist not recorded') + '</strong>' +
+        '<span>' + (sf.required && !sf.complete
+                      ? 'Complete the pregnancy/safety checklist above before submitting — the server blocks acquisition without it.'
+                      : n ? 'Happy with the images? Send them to the radiologist — you cannot add more afterwards.'
+                      : 'Upload at least one image below, then submit.') + '</span></div>' +
+        '<button class="lc-btn lc-btn--primary" id="btnSubmitRad"' +
+        ((n && (!sf.required || sf.complete)) ? '' : ' disabled') +
+        ((sf.required && !sf.complete) ? ' title="Complete the safety checklist first"' : '') +
+        '>Submit to Radiologist →</button></div>';
     } else if (st === 'With Radiologist') {
-      html = '<div class="submit-bar wait"><div class="sb-text"><strong>With the radiologist</strong>' +
-        '<span>You will see the report here as soon as it is signed.</span></div></div>';
+      html = '<div class="lc-actionbar lc-actionbar--wait"><div><strong>With the radiologist</strong>' +
+        '<span>The signed report will appear here as soon as it is released.</span></div></div>';
     } else if (isFinal(st)) {
-      html = '<div class="submit-bar done"><div class="sb-text"><strong>Report is ready</strong>' +
-        '<span>Signed by the radiologist. You can print it.</span></div>' +
-        '<button class="btn btn-primary" id="btnPrintTop">Print Report</button></div>';
+      html = '<div class="lc-actionbar lc-actionbar--done"><div><strong>Report is ready</strong>' +
+        '<span>Signed by the radiologist. Print it for the patient or ward.</span></div>' +
+        '<button class="lc-btn lc-btn--primary" id="btnPrintTop">Print Report</button></div>';
     } else if (st === 'Cancelled') {
-      html = '<div class="submit-bar wait"><div class="sb-text"><strong>This study was cancelled</strong></div></div>';
+      html = '<div class="lc-actionbar lc-actionbar--wait"><div><strong>This study was cancelled</strong>' +
+        '<span>' + esc(s.cancelledReason || '') + '</span></div></div>';
     }
     host.innerHTML = html;
     var sub = $('btnSubmitRad'); if (sub) sub.addEventListener('click', function () { submitToRadiologist(sub); });
@@ -1121,6 +1448,12 @@
   function submitToRadiologist(btn) {
     var s = state.activeStudy;
     if (!s) return;
+    if (s.safetyRequired && !safetyDone(s)) {
+      toast('Complete the pregnancy/safety checklist above before submitting.', 'err');
+      var card = $('safetyCard');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     var n = state.files.filter(function (f) { return (f.category || 'image') === 'image'; }).length;
     if (!n) { toast('Upload at least one image first.', 'err'); return; }
     if (!confirm('Submit ' + n + ' image' + (n === 1 ? '' : 's') + ' to the radiologist?\nYou will not be able to add more images afterwards.')) return;
@@ -1170,6 +1503,13 @@
         btn.className = 'btn ' + b.cls;
         btn.textContent = b.label;
         btn.addEventListener('click', function () {
+          if ((b.next === 'Acquired' || b.next === 'With Radiologist') &&
+              s.safetyRequired && !safetyDone(s)) {
+            toast('Complete the pregnancy/safety checklist before acquisition.', 'err');
+            var card = $('safetyCard');
+            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
           if (b.next === 'Cancelled' && !confirm('Cancel this study?')) return;
           if (b.next === 'print') { printImagingReport(s); return; }
           var call = window.lcApiSetImagingStudyStatus
@@ -1218,6 +1558,43 @@
         renderWorklist();
       });
     });
+
+    var clearBtn = $('clearFiltersBtn');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      ['worklistSearch', 'filterFrom', 'filterTo', 'filterSex', 'filterType', 'filterPriority']
+        .forEach(function (id) { if ($(id)) $(id).value = ''; });
+      state.statusFilter = 'all';
+      document.querySelectorAll('.worklist-tab').forEach(function (t) {
+        t.classList.toggle('active', t.getAttribute('data-status') === 'all');
+      });
+      renderWorklist();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      var tag = (e.target && e.target.tagName) || '';
+      var typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        var search = $('worklistSearch');
+        if (search) search.focus();
+        return;
+      }
+      if (typing || !state.activeStudy) return;
+      if (e.key === 'ArrowLeft' && state.viewerStep) { e.preventDefault(); state.viewerStep(-1); }
+      else if (e.key === 'ArrowRight' && state.viewerStep) { e.preventDefault(); state.viewerStep(1); }
+      else if (e.key === '+' || e.key === '=') { state.viewer.zoom = Math.min(6, state.viewer.zoom + 0.25); updateViewerTransform(); }
+      else if (e.key === '-') { state.viewer.zoom = Math.max(0.25, state.viewer.zoom - 0.25); updateViewerTransform(); }
+      else if (e.key === '0') { state.viewer.zoom = 1; state.viewer.rotation = 0; state.viewer.panX = 0; state.viewer.panY = 0; updateViewerTransform(); }
+    });
+
+    // Bridge for the X-ray machine modal script below, which lives outside
+    // this IIFE. (Previously it referenced `state`/`esc` directly and threw.)
+    window.__lcRadBridge = {
+      getStudy: function () { return state.activeStudy; },
+      esc: esc,
+      reloadStudy: function () { if (state.activeStudy) loadStudy(state.activeStudy.id); },
+      reloadWorklist: loadWorklist
+    };
 
     loadWorklist();
     setInterval(loadWorklist, 30000);
@@ -1301,8 +1678,13 @@
   // ---------- Retrieve from X-ray machine (future DICOM bridge) ----------
   var machineRetrieveState = { machines: [], series: [], machineId: '' };
 
+  var bridge = function () { return window.__lcRadBridge || {}; };
+  function esc(v) { return bridge().esc ? bridge().esc(v) : String(v == null ? '' : v); }
+  function activeStudy() { return bridge().getStudy ? bridge().getStudy() : null; }
+
   function openMachineRetrieveModal() {
-    if (!state.activeStudy || !state.activeStudy.id) {
+    var study = activeStudy();
+    if (!study || !study.id) {
       toast('Open a study first', 'err');
       return;
     }
@@ -1310,9 +1692,9 @@
     if (!modal) return;
     modal.style.display = 'flex';
     $('mrResults').innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 0;">Search the machine for this study.</div>';
-    $('mrAccession').value = state.activeStudy.accessionNumber || state.activeStudy.accession || '';
-    $('mrPatientId').value = state.activeStudy.patientId || state.activeStudy.patient_id || '';
-    $('mrHint').textContent = 'Study: ' + (state.activeStudy.studyDescription || state.activeStudy.id) +
+    $('mrAccession').value = study.accessionNumber || study.accession || '';
+    $('mrPatientId').value = study.patientId || study.patient_id || '';
+    $('mrHint').textContent = 'Study: ' + (study.studyDescription || study.id) +
       ' · Demo mode until the X-ray unit is connected (DICOM).';
     loadXrayMachines();
   }
@@ -1357,7 +1739,7 @@
         machineId: machineId,
         accessionNumber: accession,
         patientId: patientId,
-        studyId: state.activeStudy && state.activeStudy.id,
+        studyId: activeStudy() && activeStudy().id,
         modality: 'XR'
       })
     }).then(function (data) {
@@ -1385,7 +1767,8 @@
   }
 
   function importXrayMachineSeries() {
-    if (!state.activeStudy || !state.activeStudy.id) {
+    var study = activeStudy();
+    if (!study || !study.id) {
       toast('Open a study first', 'err');
       return;
     }
@@ -1399,15 +1782,15 @@
     window.lcApiFetch('/imaging/retrieve/import', {
       method: 'POST',
       body: JSON.stringify({
-        studyId: state.activeStudy.id,
+        studyId: study.id,
         machineId: machineRetrieveState.machineId,
         seriesIds: seriesIds
       })
     }).then(function (data) {
       toast((data && data.message) || ('Imported ' + seriesIds.length + ' series'), 'ok');
       closeMachineRetrieveModal();
-      if (typeof loadStudyIntoWorkspace === 'function') loadStudyIntoWorkspace(state.activeStudy.id);
-      else if (typeof loadWorklist === 'function') loadWorklist();
+      if (bridge().reloadStudy) bridge().reloadStudy();
+      if (bridge().reloadWorklist) bridge().reloadWorklist();
     }).catch(function (err) {
       toast('Import failed: ' + (err.message || err), 'err');
     });

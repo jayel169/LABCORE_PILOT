@@ -8,6 +8,8 @@
     "seed": "node --experimental-sqlite labcore-backend/db/seed.js",
     "admin:bootstrap": "node --experimental-sqlite labcore-backend/bootstrap-admin.js",
     "backup": "node --experimental-sqlite labcore-backend/backup.js",
-    "backup:verify": "node --experimental-sqlite labcore-backend/verify-backup.js"
+    "backup:verify": "node --experimental-sqlite labcore-backend/verify-backup.js",
+    "test": "node --experimental-sqlite --test labcore-backend/test/*.test.js",
+    "test:payment": "node --experimental-sqlite labcore-backend/scripts/payment-smoke.js"
   }
 }
