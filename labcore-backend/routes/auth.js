@@ -31,6 +31,13 @@ function adminMfaRequired(staff) {
   if (process.env.REQUIRE_ADMIN_MFA === 'false') return false;
   return IS_PROD;
 }
+// Authenticator fully optional for admins (owner's choice, v8.4.1):
+// REQUIRE_ADMIN_MFA=false means no forced enrolment AND no code demand
+// at sign-in, even if the admin enrolled previously. The admin can
+// still disable/re-enable MFA voluntarily in Account Security.
+function adminAuthenticatorOptional(staff) {
+  return staff.role === 'admin' && process.env.REQUIRE_ADMIN_MFA === 'false';
+}
 
 async function createSession(req, staff, token) {
   const tokenHash = hashToken(token);
@@ -49,7 +56,9 @@ function userDto(staff) {
     id: staff.id, name: staff.name, role: staff.role, email: staff.email,
     department: staff.department, employeeId: staff.employee_id,
     wardIds: staff.ward_ids ? JSON.parse(staff.ward_ids) : [],
-    mfaEnabled: Boolean(staff.mfa_enabled)
+    mfaEnabled: Boolean(staff.mfa_enabled),
+    authenticatorOptional: adminAuthenticatorOptional(staff),
+    mfaRequired: adminMfaRequired({ ...staff, mfa_enabled: 0 })
   };
 }
 
@@ -217,8 +226,8 @@ router.post('/login', async (req, res) => {
     return res.json({ ok: true, setupRequired: true, token, user: userDto(staff) });
   }
 
-  // MFA step-up.
-  if (staff.mfa_enabled) {
+  // MFA step-up (skipped for admins when the authenticator is optional).
+  if (staff.mfa_enabled && !adminAuthenticatorOptional(staff)) {
     const token = await issueChallenge(req, res, staff, 'mfa');
     return res.json({ ok: true, mfaRequired: true, token, user: { id: staff.id, name: staff.name, role: staff.role } });
   }
@@ -371,20 +380,32 @@ router.post('/mfa/enroll/confirm', requireAuthOrSetup, async (req, res) => {
 });
 
 router.post('/mfa/disable', requireAuth, async (req, res) => {
-  const { password, code } = req.body || {};
+  const { password } = req.body || {};
   if (adminMfaRequired({ ...req.user, mfa_enabled: 0 })) {
-    return res.status(403).json({ error: 'mfa_required_for_admin', message: 'Administrators must keep MFA enabled in production.' });
+    return res.status(403).json({
+      error: 'mfa_required_for_admin',
+      message: 'The authenticator is required for administrators on this server. ' +
+        'Set REQUIRE_ADMIN_MFA=false in the server environment to make it optional.'
+    });
   }
-  if (!bcrypt.compareSync(String(password || ''), req.user.password_hash || '')) {
+  // Password step-up only (v8.4.1): an admin who lost the authenticator
+  // app must still be able to turn it off while signed in.
+  const key = 'mfa-disable:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+  if (!req.user.password_hash ||
+      !bcrypt.compareSync(String(password || ''), req.user.password_hash)) {
+    await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit(req, 'security.mfa_disable_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Wrong password while disabling authenticator' });
     return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is incorrect.' });
   }
-  if (req.user.mfa_enabled && !(await checkMfaCode(req.user, code))) {
-    return res.status(401).json({ error: 'invalid_mfa_code', message: 'Enter a valid MFA or recovery code to disable MFA.' });
-  }
+  await throttleClear(key);
   await db.prepare(
-    'UPDATE staff SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL WHERE id = ?'
+    'UPDATE staff SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL, mfa_last_step = NULL WHERE id = ?'
   ).run(req.user.id);
-  await writeAudit(req, 'security.mfa_disabled', { entity: 'staff', entityId: req.user.id, note: 'TOTP MFA disabled' });
+  await writeAudit(req, 'security.mfa_disabled',
+    { entity: 'staff', entityId: req.user.id, note: 'Authenticator (TOTP MFA) disabled with password confirmation' });
   res.json({ ok: true, mfaEnabled: false });
 });
 

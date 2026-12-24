@@ -275,6 +275,7 @@ app.use((err, req, res, next) => {
 
 db.ready
   .then(() => require('./utils/auto-bootstrap').bootstrapFirstAdmin())
+  .then(() => require('./utils/admin-recovery').recoverAdminFromEnv())
   .then(() => require('./utils/seed-catalogue').seedDefaultCatalogue())
   .then(() => {
   const server = app.listen(PORT, () => {

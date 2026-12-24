@@ -303,18 +303,24 @@ async function checklist() {
       action: 'settings.html'
     },
     {
-      id: 'security-config', label: 'Security configuration (secrets, backup encryption, admin MFA)',
+      id: 'security-config', label: 'Security configuration (secrets, backup encryption, admin authenticator)',
       critical: true,
       status: (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32 &&
-               sec.backupEncryptionConfigured() && !process.env.ADMIN_PIN) ? 'ok' : 'fail',
+               sec.backupEncryptionConfigured() && !process.env.ADMIN_PIN &&
+               !process.env.ADMIN_RECOVERY_PIN) ? 'ok' : 'fail',
       detail: [
         process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32
           ? 'JWT_SECRET strong' : 'JWT_SECRET missing/short',
         sec.backupEncryptionConfigured()
           ? 'backup encryption on' : 'BACKUP_ENCRYPTION_KEY not set (backups unencrypted)',
         process.env.ADMIN_PIN ? 'ADMIN_PIN still in environment' : 'bootstrap variables removed',
-        process.env.NODE_ENV === 'production'
-          ? 'production mode (admin MFA required)' : 'NODE_ENV is not production'
+        process.env.ADMIN_RECOVERY_PIN
+          ? 'ADMIN_RECOVERY_* still in environment — remove immediately'
+          : 'no admin recovery variables in environment',
+        process.env.REQUIRE_ADMIN_MFA === 'false'
+          ? 'admin authenticator optional (owner choice)'
+          : (process.env.NODE_ENV === 'production'
+              ? 'production mode (admin authenticator required)' : 'NODE_ENV is not production')
       ].join('; ') + '. See the Security Dashboard.',
       action: 'security-dashboard.html'
     },

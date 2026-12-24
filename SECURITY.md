@@ -51,9 +51,23 @@ workstation or a tricked staff member — both manageable with training.
 - Passwords: 12+ characters with upper/lower/digit, common-password
   blocklist; bcrypt cost 12. Temporary PINs are 6–12 digits, expire
   in 72 hours, and are destroyed once the password is set.
-- MFA (TOTP + 8 single-use recovery codes) is enforced for admins in
-  production and available to everyone under **My Security**. Store
-  recovery codes offline (sealed envelope in the safe).
+- MFA (TOTP + 8 single-use recovery codes) is available to everyone
+  under **Account Security**. By default it is enforced for admins in
+  production; set `REQUIRE_ADMIN_MFA=false` to make the authenticator
+  optional for admins (password-only sign-in, no forced enrolment, no
+  code demand even if previously enrolled — the owner's choice in
+  v8.4.1). An admin can turn their own authenticator off with just
+  their password, and back on voluntarily. Store recovery codes
+  offline (sealed envelope in the safe).
+- Forgotten admin login (v8.4.1 one-time recovery): set
+  `ADMIN_RECOVERY_EMAIL`, `ADMIN_RECOVERY_PIN` (8+ digits) and
+  `ADMIN_RECOVERY_CONFIRM=RESET` in the server environment and
+  restart. The matching active admin is reset to temporary-PIN
+  sign-in (password + authenticator cleared, sessions revoked,
+  account unlocked, audit-logged). Sign in, set a new password, then
+  **remove all three variables immediately** — while they remain set,
+  every restart re-applies the reset. The Security Dashboard shows a
+  critical warning until they are removed.
 - Sessions: HttpOnly + SameSite=Strict cookie, CSRF double-submit
   token, 30-minute idle timeout, 12-hour absolute limit, one active
   session per user. Admins can list/revoke sessions and unlock

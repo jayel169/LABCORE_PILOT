@@ -30,8 +30,11 @@ services:
         generateValue: true
       - key: AUDIT_HMAC_KEY
         generateValue: true
+      # Authenticator app optional for admins (owner's choice, v8.4.1):
+      # password-only sign-in, no forced enrolment, no code demand.
+      # Set to "true" to require an authenticator app again.
       - key: REQUIRE_ADMIN_MFA
-        value: "true"
+        value: "false"
       # Render terminates TLS in front of the app; trust its proxy hop
       # so rate limits see real client IPs.
       - key: TRUST_PROXY

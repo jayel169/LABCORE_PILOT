@@ -38,9 +38,23 @@ function configChecks() {
   add('bootstrap-env', 'Bootstrap variables removed',
     !process.env.ADMIN_PIN,
     process.env.ADMIN_PIN ? 'ADMIN_PIN still set — remove ADMIN_* after first sign-in.' : 'No ADMIN_PIN in environment', 'critical');
-  add('admin-mfa', 'Admin MFA required',
-    prod || process.env.REQUIRE_ADMIN_MFA === 'true',
-    prod ? 'Required for admins in production' : 'Set REQUIRE_ADMIN_MFA=true to enforce outside production.', 'warning');
+  const recoveryVars = ['ADMIN_RECOVERY_EMAIL', 'ADMIN_RECOVERY_PIN', 'ADMIN_RECOVERY_CONFIRM']
+    .filter(k => String(process.env[k] || '').trim() !== '');
+  add('admin-recovery-env', 'Admin recovery variables removed',
+    recoveryVars.length === 0,
+    recoveryVars.length
+      ? 'CRITICAL: ' + recoveryVars.join(', ') + ' still set — every restart re-resets the admin login. Remove them now.'
+      : 'No ADMIN_RECOVERY_* variables in environment', 'critical');
+  // Authenticator optional is the owner's choice (REQUIRE_ADMIN_MFA=false):
+  // shown as a warning, never a blocker.
+  const mfaOptional = process.env.REQUIRE_ADMIN_MFA === 'false';
+  add('admin-mfa', 'Admin authenticator (MFA)',
+    !mfaOptional && (prod || process.env.REQUIRE_ADMIN_MFA === 'true'),
+    mfaOptional
+      ? 'Optional (REQUIRE_ADMIN_MFA=false) — admins sign in with password only. ' +
+        'Set REQUIRE_ADMIN_MFA=true to require an authenticator app again.'
+      : (prod ? 'Required for admins in production'
+              : 'Set REQUIRE_ADMIN_MFA=true to enforce outside production.'), 'warning');
   return checks;
 }
 

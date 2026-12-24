@@ -37,18 +37,19 @@
       </form>
     </section>
     <section class="panel">
-      <h2>Two-factor authentication (MFA)</h2>
+      <h2>Authenticator app (two-factor / MFA) — optional</h2>
+      <p>You can sign in with your password only. Turning the authenticator on adds a 6-digit code at sign-in; turning it off needs only your password.</p>
       <p id="mfaStatus">Checking…</p>
       <div id="mfaEnroll" style="display:none">
         <p>Add this secret to your authenticator app, then enter the 6-digit code:</p>
         <p><code id="mfaSecret" style="font-size:16px;word-break:break-all"></code></p>
         <label for="mfaCode">Authenticator code</label>
         <input id="mfaCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code">
-        <br><button class="btn" id="mfaConfirmBtn" type="button">Enable MFA</button>
+        <br><button class="btn" id="mfaConfirmBtn" type="button">Enable authenticator</button>
         <p id="recoveryCodes" style="display:none"></p>
       </div>
-      <button class="btn" id="mfaStartBtn" type="button" style="display:none">Set up MFA</button>
-      <button class="btn" id="mfaDisableBtn" type="button" style="display:none;background:var(--lc-danger)">Disable MFA</button>
+      <button class="btn" id="mfaStartBtn" type="button" style="display:none">Turn on authenticator (optional)</button>
+      <button class="btn" id="mfaDisableBtn" type="button" style="display:none;background:var(--lc-danger)">Turn off authenticator</button>
     </section>
     <section class="panel">
       <h2>Active sessions</h2>
@@ -85,11 +86,15 @@
           var me = await window.lcApiFetch('/auth/me');
           var status = document.getElementById('mfaStatus');
           if (me.mfaEnabled) {
-            status.textContent = 'MFA is enabled. You will be asked for an authenticator code at sign-in.';
+            status.textContent = me.authenticatorOptional
+              ? 'Authenticator is on, but optional on this server — you will not be asked for a code at sign-in. You can turn it off below with just your password.'
+              : 'Authenticator is enabled. You will be asked for a 6-digit code at sign-in.';
             document.getElementById('mfaDisableBtn').style.display = '';
             document.getElementById('mfaStartBtn').style.display = 'none';
           } else {
-            status.textContent = 'MFA is not enabled yet. Administrators must enable it in production.';
+            status.textContent = me.mfaRequired
+              ? 'Authenticator is not enabled yet. Administrators must enable it on this server.'
+              : 'Authenticator is off. You sign in with your password only. You can turn it on any time.';
             document.getElementById('mfaStartBtn').style.display = '';
             document.getElementById('mfaDisableBtn').style.display = 'none';
           }
@@ -120,15 +125,14 @@
         } catch (e) { show('MFA was not enabled: ' + e.message, true); }
       });
       document.getElementById('mfaDisableBtn').addEventListener('click', async function () {
-        var password = window.prompt('Enter your password to disable MFA');
+        if (!window.confirm('Turn off the authenticator? You will sign in with your password only.')) return;
+        var password = window.prompt('Enter your password to turn off the authenticator');
         if (!password) return;
-        var code = window.prompt('Enter an authenticator or recovery code');
-        if (!code) return;
         try {
           await window.lcApiFetch('/auth/mfa/disable', {
-            method: 'POST', body: JSON.stringify({ password: password, code: code })
+            method: 'POST', body: JSON.stringify({ password: password })
           });
-          show('MFA disabled.', false);
+          show('Authenticator turned off. Password-only sign-in from now on.', false);
           loadMfa();
         } catch (e) { show('MFA was not disabled: ' + e.message, true); }
       });
