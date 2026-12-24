@@ -53,6 +53,26 @@ services:
       # a demo, set IMAGING_STORAGE=s3 plus the bucket variables listed in DEPLOY-FREE-RENDER.md.
       - key: IMAGING_STORAGE
         value: disk
+      # Email notifications (optional; simulated until a provider is fully
+      # configured). Fill in EMAIL_FROM plus either the SMTP_* set or
+      # EMAIL_API_KEY, and set EMAIL_PROVIDER to smtp or api. Some hosts
+      # block outbound SMTP ports, in which case prefer the API provider.
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
 
 databases:
   - name: labcore-postgres

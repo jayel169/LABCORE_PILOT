@@ -101,6 +101,7 @@
     ['lock',         'Order Corrections',   'admin-orders.html',           'admin', ['admin']],
     ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
     ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
+    ['mail',         'Email Messages',      'email.html',                  'admin', ['admin', 'receptionist', 'billing']],
     ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']]
     ];
 

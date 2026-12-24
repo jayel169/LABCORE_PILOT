@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Messages | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css">
+<link rel="stylesheet" href="shared/labcore-responsive.css">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); }
+.main { margin-left: 245px; min-height: 100vh; padding: 24px 28px; }
+.topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; flex-wrap: wrap; gap: 12px; }
+.topbar h1 { font-size: 22px; }
+.topbar p { font-size: 13px; color: var(--lc-muted); margin-top: 4px; max-width: 720px; }
+.banner { border-radius: 8px; padding: 12px 14px; font-size: 13px; margin-bottom: 16px; display: none; }
+.banner.show { display: block; }
+.banner.simulated { background: var(--lc-warning-bg, #FCF1D6); border: 1px solid var(--lc-warning, #B46E08); }
+.banner.live { background: var(--lc-success-bg, #DEF3E6); border: 1px solid var(--lc-success, #16804E); }
+.banner.off { background: var(--lc-danger-bg, #FBE4DF); border: 1px solid var(--lc-danger, #BE3428); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+.stat-card { background: #fff; border: 1px solid var(--lc-border); border-radius: 8px; padding: 14px; }
+.stat-card .label { font-size: 11px; color: var(--lc-muted); }
+.stat-card .number { font-size: 22px; font-weight: 700; margin-top: 4px; }
+.stat-card .sub { font-size: 11px; color: var(--lc-muted); margin-top: 2px; }
+.card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; overflow: hidden; margin-bottom: 18px; }
+.card-head { padding: 12px 16px; border-bottom: 1px solid var(--lc-border); font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.card-head .hint { font-weight: 400; font-size: 12px; color: var(--lc-muted); }
+.card-body { padding: 14px 16px; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--lc-border); }
+.filters input, .filters select, .field input, .field select, .field textarea {
+  padding: 8px 12px; border: 1px solid var(--lc-border); border-radius: 6px; font-size: 12px; background: #fff; color: var(--lc-text); }
+.filters input[type="text"] { flex: 1; min-width: 200px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { background: #F8F7FB; text-align: left; padding: 10px 12px; font-size: 10px; color: #5F5B75; border-bottom: 1px solid var(--lc-border); white-space: nowrap; }
+td { padding: 10px 12px; border-bottom: 1px solid #eee; vertical-align: middle; }
+tr:hover { background: #F8F7FB; }
+.btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--lc-border); background: #fff; cursor: pointer; font-size: 11px; font-weight: 600; color: var(--lc-text); }
+.btn:hover { background: var(--lc-bg); }
+.btn-primary { background: var(--lc-blue); border-color: var(--lc-blue); color: #fff; }
+.btn-sm { padding: 4px 8px; font-size: 10px; }
+.btn-danger { color: var(--lc-danger, #BE3428); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.badge-queued { background: #FBF0DA; color: #9a5b00; }
+.badge-sending { background: #E4EFF7; color: #3A3577; }
+.badge-sent, .badge-delivered, .badge-read { background: #E5F1EA; color: #2B7A4B; }
+.badge-simulated { background: #EDE9FE; color: #5B21B6; }
+.badge-failed { background: #FBE4DF; color: #BE3428; }
+.badge-cancelled { background: #EEE; color: #666; }
+.badge-in { background: #E5F1EA; color: #2B7A4B; }
+.badge-out { background: #EEE; color: #666; }
+.empty { padding: 32px; text-align: center; color: var(--lc-muted); font-size: 13px; }
+.body-preview { max-width: 380px; white-space: pre-wrap; word-break: break-word; color: #444; }
+.subject { font-weight: 600; word-break: break-word; }
+.muted { color: var(--lc-muted); font-size: 11px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 11px; font-weight: 600; color: var(--lc-muted); margin-bottom: 4px; }
+.field input, .field select, .field textarea { width: 100%; }
+.field textarea { min-height: 64px; resize: vertical; font-family: inherit; }
+.vars { font-size: 11px; color: var(--lc-muted); margin-top: 3px; }
+.vars code { background: #F3F1FA; padding: 1px 4px; border-radius: 4px; }
+.email-input { width: 220px; max-width: 100%; padding: 6px 8px; border: 1px solid var(--lc-border); border-radius: 6px; font-size: 12px; }
+.switch-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; margin-bottom: 12px; cursor: pointer; }
+.switch-row input { margin-top: 2px; }
+.pdf-warning { background: var(--lc-warning-bg, #FCF1D6); border: 1px solid var(--lc-warning, #B46E08);
+  border-radius: 8px; padding: 10px 12px; font-size: 12px; margin: 4px 0 14px 24px; }
+@media (max-width: 1000px) {
+  .main { margin-left: 0; padding-top: 60px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css">
+</head>
+<body>
+
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <div class="topbar">
+    <div>
+      <h1>Email Messages</h1>
+      <p>Patient notifications for payment receipts, sample received and results ready.
+         Only patients who have opted in are emailed, and results are never included in a
+         message — patients get the secure PIN-protected link only, and the PIN itself is
+         never emailed.</p>
+    </div>
+    <div>
+      <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
+      <button class="btn btn-sm btn-primary admin-only" onclick="runScan()">Run scan now</button>
+    </div>
+  </div>
+
+  <div id="providerBanner" class="banner"></div>
+  <div id="forbidden" class="banner off" style="display:none">
+    Email messages are available to administrators, reception and billing staff only.
+  </div>
+
+  <div id="content">
+    <div class="stats">
+      <div class="stat-card"><div class="label">Opted-in patients</div>
+        <div class="number" id="statOptedIn">—</div><div class="sub" id="statPatients"></div></div>
+      <div class="stat-card"><div class="label">Queued</div>
+        <div class="number" id="statQueued">—</div><div class="sub">waiting to send</div></div>
+      <div class="stat-card"><div class="label">Sent / simulated</div>
+        <div class="number" id="statSent">—</div><div class="sub" id="statSentSub"></div></div>
+      <div class="stat-card"><div class="label">Failed</div>
+        <div class="number" id="statFailed">—</div><div class="sub">can be retried below</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Patient opt-ins
+        <span class="hint">Ask the patient first, then switch them on. Opting out cancels queued emails.</span></div>
+      <div class="filters">
+        <input type="text" id="optinSearch" placeholder="Search patient by name, ID or email…" oninput="debounceOptins()">
+      </div>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Patient</th><th>Email address</th><th>Status</th><th>Last updated</th><th></th></tr></thead>
+        <tbody id="optinBody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Message queue &amp; log
+        <span class="hint" id="queueHint"></span></div>
+      <div class="filters">
+        <input type="text" id="outboxSearch" placeholder="Search by patient, ID or email…" oninput="debounceOutbox()">
+        <select id="outboxStatus" onchange="loadOutbox()">
+          <option value="">All statuses</option>
+          <option value="queued">Queued</option>
+          <option value="sending">Sending</option>
+          <option value="simulated">Simulated</option>
+          <option value="sent">Sent</option>
+          <option value="delivered">Delivered</option>
+          <option value="read">Read</option>
+          <option value="failed">Failed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <select id="outboxTemplate" onchange="loadOutbox()">
+          <option value="">All templates</option>
+          <option value="payment_receipt">Payment receipt</option>
+          <option value="sample_received">Sample received</option>
+          <option value="results_ready">Results ready</option>
+          <option value="specimen_rejection">Specimen rejection</option>
+          <option value="critical_alert_staff">Critical alert (staff)</option>
+          <option value="test_message">Test message</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>When</th><th>Patient / recipient</th><th>Subject</th><th>Message</th><th>Status</th><th></th></tr></thead>
+        <tbody id="outboxBody"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Send an email manually
+        <span class="hint">Patient templates still require opt-in.</span></div>
+      <div class="card-body">
+        <div class="grid2">
+          <div class="field"><label>Patient ID</label>
+            <input type="text" id="manualPatientId" placeholder="e.g. PAT-0001"></div>
+          <div class="field"><label>Template</label>
+            <select id="manualTemplate">
+              <option value="sample_received">Sample received</option>
+              <option value="results_ready">Results ready (needs link below)</option>
+              <option value="specimen_rejection">Specimen rejection</option>
+              <option value="payment_receipt">Payment receipt</option>
+            </select></div>
+        </div>
+        <div class="field"><label>Secure link (results-ready only) / rejection reason / receipt details</label>
+          <input type="text" id="manualDetail" placeholder="Paste the secure report link, or type the rejection reason"></div>
+        <button class="btn btn-primary" onclick="manualSend()">Queue email</button>
+      </div>
+    </div>
+
+    <div class="card admin-only">
+      <div class="card-head">Settings <span class="hint">Administrators only. Provider secrets live in server environment variables — never type them here.</span></div>
+      <div class="card-body">
+        <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
+        <label class="switch-row"><input type="checkbox" id="setEnabled">
+          <span>Email notifications enabled</span></label>
+        <div class="grid2">
+          <div class="field"><label>Provider mode</label>
+            <select id="setProviderMode">
+              <option value="auto">Auto — use the provider configured on the server, otherwise simulated</option>
+              <option value="simulated">Simulated — never send for real (demo / training)</option>
+              <option value="smtp">SMTP (requires server env vars)</option>
+              <option value="api">Email API (requires server env vars)</option>
+            </select></div>
+          <div class="field"><label>From name (shown to patients)</label>
+            <input type="text" id="setFromName" placeholder="e.g. LabCore Diagnostic Centre"></div>
+          <div class="field"><label>Reply-to address</label>
+            <input type="email" id="setReplyTo" placeholder="reception@example.com"></div>
+          <div class="field"><label>Max send attempts before failing</label>
+            <input type="number" id="setMaxAttempts" min="1" max="10"></div>
+          <div class="field"><label>Send a test email to</label>
+            <div style="display:flex;gap:8px">
+              <input type="email" id="testEmail" placeholder="you@example.com" style="flex:1">
+              <button class="btn" onclick="sendTest()">Send test</button>
+            </div></div>
+        </div>
+        <label class="switch-row"><input type="checkbox" id="setAttachPdf">
+          <span>Attach the report PDF to results-ready emails</span></label>
+        <div class="pdf-warning">
+          <strong>Off by default — leave it off unless you are sure.</strong>
+          An attached PDF puts the actual results in the patient's inbox, where anyone with
+          access to that mailbox can read them. With this off, the email contains only the
+          secure link, and the report still needs the PIN given separately.
+        </div>
+        <button class="btn btn-primary" onclick="saveSettings()">Save settings</button>
+
+        <h3 style="font-size:13px;margin:22px 0 8px">Email templates</h3>
+        <p class="muted" style="margin-bottom:12px">Use the listed <code>{{variables}}</code> only.
+          Result values and PINs can never be inserted — unknown variables are removed when sending.
+          Leave a template at its default wording to use the built-in text.</p>
+        <div id="templateEditors"><p class="muted">Loading templates…</p></div>
+        <button class="btn btn-primary" onclick="saveTemplates()">Save templates</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/labcore-api.js"></script>
+<script src="shared/labcore-utils.js"></script>
+<script src="shared/labcore-auth.js"></script>
+<script src="shared/labcore-icons.js"></script>
+<script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-settings.js"></script>
+<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-notifications.js"></script>
+<script>
+(function () {
+  'use strict';
+  var QUEUE_ROLES = ['admin', 'receptionist', 'billing'];
+  var templates = [];
+  var attachPdfWasOn = false;
+  var settingsDirty = false;
+  var templatesDirty = false;
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function role() {
+    try { return (JSON.parse(localStorage.getItem('labcore_current_user') || '{}').role) || ''; }
+    catch (e) { return ''; }
+  }
+  function isAdmin() { return role() === 'admin'; }
+  function toast(msg, kind) { if (window.lcToast) window.lcToast(msg, kind || 'info'); }
+  function errMsg(e, fallback) {
+    return (e && e.data && (e.data.message || e.data.error)) || (e && e.message) || fallback;
+  }
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return isNaN(d) ? esc(iso) : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  function debounce(fn) {
+    var t = null;
+    return function () { clearTimeout(t); t = setTimeout(fn, 300); };
+  }
+  function looksLikeEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim()); }
+
+  async function loadStatus() {
+    var data = await window.lcApiFetch('/email/status');
+    var cfg = data.config || {};
+    var stats = data.stats || {};
+    var banner = document.getElementById('providerBanner');
+    if (!cfg.enabled) {
+      banner.className = 'banner show off';
+      banner.innerHTML = '<strong>Email notifications are switched off.</strong> ' +
+        (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
+    } else if (cfg.simulated) {
+      banner.className = 'banner show simulated';
+      banner.innerHTML = '<strong>Simulated mode — no emails are actually sent.</strong> ' +
+        'Everything below shows exactly what would go out. ' +
+        (cfg.warning ? esc(cfg.warning) : 'Configure SMTP or an email API on the server to go live.');
+    } else {
+      banner.className = 'banner show live';
+      banner.innerHTML = '<strong>Live via ' + esc(cfg.provider || 'email provider') + '.</strong> ' +
+        'Emails are sent for real to opted-in patients.' +
+        (cfg.warning ? ' ' + esc(cfg.warning) : '');
+    }
+    var by = stats.byStatus || {};
+    var optIns = stats.optIns || {};
+    document.getElementById('statOptedIn').textContent =
+      optIns.optedIn != null ? optIns.optedIn : (stats.optedIn || 0);
+    document.getElementById('statPatients').textContent =
+      'of ' + (optIns.patients != null ? optIns.patients : (stats.patients || 0)) + ' patients';
+    document.getElementById('statQueued').textContent =
+      stats.queued != null ? stats.queued : (by.queued || 0);
+    document.getElementById('statSent').textContent =
+      (by.sent || 0) + (by.delivered || 0) + (by.read || 0) + (by.simulated || 0);
+    document.getElementById('statSentSub').textContent = cfg.simulated ? 'simulated sends' : 'sent / delivered / read';
+    document.getElementById('statFailed').textContent =
+      stats.failed != null ? stats.failed : (by.failed || 0);
+    document.getElementById('queueHint').textContent = cfg.simulated
+      ? 'Simulated sends are marked SIMULATED — nothing left the server.' : '';
+    if (isAdmin() && !settingsDirty) {
+      document.getElementById('setEnabled').checked = !!cfg.enabled;
+      var mode = document.getElementById('setProviderMode');
+      if (cfg.providerMode) {
+        var known = Array.prototype.some.call(mode.options, function (o) { return o.value === cfg.providerMode; });
+        if (!known) {
+          var opt = document.createElement('option');
+          opt.value = cfg.providerMode;
+          opt.textContent = cfg.providerMode;
+          mode.appendChild(opt);
+        }
+        mode.value = cfg.providerMode;
+      }
+      document.getElementById('setFromName').value = cfg.fromName || '';
+      document.getElementById('setReplyTo').value = cfg.replyTo || '';
+      document.getElementById('setMaxAttempts').value = cfg.maxAttempts || 5;
+      attachPdfWasOn = !!cfg.attachPdfReport;
+      document.getElementById('setAttachPdf').checked = attachPdfWasOn;
+    }
+    if (isAdmin()) {
+      document.getElementById('configSummary').innerHTML =
+        'Provider: <strong>' + esc(cfg.provider || '—') + '</strong>' +
+        ' · SMTP configured on server: <strong>' + (cfg.smtpConfigured ? 'yes' : 'no') + '</strong>' +
+        ' · Email API configured on server: <strong>' + (cfg.apiConfigured ? 'yes' : 'no') + '</strong>' +
+        ' · PDF attachment: <strong>' + (cfg.attachPdfReport ? 'ON' : 'off') + '</strong>';
+    }
+  }
+
+  async function loadOptins() {
+    var q = document.getElementById('optinSearch').value.trim();
+    var data = await window.lcApiFetch('/email/optins?limit=50' +
+      (q ? '&search=' + encodeURIComponent(q) : ''));
+    var rows = data.patients || data.optins || data.items || (Array.isArray(data) ? data : []);
+    var body = document.getElementById('optinBody');
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="5" class="empty">No patients found.</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (p) {
+      var email = p.email || p.emailAddress || '';
+      var invalid = p.emailValid === false || (email && !looksLikeEmail(email));
+      return '<tr>' +
+        '<td><strong>' + esc(p.fullName || p.patientName || '—') + '</strong>' +
+          '<div class="muted">' + esc(p.patientId) + '</div></td>' +
+        '<td><input class="email-input" type="email" data-email-for="' + esc(p.patientId) +
+          '" value="' + esc(email) + '" placeholder="patient@example.com">' +
+          (invalid ? '<div class="muted" style="color:#BE3428">Not a valid email address</div>' : '') +
+          (!email ? '<div class="muted">No email on file</div>' : '') + '</td>' +
+        '<td>' + (p.optedIn
+          ? '<span class="badge badge-in">OPTED IN</span>'
+          : '<span class="badge badge-out">OPTED OUT</span>') + '</td>' +
+        '<td class="muted">' + (p.updatedAt ? fmtDate(p.updatedAt) + '<br>' + esc(p.updatedBy || '') : '—') + '</td>' +
+        '<td>' + (p.optedIn
+          ? '<button class="btn btn-sm" data-optin="0" data-patient="' + esc(p.patientId) + '">Opt out</button> ' +
+            '<button class="btn btn-sm" data-optin="1" data-patient="' + esc(p.patientId) + '">Save email</button>'
+          : '<button class="btn btn-sm btn-primary" data-optin="1" data-patient="' + esc(p.patientId) + '">Opt in</button>') +
+        '</td></tr>';
+    }).join('');
+  }
+
+  async function setOptin(patientId, optedIn) {
+    var input = document.querySelector('[data-email-for="' + CSS.escape(patientId) + '"]');
+    var email = input ? input.value.trim() : '';
+    if (optedIn && !looksLikeEmail(email)) {
+      toast('Enter a valid email address before opting this patient in', 'error');
+      if (input) input.focus();
+      return;
+    }
+    try {
+      var r = await window.lcApiFetch('/email/optins/' + encodeURIComponent(patientId), {
+        method: 'PUT',
+        body: JSON.stringify({ optedIn: optedIn, email: email })
+      });
+      toast(optedIn ? 'Patient opted in (' + (r.email || email) + ')'
+        : 'Patient opted out' + (r.cancelled ? ' — ' + r.cancelled + ' queued email(s) cancelled' : ''),
+        'success');
+      refreshAll();
+    } catch (e) {
+      toast(errMsg(e, 'Could not save opt-in'), 'error');
+    }
+  }
+
+  async function loadOutbox() {
+    var params = ['limit=50'];
+    var status = document.getElementById('outboxStatus').value;
+    var template = document.getElementById('outboxTemplate').value;
+    var search = document.getElementById('outboxSearch').value.trim();
+    if (status) params.push('status=' + encodeURIComponent(status));
+    if (template) params.push('template=' + encodeURIComponent(template));
+    if (search) params.push('search=' + encodeURIComponent(search));
+    var data = await window.lcApiFetch('/email/outbox?' + params.join('&'));
+    var rows = data.messages || data.emails || data.items || (Array.isArray(data) ? data : []);
+    var body = document.getElementById('outboxBody');
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">No emails match.</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (m) {
+      var st = String(m.status || '').toLowerCase();
+      var actions = '';
+      if (st === 'failed' || st === 'cancelled') {
+        actions += '<button class="btn btn-sm" data-retry="' + esc(m.id) + '">Retry</button> ';
+      }
+      if (st === 'queued') {
+        actions += '<button class="btn btn-sm btn-danger" data-cancel="' + esc(m.id) + '">Cancel</button>';
+      }
+      var recipient = m.recipient || m.email || m.to || m.emailDisplay || '';
+      return '<tr>' +
+        '<td class="muted">' + fmtDate(m.createdAt) +
+          (m.attempts ? '<br>' + esc(m.attempts) + ' attempt(s)' : '') + '</td>' +
+        '<td><strong>' + esc(m.patientName || m.patientId || '—') + '</strong>' +
+          '<div class="muted">' + esc(recipient) + '</div></td>' +
+        '<td><div class="subject">' + esc(m.subject || '—') + '</div>' +
+          '<div class="muted">' + esc(m.template || '') + '</div></td>' +
+        '<td><div class="body-preview">' + esc(m.body || m.text || '') + '</div>' +
+          (m.lastError ? '<div class="muted" style="color:#BE3428">' + esc(m.lastError) + '</div>' : '') + '</td>' +
+        '<td><span class="badge badge-' + esc(st) + '">' + esc(st.toUpperCase()) + '</span>' +
+          '<div class="muted">' + esc(m.provider || '') + '</div></td>' +
+        '<td>' + actions + '</td></tr>';
+    }).join('');
+  }
+
+  async function retryMsg(id) {
+    try {
+      await window.lcApiFetch('/email/outbox/' + encodeURIComponent(id) + '/retry', { method: 'POST', body: '{}' });
+      toast('Email retried', 'success');
+    } catch (e) { toast(errMsg(e, 'Retry failed'), 'error'); }
+    refreshAll();
+  }
+  async function cancelMsg(id) {
+    try {
+      await window.lcApiFetch('/email/outbox/' + encodeURIComponent(id) + '/cancel', { method: 'POST', body: '{}' });
+      toast('Email cancelled', 'success');
+    } catch (e) { toast(errMsg(e, 'Cancel failed'), 'error'); }
+    refreshAll();
+  }
+
+  window.manualSend = async function () {
+    var patientId = document.getElementById('manualPatientId').value.trim();
+    var template = document.getElementById('manualTemplate').value;
+    var detail = document.getElementById('manualDetail').value.trim();
+    if (!patientId) { toast('Enter the patient ID first', 'error'); return; }
+    var vars = {};
+    if (template === 'results_ready') {
+      if (!/^https?:\/\//.test(detail)) { toast('Paste the secure report link for results-ready emails', 'error'); return; }
+      vars.link = detail;
+      vars.expiresAt = 'the time shown on your slip';
+    } else if (template === 'specimen_rejection') {
+      vars.reason = detail || 'the sample could not be used';
+    } else if (template === 'payment_receipt') {
+      vars.receiptNumber = detail || '—';
+      vars.amount = '—';
+      vars.balance = '—';
+    }
+    try {
+      var r = await window.lcApiFetch('/email/send', {
+        method: 'POST',
+        body: JSON.stringify({ template: template, patientId: patientId, vars: vars })
+      });
+      var msg = r.message || r.email || r;
+      toast('Email ' + (msg.status || 'queued') +
+        ((msg.recipient || msg.email) ? ' to ' + (msg.recipient || msg.email) : ''), 'success');
+      refreshAll();
+    } catch (e) {
+      toast(errMsg(e, 'Send failed'), 'error');
+    }
+  };
+
+  async function loadTemplates() {
+    if (!isAdmin() || templatesDirty) return;
+    var data = await window.lcApiFetch('/email/templates');
+    templates = data.templates || (Array.isArray(data) ? data : []);
+    var box = document.getElementById('templateEditors');
+    if (!templates.length) {
+      box.innerHTML = '<p class="muted">No templates returned by the server.</p>';
+      return;
+    }
+    box.innerHTML = templates.map(function (t) {
+      var body = t.body != null ? t.body : (t.text || '');
+      return '<div class="field"><label>' + esc(t.label || t.key) +
+        (t.customised ? ' (customised)' : '') +
+        (t.description ? ' — ' + esc(t.description) : '') + '</label>' +
+        '<input type="text" id="tpl-subject-' + esc(t.key) + '" value="' + esc(t.subject || '') +
+          '" placeholder="Subject line" style="margin-bottom:6px">' +
+        '<textarea id="tpl-' + esc(t.key) + '">' + esc(body) + '</textarea>' +
+        '<div class="vars">Variables: ' + (t.variables || []).map(function (v) {
+          return '<code>{{' + esc(v) + '}}</code>';
+        }).join(' ') + '</div></div>';
+    }).join('');
+  }
+
+  window.saveTemplates = async function () {
+    var tpl = {};
+    templates.forEach(function (t) {
+      var bodyEl = document.getElementById('tpl-' + t.key);
+      var subjectEl = document.getElementById('tpl-subject-' + t.key);
+      if (!bodyEl) return;
+      var entry = { body: bodyEl.value };
+      // Only send a subject when the server template has one, or staff typed one,
+      // so a text-only template is never blanked by an empty subject field.
+      if (t.subject != null || (subjectEl && subjectEl.value.trim())) {
+        entry.subject = subjectEl ? subjectEl.value : '';
+      }
+      tpl[t.key] = entry;
+    });
+    try {
+      await window.lcApiFetch('/email/templates', {
+        method: 'PUT',
+        body: JSON.stringify({ templates: tpl })
+      });
+      toast('Email templates saved', 'success');
+      templatesDirty = false;
+      refreshAll();
+    } catch (e) { toast(errMsg(e, 'Template save failed'), 'error'); }
+  };
+
+  window.saveSettings = async function () {
+    var replyTo = document.getElementById('setReplyTo').value.trim();
+    if (replyTo && !looksLikeEmail(replyTo)) {
+      toast('Reply-to must be a valid email address, or left blank', 'error');
+      return;
+    }
+    var attachPdf = document.getElementById('setAttachPdf').checked;
+    if (attachPdf && !attachPdfWasOn) {
+      var ok = window.confirm(
+        'Attach report PDFs to results-ready emails?\n\n' +
+        'The PDF contains the actual results and will sit in the patient\'s inbox, ' +
+        'readable by anyone with access to that mailbox — no PIN needed. ' +
+        'The recommended setting is OFF: email the secure link only.');
+      if (!ok) return;
+    }
+    try {
+      await window.lcApiFetch('/email/settings', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: document.getElementById('setEnabled').checked,
+          providerMode: document.getElementById('setProviderMode').value,
+          fromName: document.getElementById('setFromName').value.trim(),
+          replyTo: replyTo,
+          maxAttempts: Math.min(10, Math.max(1,
+            Number(document.getElementById('setMaxAttempts').value) || 5)),
+          attachPdfReport: attachPdf
+        })
+      });
+      toast('Email settings saved', 'success');
+      settingsDirty = false;
+      refreshAll();
+    } catch (e) { toast(errMsg(e, 'Save failed'), 'error'); }
+  };
+
+  window.sendTest = async function () {
+    var email = document.getElementById('testEmail').value.trim();
+    if (!looksLikeEmail(email)) { toast('Enter a valid email address for the test', 'error'); return; }
+    try {
+      var r = await window.lcApiFetch('/email/test', {
+        method: 'POST', body: JSON.stringify({ email: email })
+      });
+      var msg = r.message || r.email || {};
+      toast(r.simulated || msg.status === 'simulated'
+        ? 'Test email simulated (not actually sent) — see the queue log'
+        : 'Test email sent to ' + (msg.recipient || msg.email || email), 'success');
+      refreshAll();
+    } catch (e) {
+      toast(errMsg(e, 'Test failed'), 'error');
+    }
+  };
+
+  window.runScan = async function () {
+    try {
+      var r = await window.lcApiFetch('/email/scan', { method: 'POST', body: '{}' });
+      var scan = r.scan || r;
+      toast('Scan done: ' + (scan.enqueued || 0) + ' new email(s) queued', 'success');
+      refreshAll();
+    } catch (e) { toast(errMsg(e, 'Scan failed'), 'error'); }
+  };
+
+  window.debounceOptins = debounce(function () { loadOptins().catch(function () {}); });
+  window.debounceOutbox = debounce(function () { loadOutbox().catch(function () {}); });
+  window.loadOutbox = loadOutbox;
+
+  window.refreshAll = function () {
+    loadStatus().catch(handleError);
+    loadOptins().catch(handleError);
+    loadOutbox().catch(handleError);
+    loadTemplates().catch(function () {});
+  };
+
+  function handleError(e) {
+    if (e && e.status === 403) {
+      document.getElementById('forbidden').style.display = 'block';
+      document.getElementById('content').style.display = 'none';
+    } else {
+      toast(errMsg(e, 'Could not load email data'), 'error');
+    }
+  }
+
+  ['setEnabled', 'setProviderMode', 'setFromName', 'setReplyTo', 'setMaxAttempts', 'setAttachPdf']
+    .forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', function () { settingsDirty = true; });
+      if (el) el.addEventListener('change', function () { settingsDirty = true; });
+    });
+  document.getElementById('templateEditors').addEventListener('input', function () {
+    templatesDirty = true;
+  });
+
+  document.addEventListener('click', function (e) {
+    var optinBtn = e.target.closest ? e.target.closest('[data-optin]') : null;
+    if (optinBtn) { setOptin(optinBtn.getAttribute('data-patient'), optinBtn.getAttribute('data-optin') === '1'); return; }
+    var retryBtn = e.target.closest ? e.target.closest('[data-retry]') : null;
+    if (retryBtn) { retryMsg(retryBtn.getAttribute('data-retry')); return; }
+    var cancelBtn = e.target.closest ? e.target.closest('[data-cancel]') : null;
+    if (cancelBtn) { cancelMsg(cancelBtn.getAttribute('data-cancel')); }
+  });
+
+  if (QUEUE_ROLES.indexOf(role()) === -1) {
+    document.getElementById('forbidden').style.display = 'block';
+    document.getElementById('content').style.display = 'none';
+  } else {
+    if (!isAdmin()) {
+      document.querySelectorAll('.admin-only').forEach(function (el) { el.style.display = 'none'; });
+    }
+    refreshAll();
+    setInterval(function () {
+      loadStatus().catch(function () {});
+      loadOutbox().catch(function () {});
+    }, 30000);
+  }
+})();
+</script>
+</body>
+</html>

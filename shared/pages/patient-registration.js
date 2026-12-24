@@ -398,7 +398,7 @@ function saveToStorage() {
 
   // 2. Then push to the server in the background
   if (window.lcApiSavePatients) {
-    window.lcApiSavePatients(patients)
+    return window.lcApiSavePatients(patients)
       .then(function (res) {
         console.log('[patients] synced to server:', res);
       })
@@ -409,6 +409,92 @@ function saveToStorage() {
         }
       });
   }
+}
+
+/* ---------- WhatsApp / email notification opt-ins ----------
+   The checkboxes are stored on the patient record (whatsappOptIn /
+   emailOptIn) and mirrored to the canonical opt-in endpoints, which are
+   what the senders actually check. Only admin/reception/billing may call
+   those endpoints; other roles keep the record flag for front desk to
+   activate on the WhatsApp / Email Messages pages. */
+function looksLikeEmailAddress(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
+}
+function notificationOptInRole() {
+  var u = window.lcGetUser && window.lcGetUser();
+  var r = u && (u.role || u.id);
+  return ['admin', 'receptionist', 'billing'].indexOf(r) > -1;
+}
+function syncNotificationOptIns(patient, channels) {
+  if (!patient || !patient.id || !window.lcApiFetch) return;
+  channels = channels || {};
+  if (!channels.whatsapp && !channels.email) return;
+  if (!notificationOptInRole()) {
+    if (patient.whatsappOptIn || patient.emailOptIn) {
+      showToast('Notification opt-in saved on the patient record. Reception or admin must activate it on the WhatsApp / Email Messages page.', 'warning');
+    }
+    return;
+  }
+  if (channels.whatsapp) {
+    window.lcApiFetch('/whatsapp/optins/' + encodeURIComponent(patient.id), {
+      method: 'PUT',
+      body: JSON.stringify({
+        optedIn: !!patient.whatsappOptIn,
+        // Opting out sends no phone: the server keeps the stored number
+        // and an invalid mobile must never block an opt-out.
+        phone: patient.whatsappOptIn ? (patient.mobile || '') : '',
+        source: 'registration'
+      })
+    }).catch(function (e) {
+      showToast('WhatsApp opt-in not saved: ' + ((e.data && e.data.message) || e.message) +
+        ' — fix it on the WhatsApp Messages page.', 'warning');
+    });
+  }
+  if (channels.email) {
+    window.lcApiFetch('/email/optins/' + encodeURIComponent(patient.id), {
+      method: 'PUT',
+      body: JSON.stringify({
+        optedIn: !!patient.emailOptIn,
+        email: looksLikeEmailAddress(patient.email) ? patient.email.trim() : '',
+        source: 'registration'
+      })
+    }).catch(function (e) {
+      showToast('Email opt-in not saved: ' + ((e.data && e.data.message) || e.message) +
+        ' — fix it on the Email Messages page.', 'warning');
+    });
+  }
+}
+function syncOptInsAfterSave(patient, channels, savedPromise) {
+  if (!channels || (!channels.whatsapp && !channels.email)) return;
+  if (savedPromise && typeof savedPromise.then === 'function') {
+    savedPromise.then(function () {
+      syncNotificationOptIns(patient, channels);
+    }, function () {
+      if (patient.whatsappOptIn || patient.emailOptIn) {
+        showToast('Patient saved locally only, so the notification opt-in was not activated. Activate it on the WhatsApp / Email Messages page once the server is reachable.', 'warning');
+      }
+    });
+  } else {
+    syncNotificationOptIns(patient, channels);
+  }
+}
+/* The opt-in endpoints are the source of truth (front desk may have
+   changed them since registration); refresh the edit checkboxes. */
+function refreshEditOptIns(patientId) {
+  if (!notificationOptInRole() || !window.lcApiFetch) return;
+  [
+    ['/whatsapp/optins?search=', 'ep_whatsappOptIn'],
+    ['/email/optins?search=', 'ep_emailOptIn']
+  ].forEach(function (job) {
+    window.lcApiFetch(job[0] + encodeURIComponent(patientId)).then(function (data) {
+      var rows = (data && (data.patients || data.optins || data.items)) || [];
+      var row = rows.find(function (r) { return r.patientId === patientId; });
+      var modal = document.getElementById('editPatientModal');
+      if (!row || !modal || modal.dataset.patientId !== patientId) return;
+      var box = document.getElementById(job[1]);
+      if (box) box.checked = !!row.optedIn;
+    }).catch(function () {});
+  });
 }
 
 function showPageAlert(msg, type) {
@@ -1056,6 +1142,12 @@ function openNewPatientModal() {
     }
   });
   
+  // Reset notification opt-ins (never carry consent to the next patient)
+  ['np_whatsappOptIn', 'np_emailOptIn'].forEach(function (id) {
+    var box = document.getElementById(id);
+    if (box) box.checked = false;
+  });
+
   // Hide consult fields
   var consultBox = document.getElementById("np_consultFields");
   if (consultBox) consultBox.classList.remove("show");
@@ -1160,6 +1252,13 @@ function saveNewPatient() {
   if (!selectedProcedures.np || !selectedProcedures.np.length) {
     showModalAlert("newPatient", "Add at least one test or exam."); return;
   }
+  var npEmailOptInBox = document.getElementById("np_emailOptIn");
+  if (npEmailOptInBox && npEmailOptInBox.checked &&
+      !looksLikeEmailAddress(document.getElementById("np_email").value)) {
+    showModalAlert("newPatient", "Email notifications are ticked — enter a valid email address, or untick it.");
+    document.getElementById("np_email").focus();
+    return;
+  }
   syncProceduresToLegacy('np');
 
   var patient = {
@@ -1171,6 +1270,8 @@ function saveNewPatient() {
     nationalId: document.getElementById("np_nationalId").value.trim(),
     mobile: document.getElementById("np_mobile").value.trim(),
     email: document.getElementById("np_email").value.trim(),
+    whatsappOptIn: !!(document.getElementById("np_whatsappOptIn") || {}).checked,
+    emailOptIn: !!(document.getElementById("np_emailOptIn") || {}).checked,
     address: document.getElementById("np_address").value.trim(),
     emgName: document.getElementById("np_emgName").value.trim(),
     emgRelation: document.getElementById("np_emgRelation").value,
@@ -1253,7 +1354,9 @@ function saveNewPatient() {
   if (selectedImagingExams.np && selectedImagingExams.np.length) applyImagingOrdersToEncounter(encounter, "np");
   if (encounter.imagingExam && !encounter.chiefComplaint) encounter.chiefComplaint = encounter.imagingExam;
   patients.unshift(patient);
-  saveToStorage();
+  syncOptInsAfterSave(patient,
+    { whatsapp: patient.whatsappOptIn, email: patient.emailOptIn },
+    saveToStorage());
   closeModal("newPatientModal");
   renderPatients();
   showToast("Patient " + patient.id + " created and encounter " + encounter.visitId + " opened", "success");
@@ -1820,6 +1923,8 @@ function openEditPatient(patientId) {
   document.getElementById("ep_nationalId").value    = p.nationalId || "";
   document.getElementById("ep_mobile").value        = p.mobile || "";
   document.getElementById("ep_email").value         = p.email || "";
+  document.getElementById("ep_whatsappOptIn").checked = !!p.whatsappOptIn;
+  document.getElementById("ep_emailOptIn").checked    = !!p.emailOptIn;
   document.getElementById("ep_address").value       = p.address || "";
   document.getElementById("ep_emgName").value       = p.emgName || "";
   document.getElementById("ep_emgRelation").value   = p.emgRelation || "";
@@ -1834,6 +1939,7 @@ function openEditPatient(patientId) {
 
   document.getElementById("editPatientModal").dataset.patientId = patientId;
   document.getElementById("editPatientModal").classList.add("show");
+  refreshEditOptIns(patientId);
   setTimeout(function() {
     document.getElementById("ep_fullName").focus();
   }, 200);
@@ -1855,10 +1961,17 @@ function savePatientEdits() {
   if (!dob)      { alertEl.innerHTML = '<div class="alert alert-danger">Date of Birth is required.</div>'; return; }
   if (!sex)      { alertEl.innerHTML = '<div class="alert alert-danger">Sex is required.</div>'; return; }
   if (!mobile)   { alertEl.innerHTML = '<div class="alert alert-danger">Mobile Number is required.</div>'; return; }
+  if (document.getElementById("ep_emailOptIn").checked &&
+      !looksLikeEmailAddress(document.getElementById("ep_email").value)) {
+    alertEl.innerHTML = '<div class="alert alert-danger">Email notifications are ticked — enter a valid email address, or untick it.</div>';
+    document.getElementById("ep_email").focus();
+    return;
+  }
 
   var before = {
     fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, sex: p.sex,
     nationalId: p.nationalId, mobile: p.mobile, email: p.email, address: p.address,
+    whatsappOptIn: !!p.whatsappOptIn, emailOptIn: !!p.emailOptIn,
     emgName: p.emgName, emgRelation: p.emgRelation, emgMobile: p.emgMobile, altPhone: p.altPhone,
     allergies: p.allergies, chronic: p.chronic, bloodGroup: p.bloodGroup,
     paymentType: p.paymentType, insName: p.insName, insNumber: p.insNumber
@@ -1871,6 +1984,8 @@ function savePatientEdits() {
   p.nationalId    = document.getElementById("ep_nationalId").value.trim();
   p.mobile        = mobile;
   p.email         = document.getElementById("ep_email").value.trim();
+  p.whatsappOptIn = document.getElementById("ep_whatsappOptIn").checked;
+  p.emailOptIn    = document.getElementById("ep_emailOptIn").checked;
   p.address       = document.getElementById("ep_address").value.trim();
   p.emgName       = document.getElementById("ep_emgName").value.trim();
   p.emgRelation   = document.getElementById("ep_emgRelation").value;
@@ -1883,7 +1998,10 @@ function savePatientEdits() {
   p.insName       = document.getElementById("ep_insName").value.trim();
   p.insNumber     = document.getElementById("ep_insNumber").value.trim();
 
-  saveToStorage();
+  syncOptInsAfterSave(p, {
+    whatsapp: true,
+    email: !!(p.emailOptIn || before.emailOptIn || p.email)
+  }, saveToStorage());
 
   if (window.lcAudit) {
     window.lcAudit('patient.updated', {
@@ -1894,6 +2012,7 @@ function savePatientEdits() {
       after: {
         fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, sex: p.sex,
         nationalId: p.nationalId, mobile: p.mobile, email: p.email, address: p.address,
+        whatsappOptIn: p.whatsappOptIn, emailOptIn: p.emailOptIn,
         emgName: p.emgName, emgRelation: p.emgRelation, emgMobile: p.emgMobile, altPhone: p.altPhone,
         allergies: p.allergies, chronic: p.chronic, bloodGroup: p.bloodGroup,
         paymentType: p.paymentType, insName: p.insName, insNumber: p.insNumber

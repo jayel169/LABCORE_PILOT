@@ -5,7 +5,10 @@
 // - Opening it only READS. It never creates a link, a PIN or a delivery record.
 // - Print            : plain print using the same print module the lab uses (report type, style, tests).
 // - Print with QR    : creates a secure link (7 days), then prints the report with its QR code.
-// - Send             : creates a secure PIN-protected link, then opens WhatsApp / Gmail / Telegram.
+// - Send             : creates a secure PIN-protected link, then opens WhatsApp / Telegram,
+//                      or queues a server email (opted-in patients only). Either way the
+//                      PIN is shown here once, before sending, and is never put in the
+//                      message — the patient is given it separately.
 // - Tell patient     : opens WhatsApp with a "your results are ready" note. No link, no results in it.
 // Secure links cover laboratory reports. Scan reports can be read and printed.
 (function () {
@@ -143,6 +146,23 @@
 
   function openSend(channel) {
     var box = $('rcSend');
+    if (channel === 'email') {
+      st.channel = 'email';
+      box.innerHTML =
+        '<div class="rc-row">' +
+          '<div><label>Email address on file</label><input id="rcTo" type="text" value="' + esc(st.email || '') + '" placeholder="patient@example.com" readonly></div>' +
+          '<div><label>Link stays valid for</label><select id="rcTtl"><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
+          '<div><label>Note (optional)</label><input id="rcNote" type="text" placeholder="Internal note"></div>' +
+          '<div><button class="rc-b g" id="rcGo">Check opt-in &amp; create secure link</button></div>' +
+        '</div>' +
+        '<div style="font-size:12px;color:#3C5E4A;margin-top:8px">The email goes to the address the patient opted in with (change it on the Email Messages page). ' +
+        'The PIN is shown here once, before anything is sent — copy it and give it to the patient separately. ' +
+        'The email contains the secure link only: no results, no PIN.</div>' +
+        '<div id="rcEmailMsg" style="font-size:12px;font-weight:700;color:#BE3428;margin-top:8px"></div>';
+      box.classList.add('show');
+      $('rcGo').addEventListener('click', createAndSend);
+      return;
+    }
     var ph = { whatsapp: '+233244123456', email: 'patient@example.com', telegram: 'Recipient label (you choose the chat in Telegram)' }[channel];
     var pre = channel === 'whatsapp' ? (st.mobile || '') : channel === 'email' ? (st.email || '') : (st.patientName || '');
     var name = { whatsapp: 'WhatsApp', email: 'Email', telegram: 'Telegram' }[channel];
@@ -162,10 +182,40 @@
 
   async function createAndSend() {
     var to = ($('rcTo').value || '').trim();
-    if (!to) { toast('Enter who to send it to', 'warning'); return; }
+    if (!to && st.channel !== 'email') { toast('Enter who to send it to', 'warning'); return; }
     var orders = selectedOrders();
     if (!orders.length) { toast('Tick at least one test to send', 'warning'); return; }
     var go = $('rcGo'); go.disabled = true;
+    if (st.channel === 'email') {
+      // Opt-in first: never create a link/PIN for a patient who has not
+      // agreed to email, and never email an address they did not opt in with.
+      var emailMsg = $('rcEmailMsg');
+      function emailBlocked(text) {
+        if (emailMsg) emailMsg.textContent = text;
+        toast(text, 'warning');
+        go.disabled = false;
+      }
+      try {
+        var optData = await window.lcApiFetch('/email/optins?search=' + encodeURIComponent(st.patientId));
+        var optRows = (optData && (optData.patients || optData.optins || optData.items)) || [];
+        var optin = optRows.find(function (r) { return r.patientId === st.patientId; });
+        if (!optin || !optin.optedIn) {
+          emailBlocked('This patient has not opted in to email notifications, so no email was sent and no link was created. ' +
+            'With the patient\'s permission, opt them in on the Email Messages page (or tick Email notifications at registration), then try again.');
+          return;
+        }
+        to = String(optin.email || to || '').trim();
+        if (!to) {
+          emailBlocked('This patient opted in to email but has no email address on file. Add one on the Email Messages page, then try again.');
+          return;
+        }
+      } catch (e) {
+        emailBlocked(e && e.status === 403
+          ? 'Email sending is available to administrators, reception and billing staff only. Ask front desk to send it, or use WhatsApp instead.'
+          : 'Could not check the patient\'s email opt-in: ' + (((e.data || {}).message) || e.message) + ' No link was created.');
+        return;
+      }
+    }
     try {
       var d = await window.lcCreateDelivery({
         reportRef: 'LAB-' + st.visitId + '-' + new Date().toISOString().slice(0, 10),
@@ -174,14 +224,19 @@
       });
       // PIN first, channel second: staff copy the PIN before any tab opens,
       // and a blocked pop-up can never lose it.
+      var isEmail = st.channel === 'email';
       var channelName = { whatsapp: 'WhatsApp', email: 'Gmail', telegram: 'Telegram' }[st.channel] || st.channel;
       $('rcSend').innerHTML =
         '<div class="rc-pin"><div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4A6B58">PIN for the patient — shown once, copy it now</div><b>' + esc(d.pin) + '</b></div>' +
-        '<span>1) Copy the PIN. 2) Open ' + channelName + ' and press Send (link only — no results, no PIN in that message). 3) Give the patient the PIN separately, e.g. by phone/SMS. If the PIN is lost, reissue from Delivery History — the old link stops working.</span>' +
+        '<span>1) Copy the PIN. 2) ' + (isEmail
+          ? 'Queue the email to ' + esc(to) + ' (secure link only — no results, no PIN in the email).'
+          : 'Open ' + channelName + ' and press Send (link only — no results, no PIN in that message).') +
+        ' 3) Give the patient the PIN separately, e.g. by phone/SMS. If the PIN is lost, reissue from Delivery History — the old link stops working.</span>' +
         '<button class="rc-b" id="rcCopyPin">Copy PIN</button>' +
         '<button class="rc-b" id="rcCopy">Copy link</button>' +
-        '<button class="rc-b" id="rcCopyMsg">Copy WhatsApp message</button>' +
-        '<button class="rc-b g" id="rcOpen">Open ' + channelName + '</button></div>' +
+        '<button class="rc-b" id="rcCopyMsg">Copy message</button>' +
+        (isEmail ? '<button class="rc-b g" id="rcQueueEmail">Queue email to patient</button>' : '') +
+        '<button class="rc-b' + (isEmail ? '' : ' g') + '" id="rcOpen">' + (isEmail ? 'Open Gmail instead' : 'Open ' + channelName) + '</button></div>' +
         '<div id="rcSendNote" style="font-size:12px;color:#3C5E4A;margin-top:8px"></div>';
       function copyText(text, label) {
         function done() { toast(label + ' copied', 'success'); }
@@ -190,7 +245,7 @@
       }
       $('rcCopyPin').addEventListener('click', function () { copyText(d.pin, 'PIN'); });
       $('rcCopy').addEventListener('click', function () { copyText(window.lcDeliveryViewerURL(d.id), 'Link'); });
-      $('rcCopyMsg').addEventListener('click', function () { copyText(window.lcDeliveryMessageText(d), 'WhatsApp message (link only)'); });
+      $('rcCopyMsg').addEventListener('click', function () { copyText(window.lcDeliveryMessageText(d), 'Message (link only)'); });
       $('rcOpen').addEventListener('click', function () {
         var opened = false;
         try {
@@ -201,8 +256,46 @@
         audit('report.sent', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Secure link composer opened via ' + st.channel });
         $('rcSendNote').textContent = opened
           ? channelName + ' is open in a new tab. Press Send there, then give the patient the PIN separately.'
-          : 'Your browser blocked the new tab. The PIN above is still valid — use Copy WhatsApp message and paste it yourself, or allow pop-ups and click Open again.';
+          : 'Your browser blocked the new tab. The PIN above is still valid — use Copy message and paste it yourself, or allow pop-ups and click Open again.';
       });
+      var queueBtn = $('rcQueueEmail');
+      if (queueBtn) {
+        var queuePatientId = st.patientId, queueVisitId = st.visitId, queueTo = to;
+        queueBtn.addEventListener('click', async function () {
+          queueBtn.disabled = true;
+          try {
+            var expires = d.expiresAt
+              ? new Date(d.expiresAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+              : 'soon';
+            // Link + expiry only. The PIN is never put in the email.
+            var r = await window.lcApiFetch('/email/send', {
+              method: 'POST',
+              body: JSON.stringify({
+                template: 'results_ready',
+                patientId: queuePatientId,
+                visitId: queueVisitId,
+                deliveryId: d.id,
+                vars: { link: window.lcDeliveryViewerURL(d.id), expiresAt: expires }
+              })
+            });
+            var msg = (r && (r.message || r.email)) || r || {};
+            audit('report.sent', { entity: 'encounter', entityId: queueVisitId, patientId: queuePatientId, visitId: queueVisitId, note: 'Results-ready email queued (secure link only; PIN given separately)' });
+            queueBtn.textContent = 'Email queued';
+            var note = $('rcSendNote');
+            if (note) note.textContent = 'Email ' + (msg.status || 'queued') + ' to ' + queueTo +
+              '. Give the patient the PIN separately — it is not in the email.';
+            toast('Email ' + (msg.status || 'queued') + ' to ' + queueTo, 'success');
+          } catch (e) {
+            queueBtn.disabled = false;
+            var detail = ((e.data || {}).message) || e.message || 'unknown error';
+            var failNote = $('rcSendNote');
+            if (failNote) failNote.textContent = e && e.status === 403
+              ? 'Your role cannot queue email (administrators, reception and billing only). The PIN above is still valid — copy the message or open Gmail instead.'
+              : 'Email not queued: ' + detail + ' The PIN above is still valid — copy the message or open Gmail instead.';
+            toast('Email not queued: ' + detail, 'error');
+          }
+        });
+      }
       if (typeof st.onChange === 'function') st.onChange();
     } catch (e) { toast('Could not create the link: ' + e.message, 'error'); go.disabled = false; }
   }
@@ -271,7 +364,7 @@
       var foot = '<button class="rc-b" id="rcCancel2">Close</button><span class="rc-sp"></span>' +
         '<button class="rc-b" id="rcTell" title="Opens WhatsApp with a short note. No results or link in it.">Tell patient it is ready</button>';
       if (st.kind === 'lab') {
-        foot += '<button class="rc-b" data-ch="whatsapp">Send by WhatsApp</button><button class="rc-b" data-ch="email">Send by email</button><button class="rc-b" data-ch="telegram">Telegram</button>' +
+        foot += '<button class="rc-b" data-ch="whatsapp">Send by WhatsApp</button><button class="rc-b" data-ch="email">Send via Email</button><button class="rc-b" data-ch="telegram">Telegram</button>' +
           '<button class="rc-b" id="rcQr">Print with secure QR</button>';
       }
       foot += '<button class="rc-b p" id="rcPrint">Print</button>';

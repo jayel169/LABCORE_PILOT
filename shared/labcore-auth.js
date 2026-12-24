@@ -63,7 +63,7 @@
         'appointments.html', 'billing.html', 'receipts.html',
         'income-list.html', 'cash-up.html', 'daily-summary.html',
         'results-ready.html', 'price-management.html',
-        'diagnostic-reports.html', 'reports.html'
+        'diagnostic-reports.html', 'reports.html', 'whatsapp.html', 'email.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -75,7 +75,8 @@
       pages: [
         'dashboard.html', 'receipts.html', 'patient-registration.html', 'billing.html',
         'income-report.html', 'income-list.html', 'cash-up.html',
-        'price-management.html', 'reports.html', 'messages.html'
+        'price-management.html', 'reports.html', 'messages.html',
+        'whatsapp.html', 'email.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -138,7 +139,7 @@
         'imaging-worklist.html', 'radiologist-console.html', 'reports.html', 'requests.html',
         'label-designer.html', 'data-management.html', 'qc.html',
         'micro-worklist.html', 'micro-report.html', 'messages.html',
-        'tat-board.html', 'critical-followup.html'
+        'tat-board.html', 'critical-followup.html', 'whatsapp.html', 'email.html'
       ],
       canEnterResults: true, canValidate: true, canAmend: true,
       canRejectSpecimen: true, canConfig: true, canConsult: true,

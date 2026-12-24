@@ -224,6 +224,7 @@ app.use('/api',              require('./routes/commission')); // income, commiss
 app.use('/api/refunds',      require('./routes/refunds'));
 app.use('/api/golive',       require('./routes/golive'));
 app.use('/api/whatsapp',     require('./routes/whatsapp'));
+app.use('/api/email',        require('./routes/email'));
 app.use('/api/labpower',     require('./routes/labpower'));
 app.use('/api/dicom',        require('./routes/dicom'));
 app.use('/api/management',   require('./routes/management-reports'));
@@ -279,6 +280,7 @@ db.ready
   const server = app.listen(PORT, () => {
     require('./utils/backup-scheduler').startBackupScheduler();
     try { require('./utils/whatsapp').startWorker(); } catch (e) { console.error('[whatsapp] worker failed:', e.message); }
+    try { require('./utils/email').startWorker(); } catch (e) { console.error('[email] worker failed:', e.message); }
     try { require('./utils/labpower').startEscalationSweep(); } catch (e) { console.error('[labpower] sweep failed:', e.message); }
     // escalate unacknowledged critical results even when nobody has the page open
     setInterval(function () {
