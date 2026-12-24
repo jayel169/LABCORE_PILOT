@@ -430,10 +430,13 @@ test('money v6: dedupe, commission, access', async () => {
     r = await request('GET', '/patients/PAT-AMA', { role: 'receptionist' });
     assert.ok(!r.raw.includes('"billing"') && !r.raw.includes('amountPaid'));
     assert.ok(r.raw.includes('paymentStatus'));
-    for (const route of ['/receipts', '/billing/payments', '/prices', '/income/summary']) {
+    for (const route of ['/receipts', '/billing/payments', '/income/summary']) {
       const blocked = await request('GET', route, { role: 'receptionist' });
       assert.equal(blocked.status, 403, 'money-hidden receptionist ' + route);
     }
+    // v8.2: prices are quotable by ALL staff, even money-hidden receptionist.
+    r = await request('GET', '/prices', { role: 'receptionist' });
+    assert.equal(r.status, 200, 'prices viewable by all staff');
     r = await request('GET', '/billing/visits/VIS-AMA-LAB/payment-status', { role: 'receptionist' });
     assert.equal(r.status, 200);
     assert.ok(!('balance' in r.body));

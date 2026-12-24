@@ -120,14 +120,18 @@ async function moneyPolicy(req, res, next) {
 
     if (moneyHidden) {
       const statusOnly = STATUS_ONLY_PATHS.some(re => re.test(path));
+      // v8.2: prices are quotable by ALL staff (view all, edit own
+      // department) — /prices is never money-hidden.
       const prefixes = role === 'receptionist'
-        ? MONEY_HIDDEN_BLOCKED.concat(['/prices', '/whatsapp', '/pharmacy'])
+        ? MONEY_HIDDEN_BLOCKED.concat(['/whatsapp', '/pharmacy'])
         : MONEY_HIDDEN_BLOCKED;
       if (!statusOnly && blocked(path, prefixes)) {
         return res.status(403).json({ error: 'financial_access_restricted', message: 'Billing and amounts are not available to your role.' });
       }
-      const json = res.json.bind(res);
-      res.json = body => json(strip(body, MONEY_KEYS, 0));
+      if (!blocked(path, ['/prices'])) {
+        const json = res.json.bind(res);
+        res.json = body => json(strip(body, MONEY_KEYS, 0));
+      }
       return next();
     }
 

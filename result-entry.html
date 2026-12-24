@@ -472,11 +472,13 @@
           <div class="pin-label">📌 Access PIN — relay to recipient separately</div>
           <div class="pin-value" id="deliveryPinDisplay">------</div>
           <div class="pin-warning">
-            ⚠️ This PIN is shown only once. Send it via a <strong>different channel</strong>
+            ⚠️ This PIN is shown <strong>only once</strong> and cannot be retrieved later. Copy it now, send the link first, then send the PIN via a <strong>different channel</strong> (call/SMS/separate message). If it is lost, use <strong>Delivery History → Reissue PIN/link</strong> — the old link stops working.
             (e.g. phone call or SMS) than the report link itself.
           </div>
           <div class="pin-actions">
             <button class="btn btn-sm btn-primary" onclick="copyDeliveryPin()">📋 Copy PIN</button>
+            <button class="btn btn-sm" onclick="copyDeliveryLink()">📋 Copy link</button>
+            <button class="btn btn-sm" onclick="copyDeliveryWhatsAppMessage()">📋 Copy WhatsApp message (link only, no PIN)</button>
           </div>
         </div>
 

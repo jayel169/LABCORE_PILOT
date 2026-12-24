@@ -3,81 +3,146 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const pricePolicy = require('../utils/prices');
 const { v4: uuid } = require('uuid');
 
 const router = express.Router();
 
-/* ---------- PRICES ---------- */
+/* ---------- PRICES (v8.2 policy: all staff view; admin all-edit;
+   department staff edit own department only; every change audited) ---------- */
 router.get('/prices', requireAuth, async (req, res) => {
   const rows = await db.prepare('SELECT * FROM prices').all();
   const out = { services: {}, labTests: {}, imaging: {}, pharmacy: {} };
-  rows.forEach(r => { out[r.category][r.key] = JSON.parse(r.data_json); });
+  rows.forEach(r => { if (out[r.category]) out[r.category][r.key] = JSON.parse(r.data_json); });
   res.json(out);
 });
 
-router.put('/prices/:category/:key', requireAuth, requireRole('admin'), async (req, res) => {
+// Price history: visible to all staff (transparency). Old/new values use
+// oldValue/newValue keys so money-field stripping never hides them.
+router.get('/prices/history', requireAuth, async (req, res) => {
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+  const rows = await db.prepare(
+    "SELECT * FROM audit_log WHERE event IN ('price.changed','price.deleted','price.migrated') " +
+    'ORDER BY id DESC LIMIT ?'
+  ).all(limit);
+  const parse = v => { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+  res.json(rows.map(r => {
+    const before = parse(r.before_json), after = parse(r.after_json);
+    const parts = String(r.entity_id || '').split(':');
+    return {
+      id: r.audit_id, at: r.at, by: r.by_name, role: r.role,
+      action: r.event === 'price.deleted' ? 'deleted' : (before ? 'updated' : 'created'),
+      category: parts[0] || '', item: parts.slice(1).join(':') || r.note || '',
+      department: r.department || '',
+      oldValue: before && before.price != null ? Number(before.price) : null,
+      newValue: after && after.price != null ? Number(after.price) : null,
+      note: r.note || ''
+    };
+  }));
+});
+
+function priceDenied(res, role, category, key, entry) {
+  return res.status(403).json({
+    error: 'price_edit_not_allowed',
+    message: pricePolicy.editDeniedMessage(role, category, key, entry)
+  });
+}
+
+router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   const { category, key } = req.params;
-  if (!['services', 'labTests', 'imaging', 'pharmacy'].includes(category) || !key) {
-    return res.status(400).json({ error: 'invalid_price_key' });
+  if (!pricePolicy.CATEGORIES.includes(category) || !key || key.length > 200) {
+    return res.status(400).json({ error: 'invalid_price_key', message: 'That price category or item is not valid.' });
   }
   const price = Number((req.body || {}).price);
   if (!Number.isFinite(price) || price < 0 || price > 10000000) {
-    return res.status(400).json({ error: 'invalid_price' });
+    return res.status(400).json({ error: 'invalid_price', message: 'Enter a valid price of zero or more.' });
   }
   const body = req.body || {};
   const clean = { price };
-  for (const k of ['name', 'label', 'unit', 'code', 'placeholder']) {
+  for (const k of ['name', 'label', 'unit', 'code', 'placeholder', 'category', 'modality']) {
     if (body[k] != null) clean[k] = typeof body[k] === 'boolean' ? body[k] : String(body[k]).slice(0, 200);
   }
-  const before = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
-  const value = JSON.stringify(clean);
+  const beforeRow = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
+  const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
+  // Scope is judged on the EXISTING entry first, so re-labelling an
+  // ultrasound as X-Ray (or vice versa) cannot steal edit rights.
+  const scopeEntry = before || clean;
+  if (!pricePolicy.canEditPrice(req.user.role, category, key, scopeEntry)) {
+    return priceDenied(res, req.user.role, category, key, scopeEntry);
+  }
+  if (before && pricePolicy.priceDepartment(category, key, before) !==
+      pricePolicy.priceDepartment(category, key, clean) && req.user.role !== 'admin') {
+    return priceDenied(res, req.user.role, category, key, before);
+  }
+  const department = pricePolicy.priceDepartment(category, key, scopeEntry);
   await db.prepare(`
     INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json = excluded.data_json
-  `).run(category, key, value);
-  await writeAudit(req, 'price.changed', { entity: 'price', entityId: `${category}:${key}`, before: before ? JSON.parse(before.data_json) : null, after: clean, note: key });
-  res.json({ ok: true });
+  `).run(category, key, JSON.stringify(clean));
+  await writeAudit(req, 'price.changed', {
+    entity: 'price', entityId: `${category}:${key}`, department,
+    before, after: clean,
+    note: `${before ? 'Updated' : 'Created'} ${key} (${department})` +
+      (before ? ` GHS ${Number(before.price).toFixed(2)} -> GHS ${price.toFixed(2)}` : ` at GHS ${price.toFixed(2)}`)
+  });
+  res.json({ ok: true, category, key, department, price });
 });
 
-router.delete('/prices/:category/:key', requireAuth, requireRole('admin'), async (req, res) => {
+router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
   const { category, key } = req.params;
-  if (!['services', 'labTests', 'imaging', 'pharmacy'].includes(category) || !key) {
-    return res.status(400).json({ error: 'invalid_price_key' });
+  if (!pricePolicy.CATEGORIES.includes(category) || !key) {
+    return res.status(400).json({ error: 'invalid_price_key', message: 'That price category or item is not valid.' });
   }
+  const beforeRow = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
+  const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
+  if (!pricePolicy.canEditPrice(req.user.role, category, key, before || {})) {
+    return priceDenied(res, req.user.role, category, key, before || {});
+  }
+  const department = pricePolicy.priceDepartment(category, key, before || {});
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
-  await writeAudit(req, 'price.changed', { entity: 'price', entityId: `${category}:${key}`, note: 'Deleted ' + key });
+  await writeAudit(req, 'price.deleted', {
+    entity: 'price', entityId: `${category}:${key}`, department,
+    before, after: null, note: `Deleted ${key} (${department})`
+  });
   res.json({ ok: true });
 });
 
-router.post('/prices/sync', requireAuth, requireRole('admin'), async (req, res) => {
+// Insert-missing-only import of locally configured prices. Entries outside
+// the caller's edit scope are SKIPPED (never written, never an error), so
+// Price Management can load for every role without a Forbidden wall.
+router.post('/prices/sync', requireAuth, async (req, res) => {
   const prices = req.body || {};
-  const categories = ['services', 'labTests', 'imaging', 'pharmacy'];
-  for (const category of categories) {
+  for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
       const price = Number(value && value.price);
       if (!key || key.length > 200 || !Number.isFinite(price) || price < 0 || price > 10000000) {
-        return res.status(400).json({ error: 'invalid_price', category, key });
+        return res.status(400).json({ error: 'invalid_price', category, key, message: 'One of the prices being synced is not valid.' });
       }
     }
   }
-  let insertedCount = 0;
-  for (const category of categories) {
+  let insertedCount = 0, skippedCount = 0;
+  const inserted = [];
+  for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
+      if (!pricePolicy.canEditPrice(req.user.role, category, key, value)) { skippedCount++; continue; }
       const result = await db.prepare(`
         INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
         ON CONFLICT(category,key) DO NOTHING
       `).run(category, key, JSON.stringify(value));
-      insertedCount += result.changes || 0;
+      if (result.changes) {
+        insertedCount++;
+        inserted.push({ category, key, department: pricePolicy.priceDepartment(category, key, value), price: Number(value.price) });
+      }
     }
   }
-  if (insertedCount) {
-    await writeAudit(req, 'price.migrated', {
-      entity: 'price',
-      entityId: 'local-pricing-import',
-      note: `Imported ${insertedCount} missing locally configured price(s)`
+  for (const item of inserted) {
+    await writeAudit(req, 'price.changed', {
+      entity: 'price', entityId: `${item.category}:${item.key}`, department: item.department,
+      before: null, after: { price: item.price },
+      note: `Created ${item.key} (${item.department}) at GHS ${item.price.toFixed(2)} via price sync`
     });
   }
-  res.json({ ok: true });
+  res.json({ ok: true, inserted: insertedCount, skipped: skippedCount });
 });
 
 /* ---------- TEST PANELS ---------- */

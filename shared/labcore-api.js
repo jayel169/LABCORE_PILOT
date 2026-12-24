@@ -150,6 +150,13 @@
     return window.lcApiFetch('/deliveries', { method: 'POST', body: JSON.stringify(delivery) });
   };
 
+  window.lcApiReissueDelivery = function (id, reason) {
+    return window.lcApiFetch('/deliveries/' + encodeURIComponent(id) + '/reissue', {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason })
+    });
+  };
+
   window.lcApiListPatientDeliveries = function (patientId) {
     return window.lcApiFetch('/deliveries/patient/' + encodeURIComponent(patientId));
   };
@@ -369,6 +376,10 @@
     return window.lcApiFetch('/prices/' + encodeURIComponent(category) + '/' + encodeURIComponent(key), {
       method: 'DELETE'
     });
+  };
+
+  window.lcApiPriceHistory = function () {
+    return window.lcApiFetch('/prices/history?limit=100');
   };
 
   window.lcApiSyncPrices = function (prices) {

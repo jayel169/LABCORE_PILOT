@@ -36,7 +36,7 @@
       defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
-        'consultation.html', 'result-entry.html', 'reports.html',
+        'consultation.html', 'result-entry.html', 'reports.html', 'price-management.html',
         'imaging-worklist.html', 'messages.html', 'tat-board.html',
         'critical-followup.html'
       ],
@@ -49,7 +49,7 @@
       defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'pharmacy.html',
-        'messages.html'
+        'price-management.html', 'messages.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -62,7 +62,7 @@
         'dashboard.html', 'my-account.html', 'patient-registration.html',
         'appointments.html', 'billing.html', 'receipts.html',
         'income-list.html', 'cash-up.html', 'daily-summary.html',
-        'results-ready.html',
+        'results-ready.html', 'price-management.html',
         'diagnostic-reports.html', 'reports.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
@@ -87,7 +87,7 @@
             pages: [
         'dashboard.html', 'patient-registration.html', 'consultation.html',
         'nursing-station.html', 'ward-board.html',
-        'lab-reception.html', 'label-designer.html', 'messages.html',
+        'lab-reception.html', 'label-designer.html', 'messages.html', 'price-management.html',
         'tat-board.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
@@ -99,7 +99,7 @@
       defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
-        'messages.html'
+        'price-management.html', 'messages.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -110,7 +110,7 @@
       defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
-        'messages.html'
+        'price-management.html', 'messages.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -121,7 +121,7 @@
       defaultPin: null,
       pages: [
         'dashboard.html', 'patient-registration.html', 'radiologist-console.html',
-        'messages.html'
+        'price-management.html', 'messages.html'
       ],
       canEnterResults: false, canValidate: false, canAmend: false,
       canRejectSpecimen: false, canConfig: false, canConsult: false,
@@ -509,7 +509,7 @@
      Amounts, bills, receipts, income and cash-up are only for roles that handle money.
      The receptionist sees them by default; an admin can switch this off in
      Settings > Workflow > "Receptionist handles payments". The server enforces the same rule. */
-  var MONEY_PAGES = ['billing.html', 'receipts.html', 'income-report.html', 'cash-up.html', 'price-management.html', 'pharmacy.html'];
+  var MONEY_PAGES = ['billing.html', 'receipts.html', 'income-report.html', 'cash-up.html', 'pharmacy.html']; // v8.2 prices quotable by all staff
   window.lcMoneyPages = MONEY_PAGES;
   window.lcCanSeeMoney = function () {
     var u = window.lcGetUser && window.lcGetUser();

@@ -141,6 +141,15 @@
         return { ok: true, cached: true };
     };
 
+    window.lcDeletePriceEntry = async function(category, key) {
+        if (!window.lcApiDeletePrice) throw new Error('Server pricing is unavailable.');
+        await window.lcApiDeletePrice(category, key);
+        ensureLoaded();
+        if (priceData[category]) delete priceData[category][key];
+        savePrices();
+        return { ok: true };
+    };
+
     // FIX #23 (part 2): guarantee a non-null return even if storage is broken
     function reloadPrices() {
         try {

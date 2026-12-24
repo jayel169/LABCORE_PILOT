@@ -3929,6 +3929,11 @@ async function printReportWithCurrentDelivery() {
 }
 function copyDeliveryPin() { if (!currentDelivery) return; copyToClipboard(currentDelivery.pin, 'PIN copied'); }
 function copyDeliveryLink() { if (!currentDelivery) return; copyToClipboard(window.lcDeliveryViewerURL(currentDelivery.id), 'Link copied'); }
+function copyDeliveryWhatsAppMessage() {
+  if (!currentDelivery) return;
+  // Link only — the PIN is deliberately NOT in this message.
+  copyToClipboard(window.lcDeliveryMessageText(currentDelivery), 'WhatsApp message copied (link only — send PIN separately)');
+}
 function copyToClipboard(text, toast) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => window.lcToast(toast, 'success'), () => fallbackCopy(text, toast));
@@ -3948,11 +3953,11 @@ function sendViaChannel() {
   if (currentDeliveryChannel === 'email') {
     if (typeof window.lcSendEmailDelivery !== 'function') { window.lcToast('Email composer is unavailable', 'error'); return; }
     if (window.lcSendEmailDelivery(currentDelivery)) finalize('Gmail draft opened. Review it and press Send; then share the PIN separately.');
-    else window.lcToast('Gmail was blocked. Allow popups and try again.', 'warning');
+    else { statusBox.innerHTML = '<div style="background:#FFF4E5;border:1px solid #E3B341;border-radius:6px;padding:12px 14px;font-size:12px;color:#6B4E00;">⚠️ Gmail was blocked by the browser. Your PIN above is still valid — copy the link/message and send it yourself, then send the PIN separately.</div>'; window.lcToast('Gmail blocked — PIN still shown above', 'warning'); }
     return;
   }
   if (currentDeliveryChannel === 'whatsapp') {
-    try { if (window.lcSendWhatsAppDelivery(currentDelivery)) finalize('WhatsApp opened. Confirm the recipient and press Send; then share the PIN separately.'); else window.lcToast('WhatsApp window blocked', 'warning'); } catch (err) { window.lcToast(err.message || 'WhatsApp failed', 'error'); }
+    try { if (window.lcSendWhatsAppDelivery(currentDelivery)) finalize('WhatsApp opened. Confirm the recipient and press Send; then share the PIN separately.'); else { statusBox.innerHTML = '<div style="background:#FFF4E5;border:1px solid #E3B341;border-radius:6px;padding:12px 14px;font-size:12px;color:#6B4E00;">⚠️ WhatsApp was blocked by the browser. Your PIN above is still valid — use <strong>Copy WhatsApp message</strong> and paste it into WhatsApp yourself, then send the PIN separately. Or allow pop-ups and click Open Channel Composer again.</div>'; window.lcToast('WhatsApp blocked — PIN still shown above', 'warning'); } } catch (err) { window.lcToast(err.message || 'WhatsApp failed', 'error'); }
     return;
   }
   if (currentDeliveryChannel === 'telegram') {
@@ -3990,8 +3995,28 @@ async function renderDeliveryList() {
     const channelIcon = d.channel === 'print' ? '🔳' : d.channel === 'email' ? '📧' : d.channel === 'whatsapp' ? '💬' : '✈️';
     const masked = d.channel === 'print' ? 'PIN-protected report' : window.lcMaskRecipient(d.recipient, d.channel);
     const usage = Number(d.downloadLimit) === 0 ? d.downloads + ' · repeat access' : d.downloads + '/' + d.downloadLimit;
-    return '<div class="delivery-item"><div class="top-row"><div class="channel-name">' + channelIcon + ' ' + esc(d.channel === 'print' ? 'Printed QR' : d.channel.charAt(0).toUpperCase() + d.channel.slice(1)) + ' · ' + esc(masked) + '</div><span class="status-pill status-' + status.cls.replace('badge-','') + '">' + esc(status.label) + '</span></div><div class="meta-line">Created: ' + new Date(d.createdAt).toLocaleString() + ' · by ' + esc(d.createdBy) + '</div><div class="meta-line">Expires: ' + new Date(d.expiresAt).toLocaleString() + ' · Downloads: ' + usage + '</div><div class="actions">' + (d.revoked ? '<span style="font-size:11px;color:#888;">No further action</span>' : '<button class="btn btn-sm" onclick="previewDelivery(\'' + esc(d.id) + '\')">🔍 Preview</button> <button class="btn btn-sm btn-danger" onclick="revokeDelivery(\'' + esc(d.id) + '\')">🚫 Revoke</button>') + '</div></div>';
+    return '<div class="delivery-item"><div class="top-row"><div class="channel-name">' + channelIcon + ' ' + esc(d.channel === 'print' ? 'Printed QR' : d.channel.charAt(0).toUpperCase() + d.channel.slice(1)) + ' · ' + esc(masked) + '</div><span class="status-pill status-' + status.cls.replace('badge-','') + '">' + esc(status.label) + '</span></div><div class="meta-line">Created: ' + new Date(d.createdAt).toLocaleString() + ' · by ' + esc(d.createdBy) + '</div><div class="meta-line">Expires: ' + new Date(d.expiresAt).toLocaleString() + ' · Opens: ' + usage + ' · PIN shown once (reissue if lost)</div><div class="actions">' + '<button class="btn btn-sm btn-primary" onclick="reissueDelivery(\'' + esc(d.id) + '\')">🔁 Reissue PIN/link</button> ' + (d.revoked ? '<span style="font-size:11px;color:#888;">Old link revoked</span>' : '<button class="btn btn-sm" onclick="previewDelivery(\'' + esc(d.id) + '\')">🔍 Preview</button> <button class="btn btn-sm btn-danger" onclick="revokeDelivery(\'' + esc(d.id) + '\')">🚫 Revoke</button>') + '</div></div>';
   }).join("");
+}
+async function reissueDelivery(id) {
+  const reason = prompt('Reason for reissuing this PIN/link (required, at least 10 characters).\nThe old link and PIN will stop working immediately:', 'Patient lost the PIN');
+  if (reason === null) return;
+  if (String(reason).trim().length < 10) { window.lcToast('Give a reason of at least 10 characters, e.g. "Patient lost the PIN".', 'warning'); return; }
+  try {
+    const rec = await window.lcApiReissueDelivery(id, String(reason).trim());
+    currentDelivery = rec; currentDeliveryChannel = rec.channel;
+    closeManageDeliveries();
+    document.getElementById('deliveryStep1').style.display = 'none';
+    document.getElementById('deliveryStep2').style.display = 'block';
+    document.getElementById('btnCreateDelivery').style.display = 'none';
+    document.getElementById('btnSendDelivery').style.display = rec.channel === 'print' ? 'none' : 'inline-flex';
+    document.getElementById('btnPrintQrReport').style.display = rec.channel === 'print' ? 'inline-flex' : 'none';
+    document.getElementById('deliveryPinDisplay').textContent = rec.pin;
+    document.getElementById('deliveryLinkText').textContent = window.lcDeliveryViewerURL(rec.id);
+    document.getElementById('deliverySendStatus').innerHTML = '<div style="background:#E5F1EA;border:1px solid #9bc4a8;border-radius:6px;padding:12px 14px;font-size:12px;color:#1a4a2a;">✅ New PIN/link issued — the old one is revoked. Copy the PIN now (shown once), send the link, then send the PIN separately.</div>';
+    document.getElementById('deliveryModal').classList.add('active');
+    window.lcToast('Reissued · new PIN displayed once', 'success');
+  } catch (error) { window.lcToast('Could not reissue: ' + error.message, 'error'); }
 }
 function previewDelivery(id) { window.open(window.lcDeliveryViewerURL(id), '_blank'); }
 async function revokeDelivery(id) {

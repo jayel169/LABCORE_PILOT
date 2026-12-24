@@ -628,14 +628,14 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(reloaded.payments[0].paymentId, 'payment-existing');
   });
 
-  await t.test('price writes are admin-only (v8 price-tampering fix)', async () => {
+  await t.test('price writes are department-scoped (v8.2 policy)', async () => {
     const key = nextId('Price');
     const path = '/api/prices/labTests/' + encodeURIComponent(key);
     const scientistAttempt = await request('PUT', path, {
       role: 'scientist',
       body: { name: key, code: key, price: 12.5 }
     });
-    assert.equal(scientistAttempt.status, 403);
+    assert.equal(scientistAttempt.status, 200, 'scientist edits Laboratory prices');
     const saved = await request('PUT', path, {
       role: 'admin',
       body: { name: key, code: key, price: 12.5 }
@@ -651,11 +651,12 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     const forbiddenDelete = await request('DELETE', path, { role: 'pharmacist' });
     assert.equal(forbiddenDelete.status, 403);
 
-    const forbiddenSync = await request('POST', '/api/prices/sync', {
+    const viewOnlySync = await request('POST', '/api/prices/sync', {
       role: 'pharmacist',
-      body: { labTests: { [key]: { name: key, price: 12.5 } } }
+      body: { labTests: { [key + '-sync']: { name: key, price: 12.5 } } }
     });
-    assert.equal(forbiddenSync.status, 403);
+    assert.equal(viewOnlySync.status, 200, 'sync loads for view-only roles');
+    assert.equal(viewOnlySync.body.inserted, 0, 'out-of-scope sync entries are skipped, never written');
     await request('DELETE', path, { role: 'admin' });
   });
 

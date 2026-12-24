@@ -1444,12 +1444,24 @@ router.get('/procedures', async (req, res) => {
 });
 
 // POST /api/imaging/procedures — upsert
-router.post('/procedures', requireRole('radiographer', 'sonographer', 'admin'), async (req, res) => {
+router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonographer', 'admin'), async (req, res) => {
   const p = req.body || {};
   const name = String(p.name || '').trim();
   const modality = String(p.modality || '').trim().toUpperCase();
   if (!name || !modality) {
     return res.status(400).json({ error: 'missing_fields', message: 'name and modality are required' });
+  }
+  // v8.2 department scope: sonographer = ultrasound (US) only;
+  // radiographer/radiologist = radiography (non-US) only; admin = all.
+  const isUs = modality === 'US';
+  if ((req.user.role === 'sonographer' && !isUs) ||
+      ((req.user.role === 'radiographer' || req.user.role === 'radiologist') && isUs)) {
+    return res.status(403).json({
+      error: 'procedure_not_allowed',
+      message: req.user.role === 'sonographer'
+        ? 'You can only add Sonography (ultrasound) procedures. Ask an administrator or Radiography to add this one.'
+        : 'You can only add Radiography procedures. Ask an administrator or Sonography to add ultrasound procedures.'
+    });
   }
   const now = new Date().toISOString();
   const existing = await db.prepare(

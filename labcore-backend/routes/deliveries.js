@@ -142,6 +142,9 @@ router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','
     .all(req.params.patientId);
   res.json(rows.map(r => ({
     id: r.id,
+    patientId: r.patient_id,
+    visitId: r.visit_id,
+    ttlHours: r.ttl_hours,
     reportRef: r.report_ref,
     channel: r.channel,
     recipient: r.recipient,
@@ -157,7 +160,63 @@ router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','
   })));
 });
 
-router.post('/:id/revoke', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+// Reissue: lost PIN / expired link. Revokes the old link, creates a fresh
+// link + PIN for the SAME recipient/channel (shown once), audit-logged.
+// The PIN itself is never stored in plaintext and never retrievable later.
+router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+  const reason = String((req.body || {}).reason || '').trim();
+  if (reason.length < 10) {
+    return res.status(400).json({
+      error: 'reissue_reason_required',
+      message: 'Give a reason for reissuing (at least 10 characters), e.g. "Patient lost the PIN".'
+    });
+  }
+  const old = await db.prepare('SELECT * FROM deliveries WHERE id = ?').get(req.params.id);
+  if (!old) return res.status(404).json({ error: 'not_found', message: 'That delivery link was not found.' });
+  const validatedCount = Number((await db.prepare(
+    "SELECT COUNT(*) AS count FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
+    "AND (result_status='Validated' OR status='Validated')"
+  ).get(old.patient_id, old.visit_id)).count);
+  if (!validatedCount) {
+    return res.status(400).json({ error: 'report_must_have_validated_results', message: 'This visit no longer has validated results to send.' });
+  }
+  const snapshotOrders = await db.prepare(
+    "SELECT id FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
+    "AND (result_status='Validated' OR status='Validated')"
+  ).all(old.patient_id, old.visit_id);
+  await db.prepare('UPDATE deliveries SET revoked=1 WHERE id = ?').run(old.id);
+  const now = new Date();
+  const ttl = Number(old.ttl_hours) || 24;
+  const expires = new Date(now.getTime() + ttl * 3600 * 1000);
+  const id = 'DLV-' + crypto.randomBytes(16).toString('hex').toUpperCase();
+  const pin = makePin();
+  await db.prepare(`
+    INSERT INTO deliveries (id, report_ref, patient_id, visit_id, channel, recipient, recipient_name,
+                            ttl_hours, pin, download_limit, downloads, opened, revoked,
+                            created_at, expires_at, created_by, open_log_json, meta_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)
+  `).run(
+    id, old.report_ref, old.patient_id, old.visit_id, old.channel, old.recipient, old.recipient_name,
+    ttl, hashPin(pin), old.download_limit,
+    now.toISOString(), expires.toISOString(), req.user.name,
+    JSON.stringify([]),
+    JSON.stringify({ note: 'Reissued: ' + reason.slice(0, 300), reissuedFrom: old.id, orderIds: snapshotOrders.map(o => o.id) })
+  );
+  await writeAudit(req, 'report.link_reissued', {
+    entity: 'delivery', entityId: id, patientId: old.patient_id, visitId: old.visit_id,
+    note: 'Reissued ' + old.channel + ' link (old link revoked). Reason: ' + reason.slice(0, 300)
+  });
+  res.json({
+    id, pin, reissuedFrom: old.id,
+    createdAt: now.toISOString(), createdBy: req.user.name,
+    expiresAt: expires.toISOString(), viewerUrl: `/report-viewer.html?t=${id}`,
+    channel: old.channel, recipient: old.recipient, recipientName: old.recipient_name,
+    reportRef: old.report_ref, patientId: old.patient_id, visitId: old.visit_id,
+    downloadLimit: old.download_limit
+  });
+});
+
+router.post('/:id/revoke' , requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
   await db.prepare('UPDATE deliveries SET revoked=1 WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'report.link_revoked', { entity: 'delivery', entityId: req.params.id, note: req.body.reason || 'Revoked' });
   res.json({ ok: true });

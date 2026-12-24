@@ -152,9 +152,9 @@
         '<div><label>' + name + ' ' + (channel === 'email' ? 'address' : channel === 'whatsapp' ? 'number' : 'label') + '</label><input id="rcTo" type="text" value="' + esc(pre) + '" placeholder="' + esc(ph) + '"></div>' +
         '<div><label>Link stays valid for</label><select id="rcTtl"><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
         '<div><label>Note (optional)</label><input id="rcNote" type="text" placeholder="Internal note"></div>' +
-        '<div><button class="rc-b g" id="rcGo">Create secure link and open ' + name + '</button></div>' +
+        '<div><button class="rc-b g" id="rcGo">Create secure link</button></div>' +
       '</div>' +
-      '<div style="font-size:12px;color:#3C5E4A;margin-top:8px">This creates a PIN-protected link for ' + (selectedOrders().length || 'the selected') + ' test(s). The message has no results in it. You press Send yourself.</div>';
+      '<div style="font-size:12px;color:#3C5E4A;margin-top:8px">This creates a PIN-protected link for ' + (selectedOrders().length || 'the selected') + ' test(s). The PIN is shown here once — copy it before opening ' + name + '. The message contains the link only: no results, no PIN. You press Send yourself.</div>';
     box.classList.add('show');
     $('rcGo').addEventListener('click', createAndSend);
     $('rcTo').focus();
@@ -172,18 +172,36 @@
         patientId: st.patientId, visitId: st.visitId, channel: st.channel, recipient: to,
         recipientName: st.patientName || '', ttlHours: Number($('rcTtl').value) || 24, note: ($('rcNote').value || '').trim()
       });
-      var opened = false;
-      if (st.channel === 'whatsapp') opened = window.lcSendWhatsAppDelivery(d);
-      else if (st.channel === 'email') opened = window.lcSendEmailDelivery(d);
-      else opened = window.lcSendTelegramDelivery(d);
-      audit('report.sent', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Secure link sent via ' + st.channel });
+      // PIN first, channel second: staff copy the PIN before any tab opens,
+      // and a blocked pop-up can never lose it.
+      var channelName = { whatsapp: 'WhatsApp', email: 'Gmail', telegram: 'Telegram' }[st.channel] || st.channel;
       $('rcSend').innerHTML =
-        '<div class="rc-pin"><div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4A6B58">PIN for the patient</div><b>' + esc(d.pin) + '</b></div>' +
-        '<span>' + (opened ? 'The message is open in a new tab. Press Send there.' : 'Your browser blocked the new tab. Allow pop-ups and try again.') +
-        ' Give the patient this PIN separately, for example by phone. Do not put it in the same message as the link.</span>' +
-        '<button class="rc-b" id="rcCopy">Copy link</button></div>';
-      var cp = $('rcCopy'); if (cp) cp.addEventListener('click', function () {
-        try { navigator.clipboard.writeText(window.lcDeliveryViewerURL(d.id)); toast('Link copied', 'success'); } catch (e) { toast('Could not copy', 'warning'); }
+        '<div class="rc-pin"><div><div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4A6B58">PIN for the patient — shown once, copy it now</div><b>' + esc(d.pin) + '</b></div>' +
+        '<span>1) Copy the PIN. 2) Open ' + channelName + ' and press Send (link only — no results, no PIN in that message). 3) Give the patient the PIN separately, e.g. by phone/SMS. If the PIN is lost, reissue from Delivery History — the old link stops working.</span>' +
+        '<button class="rc-b" id="rcCopyPin">Copy PIN</button>' +
+        '<button class="rc-b" id="rcCopy">Copy link</button>' +
+        '<button class="rc-b" id="rcCopyMsg">Copy WhatsApp message</button>' +
+        '<button class="rc-b g" id="rcOpen">Open ' + channelName + '</button></div>' +
+        '<div id="rcSendNote" style="font-size:12px;color:#3C5E4A;margin-top:8px"></div>';
+      function copyText(text, label) {
+        function done() { toast(label + ' copied', 'success'); }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { toast('Could not copy — select and copy manually', 'warning'); });
+        else toast('Copy not available — select and copy manually', 'warning');
+      }
+      $('rcCopyPin').addEventListener('click', function () { copyText(d.pin, 'PIN'); });
+      $('rcCopy').addEventListener('click', function () { copyText(window.lcDeliveryViewerURL(d.id), 'Link'); });
+      $('rcCopyMsg').addEventListener('click', function () { copyText(window.lcDeliveryMessageText(d), 'WhatsApp message (link only)'); });
+      $('rcOpen').addEventListener('click', function () {
+        var opened = false;
+        try {
+          if (st.channel === 'whatsapp') opened = window.lcSendWhatsAppDelivery(d);
+          else if (st.channel === 'email') opened = window.lcSendEmailDelivery(d);
+          else opened = window.lcSendTelegramDelivery(d);
+        } catch (e) { opened = false; }
+        audit('report.sent', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Secure link composer opened via ' + st.channel });
+        $('rcSendNote').textContent = opened
+          ? channelName + ' is open in a new tab. Press Send there, then give the patient the PIN separately.'
+          : 'Your browser blocked the new tab. The PIN above is still valid — use Copy WhatsApp message and paste it yourself, or allow pop-ups and click Open again.';
       });
       if (typeof st.onChange === 'function') st.onChange();
     } catch (e) { toast('Could not create the link: ' + e.message, 'error'); go.disabled = false; }

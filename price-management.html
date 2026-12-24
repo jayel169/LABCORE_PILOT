@@ -288,6 +288,7 @@
             </div>
         </div>
 
+        <div class="sync-banner" id="pricePolicyBanner"><div><strong>👀 Price policy:</strong> <span id="pricePolicyText">All staff can view prices.</span></div></div>
         <div class="sync-banner">
             <div>
                 <strong>🔄 Auto-sync from Test Configuration:</strong>
@@ -357,6 +358,12 @@
                 </table>
             </div>
         </div>
+    <div class="card" style="margin-top:16px;">
+            <div class="card-header"><div><h2>🕘 Price History</h2><span class="count">Every price change, who made it, old → new</span></div>
+            <div class="toolbar"><button class="btn btn-sm" onclick="loadPriceHistory()">↻ Refresh history</button></div></div>
+            <div class="table-wrapper"><table><thead><tr><th>When</th><th>Item</th><th>Department</th><th>Old (GHS)</th><th>New (GHS)</th><th>Changed by</th></tr></thead>
+            <tbody id="priceHistoryBody"><tr><td colspan="6"><div class="empty-state"><h3>Loading history…</h3></div></td></tr></tbody></table></div>
+        </div>
     </div>
 
     <div class="modal-overlay" id="priceModal">
@@ -425,12 +432,8 @@
             const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
             if (!user) return;
 
-            // Belt-and-braces: require canConfig OR canBill
-            const allowed = window.lcCan('canConfig') || window.lcCan('canBill');
-            if (!allowed) {
-                if (window.lcToast) window.lcToast('Your role cannot edit prices', 'warning');
-                window.location.href = 'dashboard.html';
-            }
+            // v8.2: ALL staff may view prices. Editing is scoped by
+            // department (server-enforced); read-only rows are locked below.
         })();
 
         // =========================================================
@@ -450,6 +453,34 @@
             'imaging': 'imaging',
             'pharmacy': 'pharmacy'
         };
+
+        // v8.2 price policy mirror (server is the authority):
+        // view = all staff; edit = admin all, department own only.
+        const PRICE_DEPT_BY_ROLE = { scientist: 'Laboratory', radiographer: 'Radiography', radiologist: 'Radiography', sonographer: 'Sonography' };
+        function priceRole() { const u = window.lcGetUser && window.lcGetUser(); return u ? (u.role || u.id) : ''; }
+        function itemDepartment(item) {
+            if (item.category === 'lab') return 'Laboratory';
+            if (item.category === 'pharmacy') return 'Pharmacy';
+            if (item.category === 'imaging') {
+                const sub = String(item.subCategory || '').toUpperCase();
+                const code = String(item.code || '').toUpperCase();
+                if (sub === 'US' || sub === 'ULTRASOUND' || code.startsWith('US-') ||
+                    /ultrasound|sonograph|echocardiogram|doppler/i.test(item.name || '')) return 'Sonography';
+                return 'Radiography';
+            }
+            return 'Administration';
+        }
+        function canEditItem(item) {
+            const role = priceRole();
+            if (role === 'admin') return true;
+            return PRICE_DEPT_BY_ROLE[role] === itemDepartment(item);
+        }
+        function canEditAnyPrice() { return priceRole() === 'admin' || !!PRICE_DEPT_BY_ROLE[priceRole()]; }
+        function lockNote(item) {
+            return 'Read-only: ' + itemDepartment(item) + ' prices are changed by ' +
+                (itemDepartment(item) === 'Administration' || itemDepartment(item) === 'Pharmacy'
+                    ? 'an administrator.' : 'the ' + itemDepartment(item) + ' department or an administrator.');
+        }
 
         // An analyte is a component test inside a panel. It is normally
         // priced through its panel, so an unpriced analyte is NOT a
@@ -497,6 +528,7 @@
         // =========================================================
         function ensureDefaultEntries() {
             if (!window.lcAddPriceEntry || !window.lcGetPrice) return;
+            if (!canEditAnyPrice()) return; // view-only roles never write
 
             // Names/codes match the server-seeded imaging catalogue exactly,
             // so these placeholders merge with seeded prices instead of
@@ -532,6 +564,8 @@
             };
 
             Object.keys(defaultImaging).forEach(function(name) {
+                const probe = { category: 'imaging', name: name, subCategory: defaultImaging[name].category, code: defaultImaging[name].code };
+                if (!canEditItem(probe)) return;
                 if (!window.lcGetPrice('imaging', name)) {
                     window.lcAddPriceEntry('imaging', name, {
                         price: 0,
@@ -727,13 +761,14 @@
                 return a.name.localeCompare(b.name);
             });
             // v2.0 — pull live imaging procedures from the shared catalogue
-if (window.lcApiGetImagingProcedures) {
+if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','sonographer','doctor','receptionist'].includes(priceRole())) {
   window.lcApiGetImagingProcedures({}).then(function (procedures) {
     var addedCount = 0;
     procedures.forEach(function (proc) {
       // Skip if already priced
       var existing = window.lcGetPrice && window.lcGetPrice('imaging', proc.name);
       if (existing) return;
+      if (!canEditItem({ category: 'imaging', name: proc.name, subCategory: proc.modality || '', code: proc.code || '' })) return;
       // Add as £0 with needsPricing = true so it appears in "Missing prices"
       if (window.lcAddPriceEntry) {
         window.lcAddPriceEntry('imaging', proc.name, {
@@ -764,7 +799,11 @@ if (window.lcApiGetImagingProcedures) {
         // =========================================================
         // SYNC FROM TEST CONFIGURATION
         // =========================================================
-        function syncFromTestConfig() {
+        function syncFromTestConfig(silent) {
+            if (!(priceRole() === 'admin' || priceRole() === 'scientist')) {
+                if (!silent) window.lcToast('Only Laboratory staff or an administrator can sync lab panels into prices. You can view all prices here.', 'warning');
+                return;
+            }
             if (typeof window.lcAddPriceEntry !== 'function') {
                 console.warn('syncFromTestConfig: pricing module not loaded');
                 return;
@@ -934,14 +973,16 @@ if (window.lcApiGetImagingProcedures) {
                     '<td><input type="number" step="0.01" min="0" class="price-input ' + missingClass + '" ' +
                     'value="' + (hasPrice ? Number(item.price).toFixed(2) : '') + '" ' +
                     'data-category="' + item.category + '" data-key="' + esc(item.key) + '" ' +
+                    (canEditItem(item) ? '' : 'disabled title="' + esc(lockNote(item)) + '" style="background:#F1F0FA;color:#6B6890;cursor:not-allowed;" ') +
                     'placeholder="' + (isAnalyte(item) ? 'Optional' : 'Set price') + '" onchange="onPriceChange(this)" onfocus="this.select()"></td>' +
                     '<td><span style="font-size:10px;color:' + (hasPrice ? 'var(--lc-green)' : isAnalyte(item) ? 'var(--lc-muted)' : 'var(--lc-warning)') + ';">' +
                     (hasPrice ? '✅ Active' : isAnalyte(item) ? 'Via panel (optional)' : '⚠️ No price') + '</span></td>' +
-                    '<td>' +
-                    '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">✏️</button> ' +
-                    (!item.fromConfig
-                        ? '<button class="btn btn-sm btn-danger" onclick="deleteItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">🗑️</button>'
-                        : '<span style="font-size:9px;color:var(--lc-muted);">🔒</span>') +
+                    '<td>' + (canEditItem(item)
+                        ? '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">✏️</button> ' +
+                          (!item.fromConfig
+                            ? '<button class="btn btn-sm btn-danger" onclick="deleteItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">🗑️</button>'
+                            : '<span style="font-size:9px;color:var(--lc-muted);">🔒</span>')
+                        : '<span title="' + esc(lockNote(item)) + '" style="font-size:11px;color:var(--lc-muted);">🔒 View only</span>') +
                     '</td></tr>'
                 );
                       }).join('');
@@ -978,33 +1019,31 @@ if (window.lcApiGetImagingProcedures) {
                         (item.subCategory || '').toLowerCase().includes(currentSearch);
                 });
             }
-            return filtered;
+            return filtered.filter(canEditItem);
         }
 
-        function writeBulkPrice(item, newPrice) {
-            if (newPrice < 0 || isNaN(newPrice)) return false;
+        async function writeBulkPrice(item, newPrice) {
+            if (newPrice < 0 || isNaN(newPrice) || !canEditItem(item)) return false;
             const storageCategory = CATEGORY_MAP[item.category];
-            if (!storageCategory) return false;
-            let ok = false;
-            if (window.lcUpdatePrice) {
-                ok = window.lcUpdatePrice(storageCategory, item.key, newPrice);
-            }
-            if (!ok && window.lcAddPriceEntry) {
-                window.lcAddPriceEntry(storageCategory, item.key, {
+            if (!storageCategory || !window.lcSavePriceEntry) return false;
+            try {
+                await window.lcSavePriceEntry(storageCategory, item.key, {
                     price: newPrice,
                     code: item.code || item.key.toUpperCase().replace(/\s+/g, '-'),
                     category: item.subCategory || 'General',
                     name: item.name
                 });
-                ok = true;
+                return true;
+            } catch (e) {
+                window.lcToast('Could not update ' + item.name + ': ' + e.message, 'error');
+                return false;
             }
-            return ok;
         }
 
         function confirmBulk(message) {
             const targets = bulkTargets();
             if (!targets.length) {
-                window.lcToast('No items in the current view to update.', 'warning');
+                window.lcToast('No items you can edit in the current view. Prices outside your department are view-only.', 'warning');
                 return null;
             }
             if (!confirm(message + '\n\n' + targets.length + ' item(s) will be affected. Continue?')) {
@@ -1025,51 +1064,51 @@ if (window.lcApiGetImagingProcedures) {
             window.lcToast(changedCount + ' of ' + targets.length + ' prices updated', 'success');
         }
 
-        function applyBulkIncrease() {
+        async function applyBulkIncrease() {
             const pct = parseFloat(document.getElementById('bulkPercent').value);
             if (isNaN(pct) || pct <= 0) { window.lcToast('Enter a positive percent', 'error'); return; }
             const targets = confirmBulk('Increase prices by ' + pct + '%?');
             if (!targets) return;
             let n = 0;
-            targets.forEach(function(item) {
+            for (const item of targets) {
                 const current = Number(item.price) || 0;
                 if (current <= 0) return;      // don't inflate zero-price items
                 const next = Math.round(current * (1 + pct / 100) * 100) / 100;
-                if (writeBulkPrice(item, next)) n++;
-            });
+                if (await writeBulkPrice(item, next)) n++;
+            }
             finishBulk(targets, n, 'Increase by ' + pct + '%');
         }
 
-        function applyBulkDecrease() {
+        async function applyBulkDecrease() {
             const pct = parseFloat(document.getElementById('bulkPercent').value);
             if (isNaN(pct) || pct <= 0) { window.lcToast('Enter a positive percent', 'error'); return; }
             if (pct >= 100) { window.lcToast('Decrease must be less than 100%', 'error'); return; }
             const targets = confirmBulk('Decrease prices by ' + pct + '%?');
             if (!targets) return;
             let n = 0;
-            targets.forEach(function(item) {
+            for (const item of targets) {
                 const current = Number(item.price) || 0;
                 if (current <= 0) return;
                 const next = Math.round(current * (1 - pct / 100) * 100) / 100;
-                if (writeBulkPrice(item, next)) n++;
-            });
+                if (await writeBulkPrice(item, next)) n++;
+            }
             finishBulk(targets, n, 'Decrease by ' + pct + '%');
         }
 
-        function applyBulkRound() {
+        async function applyBulkRound() {
             const targets = confirmBulk('Round all prices to the nearest whole unit?');
             if (!targets) return;
             let n = 0;
-            targets.forEach(function(item) {
+            for (const item of targets) {
                 const current = Number(item.price) || 0;
                 if (current <= 0) return;
                 const next = Math.round(current);
-                if (writeBulkPrice(item, next)) n++;
-            });
+                if (await writeBulkPrice(item, next)) n++;
+            }
             finishBulk(targets, n, 'Round to nearest whole');
         }
 
-        function applyBulkSet() {
+        async function applyBulkSet() {
             const input = prompt('Set all prices in the current view to (GHS):');
             if (input === null) return;
             const value = parseFloat(input);
@@ -1077,9 +1116,9 @@ if (window.lcApiGetImagingProcedures) {
             const targets = confirmBulk('Set all prices to GHS ' + value.toFixed(2) + '?');
             if (!targets) return;
             let n = 0;
-            targets.forEach(function(item) {
-                if (writeBulkPrice(item, value)) n++;
-            });
+            for (const item of targets) {
+                if (await writeBulkPrice(item, value)) n++;
+            }
             finishBulk(targets, n, 'Set to ' + value.toFixed(2));
         }
 
@@ -1099,81 +1138,30 @@ if (window.lcApiGetImagingProcedures) {
             const category = input.dataset.category;
             const key = input.dataset.key;
             const price = parseFloat(input.value);
-
             if (isNaN(price) || price < 0) {
-                input.classList.add('changed');
                 window.lcToast('Please enter a valid price', 'error');
                 return;
             }
-
+            const item = allItems.find(function(i) { return i.category === category && i.key === key; });
+            if (item && !canEditItem(item)) { window.lcToast(lockNote(item), 'warning'); buildAllItems(); return; }
             input.classList.add('changed');
-
             clearTimeout(priceChangeTimeout);
-            priceChangeTimeout = setTimeout(function() {
+            priceChangeTimeout = setTimeout(async function() {
                 const storageCategory = CATEGORY_MAP[category];
-                if (!storageCategory) {
-                    window.lcToast('Unknown category', 'error');
-                    input.classList.remove('changed');
-                    return;
-                }
-
-                // Capture previous price for audit "before" field
-                let beforePrice = null;
                 try {
-                    const existing = window.lcGetPrice ? window.lcGetPrice(storageCategory, key) : null;
-                    if (existing && typeof existing.price === 'number') beforePrice = existing.price;
-                } catch (e) {}
-
-                let success = false;
-                if (window.lcUpdatePrice) {
-                    success = window.lcUpdatePrice(storageCategory, key, price);
-                }
-
-                if (!success && window.lcAddPriceEntry) {
-                    const existing = allItems.find(function(i) {
-                        return i.category === category && i.key === key;
-                    });
-                    window.lcAddPriceEntry(storageCategory, key, {
+                    await window.lcSavePriceEntry(storageCategory, key, {
                         price: price,
-                        code: (existing && existing.code) || key.toUpperCase().replace(/\s+/g, '-'),
-                        category: (existing && existing.subCategory) || 'General',
-                        name: (existing && existing.name) || key
+                        code: (item && item.code) || key.toUpperCase().replace(/\s+/g, '-'),
+                        category: (item && item.subCategory) || 'General',
+                        name: (item && item.name) || key
                     });
-                    success = true;
-                }
-
-                if (success) {
-                    input.classList.remove('changed');
-                    input.classList.add('saved');
-                    setTimeout(function() { input.classList.remove('saved'); }, 1500);
-
-                    if (window.lcReloadPrices) window.lcReloadPrices();
-
-                    if (window.auditLog) {
-                        auditLog('price.changed', {
-                            entity: 'price',
-                            entityId: storageCategory + ':' + key,
-                            before: beforePrice != null ? { price: beforePrice } : null,
-                            after: { price: price },
-                            note: key + ' → GHS ' + price.toFixed(2)
-                        });
-                    }
-
+                    input.classList.remove('changed'); input.classList.add('saved');
                     window.lcToast('Price saved: ' + key + ' → GHS ' + price.toFixed(2), 'success');
-
-                    const row = input.closest('tr');
-                    if (row) {
-                        const statusCell = row.querySelector('td:nth-child(7) span');
-                        if (statusCell) {
-                            statusCell.textContent = price > 0 ? '✅ Active' : '⚠️ No price';
-                            statusCell.style.color = price > 0 ? 'var(--lc-green)' : 'var(--lc-warning)';
-                        }
-                    }
-
-                    buildAllItems();
-                } else {
-                    window.lcToast('Failed to save price. Check that labcore-pricing.js is loaded.', 'error');
+                    buildAllItems(); loadPriceHistory();
+                } catch (e) {
                     input.classList.remove('changed');
+                    window.lcToast('Could not save price: ' + e.message, 'error');
+                    buildAllItems();
                 }
             }, 400);
         }
@@ -1181,49 +1169,26 @@ if (window.lcApiGetImagingProcedures) {
         // =========================================================
         // SAVE ALL
         // =========================================================
-        function saveAllPrices() {
-            const inputs = document.querySelectorAll('.price-input');
-            let count = 0;
-
-            inputs.forEach(function(input) {
-                const category = input.dataset.category;
-                const key = input.dataset.key;
+        async function saveAllPrices() {
+            const inputs = Array.from(document.querySelectorAll('.price-input:not([disabled])'));
+            let count = 0, failed = 0;
+            for (const input of inputs) {
+                const category = input.dataset.category, key = input.dataset.key;
                 const price = parseFloat(input.value);
-                if (isNaN(price) || price < 0) return;
-
-                const storageCategory = CATEGORY_MAP[category];
-                if (!storageCategory) return;
-
-                let ok = false;
-                if (window.lcUpdatePrice) {
-                    ok = window.lcUpdatePrice(storageCategory, key, price);
-                }
-                if (!ok && window.lcAddPriceEntry) {
-                    const existing = allItems.find(function(i) {
-                        return i.category === category && i.key === key;
+                if (isNaN(price) || price < 0) continue;
+                const item = allItems.find(function(i) { return i.category === category && i.key === key; });
+                if (!item || !canEditItem(item)) continue;
+                if (Number(item.price) === price) continue;
+                try {
+                    await window.lcSavePriceEntry(CATEGORY_MAP[category], key, {
+                        price: price, code: item.code || key.toUpperCase().replace(/\s+/g, '-'),
+                        category: item.subCategory || 'General', name: item.name || key
                     });
-                    window.lcAddPriceEntry(storageCategory, key, {
-                        price: price,
-                        code: (existing && existing.code) || key.toUpperCase().replace(/\s+/g, '-'),
-                        category: (existing && existing.subCategory) || 'General',
-                        name: (existing && existing.name) || key
-                    });
-                    ok = true;
-                }
-                if (ok) count++;
-            });
-
-            if (window.lcReloadPrices) window.lcReloadPrices();
-            buildAllItems();
-
-            if (window.auditLog && count > 0) {
-                auditLog('price.changed', {
-                    entity: 'price-batch',
-                    note: 'Batch save: ' + count + ' price(s)'
-                });
+                    count++;
+                } catch (e) { failed++; window.lcToast('Could not save ' + key + ': ' + e.message, 'error'); }
             }
-
-            window.lcToast('Saved ' + count + ' prices', 'success');
+            buildAllItems(); loadPriceHistory();
+            window.lcToast(count ? ('Saved ' + count + ' price(s)' + (failed ? ', ' + failed + ' failed' : '')) : 'No changed prices to save', count ? 'success' : 'info');
         }
 
         // =========================================================
@@ -1269,6 +1234,7 @@ if (window.lcApiGetImagingProcedures) {
         }
 
         function importPrices() {
+            if (priceRole() !== 'admin') { window.lcToast('Only an administrator can import prices. You can view and export the price list.', 'warning'); return; }
             const input = document.createElement('input');
             input.type = 'file';
             input.accept = '.json';
@@ -1300,6 +1266,7 @@ if (window.lcApiGetImagingProcedures) {
         }
 
         function resetAllPrices() {
+            if (priceRole() !== 'admin') { window.lcToast('Only an administrator can reset prices.', 'warning'); return; }
             if (!confirm('⚠️ Reset all prices to default values? This cannot be undone.')) return;
             if (window.lcResetPrices) {
                 window.lcResetPrices();
@@ -1320,6 +1287,7 @@ if (window.lcApiGetImagingProcedures) {
         // ADD / EDIT MODAL
         // =========================================================
         function openAddModal() {
+            if (!canEditAnyPrice()) { window.lcToast('Your role can view prices but cannot add or change them. Ask an administrator or the department concerned.', 'warning'); return; }
             editingKey = null;
             editingCategory = null;
             document.getElementById('modalTitle').textContent = 'Add New Price';
@@ -1328,7 +1296,13 @@ if (window.lcApiGetImagingProcedures) {
             document.getElementById('modalCode').value = '';
             document.getElementById('modalPrice').value = '';
             document.getElementById('modalSubCategory').value = '';
-            document.getElementById('modalCategory').value = 'consultation';
+            const roleDept = PRICE_DEPT_BY_ROLE[priceRole()];
+            document.getElementById('modalCategory').value =
+                priceRole() === 'admin' ? 'consultation' : roleDept === 'Laboratory' ? 'lab' : 'imaging';
+            Array.from(document.getElementById('modalCategory').options).forEach(function(opt) {
+                const probe = { category: opt.value, name: '', subCategory: opt.value === 'imaging' && roleDept === 'Sonography' ? 'US' : 'XR', code: '' };
+                opt.disabled = !canEditItem(probe);
+            });
             toggleModalFields();
             document.getElementById('priceModal').classList.add('active');
             setTimeout(function() { document.getElementById('modalName').focus(); }, 100);
@@ -1386,6 +1360,8 @@ if (window.lcApiGetImagingProcedures) {
             }
 
             const storageCategory = CATEGORY_MAP[category];
+            const probe = { category: category, name: name, subCategory: subCategory, code: code };
+            if (!canEditItem(probe)) { window.lcToast(lockNote(probe), 'warning'); return; }
             const data = {
                 price: price,
                 code: code,
@@ -1430,19 +1406,10 @@ if (window.lcApiGetImagingProcedures) {
                 if (result && result.cached === false) {
                     window.lcToast('Price saved on the server, but the browser cache could not be updated. Reload this page to refresh.', 'warning');
                 }
-                if (window.auditLog) {
-                    auditLog('price.changed', {
-                        entity: 'price',
-                        entityId: storageCategory + ':' + saveKey,
-                        before: beforePrice != null ? { price: beforePrice } : null,
-                        after: { price: price },
-                        note: (beforePrice != null ? 'Updated ' : 'Added ') + name
-                    });
-                }
                 window.lcToast((beforePrice != null ? 'Updated ' : 'Saved ') + name + ' at GHS ' + price.toFixed(2), 'success');
                 closeModal();
                 if (window.lcReloadPrices) window.lcReloadPrices();
-                buildAllItems();
+                buildAllItems(); loadPriceHistory();
             } catch (error) {
                 console.error('Could not save price item:', error);
                 window.lcToast('Could not save item: ' + (error.message || 'server request failed'), 'error');
@@ -1452,22 +1419,15 @@ if (window.lcApiGetImagingProcedures) {
             }
         }
 
-        function deleteItem(category, key) {
+        async function deleteItem(category, key) {
+            const item = allItems.find(function(i) { return i.category === category && i.key === key; });
+            if (item && !canEditItem(item)) { window.lcToast(lockNote(item), 'warning'); return; }
             if (!confirm('Delete "' + key + '" from pricing? This cannot be undone.')) return;
-            const storageCategory = CATEGORY_MAP[category];
-            if (window.lcRemovePriceEntry) {
-                window.lcRemovePriceEntry(storageCategory, key);
-                if (window.lcReloadPrices) window.lcReloadPrices();
-                buildAllItems();
-                if (window.auditLog) {
-                    auditLog('price.changed', {
-                        entity: 'price',
-                        entityId: storageCategory + ':' + key,
-                        note: 'Deleted ' + key
-                    });
-                }
+            try {
+                await window.lcDeletePriceEntry(CATEGORY_MAP[category], key);
+                buildAllItems(); loadPriceHistory();
                 window.lcToast('Deleted ' + key, 'info');
-            }
+            } catch (e) { window.lcToast('Could not delete: ' + e.message, 'error'); }
         }
 
         function closeModal() {
@@ -1490,6 +1450,46 @@ if (window.lcApiGetImagingProcedures) {
                 'error'
             );
         });
+
+        async function loadPriceHistory() {
+            const body = document.getElementById('priceHistoryBody');
+            if (!body || !window.lcApiPriceHistory) return;
+            try {
+                const rows = await window.lcApiPriceHistory();
+                if (!rows.length) { body.innerHTML = '<tr><td colspan="6"><div class="empty-state"><h3>No price changes recorded yet</h3></div></td></tr>'; return; }
+                body.innerHTML = rows.map(function(r) {
+                    return '<tr><td>' + esc(new Date(r.at).toLocaleString()) + '</td><td><strong>' + esc(r.item) + '</strong>' +
+                        '<div style="font-size:10px;color:var(--lc-muted);">' + esc(r.action) + ' · ' + esc(r.category) + '</div></td>' +
+                        '<td>' + esc(r.department || '—') + '</td>' +
+                        '<td>' + (r.oldValue == null ? '—' : Number(r.oldValue).toFixed(2)) + '</td>' +
+                        '<td>' + (r.newValue == null ? '—' : Number(r.newValue).toFixed(2)) + '</td>' +
+                        '<td>' + esc(r.by) + ' <span style="color:var(--lc-muted);">(' + esc(r.role) + ')</span></td></tr>';
+                }).join('');
+            } catch (e) {
+                body.innerHTML = '<tr><td colspan="6"><div class="empty-state"><h3>Could not load history: ' + esc(e.message) + '</h3></div></td></tr>';
+            }
+        }
+
+        function applyPricePermissions() {
+            const role = priceRole();
+            const dept = PRICE_DEPT_BY_ROLE[role];
+            const text = document.getElementById('pricePolicyText');
+            if (text) text.textContent = role === 'admin'
+                ? 'You are admin: you can view and edit every price. Every change is recorded in Price History below.'
+                : dept
+                  ? 'You can view every price, and edit ' + dept + ' prices only. Other departments are locked (🔒). Every change is recorded below.'
+                  : 'You can view every price to quote patients. Prices are changed by an administrator or the department concerned — locked rows show 🔒.';
+            const hide = function(sel) { document.querySelectorAll(sel).forEach(function(el) { el.style.display = 'none'; }); };
+            if (!canEditAnyPrice()) {
+                hide('[onclick="saveAllPrices()"]'); hide('[onclick="openAddModal()"]');
+                hide('.bulk-toolbar');
+            }
+            if (role !== 'admin') { hide('[onclick="importPrices()"]'); hide('[onclick="resetAllPrices()"]'); }
+            if (!(role === 'admin' || role === 'scientist')) {
+                const b = document.querySelector('[onclick="syncFromTestConfig()"]');
+                if (b) b.style.display = 'none';
+            }
+        }
 
         // =========================================================
         // INIT
@@ -1533,15 +1533,15 @@ if (window.lcApiGetImagingProcedures) {
                 await initializeServerPrices();
                 if (window.lcReloadPrices) window.lcReloadPrices();
                 resolveServerPricesReady({ ok: true });
-                buildAllItems();
+                applyPricePermissions(); buildAllItems(); loadPriceHistory();
                 setTimeout(function() {
-                    syncFromTestConfig();
+                    syncFromTestConfig(true);
                 }, 400);
             } catch (error) {
                 console.error('Could not initialize server pricing:', error);
                 window.lcToast('Could not load server prices: ' + error.message, 'error');
                 resolveServerPricesReady({ ok: false, error: error });
-                buildAllItems();
+                applyPricePermissions(); buildAllItems(); loadPriceHistory();
             }
         }, 120);
 
