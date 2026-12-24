@@ -196,6 +196,24 @@
     collapseBtn.addEventListener('click', function () { applyCollapsed(true, true); });
     brand.appendChild(collapseBtn);
 
+    /* Close button (mobile slide-over) */
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lc-nav-close-btn';
+    closeBtn.setAttribute('aria-label', 'Close navigation');
+    closeBtn.innerHTML = '&times;';
+    closeBtn.addEventListener('click', function () {
+      var sidebar = document.querySelector('.sidebar');
+      var overlay = document.querySelector('.lc-sidebar-overlay');
+      var toggle = document.querySelector('.lc-mobile-toggle');
+      if (sidebar) sidebar.classList.remove('open');
+      if (overlay) overlay.classList.remove('active');
+      if (toggle) { toggle.classList.remove('active'); toggle.setAttribute('aria-expanded', 'false'); }
+      document.body.classList.remove('lc-nav-open');
+      document.body.style.overflow = '';
+    });
+    brand.appendChild(closeBtn);
+
     if (!document.getElementById('lcNavReopen')) {
       var reopen = document.createElement('button');
       reopen.type = 'button';
@@ -351,6 +369,7 @@
       overlay.classList.toggle('active', open);
       toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      document.body.classList.toggle('lc-nav-open', open);
       document.body.style.overflow = open ? 'hidden' : '';
     }
 

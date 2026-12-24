@@ -95,11 +95,12 @@ img, svg, canvas, video { max-width: 100%; height: auto; }
     -webkit-overflow-scrolling: touch;
   }
   table {
-    min-width: 600px; /* allow scroll instead of clipping */
+    min-width: 0; /* v8.4: fit the card; wide content wraps or scrolls inside */
   }
   th, td {
-    white-space: nowrap;
-    min-width: 80px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   /* Cards stack */
   .row, .bar, .seg {

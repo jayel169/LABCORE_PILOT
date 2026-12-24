@@ -426,3 +426,241 @@ table thead th {
 .lc-link, .sidebar a, .nav-link {
   letter-spacing: 0;
 }
+
+/* ============================================================
+   v8.4 — Responsive / scroll layout fix layer (loaded last)
+   Jacob live bug: dragging right/down to see info, Logout
+   unreachable. Root causes fixed here globally:
+   - sidebar sized with 100vh (taller than the visible phone
+     viewport under browser chrome) + overflow:hidden pushed
+     the Logout footer off-screen;
+   - fixed connectivity pill / dark-mode button (z-index ~9999)
+     sat on top of the sidebar footer and page content;
+   - wide tables / flex & grid children with min-width:auto
+     stretched the whole page sideways instead of scrolling
+     inside their own card.
+   ============================================================ */
+
+/* Page itself never scrolls sideways; inner regions do. */
+html, body { max-width: 100%; overflow-x: clip; }
+body { min-height: 100dvh; }
+img, svg, canvas, video, iframe { max-width: 100%; }
+
+/* --- Sidebar: exactly the visible viewport, footer always reachable --- */
+.sidebar {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(280px, 86vw);
+}
+.lc-shared-nav { height: 100%; min-height: 0; }
+.lc-nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.lc-brand, .lc-user, .lc-nav-tools { flex-shrink: 0; }
+.lc-nav-tools {
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--lc-sidebar-bg, #072925);
+}
+.lc-logout-btn { min-height: 40px; padding: 8px 14px; }
+
+/* Mobile close button inside the sidebar brand row */
+.lc-nav-close-btn {
+  display: none;
+  margin-left: auto;
+  width: 36px; height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(255,255,255,.08);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+@media (max-width: 960px) {
+  .lc-nav-close-btn { display: grid; }
+  .lc-collapse-btn { display: none !important; }
+  .sidebar { z-index: 1000; box-shadow: 0 0 40px rgba(0,0,0,.35); }
+  .lc-sidebar-overlay { z-index: 999; }
+  .lc-mobile-toggle {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    z-index: 998;
+    width: 44px; height: 44px;
+  }
+  /* When the menu is open, floating widgets must not cover Logout */
+  body.lc-nav-open #lcConnectivityPill,
+  body.lc-nav-open #lcDarkToggle,
+  body.lc-nav-open .lc-notif-bell,
+  body.lc-nav-open .lc-mobile-toggle { display: none !important; }
+}
+
+/* Floating widgets sit below the sidebar and never block taps/scroll */
+#lcConnectivityPill {
+  z-index: 90 !important;
+  pointer-events: none;
+  max-width: calc(100vw - 84px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+#lcDarkToggle {
+  z-index: 90 !important;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  right: calc(16px + env(safe-area-inset-right, 0px)) !important;
+}
+.lc-notif-bell { z-index: 95 !important; }
+
+/* --- Main column can always shrink to the viewport --- */
+.main, main.content, .content, .lc-content, .app, .page {
+  min-width: 0;
+  max-width: 100%;
+}
+.main :where(div, section, article, form, fieldset, ul, ol, li),
+main.content :where(div, section, article, form, fieldset, ul, ol, li) {
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .main, main.content, .content, .lc-content {
+    margin-left: 0 !important;
+    width: auto !important;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* --- Tables scroll inside their card, never stretch the page --- */
+.table-wrap, .table-responsive, .data-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 960px) {
+  table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0 !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  table thead, table tbody, table tr { min-width: 0; }
+  th, td {
+    min-width: 0 !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .badge, .lc-badge { white-space: normal; }
+}
+
+/* --- Flex rows wrap; children may shrink --- */
+@media (max-width: 960px) {
+  .toolbar, .toolbar-right, .header-actions, .actions, .acts,
+  .filters, .filter-row, .form-row, .search-bar, .topbar,
+  .page-head, .page-header, .card-head, .lc-card-head, .row, .bar {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .toolbar > *, .header-actions > *, .actions > *, .filters > *,
+  .filter-row > *, .form-row > *, .search-bar > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  input, select, textarea { max-width: 100%; }
+  .search, input[type="search"] { min-width: 0 !important; }
+}
+
+/* --- Grids collapse instead of forcing fixed tracks --- */
+@media (max-width: 760px) {
+  .grid, .form-grid, .info-grid, .service-grid, .stats, .cards,
+  .dashboard-grid, .kpi-row, .tiles, .filter-grid, .details-grid,
+  .fields-grid, .grid-2, .grid-3, .grid-4, .layout, .workspace,
+  .workbench, .queue-layout, .content-grid, .patient-layout,
+  .grid2, .lj-layout, .billing-panels {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .dashboard-grid, .stats, .cards, .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 420px) {
+  .stats, .cards, .kpi-row, .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+/* Tabs / worklist tab bars scroll within themselves */
+.tabs, .lc-tabs, .tab-bar, .worklist-tabs, .wtabs {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar, .lc-tabs::-webkit-scrollbar,
+.worklist-tabs::-webkit-scrollbar, .wtabs::-webkit-scrollbar { display: none; }
+
+/* --- Modals fit the visible viewport and scroll inside --- */
+.modal-overlay, .lc-modal-bg {
+  padding: 10px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.modal, .lc-modal {
+  width: min(720px, calc(100vw - 20px)) !important;
+  max-width: calc(100vw - 20px) !important;
+  max-height: calc(100dvh - 20px) !important;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: auto;
+}
+.modal-body, .lc-modal-body { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* Long IDs / emails / references wrap instead of widening cards */
+.card, .panel, .lc-card, td, th, code, .mono {
+  overflow-wrap: anywhere;
+}
+
+/* v8.4 follow-up: toasts/panels never cover the sidebar Logout */
+.lc-toast-container, .toast-container, #toastContainer {
+  z-index: 90 !important;
+  right: 12px !important;
+  left: 12px !important;
+  max-width: calc(100vw - 24px) !important;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+  pointer-events: none;
+}
+@media (min-width: 961px) {
+  .lc-toast-container, .toast-container, #toastContainer {
+    left: auto !important;
+    max-width: 400px !important;
+    bottom: 24px !important;
+  }
+}
+body.lc-nav-open .lc-toast-container,
+body.lc-nav-open .toast-container,
+body.lc-nav-open #toastContainer { display: none !important; }
+#lc-notif-panel { max-width: calc(100vw - 24px) !important; }
+
+/* Imaging workbench columns shrink fully on phones */
+@media (max-width: 960px) {
+  .layout, .col-left, .col-center, .col-right, .app {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .layout > *, .app > * { min-width: 0 !important; max-width: 100%; }
+}
+/* v8.4: pages using .wrap instead of .main get the same mobile treatment */
+@media (max-width: 960px) {
+  .wrap { margin-left: 0 !important; max-width: 100%; min-width: 0; padding-top: 76px !important; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+}
+@media (min-width: 961px) {
+  .wrap { margin-left: var(--lc-sidebar-w); }
+  html.lc-nav-collapsed .wrap { margin-left: 0; }
+}
