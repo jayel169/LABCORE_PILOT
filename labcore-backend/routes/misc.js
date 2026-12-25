@@ -154,12 +154,16 @@ router.get('/panels', requireAuth, async (req, res) => {
 router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async (req, res) => {
   const { id } = req.params;
   const p = req.body || {};
+  const tat = require('../utils/tat-target').parsePanelTat(p);
+  if (tat.error) return res.status(400).json({ error: 'invalid_tat', message: tat.error });
+  p.tatHours = tat.hours; p.tatValue = tat.value; p.tatUnit = tat.unit;
   await db.prepare(`
     INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json
   `).run(id, p.name || '', p.code || '', JSON.stringify(p));
   await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name || '' });
-  res.json({ ok: true });
+  await require('../utils/tat-target').syncPanelTat(req, p.name, tat);
+  res.json({ ok: true, tatHours: tat.hours });
 });
 
 /* ---------- RECEIPTS ---------- */

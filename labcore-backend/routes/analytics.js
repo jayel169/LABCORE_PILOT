@@ -912,7 +912,7 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 // Revenue figures: money roles only.
-router.use(requireAuth, requireRole('admin', 'billing'));
+router.use(requireAuth, requireRole('admin', 'billing', 'receptionist'));
 
 router.get('/logistics', async (req, res) => {
   const from = String(req.query.from || '').trim();

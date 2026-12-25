@@ -69,9 +69,9 @@
     ['patients',     'Register Patient',    'patient-registration.html',   'main', ['receptionist', 'admin', 'scientist', 'nurse', 'doctor']],
     ['billing',      'Billing & Receipts',  'billing.html',                'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'Income & Payments',   'income-list.html',            'main', ['billing', 'receptionist', 'admin']],
-    ['billing',      'Income Report',       'income-report.html',          'main', ['billing', 'admin']],
-    ['billing',      'Refunds & Voids',     'refunds.html',                'main', ['billing', 'admin']],
-    ['billing',      'End-of-Day Close',    'day-close.html',              'main', ['billing', 'admin']],
+    ['billing',      'Income Report',       'income-report.html',          'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'Refunds & Voids',     'refunds.html',                'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'End-of-Day Close',    'day-close.html',              'main', ['billing', 'receptionist', 'admin']],
     ['requests',     'Diagnostic Requests', 'requests.html',               'main', null],
     ['reports',      'Validated Results',   'diagnostic-reports.html',     'main', null],
     ['specimens',    'Sample Registration', 'lab-reception.html',          'lab',  ['scientist', 'nurse', 'admin']],
@@ -87,7 +87,7 @@
     ['results',      'Analyser Integration','analyser.html',               'lab',  ['scientist', 'admin']],
     ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'receptionist', 'admin']],
     ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'sonographer', 'admin']],
-    ['reports',      'TAT Dashboard',       'tat-dashboard.html',          'lab',  ['scientist', 'admin', 'billing']],
+    ['reports',      'TAT Dashboard',       'tat-dashboard.html',          'lab',  ['scientist', 'admin', 'billing', 'receptionist']],
     ['imaging',      'Radiographer',        'radiographer.html',           'lab',  ['radiographer', 'admin']],
     ['imaging',      'Sonographer',         'sonographer.html',            'lab',  ['sonographer', 'admin']],
     ['imaging',      'Radiologist',         'radiologist-console.html',    'lab',  ['radiologist', 'admin']],
@@ -102,7 +102,7 @@
     ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
     ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
     ['mail',         'Email Messages',      'email.html',                  'admin', ['admin', 'receptionist', 'billing']],
-    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']]
+    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing', 'receptionist']]
     ];
 
   var SECTION_LABELS = {

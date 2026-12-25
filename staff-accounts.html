@@ -6,6 +6,7 @@
 <title>Staff Accounts | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
 <link rel="stylesheet" href="shared/labcore-responsive.css">
+<script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/vendor/xlsx.full.min.js"></script>
 <style>
 /* ============================================================
@@ -919,7 +920,7 @@
     var roleSel = $('filterRole');
     var currentRole = roleSel.value;
     roleSel.innerHTML = '<option value="">All roles</option>' +
-      Object.keys(window.lcRoles).map(function (r) {
+      (window.lcMainRoleIds || Object.keys(window.lcRoles)).map(function (r) {
         return '<option value="' + esc(r) + '">' + esc(roleLabel(r)) + '</option>';
       }).join('');
     if ([...roleSel.options].some(function (o) { return o.value === currentRole; })) {
@@ -1005,7 +1006,9 @@
           '</div>' +
         '</td>' +
         '<td><span style="font-family:monospace;font-size:12px">' + esc(s.employeeId || '—') + '</span></td>' +
-        '<td><span class="sa-role sa-role--' + esc(s.role) + '">' + esc(roleLabel(s.role)) + '</span></td>' +
+        '<td><span class="sa-role sa-role--' + esc(s.role) + '">' + esc(roleLabel(s.role)) + '</span>' +
+          (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0)
+            ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') + '</td>' +
         '<td>' + (s.department ? esc(s.department) : '<span style="color:var(--lc-text-subtle)">—</span>') + '</td>' +
         '<td>' +
           (wardList.length
@@ -1053,7 +1056,7 @@
   function populateRoleSelect() {
     var sel = $('f_role');
     sel.innerHTML = '<option value="">Select role…</option>' +
-      Object.keys(window.lcRoles).map(function (r) {
+      (window.lcMainRoleIds || Object.keys(window.lcRoles)).map(function (r) {
         return '<option value="' + esc(r) + '">' + esc(roleLabel(r)) + '</option>';
       }).join('');
   }

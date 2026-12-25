@@ -46,7 +46,7 @@ router.get('/import/samples', requireRole('admin'), (req, res) => {
   res.json({ prices: golive.SAMPLE_PRICES_CSV, ranges: golive.SAMPLE_RANGES_CSV });
 });
 
-router.get('/backup/status', requireRole('admin', 'billing'), async (req, res) => {
+router.get('/backup/status', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   res.json(await golive.backupStatus());
 });
 router.put('/backup/config', requireRole('admin'), async (req, res) => {
@@ -68,12 +68,12 @@ function stripCommission(req, payload) {
   return copy;
 }
 
-router.get('/day-close/list', requireRole('admin', 'billing'), async (req, res) => {
+router.get('/day-close/list', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const closes = await dayClose.listCloses(req.query.limit);
   res.json(closes.map(c => stripCommission(req, c)));
 });
 
-router.get('/day-close', requireRole('admin', 'billing'), async (req, res) => {
+router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const date = req.query.date || dayClose.today();
   if (!dayClose.isValidDay(date)) return res.status(400).json({ error: 'invalid_date' });
   const [totals, close] = await Promise.all([
@@ -86,7 +86,7 @@ router.get('/day-close', requireRole('admin', 'billing'), async (req, res) => {
   res.json(out);
 });
 
-router.post('/day-close', requireRole('admin', 'billing'), async (req, res) => {
+router.post('/day-close', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const body = req.body || {};
   const closed = await dayClose.closeDay({
     date: body.date || dayClose.today(),

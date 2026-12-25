@@ -75,7 +75,7 @@ function incomeView(data, includeCommission) {
   return view;
 }
 
-router.get('/income/summary', requireRole('admin', 'billing'), async (req, res) => {
+router.get('/income/summary', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });
   const data = await commission.computeIncome(period);
@@ -204,7 +204,7 @@ router.post('/commission/export', requireRole('admin'), async (req, res) => {
   res.send(toCsv(rows));
 });
 
-router.post('/income/export', requireRole('admin', 'billing'), async (req, res) => {
+router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });
   const includeCommission = req.user.role === 'admin';

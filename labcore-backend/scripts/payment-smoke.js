@@ -81,7 +81,7 @@ const studyBody = id => ({ patientId: 'P-' + id, visitId: id, modality: 'XR', st
   if (!admin) process.exit(1);
   const radiographer = await mk('radiographer', 'radiographer');
   const scientist = await mk('scientist', 'scientist');
-  const billing = await mk('billing', 'billing');
+  const billing = await mk('billingdesk', 'receptionist'); // v8.5 receptionist is billing desk
   const reception = await mk('receptionist', 'receptionist');
   await setFacility(admin, {
     payEnforce: true,
@@ -111,12 +111,12 @@ const studyBody = id => ({ patientId: 'P-' + id, visitId: id, modality: 'XR', st
   check('specimen tracking POST refused with 402', r.status === 402, r.status);
 
   console.log('\n[3] Admin / billing override (reason required, audit logged)');
-  r = await call('POST', '/billing/visits/' + v + '/override', reception, { reason: 'because' });
-  check('receptionist cannot override (403)', r.status === 403, r.status);
+  r = await call('POST', '/billing/visits/' + v + '/override', scientist, { reason: 'because this is a long enough reason' });
+  check('scientist cannot override (403)', r.status === 403, r.status);
   r = await call('POST', '/billing/visits/' + v + '/override', billing, { reason: 'x' });
   check('override without a real reason is refused (400)', r.status === 400, r.status);
   r = await call('POST', '/billing/visits/' + v + '/override', billing, { reason: 'Patient is being transferred, family will pay later' });
-  check('billing user can record an override', r.status === 200, r.status + ' ' + JSON.stringify(r.body).slice(0, 120));
+  check('billing desk (receptionist) can record an override', r.status === 200, r.status + ' ' + JSON.stringify(r.body).slice(0, 120));
   r = await call('POST', '/imaging/studies', radiographer, studyBody(v));
   check('study can now be created', r.status === 201 || r.status === 200, r.status + ' ' + JSON.stringify(r.body).slice(0, 200));
   const createdStudy = r.body && (r.body.study || r.body);

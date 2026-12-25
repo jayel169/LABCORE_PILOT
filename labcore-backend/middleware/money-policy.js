@@ -42,7 +42,7 @@ const STATUS_ONLY_PATHS = [
 const MONEY_HIDDEN_BLOCKED = ['/billing', '/analytics', '/income', '/commission', '/receipts', '/activity/money', '/management', '/refunds', '/golive'];
 const COMMISSION_BLOCKED_ROLES = ['billing', 'receptionist', 'scientist', 'radiographer',
   'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
-const INCOME_BLOCKED_ROLES = ['receptionist', 'scientist', 'radiographer',
+const INCOME_BLOCKED_ROLES = ['scientist', 'radiographer',
   'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
 
 const MONEY_KEYS = new Set([

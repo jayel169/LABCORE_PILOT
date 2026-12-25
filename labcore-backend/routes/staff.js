@@ -7,9 +7,10 @@ const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth'
 const { writeAudit } = require('../utils/audit');
 
 const router = express.Router();
+// v8.5: main roles only for new assignments. Legacy accounts keep working
+// and are flagged for reassignment; they cannot be newly assigned.
 const ALLOWED_ROLES = new Set([
-  'scientist', 'doctor', 'pharmacist', 'receptionist', 'billing', 'nurse',
-  'sonographer', 'radiographer', 'radiologist', 'admin'
+  'admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'
 ]);
 
 function rowToStaff(r) {
@@ -18,6 +19,7 @@ function rowToStaff(r) {
     employeeId: r.employee_id,
     name: r.name,
     role: r.role,
+    legacyRole: !ALLOWED_ROLES.has(r.role),
     department: r.department,
     wardIds: r.ward_ids ? JSON.parse(r.ward_ids) : [],
     email: r.email,
@@ -56,7 +58,7 @@ router.get('/directory', requireAuth, async (req, res) => {
   const rows = await db.prepare(`
     SELECT id, name, role, department
     FROM staff
-    WHERE status = 'active' AND role IN ('doctor', 'nurse', 'sonographer', 'radiographer')
+    WHERE status = 'active' AND role IN ('sonographer', 'radiographer', 'radiologist')
     ORDER BY name
   `).all();
   res.json(rows.map(row => ({
@@ -112,7 +114,11 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const p = req.body || {};
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
-  if (p.role && !ALLOWED_ROLES.has(p.role)) return res.status(400).json({ error: 'invalid_role' });
+  // Keeping an existing legacy role unchanged is allowed (so other fields can
+  // be edited); assigning a legacy role is not.
+  if (p.role && p.role !== row.role && !ALLOWED_ROLES.has(p.role)) {
+    return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role: Admin, Receptionist, Lab Scientist, Radiographer, Radiologist or Sonographer.' });
+  }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
   // Never demote/disable the last active admin (lockout / takeover guard).
   if (row.role === 'admin' && row.status === 'active' &&

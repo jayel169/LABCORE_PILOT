@@ -16,7 +16,7 @@ const { writeAudit } = require('../utils/audit');
 const mgmt = require('../utils/management-reports');
 
 const router = express.Router();
-router.use(requireAuth, requireRole('admin', 'billing'));
+router.use(requireAuth, requireRole('admin', 'billing', 'receptionist'));
 
 router.get('/filters', async (req, res) => {
   res.json(await mgmt.listFilterOptions());

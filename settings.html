@@ -709,6 +709,7 @@
   </div>
 </div>
 
+<script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-utils.js"></script>
 <script src="shared/labcore-ward.js"></script>
@@ -1218,7 +1219,7 @@ var ROLE_PAGES = [
   ['radiologist-console.html', 'Radiologist'],
   ['settings.html', 'Settings']
 ];
-var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'doctor', 'nurse', 'radiographer', 'sonographer', 'billing'];
+var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer']; // v8.5 main roles only
 
 function renderRolePerms() {
   var host = document.getElementById('rolePerms');

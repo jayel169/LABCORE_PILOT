@@ -603,6 +603,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
+<script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-utils.js"></script>
 <script src="shared/labcore-ward.js"></script>
@@ -973,10 +974,10 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var u = window.lcGetUser();
     var all = [
       { href: 'patient-registration.html', icon: '♙', label: 'Patients', roles: null },
-      { href: 'consultation.html', icon: '👨‍⚕️', label: 'Consultation', roles: ['doctor', 'nurse', 'admin'] },
-      { href: 'nursing-station.html', icon: '🩺', label: 'Nursing Station', roles: ['nurse', 'admin'] },
-      { href: 'ward-board.html', icon: '🛏️', label: 'Ward Board', roles: ['nurse', 'doctor', 'admin'] },
-      { href: 'triage-board.html', icon: '🚨', label: 'Triage Board', roles: ['nurse', 'doctor', 'admin'] },
+      { href: 'consultation.html', icon: '👨‍⚕️', label: 'Consultation', roles: ['doctor', 'nurse'] },
+      { href: 'nursing-station.html', icon: '🩺', label: 'Nursing Station', roles: ['nurse'] },
+      { href: 'ward-board.html', icon: '🛏️', label: 'Ward Board', roles: ['nurse', 'doctor'] },
+      { href: 'triage-board.html', icon: '🚨', label: 'Triage Board', roles: ['nurse', 'doctor'] },
       { href: 'lab-reception.html', icon: '▤', label: 'Sample Registration', roles: ['scientist', 'receptionist', 'admin'] },
       { href: 'result-entry.html', icon: '✓', label: 'Result Entry', roles: ['scientist', 'doctor', 'admin'] },
       { href: 'reports.html', icon: '📊', label: 'Reports & Audit', roles: ['scientist', 'doctor', 'admin'] },

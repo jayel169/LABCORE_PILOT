@@ -1314,7 +1314,9 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     const staffRoute = fs.readFileSync(path.join(__dirname, '..', 'routes', 'staff.js'), 'utf8');
     assert.match(authConfig, /pharmacist:\s*\{[\s\S]*?'pharmacy\.html'/);
     assert.match(pharmacyPage, /ALLOWED_ROLES\s*=\s*\[[^\]]*'pharmacist'/);
-    assert.match(staffRoute, /'pharmacist'/);
+    // v8.5: pharmacist is legacy-only, flagged for reassignment, not assignable
+    assert.doesNotMatch(staffRoute, /ALLOWED_ROLES[\s\S]{0,200}'pharmacist'/);
+    assert.match(staffRoute, /legacyRole/);
   });
 });
 

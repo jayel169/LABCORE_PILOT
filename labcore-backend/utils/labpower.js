@@ -750,6 +750,7 @@ async function computeTat(filters) {
   const to = filters.to || null;
   const targets = await db.prepare('SELECT panel, target_hours FROM tat_targets').all();
   const targetMap = new Map(targets.map(t => [String(t.panel).toLowerCase(), t.target_hours]));
+  const globalTarget = await require('./tat-target').globalDefaultHours();
 
   const labRows = await db.prepare(`
     SELECT o.*, p.full_name AS patient_name, e.consultant, e.department,
@@ -773,7 +774,8 @@ async function computeTat(filters) {
     const finishAt = row.validated_at || data.validatedAt || null;
     const rejected = !!row.rejection_id && !data.recollectionOf;
     const hours = Math.max(0, ((finishAt ? Date.parse(finishAt) : now) - Date.parse(startAt)) / 3600000);
-    const target = targetMap.get(String(row.item || '').toLowerCase());
+    const panelTarget = targetMap.get(String(row.item || '').toLowerCase());
+    const target = panelTarget != null ? panelTarget : globalTarget;
     items.push({
       kind: 'lab', orderId: row.id, patientId: row.patient_id, patientName: row.patient_name,
       visitId: row.encounter_id, specimenId: row.specimen_id || '',
@@ -783,9 +785,11 @@ async function computeTat(filters) {
       priority: row.priority || 'Routine',
       status: row.result_status || row.status || '',
       startAt, finishAt, hours: Number(hours.toFixed(2)),
-      targetHours: target != null ? target : null,
-      overdue: !finishAt && !rejected && target != null && hours > target,
-      breached: !!finishAt && target != null && hours > target,
+      targetHours: target,
+      targetSource: panelTarget != null ? 'panel' : 'global-default',
+      dueAt: new Date(Date.parse(startAt) + target * 3600000).toISOString(),
+      overdue: !finishAt && !rejected && hours > target,
+      breached: !!finishAt && hours > target,
       rejected, recollection: !!data.recollectionOf
     });
   }
@@ -834,7 +838,7 @@ async function computeTat(filters) {
     )).sort((a, b) => b.overdue - a.overdue || (b.p90Hours || 0) - (a.p90Hours || 0));
   }
 
-  const byTest = groupBy(i => i.test, name => targetMap.get(String(name).toLowerCase()));
+  const byTest = groupBy(i => i.test, name => { const v = targetMap.get(String(name).toLowerCase()); return v != null ? v : globalTarget; });
   const byDepartment = groupBy(i => i.department);
   const byStaff = groupBy(i => i.staff);
   const byDoctor = groupBy(i => String(i.requestingDoctor || '').split('·')[0].trim());

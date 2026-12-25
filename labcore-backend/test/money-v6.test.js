@@ -400,7 +400,7 @@ test('money v6: dedupe, commission, access', async () => {
       assert.ok(!r.raw.includes('amountPaid'), role + ' sees no amountPaid');
       assert.ok(r.raw.includes('paymentStatus'), role + ' still sees payment status');
       for (const route of ['/income/summary', '/commission/summary', '/receipts',
-        '/analytics/logistics', '/billing/payments?status=successful']) {
+        '/analytics/logistics?from=2026-01-01&to=2026-12-31', '/billing/payments?status=successful']) {
         const blocked = await request('GET', route, { role });
         assert.equal(blocked.status, 403, `${role} ${route}`);
       }
@@ -411,15 +411,17 @@ test('money v6: dedupe, commission, access', async () => {
         role + ' payment-status is status-only');
     }
 
-    // Receptionist (money visible): desk money yes, income/commission no.
+    // v8.5 receptionist is the billing desk: income/analytics yes, commission no.
     r = await request('GET', '/patients/PAT-AMA', { role: 'receptionist' });
     assert.ok(r.raw.includes('"billing"'));
     r = await request('GET', '/receipts', { role: 'receptionist' });
     assert.equal(r.status, 200);
-    for (const route of ['/income/summary', '/commission/summary', '/analytics/logistics']) {
-      const blocked = await request('GET', route, { role: 'receptionist' });
-      assert.equal(blocked.status, 403, 'receptionist ' + route);
+    for (const route of ['/income/summary', '/analytics/logistics?from=2026-01-01&to=2026-12-31']) {
+      const ok = await request('GET', route, { role: 'receptionist' });
+      assert.equal(ok.status, 200, 'receptionist billing-desk ' + route);
     }
+    r = await request('GET', '/commission/summary', { role: 'receptionist' });
+    assert.equal(r.status, 403, 'receptionist commission stays admin-only');
 
     // Receptionist money-hidden: stripped + blocked, status only.
     await db.prepare(

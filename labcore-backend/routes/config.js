@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const tatTarget = require('../utils/tat-target');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -26,6 +27,9 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
   const id = req.params.id;
   const p = req.body || {};
   if (!p.name) return res.status(400).json({ error: 'name is required' });
+  const tat = tatTarget.parsePanelTat(p);
+  if (tat.error) return res.status(400).json({ error: 'invalid_tat', message: tat.error });
+  p.tatHours = tat.hours; p.tatValue = tat.value; p.tatUnit = tat.unit;
 
   // Guard the UNIQUE(code) constraint up front so the client gets a clean
   // 409 instead of a raw 500 save_failed.
@@ -47,7 +51,8 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
       'ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json'
     ).run(id, p.name, p.code || '', JSON.stringify(p));
     await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name });
-    res.json({ ok: true });
+    await tatTarget.syncPanelTat(req, p.name, tat);
+    res.json({ ok: true, tatHours: tat.hours });
   } catch (e) {
     console.error('[config] panel save failed:', e);
     res.status(500).json({ error: 'save_failed', message: e.message });

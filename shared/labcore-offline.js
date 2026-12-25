@@ -1,4 +1,7 @@
-/* LabCore offline queue — saves writes while the server is down and replays them when it returns. */
+/* LabCore offline queue — saves writes while the server is down and replays them when it returns.
+   v8.5 minimisation: auth/password/PIN writes are never queued; queued items
+   expire after 24h, are deleted on sync and on logout (storage guard), and
+   the banner warns they contain unsynced work. */
 (function () {
   var DB = 'labcore-offline';
   var STORE = 'queue';
@@ -33,7 +36,7 @@
       tx.oncomplete = resolve;
       tx.onerror = function () { reject(tx.error); };
     });
-    banner('Server is down. Saved offline — will sync when it returns.');
+    banner('Server is down. Saved offline on this device (expires in 24h, cleared on logout) — will sync when it returns.');
   }
 
   async function flush() {
@@ -45,6 +48,17 @@
       req.onsuccess = function () { resolve(req.result || []); };
       req.onerror = function () { resolve([]); };
     });
+    // Expire anything older than 24h — never keep patient payloads indefinitely.
+    var cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (var j = 0; j < items.length; j++) {
+      if ((items[j].at || 0) < cutoff) {
+        await new Promise(function (resolve) {
+          var tx = db.transaction(STORE, 'readwrite');
+          tx.objectStore(STORE).delete(items[j].id); tx.oncomplete = resolve; tx.onerror = resolve;
+        });
+      }
+    }
+    items = items.filter(function (i) { return (i.at || 0) >= cutoff; });
     if (!items.length) return;
     for (var i = 0; i < items.length; i++) {
       var item = items[i];
@@ -70,6 +84,7 @@
   var orig = window.fetch;
   window.fetch = function (url, options) {
     var method = (options && options.method || 'GET').toUpperCase();
+    if (/\/api\/auth\/|password|pin|mfa/i.test(String(url))) return orig.apply(this, arguments);
     if (method !== 'GET' && !navigator.onLine) {
       enqueue(url, options);
       return Promise.resolve(new Response(JSON.stringify({ offline: true }), { status: 202, headers: { 'Content-Type': 'application/json' } }));

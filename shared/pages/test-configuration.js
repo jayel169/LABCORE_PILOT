@@ -501,6 +501,7 @@ function saveCategory() {
             document.getElementById('panelLoinc').value = '';
             document.getElementById('panelSnomed').value = '';
             document.getElementById('panelTatHours').value = '';
+            document.getElementById('panelTatUnit').value = 'hours';
             populateUnitSelect();
             populateCategorySelects();
             document.getElementById('newTestUnit').value = '';
@@ -540,7 +541,8 @@ function saveCategory() {
             document.getElementById('panelName-error').className = 'lc-validation-message';
             document.getElementById('panelLoinc').value = p.loincCode || '';
             document.getElementById('panelSnomed').value = p.snomedCode || '';
-            document.getElementById('panelTatHours').value = p.tatHours || '';
+            document.getElementById('panelTatHours').value = (p.tatValue != null ? p.tatValue : p.tatHours) || '';
+            document.getElementById('panelTatUnit').value = p.tatUnit || 'hours';
             populateUnitSelect();
             populateCategorySelects();
             document.getElementById('panelCategory').value = p.categoryId;
@@ -1241,7 +1243,12 @@ function saveCategory() {
             const loincCode = (document.getElementById('panelLoinc').value || '').trim();
             const snomedCode = (document.getElementById('panelSnomed').value || '').trim();
             const tatRaw = document.getElementById('panelTatHours').value;
-            const tatHours = tatRaw === '' ? null : Number(tatRaw) || null;
+            const tatUnit = document.getElementById('panelTatUnit').value || 'hours';
+            const tatValue = tatRaw === '' ? null : Number(tatRaw);
+            if (tatValue != null && (!Number.isFinite(tatValue) || tatValue <= 0)) {
+                showToast('Enter a TAT greater than 0, or leave blank for the global default', 'error'); return;
+            }
+            const tatHours = tatValue == null ? null : (tatUnit === 'minutes' ? tatValue / 60 : tatValue);
 
             const cleanTests = panelTests.map(function (t) {
                 const mode = t.resultMode || (t.resultType === 'quantitative' ? 'numeric' : 'coded');
@@ -1315,7 +1322,7 @@ function saveCategory() {
             const data = {
                 name, code, categoryId, description, resultType,
                 specimenType, container, tests: cleanTests, status: 'active',
-                loincCode, snomedCode, tatHours
+                loincCode, snomedCode, tatHours, tatValue, tatUnit
             };
 
             const isEdit = document.getElementById('panelModalTitle').textContent.includes('Edit');

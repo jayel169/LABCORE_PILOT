@@ -316,7 +316,7 @@ router.post('/visits/payment-status', requireAuth, async (req, res) => {
   res.json(out);
 });
 
-router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing'), async (req, res) => {
+router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const reason = String((req.body || {}).reason || '').trim();
   if (reason.length < 5) {
     return res.status(400).json({ error: 'reason_required', message: 'Give a reason (at least 5 characters) for allowing work on an unpaid visit.' });
@@ -332,7 +332,7 @@ router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'bill
   res.json({ ok: true, override: ov });
 });
 
-router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing'), async (req, res) => {
+router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const enc = await db.prepare('SELECT patient_id FROM encounters WHERE visit_id = ?').get(req.params.visitId);
   await payment.setOverride(req.params.visitId, null);
   await writeAudit(req, 'bill.payment_override_removed', {
@@ -466,7 +466,7 @@ router.post('/payments/bank-transfer', async (req, res) => {
   res.status(201).json({ ok: true, paymentId: id, status: 'pending' });
 });
 
-router.post('/payments/:id/reconcile', requireRole('admin', 'billing'), async (req, res) => {
+router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(req.params.id);
   if (!payment) return res.status(404).json({ error: 'Payment not found' });
   if (payment.method !== 'Bank transfer' || payment.status !== 'pending') {

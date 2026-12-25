@@ -20,6 +20,7 @@ function timeFromOrder(data, receivedAt) {
 }
 
 router.get('/', async (req, res) => {
+  const globalTarget = await require('../utils/tat-target').globalDefaultHours();
   const targets = await db.prepare('SELECT panel, target_hours, updated_at, updated_by FROM tat_targets ORDER BY panel').all();
   const targetMap = new Map(targets.map(target => [target.panel.toLowerCase(), target]));
   const rows = await db.prepare(`
@@ -40,7 +41,8 @@ router.get('/', async (req, res) => {
     const data = row.data_json ? JSON.parse(row.data_json) : {};
     const startAt = timeFromOrder(data, row.registered_specimen_received);
     if (!startAt) return;
-    const target = targetMap.get(String(row.item || '').toLowerCase());
+    const panelTarget = targetMap.get(String(row.item || '').toLowerCase());
+    const target = panelTarget || { target_hours: globalTarget };
     const finishAt = row.validated_at || data.validatedAt || null;
     const ageHours = Math.max(0, ((finishAt ? Date.parse(finishAt) : now) - Date.parse(startAt)) / 3600000);
     const item = {
@@ -58,9 +60,11 @@ router.get('/', async (req, res) => {
       enteredAt: row.entered_at || data.enteredAt || null,
       validatedAt: finishAt,
       ageHours: Number(ageHours.toFixed(2)),
-      targetHours: target ? target.target_hours : null,
-      overdue: !!target && !finishAt && ageHours > target.target_hours,
-      metTarget: !!target && !!finishAt && ageHours <= target.target_hours
+      targetHours: target.target_hours,
+      targetSource: panelTarget ? 'panel' : 'global-default',
+      dueAt: new Date(Date.parse(startAt) + target.target_hours * 3600000).toISOString(),
+      overdue: !finishAt && ageHours > target.target_hours,
+      metTarget: !!finishAt && ageHours <= target.target_hours
     };
     (finishAt ? completed : open).push(item);
   });

@@ -236,7 +236,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
     const sciRow = await createStaff(admin.token, 'Scientist One Demo', 'scientist', 'sci1@demo.local', '11112222');
     await createStaff(admin.token, 'Scientist Two Demo', 'scientist', 'sci2@demo.local', '33334444');
     await createStaff(admin.token, 'Reception Demo', 'receptionist', 'rec@demo.local', '55556666');
-    await createStaff(admin.token, 'Billing Demo', 'billing', 'bill@demo.local', '77778888');
+    await createStaff(admin.token, 'Billing Desk Demo', 'receptionist', 'bill@demo.local', '77778888'); // v8.5 billing is legacy; receptionist is billing desk
     await createStaff(admin.token, 'Radiographer Demo', 'radiographer', 'rad@demo.local', '99990000');
     const sci = await loginWithPin('sci1@demo.local', '11112222', PASSWORDS.scientist);
     const sci2 = await loginWithPin('sci2@demo.local', '33334444', PASSWORDS.scientist2);
@@ -272,8 +272,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
         [sci.token, 'GET', '/api/imaging/studies'],
         [rec.token, 'GET', '/api/pharmacy/drugs'],
         [rec.token, 'GET', '/api/dicom/instances'],
-        [bill.token, 'GET', '/api/imaging/studies'],
-        [bill.token, 'GET', '/api/deliveries/patient/PAT-SEC-1'],
+        // v8.5 billing desk is receptionist: imaging list + patient ID are registration functions
         [rad.token, 'GET', '/api/refunds'],
         [rad.token, 'GET', '/api/audit']
       ];
@@ -356,8 +355,6 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       // Role DTO strips national ID / address for non-clinical roles.
       const radView = await req('GET', '/api/patients/PAT-SEC-1', { token: rad.token });
       assert.ok(!radView.json.nationalId, 'nationalId stripped for radiographer');
-      const billView = await req('GET', '/api/patients/PAT-SEC-1', { token: bill.token });
-      assert.ok(!billView.json.nationalId, 'nationalId stripped for billing');
       // SQLi search returns nothing rather than dumping the table.
       const sqli = await req('GET', "/api/patients?q=" + encodeURIComponent("' OR '1'='1"), { token: rec.token });
       assert.equal(sqli.status, 200);

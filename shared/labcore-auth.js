@@ -61,7 +61,8 @@
       pages: [
         'dashboard.html', 'my-account.html', 'patient-registration.html',
         'appointments.html', 'billing.html', 'receipts.html',
-        'income-list.html', 'cash-up.html', 'daily-summary.html',
+        'income-list.html', 'income-report.html', 'refunds.html', 'day-close.html',
+        'management-reports.html', 'tat-dashboard.html', 'cash-up.html', 'daily-summary.html',
         'results-ready.html', 'price-management.html',
         'diagnostic-reports.html', 'reports.html', 'whatsapp.html', 'email.html'
       ],
@@ -148,6 +149,10 @@
   };
 
   window.lcRoles = ROLES;
+  // v8.5 main roles (legacy definitions above remain so old accounts can sign in)
+  window.lcMainRoleIds = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'];
+  window.lcMainRoles = {};
+  window.lcMainRoleIds.forEach(function (id) { window.lcMainRoles[id] = ROLES[id]; });
 
   /* =========================================================
      PIN HASHING (obfuscation, not real crypto — frontend-only)
@@ -350,6 +355,9 @@
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem('labcore_token');
     localStorage.removeItem('labcore_current_session');
+    // v8.5: purge every sensitive browser store on logout (memory cache,
+    // session profile, legacy localStorage keys, offline queue).
+    if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
     if (revokeError && window.lcToast) {
       window.lcToast('Signed out locally, but the server session could not be revoked.', 'warning');
     }

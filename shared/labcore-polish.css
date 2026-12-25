@@ -664,3 +664,17 @@ body.lc-nav-open #toastContainer { display: none !important; }
   .wrap { margin-left: var(--lc-sidebar-w); }
   html.lc-nav-collapsed .wrap { margin-left: 0; }
 }
+
+/* v8.5 design polish (checklist) */
+:root{--lc-shadow-tinted:0 10px 30px rgba(7,51,47,.14),0 2px 8px rgba(7,51,47,.08)}
+.card,.panel,.lc-card{box-shadow:var(--lc-shadow-tinted);border-color:rgba(7,51,47,.08)}
+button,.btn,.lc-btn{white-space:nowrap}
+:focus-visible{outline:3px solid #2FBF9F!important;outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(47,191,159,.55)!important;outline-offset:1px}
+body{font-size:15px}
+small,.sub,.hint{font-size:12.5px;font-weight:500}
+.mono,code,[class*="accession"],[class*="employee"]{font-variant-numeric:tabular-nums slashed-zero}
+.sidebar{background:linear-gradient(180deg,#07332f 0%,#0a453e 55%,#0d5a4f 100%)}
+.btn-primary,.lc-btn-primary{background:linear-gradient(135deg,#0d7a6a,#12a58c);transition:filter .18s ease,transform .18s ease}
+.btn-primary:hover,.lc-btn-primary:hover{filter:brightness(1.06)}
+html,body{overflow-x:hidden}

@@ -380,7 +380,8 @@ test('management reports v7: revenue, ageing, liability, roles, exports', async 
     assert.ok(!('commissionLiability' in (r.body.dayCloses[0] || {})));
 
     // ---- other roles: 403 everywhere ----
-    for (const role of ['scientist', 'receptionist', 'doctor', 'radiographer', 'nurse']) {
+    // v8.5 receptionist = billing desk, no longer denied
+    for (const role of ['scientist', 'doctor', 'radiographer', 'nurse']) {
       r = await report('', role);
       assert.equal(r.status, 403, role + ' reports');
       r = await request('GET', '/management/filters', { role });

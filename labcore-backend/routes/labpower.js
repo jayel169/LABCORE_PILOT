@@ -444,7 +444,7 @@ router.get('/tat', requireRole(...LAB, 'billing', 'receptionist'), async (req, r
   } catch (e) { return fail(res, e); }
 });
 
-router.get('/tat.csv', requireRole(...LAB, 'billing'), async (req, res) => {
+router.get('/tat.csv', requireRole(...LAB, 'billing', 'receptionist'), async (req, res) => {
   try {
     const tat = await lab.computeTat({ from: req.query.from, to: req.query.to });
     const esc = require('../utils/security').csvSafeCell;
