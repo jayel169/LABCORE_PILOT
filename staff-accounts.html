@@ -1196,7 +1196,9 @@
     return records;
   }
 
+  var _staffSaving = false;
   async function submitForm() {
+    if (_staffSaving) return;
     clearFormErrors();
     $('formAlert').innerHTML = '';
 
@@ -1235,6 +1237,10 @@
 
     if (!ok) return;
 
+    _staffSaving = true;
+    var _saveBtn = $('formSubmitBtn');
+    var _saveBtnText = _saveBtn ? _saveBtn.textContent : '';
+    if (_saveBtn) { _saveBtn.disabled = true; _saveBtn.textContent = 'Saving…'; }
     try {
       if (currentFormMode === 'create') {
         var rec = await window.lcApiCreateStaff({
@@ -1275,6 +1281,9 @@
     } catch (err) {
       $('formAlert').innerHTML =
         '<div class="lc-alert lc-alert-danger">' + esc(err.message || 'Save failed') + '</div>';
+    } finally {
+      _staffSaving = false;
+      if (_saveBtn) { _saveBtn.disabled = false; _saveBtn.textContent = _saveBtnText; }
     }
   }
 

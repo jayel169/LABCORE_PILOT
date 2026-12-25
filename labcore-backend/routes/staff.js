@@ -120,6 +120,13 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role: Admin, Receptionist, Lab Scientist, Radiographer, Radiologist or Sonographer.' });
   }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
+  if (p.role === 'admin' && row.role !== 'admin') {
+    // Promoting someone to administrator requires fresh re-authentication,
+    // same as creating an admin (v8.5.1 — this was missing).
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+  }
   // Never demote/disable the last active admin (lockout / takeover guard).
   if (row.role === 'admin' && row.status === 'active' &&
       ((p.role && p.role !== 'admin') || p.status === 'disabled')) {

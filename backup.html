@@ -80,6 +80,7 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 </div>
 <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
+<script src="shared/labcore-utils.js"></script>
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script>
@@ -89,7 +90,7 @@ function toast(m,t){(window.lcToast||function(x){alert(x)})(m,t)}
 document.getElementById('dl').onclick=async function(){
  var b=this;b.disabled=true;b.textContent='Preparing…';
  try{var r=await fetch(window.LABCORE_API_BASE+'/backup/download',{headers:{}});
-  if(r.status===403){await window.lcStepUp();r=await fetch(window.LABCORE_API_BASE+'/backup/download',{headers:{}});}
+  if(r.status===403){var eb=await r.clone().json().catch(function(){return{}});if(eb.error==='step_up_required'){await window.lcStepUp(eb.message);r=await fetch(window.LABCORE_API_BASE+'/backup/download',{headers:{}});}}
   if(!r.ok)throw new Error('Server said '+r.status);
   var blob=await r.blob();var cd=r.headers.get('Content-Disposition')||'';var m=/filename="([^"]+)"/.exec(cd);
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=m?m[1]:'labcore-backup.db';a.click();toast('Backup downloaded ('+Math.round(blob.size/1024)+' KB)','success');
@@ -104,7 +105,6 @@ async function factoryReset(){
   if(phrase!=='DELETE ALL DATA'){toast('Type DELETE ALL DATA exactly to confirm','warning');return;}
   if(!confirm('This permanently clears patients, panels, prices and related server data. Continue?'))return;
   try{
-    await window.lcStepUp();
     var r=await window.lcApiFetch('/backup/factory-reset',{method:'POST',body:JSON.stringify({confirm:'DELETE ALL DATA'})});
     toast((r&&r.message)||'Server data cleared','success');
   }catch(e){toast('Reset failed: '+(e.message||e),'error');}

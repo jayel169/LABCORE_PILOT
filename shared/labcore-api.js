@@ -75,14 +75,129 @@
     localStorage.setItem('labcore_current_user', JSON.stringify(payload));
   };
 
+  /* ---------- STEP-UP MODAL (v8.5.1) ---------- */
+  // Sensitive actions (creating/promoting an admin, resetting an admin PIN,
+  // backup download, factory reset) require the signed-in admin to re-enter
+  // their password if they have not done so in the last 10 minutes. The
+  // server answers 403 {error:'step_up_required'}; lcApiFetch below shows
+  // this modal, verifies via POST /auth/step-up, then retries the original
+  // request exactly once. Before v8.5.1 only backup.html prompted (with a
+  // plain window.prompt) and staff saving just showed the server message
+  // with no way to confirm — Jacob's live bug.
+  var lcStepUpPromise = null;
+  window.lcStepUp = function (message) {
+    if (lcStepUpPromise) return lcStepUpPromise;
+    lcStepUpPromise = new Promise(function (resolve, reject) {
+      var overlay = document.createElement('div');
+      overlay.id = 'lcStepUpOverlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'lcStepUpTitle');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(20,18,45,.55);' +
+        'display:flex;align-items:center;justify-content:center;padding:16px';
+      overlay.innerHTML =
+        '<div style="background:#fff;color:#1d1b33;border-radius:14px;max-width:400px;width:100%;' +
+        'padding:24px;box-shadow:0 18px 50px rgba(20,18,45,.35);font-family:inherit">' +
+        '<h2 id="lcStepUpTitle" style="margin:0 0 8px;font-size:18px">Confirm it\u2019s you</h2>' +
+        '<p id="lcStepUpMsg" style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#55516e"></p>' +
+        '<label for="lcStepUpPassword" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Your password</label>' +
+        '<input id="lcStepUpPassword" type="password" autocomplete="current-password" ' +
+        'style="width:100%;box-sizing:border-box;height:42px;padding:0 12px;border:1px solid #bdbacb;border-radius:9px;font:inherit">' +
+        '<div id="lcStepUpError" role="alert" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;' +
+        'background:#fbe9e7;color:#8f1d17;font-size:13px;line-height:1.45"></div>' +
+        '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px">' +
+        '<button type="button" id="lcStepUpCancel" style="height:40px;padding:0 16px;border:1px solid #bdbacb;' +
+        'background:#fff;border-radius:9px;font:600 14px inherit;cursor:pointer">Cancel</button>' +
+        '<button type="button" id="lcStepUpConfirm" style="height:40px;padding:0 18px;border:0;' +
+        'background:#3e3891;color:#fff;border-radius:9px;font:600 14px inherit;cursor:pointer">Confirm</button>' +
+        '</div></div>';
+      document.body.appendChild(overlay);
+      var msg = overlay.querySelector('#lcStepUpMsg');
+      msg.textContent = message ||
+        'This is a sensitive action. Re-enter your password to continue — you will not be asked again for 10 minutes.';
+      var input = overlay.querySelector('#lcStepUpPassword');
+      var errorBox = overlay.querySelector('#lcStepUpError');
+      var confirmBtn = overlay.querySelector('#lcStepUpConfirm');
+      var cancelBtn = overlay.querySelector('#lcStepUpCancel');
+      var settled = false;
+      function cleanup() {
+        document.removeEventListener('keydown', onKey, true);
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        lcStepUpPromise = null;
+      }
+      function fail(err) { if (!settled) { settled = true; cleanup(); reject(err); } }
+      function done(data) { if (!settled) { settled = true; cleanup(); resolve(data); } }
+      function cancel() {
+        var e = new Error('Password confirmation cancelled — nothing was saved.');
+        e.code = 'step_up_cancelled';
+        fail(e);
+      }
+      function showError(text) {
+        errorBox.textContent = text;
+        errorBox.style.display = 'block';
+      }
+      async function submit() {
+        if (confirmBtn.disabled) return;
+        var password = input.value;
+        if (!password) { showError('Enter your password to continue.'); input.focus(); return; }
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        confirmBtn.textContent = 'Checking…';
+        errorBox.style.display = 'none';
+        try {
+          var data = await lcApiFetchOnce('/auth/step-up', {
+            method: 'POST', body: JSON.stringify({ password: password })
+          });
+          input.value = '';
+          done(data);
+        } catch (err) {
+          input.value = '';
+          if (err.status === 429) {
+            showError((err.data && err.data.message) ||
+              'Too many failed attempts. Wait a few minutes, then try again.');
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = 'Locked — try later';
+            cancelBtn.disabled = false;
+            return;
+          }
+          showError(err.status === 401
+            ? 'That password is incorrect. Check it and try again — nothing has been saved yet.'
+            : ((err.data && err.data.message) || err.message || 'Could not verify your password.'));
+          confirmBtn.disabled = false;
+          cancelBtn.disabled = false;
+          confirmBtn.textContent = 'Confirm';
+          input.focus();
+        }
+      }
+      function onKey(ev) {
+        if (ev.key === 'Escape') { ev.preventDefault(); if (!confirmBtn.disabled || cancelBtn.disabled === false) cancel(); }
+        else if (ev.key === 'Enter' && document.activeElement === input) { ev.preventDefault(); submit(); }
+        else if (ev.key === 'Tab') {
+          var focusables = [input, cancelBtn, confirmBtn].filter(function (el) { return !el.disabled; });
+          var idx = focusables.indexOf(document.activeElement);
+          ev.preventDefault();
+          var next = ev.shiftKey
+            ? focusables[(idx <= 0 ? focusables.length : idx) - 1]
+            : focusables[(idx + 1) % focusables.length];
+          next.focus();
+        }
+      }
+      document.addEventListener('keydown', onKey, true);
+      confirmBtn.addEventListener('click', submit);
+      cancelBtn.addEventListener('click', cancel);
+      overlay.addEventListener('mousedown', function (ev) { if (ev.target === overlay) cancel(); });
+      setTimeout(function () { input.focus(); }, 30);
+    });
+    return lcStepUpPromise;
+  };
+
   /* ---------- FETCH WRAPPER ---------- */
-  window.lcApiFetch = async function (path, opts) {
+  async function lcApiFetchOnce(path, opts) {
     opts = opts || {};
     var headers = Object.assign(
       { 'Content-Type': 'application/json', 'x-csrf-token': window.lcCsrfToken() },
       opts.headers || {}
     );
-
     var res;
     try {
       res = await fetch(window.LABCORE_API_BASE + path, Object.assign({}, opts, { headers: headers }));
@@ -92,11 +207,9 @@
       e.data = { error: 'network' };
       throw e;
     }
-
     var text = await res.text();
     var data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
-
+    try { data = text ? JSON.parse(text) : null; } catch (e2) { data = { raw: text }; }
     if (!res.ok) {
       if (res.status === 403 && data && data.error === 'security_setup_required') {
         window.lcClearToken();
@@ -109,6 +222,21 @@
       throw err;
     }
     return data;
+  }
+
+  // On 403 step_up_required: show the password modal, verify, then retry the
+  // ORIGINAL request exactly once (same path/method/body/headers; CSRF token
+  // is re-read on retry). A second step_up_required is surfaced, never looped.
+  window.lcApiFetch = async function (path, opts) {
+    try {
+      return await lcApiFetchOnce(path, opts);
+    } catch (err) {
+      var needsStepUp = err && err.status === 403 && err.data &&
+        err.data.error === 'step_up_required' && path !== '/auth/step-up';
+      if (!needsStepUp) throw err;
+      await window.lcStepUp(err.data.message);
+      return lcApiFetchOnce(path, opts);
+    }
   };
 
   window.lcApiPublicFetch = async function (path, opts) {
@@ -242,15 +370,6 @@
   window.lcApiSetTurnaroundTarget = async function (panel, targetHours) {
     return await window.lcApiFetch('/turnaround/targets/' + encodeURIComponent(panel), {
       method: 'PUT', body: JSON.stringify({ targetHours: targetHours })
-    });
-  };
-
-  /* ---------- STEP-UP (sensitive actions) ---------- */
-  window.lcStepUp = async function () {
-    var password = window.prompt('Re-enter your password to confirm this sensitive action:');
-    if (!password) throw new Error('Cancelled');
-    return window.lcApiFetch('/auth/step-up', {
-      method: 'POST', body: JSON.stringify({ password: password })
     });
   };
 
