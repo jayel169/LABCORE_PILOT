@@ -650,11 +650,15 @@
                   <input type="text" id="f_headingColorText" maxlength="7" oninput="syncColorPicker('headingColor')">
                 </div>
               </div>
-                <select id="f_sidebarStyle">
-                  <option value="dark">Dark</option>
+                <label>Sidebar style</label>
+                <select id="f_sidebarStyle" onchange="previewSidebarStyle(this.value)">
+                  <option value="dark">Dark (default)</option>
+                  <option value="glass">Glass — frosted &amp; translucent</option>
+                  <option value="solid">Solid brand colour</option>
                   <option value="light">Light</option>
                   <option value="custom">Custom colour</option>
                 </select>
+                <div class="st-hint">Glass preview applies immediately; Save keeps it for everyone.</div>
               </div>
               <div class="st-field">
                 <label>Density</label>
@@ -681,6 +685,8 @@
               </div>
             </div>
             <p class="sub" style="margin:0">All of these save with the rest of Settings.</p>
+            <div style="margin-top:12px"><button type="button" class="btn btn-sm btn-outline" onclick="resetNotificationBar()">Reset notification bar position</button>
+            <span class="st-hint">Drag the Online pill anywhere; double-click it or use this button to reset.</span></div>
           </div>
 
         </div>
@@ -1165,6 +1171,8 @@ function renderIdFormats() {
   refreshIdPreview();
 }
 
+  window.previewSidebarStyle = function(v){ document.documentElement.setAttribute('data-sidebar', v); try{localStorage.setItem('lc_sidebar_style',v);}catch(e){} }
+  window.resetNotificationBar = function(){ try{localStorage.removeItem('lc_pill_pos');}catch(e){} var pill=document.getElementById('lcConnectivityPill'); if(pill){pill.style.left='auto';pill.style.top='auto';pill.style.right='12px';pill.style.bottom='12px';delete pill.dataset.moved;} }
 var THEME_PRESETS = [
   { id: 'ahpc', primary: '#0E6B61', accent: '#B8892E', bg: '#F4F7F6', sidebar: '#072925' },
   { id: 'classic', primary: '#2A2656', accent: '#C23B6A', bg: '#F5F4FB', sidebar: '#211E48' },

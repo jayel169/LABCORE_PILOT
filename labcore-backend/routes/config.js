@@ -15,10 +15,49 @@ router.use(requireAuth);
    ========================================================= */
 
 /** GET /api/config/panels — list all */
+const DEFAULT_CATEGORIES = [
+  ['cat-1','Hematology'],['cat-2','Clinical Chemistry'],['cat-3','Microbiology'],
+  ['cat-4','Immunology & Serology'],['cat-5','Endocrinology'],['cat-6','Coagulation'],
+  ['cat-7','Urinalysis'],['cat-8','Parasitology'],['cat-9','Blood Bank'],['cat-10','Molecular Diagnostics']
+].map(([id,name]) => ({ id, name, description:'', icon:'📋', status:'active' }));
+async function panelCategories() {
+  try {
+    const row = await db.prepare("SELECT value FROM settings WHERE key='panel_categories'").get();
+    const saved = row && JSON.parse(row.value);
+    if (Array.isArray(saved) && saved.length) {
+      const byId = new Map(DEFAULT_CATEGORIES.map(c=>[c.id,{...c}]));
+      saved.forEach(c=>{ if(c&&c.id&&c.name) byId.set(String(c.id),{id:String(c.id),name:String(c.name).slice(0,120),description:String(c.description||'').slice(0,500),icon:String(c.icon||'📋').slice(0,8),status:c.status==='inactive'?'inactive':'active'}); });
+      return [...byId.values()];
+    }
+  } catch(e) {}
+  return DEFAULT_CATEGORIES.map(c=>({...c}));
+}
+router.get('/categories', async (req,res)=>{ res.json(await panelCategories()); });
+router.put('/categories', requireRole('admin','scientist'), async (req,res)=>{
+  const list = Array.isArray(req.body) ? req.body : req.body && req.body.categories;
+  if (!Array.isArray(list) || list.length>200) return res.status(400).json({error:'invalid_categories',message:'Send a list of panel departments.'});
+  const clean=[]; const seen=new Set();
+  for (const c of list) {
+    if(!c||!c.id||!String(c.name||'').trim()) return res.status(400).json({error:'invalid_category',message:'Every department needs an id and name.'});
+    const id=String(c.id).slice(0,80); if(seen.has(id)) continue; seen.add(id);
+    clean.push({id,name:String(c.name).trim().slice(0,120),description:String(c.description||'').slice(0,500),icon:String(c.icon||'📋').slice(0,8),status:c.status==='inactive'?'inactive':'active'});
+  }
+  await db.prepare("INSERT INTO settings (key,value) VALUES ('panel_categories',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(clean));
+  await writeAudit(req,'panel_categories.saved',{entity:'panel-categories',entityId:'panel_categories',note:clean.length+' departments'});
+  res.json({ok:true,categories:await panelCategories()});
+});
 router.get('/panels', async (req, res) => {
   const rows = await db.prepare('SELECT * FROM panels ORDER BY name ASC').all();
+  const cats = await panelCategories();
+  const catName = Object.fromEntries(cats.map(c=>[c.id,c.name]));
   res.json(rows.map(function (r) {
-    try { return JSON.parse(r.data_json); } catch (e) { return { id: r.id, name: r.name, code: r.code }; }
+    let panel; try { panel = JSON.parse(r.data_json); } catch (e) { panel = { id: r.id, name: r.name, code: r.code }; }
+    panel.id = panel.id || r.id; panel.name = panel.name || r.name; panel.code = panel.code || r.code;
+    panel.department = panel.department || catName[panel.categoryId] || 'Laboratory';
+    panel.categoryName = catName[panel.categoryId] || panel.department;
+    panel.status = panel.status || 'active';
+    panel.tests = Array.isArray(panel.tests) ? panel.tests : [];
+    return panel;
   }));
 });
 
@@ -30,6 +69,8 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
   const tat = tatTarget.parsePanelTat(p);
   if (tat.error) return res.status(400).json({ error: 'invalid_tat', message: tat.error });
   p.tatHours = tat.hours; p.tatValue = tat.value; p.tatUnit = tat.unit;
+  const cats = await panelCategories(); const cat = cats.find(c=>c.id===p.categoryId);
+  p.department = cat ? cat.name : (p.department || 'Laboratory'); p.categoryName = p.department; p.status = p.status || 'active';
 
   // Guard the UNIQUE(code) constraint up front so the client gets a clean
   // 409 instead of a raw 500 save_failed.
@@ -60,7 +101,7 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
 });
 
 /** DELETE /api/config/panels/:id */
-router.delete('/panels/:id', requireRole('admin'), async (req, res) => {
+router.delete('/panels/:id', requireRole('admin', 'scientist'), async (req, res) => {
   try {
     await db.prepare('DELETE FROM panels WHERE id = ?').run(req.params.id);
     await writeAudit(req, 'panel.deleted', { entity: 'panel', entityId: req.params.id, note: 'Deleted' });

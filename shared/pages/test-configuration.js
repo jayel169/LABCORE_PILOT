@@ -344,9 +344,12 @@ function saveCategory() {
     showToast('Category created successfully');
   }
 
-  try { localStorage.setItem('labcore_categories', JSON.stringify(categories)); } catch (e) {}
-
   closeModal('categoryModal');
+  if (window.lcApiSavePanelCategories) {
+    window.lcApiSavePanelCategories(categories).then(function(r){
+      if (r && Array.isArray(r.categories)) { categories = r.categories; renderCategories(); populateCategorySelects(); }
+    }).catch(function(e){ showToast('Department saved on screen but server save failed: ' + e.message, 'error'); });
+  }
   renderCategories();
   populateCategorySelects();
 }
@@ -356,6 +359,7 @@ function saveCategory() {
             categories = categories.filter(c => c.id !== id);
             renderCategories();
             populateCategorySelects();
+            if (window.lcApiSavePanelCategories) window.lcApiSavePanelCategories(categories).catch(function(e){ showToast('Server delete failed: ' + e.message, 'error'); });
             showToast('Category deleted');
         }
 
@@ -364,16 +368,23 @@ function saveCategory() {
         ========================================================= */
 
         function populateCategorySelects() {
-            const selects = ['panelCategory', 'panelCategoryFilter'];
-            selects.forEach(id => {
-                const sel = document.getElementById(id);
-                if (!sel) return;
-                const currentVal = sel.value;
-                sel.innerHTML = categories.filter(c => c.status === 'active').map(c =>
-                    `<option value="${c.id}">${c.name}</option>`
-                ).join('');
-                if (currentVal && [...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
-            });
+            const panelSel = document.getElementById('panelCategory');
+            if (panelSel) {
+                const cur = panelSel.value;
+                panelSel.innerHTML = categories.filter(c => c.status === 'active').map(c =>
+                    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+                if (cur && [...panelSel.options].some(o => o.value === cur)) panelSel.value = cur;
+            }
+            const filterSel = document.getElementById('panelCategoryFilter');
+            if (filterSel) {
+                const cur = filterSel.value || 'all';
+                const known = new Set(categories.map(c => c.id));
+                const hasUnknown = panels.some(pn => pn.categoryId && !known.has(pn.categoryId));
+                filterSel.innerHTML = '<option value="all">All Departments</option>' +
+                    categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('') +
+                    (hasUnknown ? '<option value="__unknown">Other / Uncategorized</option>' : '');
+                filterSel.value = [...filterSel.options].some(o => o.value === cur) ? cur : 'all';
+            }
             renderPanels();
         }
 
@@ -397,7 +408,7 @@ function saveCategory() {
                     .map(value => `<option value="${escapeHtml(value)}"></option>`).join('');
             }
 
-            let filtered = filter === 'all' ? panels : panels.filter(p => p.categoryId === filter);
+            let filtered = filter === 'all' ? panels : filter === '__unknown' ? panels.filter(p => !categories.some(c => c.id === p.categoryId)) : panels.filter(p => p.categoryId === filter);
             if (statusFilter === 'active') filtered = filtered.filter(p => !p.status || p.status === 'active');
 
             let matchedTestsByPanel = {};
@@ -408,7 +419,7 @@ function saveCategory() {
                         filtered = fuse.search(q).map(r => r.item);
                     } catch (e) {
                         filtered = filtered.filter(p => {
-                            const inPanel = (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q);
+                            const inPanel = (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q) || (p.department || p.categoryName || '').toLowerCase().includes(q);
                             const matchedTests = (p.tests || []).filter(t => (t.name || '').toLowerCase().includes(q) || (t.code || '').toLowerCase().includes(q));
                             if (matchedTests.length) matchedTestsByPanel[p.id] = matchedTests;
                             return inPanel || matchedTests.length > 0;
@@ -416,7 +427,7 @@ function saveCategory() {
                     }
                 } else {
                     filtered = filtered.filter(p => {
-                        const inPanel = (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q);
+                        const inPanel = (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q) || (p.department || p.categoryName || '').toLowerCase().includes(q);
                         const matchedTests = (p.tests || []).filter(t => (t.name || '').toLowerCase().includes(q) || (t.code || '').toLowerCase().includes(q));
                         if (matchedTests.length) matchedTestsByPanel[p.id] = matchedTests;
                         return inPanel || matchedTests.length > 0;
@@ -458,14 +469,14 @@ function saveCategory() {
                                 <div>
                                     <span class="panel-name">${escapeHtml(p.name)}</span>
                                     <span class="panel-code">${escapeHtml(p.code)}</span>
-                                    <span class="panel-status ${p.status === 'active' ? 'badge-active' : 'badge-inactive'}">${escapeHtml(p.status)}</span>
+                                    <span class="panel-status ${(!p.status || p.status === 'active') ? 'badge-active' : 'badge-inactive'}">${escapeHtml(p.status || 'active')}</span><span class="dept-badge">${escapeHtml(p.department || p.categoryName || deptName)}</span>
                                     <span class="result-type-badge ${resultTypeBadge}">${escapeHtml(p.resultType)}</span>
                                 </div>
                                 <div class="panel-desc">${escapeHtml(p.description || '')}</div>
                                  <div class="panel-details">
                                     <span>🧪 ${escapeHtml(p.specimenType)}</span>
                                     <span>📦 ${escapeHtml(p.container)}</span>
-                                    <span>🔬 ${p.tests.length} parameter(s)</span>
+                                    <span>🔬 ${(p.tests || []).length} parameter(s)</span>
                                     ${p.loincCode ? `<span>LOINC: ${escapeHtml(p.loincCode)}</span>` : ''}
                                     ${p.snomedCode ? `<span>SNOMED: ${escapeHtml(p.snomedCode)}</span>` : ''}
                                     ${p.tatHours ? `<span>⏱ ${p.tatHours}h SLA</span>` : ''}
@@ -473,8 +484,8 @@ function saveCategory() {
                                 ${testChips ? `<div class="tags" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${testChips}</div>` : ''}
                             </div>
                             <div class="panel-actions">
-                                <button class="edit-btn" onclick="editPanel('${p.id}')">✏️ Edit</button>
-                                <button class="delete-btn" onclick="deletePanel('${p.id}')">🗑️</button>
+                                <button class="edit-btn" onclick="editPanel('${p.id}')">✏️ Edit panel</button>
+                                <button class="delete-btn" onclick="deletePanel('${p.id}')" aria-label="Delete panel">🗑️ Delete</button>
                             </div>
                         </div>
                     `;
@@ -1343,11 +1354,14 @@ function saveCategory() {
             if (window.lcApiSavePanel && window.lcGetToken && window.lcGetToken()) {
                 try {
                     await window.lcApiSavePanel(savedPanel);
-                    console.log('[config] panel pushed to server:', savedPanel.id);
                 } catch (e) {
-                    console.warn('[config] panel server save failed:', e.message);
-                    showToast('Saved locally, but server sync failed: ' + e.message, 'warning');
+                    if (!isEdit) panels = panels.filter(pn => pn.id !== savedPanel.id);
+                    showToast('Panel was NOT saved: ' + e.message, 'error');
+                    return;
                 }
+            } else {
+                showToast('Panel was NOT saved: please sign in again.', 'error');
+                return;
             }
 
             saveSharedPanelDatabase();
@@ -1362,19 +1376,17 @@ function saveCategory() {
 
         async function deletePanel(id) {
             if (!confirm('Delete this panel? This will not delete reference ranges.')) return;
+            try {
+                if (!window.lcApiDeletePanel) throw new Error('Please sign in again.');
+                await window.lcApiDeletePanel(id);
+            } catch (e) {
+                showToast('Panel was NOT deleted: ' + e.message, 'error');
+                return;
+            }
             panels = panels.filter(p => p.id !== id);
             saveSharedPanelDatabase();
             renderPanels();
             populateRangeSelect();
-
-            if (window.lcApiDeletePanel && window.lcGetToken && window.lcGetToken()) {
-                try {
-                    await window.lcApiDeletePanel(id);
-                    console.log('[config] panel deleted on server:', id);
-                } catch (e) {
-                    console.warn('[config] panel server delete failed:', e.message);
-                }
-            }
             showToast('Panel deleted');
         }
 
@@ -2512,11 +2524,18 @@ function saveCategory() {
         return;
       }
       try {
-        const [serverPanels, serverRanges, serverUnits] = await Promise.all([
+        const [serverPanels, serverRanges, serverUnits, serverCategories] = await Promise.all([
           window.lcApiGetPanels(),
           window.lcApiGetReferenceRanges(),
-          window.lcApiGetUnits()
+          window.lcApiGetUnits(),
+          window.lcApiGetPanelCategories ? window.lcApiGetPanelCategories().catch(function(){ return []; }) : Promise.resolve([])
         ]);
+        if (Array.isArray(serverCategories) && serverCategories.length) {
+          const byCat = {};
+          categories.forEach(c => { byCat[c.id] = c; });
+          serverCategories.forEach(c => { byCat[c.id] = c; });
+          categories = Object.values(byCat);
+        }
 
         const byId = {};
         (serverPanels || []).forEach(p => { if (p && p.id) byId[p.id] = p; });
@@ -2548,8 +2567,13 @@ function saveCategory() {
           (serverPanels || []).length + ' panels, ' +
           Object.keys(serverRanges || {}).length + ' range groups, ' +
           (serverUnits || []).length + ' units');
+        const syncEl = document.getElementById('panelSyncState');
+        if (syncEl) { syncEl.textContent = '✓ Loaded from server — all departments shown'; syncEl.className = 'panel-sync ok'; }
       } catch (e) {
-        console.warn('[config] server sync failed, using localStorage:', e.message);
+        console.warn('[config] server sync failed:', e.message);
+        const syncEl = document.getElementById('panelSyncState');
+        if (syncEl) { syncEl.innerHTML = 'Could not load saved panels from the server. <button type="button" class="btn btn-sm" onclick="location.reload()">Retry</button>'; syncEl.className = 'panel-sync err'; }
+        renderPanels();
       }
     })();
     

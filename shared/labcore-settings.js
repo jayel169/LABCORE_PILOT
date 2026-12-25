@@ -266,7 +266,7 @@
       document.documentElement.style.setProperty('--lc-brand-accent',  accent  || DEFAULTS.brandAccent);
       if (c.headingColor) document.documentElement.style.setProperty('--lc-heading', c.headingColor);
       if (c.sidebarColor) document.documentElement.style.setProperty('--lc-sidebar', c.sidebarColor);
-      document.documentElement.setAttribute('data-sidebar', c.sidebarStyle || 'dark');
+      var localSidebar=null; try{localSidebar=localStorage.getItem('lc_sidebar_style');}catch(e){} document.documentElement.setAttribute('data-sidebar', localSidebar || c.sidebarStyle || 'dark');
       document.documentElement.setAttribute('data-density', c.density || 'comfortable');
       document.documentElement.setAttribute('data-text', c.textSize || 'normal');
       document.documentElement.setAttribute('data-radius', c.radius || 'rounded');

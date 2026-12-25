@@ -843,6 +843,13 @@
     return Array.isArray(data) ? data : [];
   };
 
+  window.lcApiGetPanelCategories = async function () {
+    var data = await window.lcApiFetch('/config/categories');
+    return Array.isArray(data) ? data : [];
+  };
+  window.lcApiSavePanelCategories = async function (categories) {
+    return await window.lcApiFetch('/config/categories', { method:'PUT', body: JSON.stringify(categories || []) });
+  };
   window.lcApiSavePanel = async function (panel) {
     if (!panel || !panel.id) throw new Error('panel.id is required');
     return await window.lcApiFetch('/config/panels/' + encodeURIComponent(panel.id), {
@@ -853,10 +860,8 @@
 
   window.lcApiDeletePanel = async function (panelId) {
     if (!panelId) return false;
-    try {
-      await window.lcApiFetch('/config/panels/' + encodeURIComponent(panelId), { method: 'DELETE' });
-      return true;
-    } catch (e) { return false; }
+    await window.lcApiFetch('/config/panels/' + encodeURIComponent(panelId), { method: 'DELETE' });
+    return true;
   };
 
   window.lcApiGetReferenceRanges = async function () {

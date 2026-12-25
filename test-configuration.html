@@ -39,9 +39,9 @@
                 <div class="header-right">
                     <div class="header-actions">
                         <button class="btn btn-sm" onclick="toggleDarkMode()" title="Toggle Dark Mode">🌓</button>
-                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Export Configuration">📤</button>
+                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Export configuration">📤 Export</button>
                         <button class="btn btn-sm" onclick="importConfiguration()" title="Import Configuration">📥</button>
-                        <button class="btn btn-sm" onclick="exportRanges()" title="Export Ranges">📊</button>
+                        <button class="btn btn-sm" onclick="exportRanges()" title="Export ranges">📊 Ranges</button>
                     </div>
                     <div class="header-date" id="currentDate"></div>
                 </div>
@@ -105,7 +105,8 @@
                         Test Catalogue is organized as <strong>Department → Panel → Parameters</strong>.
                         Standalone tests appear as single-parameter panels.
                     </div>
-                    <div class="panel-list" id="panelList"></div>
+                    <div id="panelSyncState" class="panel-sync" role="status">Loading saved panels…</div>
+                    <div class="panel-list" id="panelList" aria-live="polite"><div class="lc-skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
                 </div>
 
                 <!-- TAB 3: REFERENCE RANGES -->

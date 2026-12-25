@@ -10,7 +10,7 @@
   if (window.__lcStorageGuard) return; window.__lcStorageGuard = true;
   var ALLOWED = {
     labcore_theme: 1, lc_dark_mode: 1, lc_nav_collapsed: 1,
-    re_view: 1, re_after2: 1, labcore_label_template: 1
+    re_view: 1, re_after2: 1, labcore_label_template: 1, lc_pill_pos: 1, lc_sidebar_style: 1
   };
   var SENSITIVE_PREFIX = /^(hms_|labcore_|lc_)/;
   var mem = Object.create(null);
