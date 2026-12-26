@@ -23,8 +23,9 @@
             return false;
         }
 
-        let specimenCounter =
-            Number(localStorage.getItem("hms_specimen_counter") || "100");
+        /* v8.9.6: no local specimen counter. Specimen numbers are
+           issued by the server at registration (omit the ID, use the
+           returned number) so an issued ID is never reused. */
 
         /* =========================================================
            TEST → SPECIMEN MAPPING
@@ -540,14 +541,10 @@
            SPECIMEN ID
         ========================================================= */
 
-        function generateSpecimenId() {
-            specimenCounter++;
-            localStorage.setItem("hms_specimen_counter", String(specimenCounter));
-            var d = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-            var n = String(specimenCounter);
-            while (n.length < 4) n = "0" + n;
-            return "SP-" + d + "-" + n;
-        }
+        /* Specimen IDs are server-issued: saveSpecimens() sends the
+           first order of each container group with NO specimenId and
+           uses the number the server returns for the whole group
+           (labels print that returned number). */
 
         /* =========================================================
            OPEN REGISTER
@@ -581,7 +578,7 @@
                     document.getElementById("modalGender").textContent = visit.gender;
                     document.getElementById("modalDoctor").textContent = visit.doctor;
                     document.getElementById("modalRequestDate").textContent = formatDateDisplay(visit.requestDate);
-                    document.getElementById("modalSpecimenId").textContent = "Generated on registration";
+                    document.getElementById("modalSpecimenId").textContent = "Issued by the server on save";
 
                     renderSpecimenGroups(visit);
                     document.getElementById("registerModal").classList.add("active");
@@ -710,21 +707,19 @@
             Object.keys(groups).forEach(function (specimenType) {
                 var items = groups[specimenType];
                 var defaultContainer = items[0].container || specimenDefaultContainer(specimenType);
-                var specimenId = generateSpecimenId();
-
                 var group = document.createElement("div");
                 group.className = "specimen-group";
                 group.dataset.specimenType = specimenType;
-                group.dataset.specimenId = specimenId;
+                // No specimenId here: the server issues it on save.
 
                 group.innerHTML =
                     '<div class="specimen-group-header">' +
                     '<div>' +
                     '<div class="specimen-group-title">' + esc(specimenType) +
-                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">' + esc(specimenId) + '</span></div>' +
-                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen</div>' +
+                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">number issued by the server on save</span></div>' +
+                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen — its permanent number is issued by the server when you save (IDs once issued are never reused)</div>' +
                     '</div>' +
-                    '<span class="specimen-group-badge">ONE SPECIMEN ID</span>' +
+                    '<span class="specimen-group-badge">SERVER-ISSUED ID</span>' +
                     '</div>' +
 
                     '<div class="specimen-tests">' +
@@ -828,7 +823,7 @@
                     document.getElementById("modalGender").textContent = visit.gender;
                     document.getElementById("modalDoctor").textContent = visit.doctor;
                     document.getElementById("modalRequestDate").textContent = formatDateDisplay(visit.requestDate);
-                    document.getElementById("modalSpecimenId").textContent = "Generated on registration";
+                    document.getElementById("modalSpecimenId").textContent = "Issued by the server on save";
 
                     renderSpecimenGroups(visit);
                     document.getElementById("registerModal").classList.add("active");
@@ -957,21 +952,19 @@
             Object.keys(groups).forEach(function (specimenType) {
                 var items = groups[specimenType];
                 var defaultContainer = items[0].container || specimenDefaultContainer(specimenType);
-                var specimenId = generateSpecimenId();
-
                 var group = document.createElement("div");
                 group.className = "specimen-group";
                 group.dataset.specimenType = specimenType;
-                group.dataset.specimenId = specimenId;
+                // No specimenId here: the server issues it on save.
 
                 group.innerHTML =
                     '<div class="specimen-group-header">' +
                     '<div>' +
                     '<div class="specimen-group-title">' + esc(specimenType) +
-                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">' + esc(specimenId) + '</span></div>' +
-                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen</div>' +
+                    ' <span style="font-weight:400;font-size:10px;color:#777;margin-left:8px;">number issued by the server on save</span></div>' +
+                    '<div class="specimen-group-subtitle">' + items.length + ' investigation' + (items.length > 1 ? "s" : "") + ' can share one specimen — its permanent number is issued by the server when you save (IDs once issued are never reused)</div>' +
                     '</div>' +
-                    '<span class="specimen-group-badge">ONE SPECIMEN ID</span>' +
+                    '<span class="specimen-group-badge">SERVER-ISSUED ID</span>' +
                     '</div>' +
 
                     '<div class="specimen-tests">' +
@@ -1046,17 +1039,24 @@
                 window.lcToast("Reception has not collected the money. Specimen cannot be registered until the bill is paid.", "warning");
                 return;
             }
+            // v8.9.6: specimen numbers are issued by the server only.
+            if (!window.lcApiRegisterOrderSpecimens || !window.lcGetToken || !window.lcGetToken()) {
+                window.lcToast("Specimen numbers are issued by the server so they are never reused — sign in and try again. Nothing was registered.", "error");
+                return;
+            }
 
             var modalBody = document.querySelector('#registerModal .modal-body');
             if (modalBody) {
                 var loading = document.createElement('div');
                 loading.className = 'lc-loading-overlay';
                 loading.id = 'saveLoading';
-                loading.innerHTML = '<div class="lc-loading-spinner"></div><div class="lc-loading-text">Saving specimen registration...</div>';
+                loading.innerHTML = '<div class="lc-loading-spinner"></div><div class="lc-loading-text">Registering specimen — server issuing number...</div>';
                 modalBody.style.position = 'relative';
                 modalBody.appendChild(loading);
             }
 
+            var issuedIds = [];
+            var patientsRef = null;
             setTimeout(async function () {
                 try {
                     var patients;
@@ -1066,6 +1066,7 @@
                         window.lcToast("Unable to read patient records.", "error");
                         return;
                     }
+                    patientsRef = patients;
 
                     var patient = patients.find(function (p) {
                         return String(p.id || p.patientId || "") === String(visit.patientIdForStorage || visit.patientId);
@@ -1082,54 +1083,48 @@
                         window.lcToast("Encounter could not be found.", "error");
                         return;
                     }
-
                     if (!encounter.orders) encounter.orders = [];
 
+                    // Build one plan per container group WITHOUT
+                    // mutating local orders or inventing a number.
                     var groups = document.querySelectorAll("#modalSpecimenGroups .specimen-group");
-                    var registeredCount = 0;
-                    var registeredSpecimens = [];
-                    var updatedOrders = [];
-
+                    var plans = [];
                     for (var g = 0; g < groups.length; g++) {
                         var group = groups[g];
-
                         var titleEl = group.querySelector(".specimen-group-title");
                         if (titleEl && titleEl.textContent.toLowerCase().includes("already registered")) continue;
-
                         var selectedCheckboxes = group.querySelectorAll(".specimen-test-checkbox:checked");
                         if (selectedCheckboxes.length === 0) continue;
 
                         var typeInput = group.querySelector(".group-specimen-type");
                         var specimenType = (typeInput && typeInput.value.trim()) || group.dataset.specimenType || "Unknown";
                         rememberSpecimenType(specimenType);
-                        var specimenId = group.dataset.specimenId;
                         var receivedDate = group.querySelector(".group-received-date").value;
                         var receivedTime = group.querySelector(".group-received-time").value;
                         var container = group.querySelector(".group-container").value.trim();
                         if (container) rememberContainer(container);
-                        var condition = group.querySelector(".group-condition").value;
-                        var receivedBy = group.querySelector(".group-received-by").value;
-                        var receivedFrom = group.querySelector(".group-received-from").value;
-                        var remarks = group.querySelector(".group-remarks").value.trim();
-
                         if (!receivedDate) { window.lcToast("Please enter the specimen received date for " + specimenType + ".", "error"); return; }
                         if (!receivedTime) { window.lcToast("Please enter the specimen received time for " + specimenType + ".", "error"); return; }
                         if (!container) { window.lcToast("Please select the container for " + specimenType + ".", "error"); return; }
 
-                        // Collect tests in this group (one barcode per group)
-                        var groupTests = [];
-                        selectedCheckboxes.forEach(function (cb) {
-                            var ti = Number(cb.dataset.testIndex);
-                            var t = visit.tests[ti];
-                            if (t && t.name && groupTests.indexOf(t.name) === -1) groupTests.push(t.name);
-                        });
-
-                        // Update each order inside the loop
+                        var plan = {
+                            specimenType: specimenType,
+                            receivedDate: receivedDate,
+                            receivedTime: receivedTime,
+                            container: container,
+                            condition: group.querySelector(".group-condition").value,
+                            receivedBy: group.querySelector(".group-received-by").value,
+                            receivedFrom: group.querySelector(".group-received-from").value,
+                            remarks: group.querySelector(".group-remarks").value.trim(),
+                            tests: [],
+                            orders: []
+                        };
                         selectedCheckboxes.forEach(function (checkbox) {
-                            var testIndex = Number(checkbox.dataset.testIndex);
-                            var selectedTest = visit.tests[testIndex];
+                            var selectedTest = visit.tests[Number(checkbox.dataset.testIndex)];
                             if (!selectedTest) return;
-
+                            if (selectedTest.name && plan.tests.indexOf(selectedTest.name) === -1) {
+                                plan.tests.push(selectedTest.name);
+                            }
                             var orderIndex = selectedTest.orderIndex;
                             if (orderIndex === undefined || !encounter.orders[orderIndex]) {
                                 orderIndex = encounter.orders.findIndex(function (order) {
@@ -1138,77 +1133,155 @@
                                 });
                             }
                             if (orderIndex < 0 || !encounter.orders[orderIndex]) return;
-
                             var order = encounter.orders[orderIndex];
-                            var currentStatus = normalizeOrderStatus(order.status);
-                            if (currentStatus !== "Awaiting Specimen") return;
+                            if (normalizeOrderStatus(order.status) !== "Awaiting Specimen") return;
+                            if (plan.orders.indexOf(order) === -1) plan.orders.push(order);
+                        });
+                        if (plan.orders.length) plans.push(plan);
+                    }
 
+                    if (!plans.length) {
+                        window.lcToast("No investigation was registered. Please select at least one awaiting specimen.", "warning");
+                        return;
+                    }
+                    if (plans.some(function (plan) {
+                        return plan.orders.some(function (order) { return !order.id; });
+                    })) {
+                        throw new Error('A lab request is missing its server order ID. Refresh Sample Registration and try again.');
+                    }
+
+                    function payloadFor(plan, order, specimenId) {
+                        var payload = JSON.parse(JSON.stringify(order));
+                        payload.status = "Specimen Received";
+                        payload.specimenType = plan.specimenType;
+                        payload.specimenReceivedDate = plan.receivedDate;
+                        payload.specimenReceivedTime = plan.receivedTime;
+                        payload.container = plan.container;
+                        payload.specimenCondition = plan.condition;
+                        payload.receivedFrom = plan.receivedFrom;
+                        payload.receivedBy = plan.receivedBy;
+                        payload.remarks = plan.remarks;
+                        payload.specimenBarcode = {
+                            tests: plan.tests.slice(),
+                            container: plan.container,
+                            specimenType: plan.specimenType,
+                            generatedAt: new Date().toISOString(),
+                            generatedBy: plan.receivedBy,
+                            labelPrinted: false,
+                            labelPrintedAt: null,
+                            labelPrintedBy: null
+                        };
+                        if (specimenId) {
+                            // The number the server just issued for
+                            // this group/visit — shared by its tests.
+                            payload.specimenId = specimenId;
+                            payload.specimenBarcode.specimenId = specimenId;
+                            payload.specimenIds = [{
+                                id: specimenId, type: plan.specimenType,
+                                container: plan.container,
+                                receivedAt: plan.receivedDate + "T" + plan.receivedTime,
+                                condition: plan.condition,
+                                receivedFrom: plan.receivedFrom,
+                                receivedBy: plan.receivedBy,
+                                remarks: plan.remarks
+                            }];
+                        } else {
+                            // Omit the ID: the server allocates the
+                            // next permanent specimen number.
+                            delete payload.specimenId;
+                            payload.specimenIds = [];
+                        }
+                        return payload;
+                    }
+
+                    var registeredCount = 0;
+                    var visitKey = visit.encounterIdForStorage || visit.visitId;
+                    for (var pi = 0; pi < plans.length; pi++) {
+                        var plan2 = plans[pi];
+                        // First order of the group goes with NO
+                        // specimenId; the server issues the number.
+                        var firstRes = await window.lcApiRegisterOrderSpecimens(
+                            visitKey, [payloadFor(plan2, plan2.orders[0], null)]);
+                        var issued = firstRes && (firstRes.specimens || []).filter(function (x) {
+                            return x.orderId === plan2.orders[0].id;
+                        })[0] || (firstRes && firstRes.specimens && firstRes.specimens[0]);
+                        var specimenId = issued && issued.specimenId;
+                        if (!specimenId) {
+                            throw new Error('The server did not issue a specimen number. Nothing was labelled — refresh and try again.');
+                        }
+                        // Remaining tests in this container share the
+                        // server-issued number for this visit.
+                        if (plan2.orders.length > 1) {
+                            var restRes = await window.lcApiRegisterOrderSpecimens(
+                                visitKey,
+                                plan2.orders.slice(1).map(function (order) {
+                                    return payloadFor(plan2, order, specimenId);
+                                }));
+                            var mismatch = (restRes && restRes.specimens || []).some(function (x) {
+                                return x.specimenId !== specimenId;
+                            });
+                            if (mismatch) {
+                                throw new Error('The server returned a different specimen number for this container. Refresh before printing any label.');
+                            }
+                        }
+                        issuedIds.push(specimenId);
+
+                        // Server confirmed: now update local orders
+                        // with the RETURNED number (labels print it).
+                        plan2.orders.forEach(function (order) {
                             order.status = "Specimen Received";
                             order.specimenId = specimenId;
-                            order.specimenType = specimenType;
-                            order.specimenReceivedDate = receivedDate;
-                            order.specimenReceivedTime = receivedTime;
-                            order.container = container;
-                            order.specimenCondition = condition;
-                            order.receivedFrom = receivedFrom;
-                            order.receivedBy = receivedBy;
-                            order.remarks = remarks;
-
-                            // Attach barcode metadata to this order
+                            order.specimenType = plan2.specimenType;
+                            order.specimenReceivedDate = plan2.receivedDate;
+                            order.specimenReceivedTime = plan2.receivedTime;
+                            order.container = plan2.container;
+                            order.specimenCondition = plan2.condition;
+                            order.receivedFrom = plan2.receivedFrom;
+                            order.receivedBy = plan2.receivedBy;
+                            order.remarks = plan2.remarks;
                             order.specimenBarcode = {
                                 specimenId: specimenId,
-                                tests: groupTests.slice(),
-                                container: container,
-                                specimenType: specimenType,
+                                tests: plan2.tests.slice(),
+                                container: plan2.container,
+                                specimenType: plan2.specimenType,
                                 generatedAt: new Date().toISOString(),
-                                generatedBy: receivedBy,
+                                generatedBy: plan2.receivedBy,
                                 labelPrinted: false,
                                 labelPrintedAt: null,
                                 labelPrintedBy: null
                             };
-
                             if (!Array.isArray(order.specimenIds)) order.specimenIds = [];
-                            var alreadyExists = order.specimenIds.some(function (s) { return s.id === specimenId; });
-                            if (!alreadyExists) {
+                            if (!order.specimenIds.some(function (x) { return x.id === specimenId; })) {
                                 order.specimenIds.push({
-                                    id: specimenId,
-                                    type: specimenType,
-                                    container: container,
-                                    receivedAt: receivedDate + "T" + receivedTime,
-                                    condition: condition,
-                                    receivedFrom: receivedFrom,
-                                    receivedBy: receivedBy,
-                                    remarks: remarks
+                                    id: specimenId, type: plan2.specimenType,
+                                    container: plan2.container,
+                                    receivedAt: plan2.receivedDate + "T" + plan2.receivedTime,
+                                    condition: plan2.condition,
+                                    receivedFrom: plan2.receivedFrom,
+                                    receivedBy: plan2.receivedBy,
+                                    remarks: plan2.remarks
                                 });
                             }
-
-                            updatedOrders.push(order);
                             registeredCount++;
-                            registeredSpecimens.push({
-                                test: selectedTest.name,
-                                specimenId: specimenId,
-                                specimenType: specimenType
-                            });
                         });
 
-                        // Register the whole container as ONE specimen in the global registry
-                        if (groupTests.length && window.lcSpecimenRegister) {
+                        // One registry record per container, carrying
+                        // the server-issued number for label printing.
+                        if (plan2.tests.length && window.lcSpecimenRegister) {
                             window.lcSpecimenRegister({
                                 specimenId: specimenId,
                                 patientId: patient.id,
                                 patientName: patient.fullName,
                                 visitId: encounter.visitId,
-                                tests: groupTests,
-                                container: container,
-                                specimenType: specimenType,
+                                tests: plan2.tests,
+                                container: plan2.container,
+                                specimenType: plan2.specimenType,
                                 priority: (encounter.priority || 'Routine'),
-                                receivedAt: receivedDate + "T" + (receivedTime || "00:00"),
-                                receivedBy: receivedBy
+                                receivedAt: plan2.receivedDate + "T" + (plan2.receivedTime || "00:00"),
+                                receivedBy: plan2.receivedBy
                             });
                         }
-
-                        // Audit one event per group (not per test)
-                        if (groupTests.length && window.lcAudit) {
+                        if (plan2.tests.length && window.lcAudit) {
                             window.lcAudit('specimen.received', {
                                 entity: 'specimen',
                                 entityId: specimenId,
@@ -1216,64 +1289,39 @@
                                 patientName: patient.fullName,
                                 visitId: encounter.visitId,
                                 specimenId: specimenId,
-                                panel: groupTests.join(', '),
-                                note: specimenType + ' · ' + container
+                                panel: plan2.tests.join(', '),
+                                note: plan2.specimenType + ' · ' + plan2.container
                             });
                         }
                     }
 
-                    if (registeredCount === 0) {
-                        window.lcToast("No investigation was registered. Please select at least one awaiting specimen.", "warning");
-                        return;
-                    }
-
-                    if (window.lcApiRegisterOrderSpecimens && window.lcGetToken && window.lcGetToken()) {
-                        if (updatedOrders.some(function (order) { return !order.id; })) {
-                            throw new Error('A lab request is missing its server order ID. Refresh Sample Registration and try again.');
-                        }
-                        // Server first — if this throws, we haven't written
-                        // anything locally, so the two stores stay in sync.
-                        await window.lcApiRegisterOrderSpecimens(
-                            visit.encounterIdForStorage || visit.visitId,
-                            updatedOrders
-                        );
-                    }
-
-                    // Server confirmed (or we're offline with no server available).
-                    // Persist locally now.
                     try {
                         localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
                     } catch (error) {
                         window.lcToast("Specimen was registered on the server but could not be saved locally. Refresh to reload.", "warning");
                     }
 
-                    // Verify
-                    var verifyPatients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
-                    var verifyPatient = verifyPatients.find(function (p) {
-                        return String(p.id || p.patientId || "") === String(visit.patientIdForStorage || visit.patientId);
-                    });
-                    var verifyEncounter = verifyPatient && (verifyPatient.encounters || []).find(function (enc) {
-                        return String(enc.visitId || enc.id || "") === String(visit.encounterIdForStorage || visit.visitId);
-                    });
-                    var verificationPassed = false;
-                    if (verifyEncounter) {
-                        verificationPassed = verifyEncounter.orders.some(function (order) {
-                            return order.status === "Specimen Received";
-                        });
-                    }
-
-                    if (!verificationPassed) {
-                        window.lcToast("The specimen could not be confirmed as saved.", "error");
-                        return;
-                    }
-
-                    window.lcToast(registeredCount + " investigation(s) registered successfully.", "success");
+                    var modalSpecimenId = document.getElementById("modalSpecimenId");
+                    if (modalSpecimenId) modalSpecimenId.textContent = issuedIds.join(", ");
+                    window.lcToast(registeredCount + " investigation(s) registered. Specimen ID issued by the server: " +
+                        issuedIds.join(", ") + " — print the label with that number.", "success");
                     closeModal("registerModal");
                     visits = loadVisitsFromStorage();
                     renderTable();
                 } catch (e) {
-                    console.error('Save error:', e);
-                    window.lcToast((e && e.message) ? ('Specimen not saved: ' + e.message) : 'Error saving specimens', 'error');
+                    var plain = window.lcReservedIdMessage && window.lcReservedIdMessage(e);
+                    if (!plain) console.error('Save error:', e);
+                    if (issuedIds.length && patientsRef) {
+                        // Earlier container(s) already registered on
+                        // the server: keep local copy in step.
+                        try { localStorage.setItem("hms_patients_v3", JSON.stringify(patientsRef)); } catch (err) {}
+                        visits = loadVisitsFromStorage();
+                        renderTable();
+                    }
+                    window.lcToast((plain || ('Specimen not saved: ' + ((e && e.message) || 'Error saving specimens'))) +
+                        (issuedIds.length
+                            ? ' Already registered and kept: ' + issuedIds.join(", ") + '.'
+                            : ''), 'error');
                 } finally {
                     var loadingEl = document.getElementById('saveLoading');
                     if (loadingEl) loadingEl.remove();

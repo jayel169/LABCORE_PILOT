@@ -105,14 +105,14 @@
         return JSON.parse(JSON.stringify(obj));
     };
 
-    // ---------- GENERATE SPECIMEN ID ----------
+    // ---------- SPECIMEN ID (v8.9.6: server-issued only) ----------
+    // Specimen numbers are issued by the server when the specimen is
+    // registered (omit specimenId, use the returned number) so a
+    // number is never reused after a delete or on a second computer.
+    // There is deliberately no local counter any more.
     window.lcGenerateSpecimenId = function() {
-        let counter = Number(localStorage.getItem("hms_specimen_counter") || "100");
-        counter++;
-        localStorage.setItem("hms_specimen_counter", String(counter));
-        const d = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-        const n = String(counter).padStart(4, "0");
-        return "SP-" + d + "-" + n;
+        throw new Error('Specimen IDs are issued by the server at registration — ' +
+            'save without a specimenId and use the returned number.');
     };
 
     // ---------- GENERATE PATIENT ID ----------

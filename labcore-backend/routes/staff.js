@@ -6,6 +6,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
+const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
@@ -37,17 +38,16 @@ function rowToStaff(r, customRoleName) {
   };
 }
 
-async function nextEmployeeId() {
-  const ids = await db.prepare('SELECT employee_id FROM staff').all();
-  const max = ids.reduce((current, row) => {
-    const match = String(row.employee_id || '').match(/(\d+)$/);
-    return match ? Math.max(current, Number(match[1])) : current;
-  }, 123);
-  let candidate = max + 1;
-  while (await db.prepare('SELECT id FROM staff WHERE employee_id = ?').get(
-    'EMP-' + String(candidate).padStart(5, '0')
-  )) candidate++;
-  return 'EMP-' + String(candidate).padStart(5, '0');
+// v8.9.6: employee IDs are server-allocated from the monotonic
+// id_sequences series (utils/reserved-ids.js) and permanently reserved.
+// The old max(existing)+1 reused the number of a hard-deleted staff
+// member; now a deleted employee's ID is a tombstone forever. The
+// historical floor (first auto ID after EMP-00123) is preserved.
+async function nextEmployeeId(ownerRef) {
+  const allocated = await reservedIds.allocateId('employee', {
+    floor: 123, ownerRef: ownerRef || null, source: 'staff-creation'
+  });
+  return allocated.id;
 }
 
 async function customRoleNames() {
@@ -140,12 +140,26 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
   const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=?').get(email);
   if (existing) return res.status(409).json({ error: 'email_taken' });
-  const employeeId = String(p.employeeId || '').trim() || await nextEmployeeId();
-  if (await db.prepare('SELECT id FROM staff WHERE employee_id = ?').get(employeeId)) {
-    return res.status(409).json({ error: 'employee_id_taken' });
+  const id = uuid();
+  let employeeId = String(p.employeeId || '').trim();
+  if (employeeId) {
+    if (await db.prepare('SELECT id FROM staff WHERE employee_id = ?').get(employeeId)) {
+      return res.status(409).json({ error: 'employee_id_taken' });
+    }
+    // A supplied ID that was issued before (e.g. to a deleted staff
+    // member) can never be reused.
+    try {
+      await reservedIds.reserveOrConflict('employee', employeeId, {
+        ownerRef: id, source: 'staff-creation' });
+    } catch (e) {
+      if (e.status === 409) return res.status(409).json({ error: 'employee_id_taken',
+        message: e.message, entityType: 'employee', entityId: employeeId });
+      throw e;
+    }
+  } else {
+    employeeId = await nextEmployeeId(id);
   }
 
-  const id = uuid();
   const now = new Date().toISOString();
   const hash = bcrypt.hashSync(String(p.pin), 12);
 
@@ -201,6 +215,19 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
       'SELECT id FROM staff WHERE employee_id=? AND id!=?'
     ).get(employeeId, id);
     if (!employeeId || existingEmployee) return res.status(409).json({ error: 'employee_id_taken' });
+    if (employeeId !== row.employee_id) {
+      try {
+        await reservedIds.reserveOrConflict('employee', employeeId, {
+          ownerRef: id, source: 'staff-update' });
+      } catch (e) {
+        if (e.status === 409) return res.status(409).json({ error: 'employee_id_taken',
+          message: e.message, entityType: 'employee', entityId: employeeId });
+        throw e;
+      }
+    } else {
+      await reservedIds.reserveId('employee', employeeId, {
+        ownerRef: id, source: 'staff-update' });
+    }
   }
 
   await db.prepare(`
@@ -290,6 +317,9 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     if (Number(others.n) === 0) return res.status(400).json({ error: 'last_admin' });
   }
   if ((row.login_count || 0) > 0) return res.status(400).json({ error: 'has_history' });
+  // The employee ID stays reserved forever, even though the row goes.
+  if (row.employee_id) await reservedIds.reserveId('employee', row.employee_id, {
+    ownerRef: row.id, source: 'staff-deletion' });
   await db.prepare('DELETE FROM staff WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'staff.deleted', { entity: 'staff', entityId: req.params.id, note: 'Deleted ' + row.name });
   res.json({ ok: true });

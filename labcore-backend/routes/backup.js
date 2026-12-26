@@ -64,6 +64,19 @@ router.get('/download', requireStepUp, async (req, res) => {
  * sign in, and KEEPS the audit log (unlike the 2026-12-22 test-kit version,
  * which deleted it) so the wipe itself remains accountable. Sessions are
  * revoked (everyone must log in again).
+ *
+ * v8.9.6 reserved IDs: the reserved_ids tombstone registry and the
+ * id_sequences monotonic counters are KEPT by default, so patient /
+ * visit / specimen / order / invoice / receipt / payment / refund /
+ * imaging accession / delivery / employee numbers issued before the
+ * reset are never reissued afterwards (settings, including the legacy
+ * idCounter:* values, IS wiped — the sequences table is what carries
+ * the counters across). The ONLY way to clear the registry is the
+ * explicit wipe option: { wipeReservedIds: true,
+ * confirmReservedIdWipe: "DELETE RESERVED IDS" } in the same request.
+ * That is intended solely for discarding a demo/test database before
+ * first real use; on a live system it would allow old numbers (on
+ * printed receipts, labels and reports) to be issued again.
  */
 router.post('/factory-reset', requireStepUp, async (req, res) => {
   const confirm = String((req.body && req.body.confirm) || '');
@@ -71,6 +84,15 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     return res.status(400).json({
       error: 'confirm_required',
       message: 'Send { "confirm": "DELETE ALL DATA" } to proceed.'
+    });
+  }
+  const wipeReservedIds = !!(req.body && req.body.wipeReservedIds);
+  if (wipeReservedIds &&
+      String((req.body && req.body.confirmReservedIdWipe) || '') !== 'DELETE RESERVED IDS') {
+    return res.status(400).json({
+      error: 'reserved_id_wipe_confirm_required',
+      message: 'Wiping the reserved-ID registry also needs { "confirmReservedIdWipe": "DELETE RESERVED IDS" }. ' +
+        'Without it the registry is kept and old numbers are never reissued.'
     });
   }
 
@@ -91,7 +113,10 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     'analyser_unmatched', 'analyser_imports', 'analyser_mappings', 'analysers',
     'specimen_rejections', 'dicom_instances', 'security_events', 'auth_throttle', 'report_collections'
     // audit_log deliberately preserved; staff deliberately preserved.
+    // reserved_ids + id_sequences deliberately preserved (see above);
+    // they are only added when the explicit wipe option is confirmed.
   ];
+  if (wipeReservedIds) tables.push('reserved_ids', 'id_sequences');
 
   // Automatic pre-reset snapshot + audit intent BEFORE anything is wiped.
   let preResetBackup = null;
@@ -111,9 +136,16 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     note: 'Factory reset started by admin; pre-reset backup: ' + String(preResetBackup || 'unavailable (non-production)')
   });
   try {
+    // Some tables are created lazily (e.g. report_collections); only
+    // wipe tables that exist, otherwise the whole reset fails (and on
+    // PostgreSQL the transaction would abort).
+    const existing = new Set((db.postgres
+      ? await db.prepare("SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public'").all()
+      : await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+    ).map(row => row.name));
     await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
     for (const table of tables) {
-      await db.prepare('DELETE FROM ' + table).run();
+      if (existing.has(table)) await db.prepare('DELETE FROM ' + table).run();
     }
     await db.exec('COMMIT');
   } catch (e) {
@@ -130,7 +162,10 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
   try {
     await writeAudit(req, 'system.factory_reset', {
       entity: 'database',
-      note: 'Admin wiped clinical and configuration data; staff accounts and audit log retained'
+      note: 'Admin wiped clinical and configuration data; staff accounts and audit log retained; ' +
+        (wipeReservedIds
+          ? 'reserved-ID registry EXPLICITLY WIPED (old numbers may be reissued)'
+          : 'reserved-ID registry kept (old numbers never reissued)')
     });
   } catch (e) {}
 
@@ -146,10 +181,14 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
   res.json({
     ok: true,
     reseeded,
+    reservedIdsKept: !wipeReservedIds,
     message: 'All patient, order, pricing, panel, and related data cleared. Staff accounts and audit log kept. ' +
       (reseeded.length
         ? 'Starter panels, imaging exams and PLACEHOLDER prices were re-seeded - review prices in Price Management. '
         : '') +
+      (wipeReservedIds
+        ? 'The reserved-ID registry was wiped as explicitly confirmed, so old numbers may be issued again. '
+        : 'Issued ID numbers stay reserved and will not be reused. ') +
       'Sign in again on every device.'
   });
 });

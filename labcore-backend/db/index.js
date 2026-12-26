@@ -27,7 +27,7 @@ async function initializePostgres() {
   });
   pool.on('error', error => console.error('[db] unexpected PostgreSQL pool error:', error.message));
   const schema = postgresSchema(
-    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql']
+    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql']
       .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8'))
       .join('\n')
   );
@@ -258,6 +258,27 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (9, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.6 permanent reserved IDs: tombstone registry + monotonic
+  // sequences (schema-v896.sql, applied above). Backfill every existing
+  // ID so nothing already issued can ever be handed out again. Runs
+  // after the accession backfill above so final accession numbers are
+  // the ones reserved. Idempotent; also runs on every startup so IDs
+  // created by older code paths are picked up.
+  try {
+    const { backfillReservedIds } = require('../utils/reserved-ids');
+    const q = {
+      postgres: true,
+      all: async (sql, ...params) => (await pool.query(convertPlaceholders(sql), params)).rows,
+      get: async (sql, ...params) => (await pool.query(convertPlaceholders(sql), params)).rows[0],
+      run: async (sql, ...params) => pool.query(convertPlaceholders(sql), params)
+    };
+    const result = await backfillReservedIds(q);
+    if (result.reserved) console.log('[db] reserved-ID backfill reserved', result.reserved, 'existing IDs');
+  } catch (e) { console.warn('[db] reserved-ID backfill failed:', e.message); }
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (10, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -272,7 +293,7 @@ if (!postgres) {
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 5000;');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql'].forEach(file => {
+  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql'].forEach(file => {
     sqlite.exec(fs.readFileSync(path.join(__dirname, file), 'utf8'));
   });
   const staffColumns = new Set(sqlite.prepare('PRAGMA table_info(staff)').all().map(column => column.name));
@@ -404,6 +425,20 @@ if (!postgres) {
       if (result.renumbered) console.log('[db] accession backfill renumbered', result.renumbered, 'imaging studies');
       sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_imaging_accession_unique ON imaging_studies(accession_number)');
     } catch (e) { console.warn('[db] accession backfill/unique index failed:', e.message); }
+    // v8.9.6 permanent reserved IDs (see the PostgreSQL block above).
+    // db.ready waits for this, so no request can allocate or save an ID
+    // before every existing ID is reserved.
+    try {
+      const { backfillReservedIds } = require('../utils/reserved-ids');
+      const q = {
+        postgres: false,
+        all: async (sql, ...params) => sqlite.prepare(sql).all(...params),
+        get: async (sql, ...params) => sqlite.prepare(sql).get(...params),
+        run: async (sql, ...params) => sqlite.prepare(sql).run(...params)
+      };
+      const result = await backfillReservedIds(q);
+      if (result.reserved) console.log('[db] reserved-ID backfill reserved', result.reserved, 'existing IDs');
+    } catch (e) { console.warn('[db] reserved-ID backfill failed:', e.message); }
   })();
   try {
     sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_billing_payments_momo_ref
@@ -496,6 +531,10 @@ if (!postgres) {
   `);
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_custom_roles_slug ON custom_roles(slug)');
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (9, ?)')
+    .run(new Date().toISOString());
+  // v8.9.6 reserved IDs: tables are CREATE TABLE IF NOT EXISTS in
+  // schema-v896.sql; the backfill runs in sqliteReady above.
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (10, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

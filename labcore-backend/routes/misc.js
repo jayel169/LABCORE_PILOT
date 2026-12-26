@@ -7,6 +7,7 @@ const pricePolicy = require('../utils/prices');
 const customRoles = require('../utils/custom-roles');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
+const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 
@@ -216,7 +217,7 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
   const p = req.body || {};
   const amountPaid = Number(p.amountPaid);
   const balanceRemaining = Number(p.balanceRemaining || 0);
-  if (!p.receiptNumber || !p.patientId || !p.visitId ||
+  if (!p.patientId || !p.visitId ||
       !Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > 10000000 ||
       !Number.isFinite(balanceRemaining) || balanceRemaining < 0) {
     return res.status(400).json({ error: 'invalid_receipt' });
@@ -226,13 +227,44 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
   p.paymentMethod = String(p.paymentMethod || '').slice(0, 60);
   p.printedBy = req.user.name; // server-attributed, never client-claimed
   p.printedAt = new Date().toISOString(); // server-stamped, no backdating
-  const existing = await db.prepare(
-    'SELECT receipt_number FROM receipts WHERE receipt_number = ?').get(p.receiptNumber);
-  if (existing) {
-    // Reprint: the stored receipt is immutable.
-    await writeAudit(req, 'receipt.reprinted', {
-      entity: 'receipt', entityId: p.receiptNumber, patientId: p.patientId, visitId: p.visitId });
-    return res.json({ ok: true, reprint: true });
+  // v8.9.6 server allocation: no receiptNumber means the server issues
+  // the next permanent number (the browser's localStorage sequence is
+  // no longer the source of truth). A supplied number already issued
+  // for a different visit, or tombstoned, is refused 409; the same
+  // number for the same visit is a reprint of the immutable original.
+  // The number is only reserved/allocated after the ledger check, so a
+  // refused receipt does not burn it.
+  let allocated = false;
+  p.receiptNumber = String(p.receiptNumber || '').trim();
+  if (p.receiptNumber) {
+    const existing = await db.prepare(
+      'SELECT receipt_number, patient_id, visit_id FROM receipts WHERE receipt_number = ?').get(p.receiptNumber);
+    if (existing) {
+      if (String(existing.visit_id) !== String(p.visitId) ||
+          String(existing.patient_id) !== String(p.patientId)) {
+        return res.status(409).json({ error: 'reserved_id_conflict',
+          message: 'That receipt number has already been issued for a different visit and can never be reused.',
+          entityType: 'receipt', entityId: p.receiptNumber });
+      }
+      // Reprint: the stored receipt is immutable.
+      await reservedIds.reserveId('receipt', p.receiptNumber, {
+        ownerRef: p.visitId, source: 'receipt-print' });
+      await writeAudit(req, 'receipt.reprinted', {
+        entity: 'receipt', entityId: p.receiptNumber, patientId: p.patientId, visitId: p.visitId });
+      return res.json({ ok: true, reprint: true, receiptNumber: p.receiptNumber });
+    }
+    // Claimable once only if pre-allocated via /api/ids/allocate. A
+    // receipt that already existed and was deleted/refunded is a
+    // tombstone: 409 even for the same visit.
+    const reservation = await reservedIds.getReservation('receipt', p.receiptNumber);
+    const claimable = reservation &&
+      String(reservation.source || '').startsWith('ids-allocate') &&
+      (!reservation.owner_ref || reservation.owner_ref === p.visitId);
+    if (reservation && !claimable) {
+      return res.status(409).json({ error: 'reserved_id_conflict',
+        message: 'That receipt number has already been issued and can never be reused.',
+        entityType: 'receipt', entityId: p.receiptNumber });
+    }
   }
   // A new receipt must correspond to money actually recorded.
   const ledger = await db.prepare(
@@ -244,6 +276,17 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
       error: 'receipt_exceeds_recorded_payments',
       message: 'Receipt amount exceeds payments recorded for this visit.'
     });
+  }
+  if (!p.receiptNumber) {
+    p.receiptNumber = (await reservedIds.allocateId('receipt', {
+      ownerRef: p.visitId, source: 'receipt-print'
+    })).id;
+    allocated = true;
+  } else {
+    await reservedIds.reserveId('receipt', p.receiptNumber, {
+      ownerRef: p.visitId, source: 'receipt-print' });
+    await reservedIds.markReservation('receipt', p.receiptNumber,
+      'receipt-print', p.visitId);
   }
   await db.prepare(`
     INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid,
@@ -257,7 +300,7 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
   await writeAudit(req, 'receipt.printed', {
     entity: 'receipt', entityId: p.receiptNumber, patientId: p.patientId, visitId: p.visitId,
     after: { amountPaid, balanceRemaining, method: p.paymentMethod || null } });
-  res.json({ ok: true });
+  res.json({ ok: true, receiptNumber: p.receiptNumber, allocated });
 });
 
 /* ---------- NOTIFICATIONS ---------- */

@@ -100,56 +100,32 @@
   }
 
   /* =========================================================
-     RECEIPT NUMBER
-     Format: <FACILITY>-YYYYMMDD-<encounterNumber>-<sequence>
+     RECEIPT NUMBER (v8.9.6: server-issued only)
+     Receipt numbers are issued by the server — with the payment
+     (billing) or by saving the receipt without a number
+     (lcSaveReceiptAsync below). There is deliberately no local
+     sequence any more: a browser counter reissues numbers after a
+     refund, a cleared browser, or on a second computer, and IDs
+     once issued are never reused.
   ========================================================= */
-  function shortVisitCode(visitId) {
-    if (!visitId) return '0000';
-    var parts = String(visitId).split('-');
-    var last = parts[parts.length - 1] || '0000';
-    last = last.replace(/\D/g, '').slice(-4);
-    while (last.length < 4) last = '0' + last;
-    return last;
-  }
-
-  function nextSeqForDay(dateKey) {
-    var list = loadAll();
-    var max = 0;
-    list.forEach(function (r) {
-      if (r.dateKey === dateKey) {
-        var n = parseInt(r.sequence, 10);
-        if (!isNaN(n) && n > max) max = n;
-      }
-    });
-    return max + 1;
-  }
-
-  function buildReceiptNumber(dateKey, visitId) {
-    var seq = nextSeqForDay(dateKey);
-    var seqStr = String(seq);
-    while (seqStr.length < 3) seqStr = '0' + seqStr;
-    var prefix = 'DC';
-    try {
-      var short = (window.lcSettings && window.lcSettings.facilityShort)
-        ? window.lcSettings.facilityShort()
-        : (localStorage.getItem('lc_facility_short') || '');
-      if (short) prefix = String(short).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
-    } catch (e) {}
-    return {
-      number: prefix + '-' + dateKey + '-' + shortVisitCode(visitId) + '-' + seqStr,
-      sequence: seq
-    };
-  }
 
   /* =========================================================
      SAVE
   ========================================================= */
+  // Cache/print a receipt whose number the server already issued
+  // (e.g. the receipt returned with a payment). For a brand-new
+  // receipt use lcSaveReceiptAsync, which omits the number and
+  // uses the one the server returns.
   window.lcSaveReceipt = function (opts) {
     opts = opts || {};
+    if (!String(opts.receiptNumber || '').trim()) {
+      throw new Error('Receipt numbers are issued by the server — ' +
+        'use lcSaveReceiptAsync (or the receipt returned with the payment).');
+    }
     var now = new Date();
     var dateKey = now.toISOString().slice(0, 10).replace(/-/g, '');
-
-    var built = buildReceiptNumber(dateKey, opts.visitId);
+    var built = { number: String(opts.receiptNumber).trim(),
+      sequence: opts.sequence || null };
 
     // Snapshot the facility at issue time so reprints stay accurate
     var facilitySnapshot = (function () {
@@ -222,6 +198,31 @@
     }
 
     return rec;
+  };
+
+  // New receipt: omit the number, the server issues the next
+  // permanent one and returns it; only that returned number is
+  // cached/printed. A 409 reserved_id_conflict is shown plainly.
+  window.lcSaveReceiptAsync = async function (opts) {
+    opts = opts || {};
+    if (!window.lcApiSaveReceipt) {
+      throw new Error('Receipt numbers are issued by the server — sign in and try again.');
+    }
+    var payload = Object.assign({}, opts);
+    delete payload.receiptNumber;
+    var res;
+    try {
+      res = await window.lcApiSaveReceipt(payload);
+    } catch (e) {
+      var plain = window.lcReservedIdMessage && window.lcReservedIdMessage(e);
+      if (plain) throw new Error(plain);
+      throw e;
+    }
+    if (!res || !res.receiptNumber) {
+      throw new Error('The server did not issue a receipt number.');
+    }
+    return window.lcSaveReceipt(
+      Object.assign({}, opts, { receiptNumber: res.receiptNumber }));
   };
 
   window.lcCacheReceipt = function (receipt) {

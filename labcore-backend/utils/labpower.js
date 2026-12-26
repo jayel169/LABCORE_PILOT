@@ -13,6 +13,7 @@
 const { v4: uuid } = require('uuid');
 const db = require('../db');
 const { writeAudit } = require('./audit');
+const reservedIds = require('./reserved-ids');
 const analyserUtil = require('./analyser');
 
 const REJECTION_REASONS = [
@@ -523,7 +524,18 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
   let recollectionOrderId = null;
   const createRecollection = opts.createRecollection !== false && orders.length > 0;
   if (createRecollection) {
+    // v8.9.6: recollection specimen/order IDs are permanently
+    // reserved; the timestamp suffix is bumped until unissued so two
+    // rejections in the same second (or after a delete) never reuse.
     recollectionSpecimenId = specimenId + '-R' + Math.floor(Date.now() / 1000).toString(36).toUpperCase();
+    for (let suffix = 2; ; suffix++) {
+      const r = await reservedIds.reserveId('specimen', recollectionSpecimenId, {
+        ownerRef: specimen.patient_id + '|' + specimen.visit_id,
+        source: 'specimen-recollection' });
+      if (!r.already) break;
+      recollectionSpecimenId = specimenId + '-R' +
+        Math.floor(Date.now() / 1000).toString(36).toUpperCase() + '-' + suffix;
+    }
     const tests = parseJson(specimen.tests, []);
     await db.prepare(`
       INSERT INTO specimens (specimen_id, patient_id, patient_name, visit_id, tests,
@@ -541,6 +553,9 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
     for (const order of orders) {
       if (['Validated'].includes(order.result_status)) continue;
       const newOrderId = 'ORD-' + uuid();
+      await reservedIds.reserveId('order', newOrderId, {
+        ownerRef: order.patient_id + '|' + order.encounter_id,
+        source: 'specimen-recollection' });
       const oldData = parseJson(order.data_json, {});
       const newData = {
         id: newOrderId, encounterId: order.encounter_id, patientId: order.patient_id,

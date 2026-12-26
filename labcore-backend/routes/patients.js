@@ -6,6 +6,7 @@ const { v4: uuid } = require('uuid');
 const { writeAudit } = require('../utils/audit');
 const { checkDeletion, everFinalised } = require('../utils/deletion-policy');
 const { resolveIds } = require('../utils/resolve-ids');
+const reservedIds = require('../utils/reserved-ids');
 const { ensureEncounterCharges } = require('../utils/encounter-charges');
 const { syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
@@ -237,7 +238,9 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         const matches = existingKey.get(key) || [];
         order.id = matches.length
           ? matches.shift()
-          : (encounter.visitId + '-' + (order.item || 'order') + '-' + Math.random().toString(36).slice(2, 8));
+          : (await reservedIds.allocateId('order', {
+              ownerRef: p.id + '|' + encounter.visitId, source: 'patient-save'
+            })).id;
       }
     }
     function orderSnapshot(row) {
@@ -283,7 +286,9 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         const matches = existingKey.get(key) || [];
         order.id = matches.length
           ? matches.shift()
-          : (encounter.visitId + '-' + (order.item || 'order') + '-' + Math.random().toString(36).slice(2, 8));
+          : (await reservedIds.allocateId('order', {
+              ownerRef: p.id + '|' + encounter.visitId, source: 'patient-save'
+            })).id;
       }
       for (const order of encounter.orders || []) {
         const existing = existingById.get(order.id);
@@ -462,6 +467,27 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       p.createdAt = now;
     }
 
+    // v8.9.6: reserve every ID in this aggregate permanently, in the
+    // same transaction as the save. resolveIds has already renumbered
+    // any newcomer carrying a reserved/tombstoned ID, so what remains
+    // is either brand new or this record's own ID being re-saved.
+    await reservedIds.reserveId('patient', p.id, {
+      ownerRef: p.createdAt || p.id, source: 'patient-save' });
+    for (const enc of p.encounters || []) {
+      await reservedIds.reserveId('visit', enc.visitId, {
+        ownerRef: p.id, source: 'patient-save' });
+      if (enc.invoiceNumber || enc.invoiceId) {
+        await reservedIds.reserveId('invoice', enc.invoiceNumber || enc.invoiceId, {
+          ownerRef: enc.visitId, source: 'patient-save' });
+      }
+      for (const o of enc.orders || []) {
+        if (o.id) await reservedIds.reserveId('order', o.id, {
+          ownerRef: p.id + '|' + enc.visitId, source: 'patient-save' });
+        if (o.specimenId) await reservedIds.reserveId('specimen', o.specimenId, {
+          ownerRef: p.id + '|' + enc.visitId, source: 'patient-save' });
+      }
+    }
+
     const row = {
       id: p.id,
       full_name: p.fullName || '',
@@ -539,7 +565,10 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
 
           for (const o of (enc.orders || [])) {
         const orderId = canonicalOrderId(enc, o) ||
-          (enc.visitId + '-' + o.item + '-' + Math.random().toString(36).slice(2, 8));
+          (await reservedIds.allocateId('order', {
+            ownerRef: p.id + '|' + enc.visitId, source: 'patient-save'
+          })).id;
+        o.id = orderId;
         await insertOrder.run(
           orderId,
           enc.visitId,

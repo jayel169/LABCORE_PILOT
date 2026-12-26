@@ -8,6 +8,7 @@ const payment = require('../utils/payment');
 const { getConfiguredPrice } = require('../utils/pricing');
 const { ensureEncounterCharges, normItem } = require('../utils/encounter-charges');
 const dayClose = require('../utils/day-close');
+const reservedIds = require('../utils/reserved-ids');
 
 // v7 day lock: a manual payment whose effective date (today, or an
 // explicit paymentDate/receivedAt in the request) falls on a signed-off
@@ -47,6 +48,21 @@ async function facilityReceiptPrefix() {
     return base.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
   } catch (e) { return 'DC'; }
 }
+// v8.9.6: payment IDs and external money references are reserved
+// permanently; a refunded/voided/deleted payment's ID or reference can
+// never be recorded again.
+async function reservePayment(paymentId, visitId, reference) {
+  await reservedIds.reserveId('payment', paymentId, {
+    ownerRef: visitId, source: 'billing-payment' });
+  const ref = String(reference || '').trim().toUpperCase();
+  if (ref) await reservedIds.reserveId('payment_reference', ref, {
+    ownerRef: paymentId, source: 'billing-payment' });
+}
+async function paymentReferenceReserved(reference) {
+  const ref = String(reference || '').trim().toUpperCase();
+  return ref ? reservedIds.isReserved('payment_reference', ref) : false;
+}
+
 const PAYSTACK_URL = 'https://api.paystack.co';
 function validAmount(v) {
   return Number.isFinite(v) && v > 0 && v <= 10000000 &&
@@ -191,9 +207,19 @@ async function settlePayment(payment, actor) {
     const dateKey = now.slice(0, 10).replace(/-/g, '');
     const visitCode = payment.visit_id.split('-').pop().replace(/\D/g, '').slice(-4).padStart(4, '0');
     const receiptPrefix = await facilityReceiptPrefix();
+    // v8.9.6: receipt numbers are server-allocated from the monotonic
+    // receipt sequence and permanently reserved (never derived from a
+    // browser counter, never reused after a refund/void/delete).
+    const receiptNumber = (await reservedIds.allocateId('receipt', {
+      config: { pattern: receiptPrefix + '-{YYYY}{MM}{DD}-' + visitCode + '-{seq:6}',
+        reset: 'daily', facilityShort: receiptPrefix },
+      ownerRef: payment.visit_id, source: 'payment-settlement'
+    })).id;
+    await reservePayment(payment.id, payment.visit_id,
+      payment.reference || payment.provider_reference);
     const receipt = {
-      id: `${receiptPrefix}-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
-      receiptNumber: `${receiptPrefix}-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
+      id: receiptNumber,
+      receiptNumber,
       dateKey,
       printedAt: now,
       printedBy: actor,
@@ -395,6 +421,26 @@ router.post('/visits/:visitId/draft-invoice',
       if (encounter.deleted || encounter.deletedAt || encounter.status === 'Deleted') {
         throw Object.assign(new Error('encounter_deleted'), { status: 409 });
       }
+      // v8.9.6: every visit's invoice carries a permanent server-
+      // allocated number, issued once and kept on re-open/refund. If
+      // the encounter JSON lost it, recover it from the registry
+      // (owner_ref = visit) instead of issuing a second number.
+      if (!encounter.invoiceNumber && !encounter.invoiceId) {
+        const prior = await db.prepare(
+          "SELECT entity_id FROM reserved_ids WHERE entity_type = 'invoice' AND owner_ref = ? " +
+          'ORDER BY issued_at ASC LIMIT 1'
+        ).get(visitId).catch(() => null);
+        encounter.invoiceNumber = prior ? prior.entity_id
+          : (await reservedIds.allocateId('invoice', {
+              ownerRef: visitId, source: 'draft-invoice' })).id;
+        encounter.invoiceId = encounter.invoiceNumber;
+        changed = true;
+      } else {
+        encounter.invoiceNumber = encounter.invoiceNumber || encounter.invoiceId;
+        encounter.invoiceId = encounter.invoiceNumber;
+        await reservedIds.reserveId('invoice', encounter.invoiceNumber, {
+          ownerRef: visitId, source: 'draft-invoice' });
+      }
 
       // Live orders from the orders table (authoritative status), not a
       // possibly stale snapshot inside the encounter JSON.
@@ -461,7 +507,7 @@ router.post('/visits/:visitId/draft-invoice',
         }
       }
 
-      changed = repairs.length > 0 ||
+      changed = changed || repairs.length > 0 ||
         JSON.stringify(encounter.billing || []) !== beforeBilling;
       if (changed) {
         const now = new Date().toISOString();
@@ -473,6 +519,8 @@ router.post('/visits/:visitId/draft-invoice',
           .run(JSON.stringify(patient), now, patientId);
         const encData = JSON.parse(encRow.data_json || '{}');
         encData.billing = encounter.billing;
+        encData.invoiceNumber = encounter.invoiceNumber;
+        encData.invoiceId = encounter.invoiceNumber;
         if (encounter.billingAdjustments) encData.billingAdjustments = encounter.billingAdjustments;
         await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
           .run(JSON.stringify(encData), visitId);
@@ -507,6 +555,8 @@ router.post('/visits/:visitId/draft-invoice',
       : paid > 0 ? 'partial'
       : total > 0 ? 'unpaid' : 'draft';
     const invoice = {
+      invoiceId: encounter.invoiceNumber || null,
+      invoiceNumber: encounter.invoiceNumber || null,
       patientId,
       patientName: patient.fullName || '',
       visitId,
@@ -598,7 +648,7 @@ router.post('/payments', async (req, res) => {
       "SELECT id FROM billing_payments WHERE method = 'Mobile Money' " +
       "AND LOWER(reference) = LOWER(?) AND status != 'rejected'"
     ).get(cleanReference);
-    if (duplicate) {
+    if (duplicate || await paymentReferenceReserved(cleanReference)) {
       return res.status(409).json({ error: 'That Mobile Money transaction reference has already been recorded' });
     }
     momo = { network, payerPhone };
@@ -617,6 +667,7 @@ router.post('/payments', async (req, res) => {
       'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, created_at, data_json) ' +
       'VALUES (?,?,?,?,?,?,?,?,?)'
     ).run(payment.id, patientId, visitId, value, method, 'pending', payment.reference, now, JSON.stringify(paymentData));
+    await reservePayment(payment.id, visitId, payment.reference);
   } catch (error) {
     // Unique partial index on manual MoMo references (race-safe backstop).
     if (momo && /unique|duplicate/i.test(String(error && error.message))) {
@@ -643,7 +694,7 @@ router.post('/payments/bank-transfer', async (req, res) => {
   if (!validAmount(value) || value > bill.balance + 0.001 || !bankReference) {
     return res.status(400).json({ error: 'Enter a valid amount and bank transaction reference' });
   }
-  if (await db.prepare(
+  if (await paymentReferenceReserved(bankReference) || await db.prepare(
     "SELECT id FROM billing_payments WHERE method = 'Bank transfer' AND LOWER(reference) = LOWER(?)"
   ).get(bankReference)) {
     return res.status(409).json({ error: 'That bank transaction reference has already been recorded' });
@@ -655,6 +706,7 @@ router.post('/payments/bank-transfer', async (req, res) => {
     'VALUES (?,?,?,?,?,?,?,?,?)'
   ).run(id, patientId, visitId, value, 'Bank transfer', 'pending', bankReference, now,
     JSON.stringify({ createdById: req.user.id, createdBy: req.user.name }));
+  await reservePayment(id, visitId, bankReference);
   await writeAudit(req, 'bill.bank_transfer_pending', {
     entity: 'payment', entityId: id, patientId, visitId,
     note: `Bank transfer pending reconciliation: GHS ${value.toFixed(2)}`
@@ -729,6 +781,7 @@ router.post('/paystack/initialize', requireAuth, requireRole('admin', 'billing',
       'VALUES (?,?,?,?,?,?,?,?,?,?)'
     ).run(id, patientId, visitId, value, 'Paystack checkout', 'pending', reference, reference, now,
       JSON.stringify({ email: customerEmail }));
+    await reservePayment(id, visitId, reference);
     res.json({ ok: true, paymentId: id, reference, authorizationUrl: result.data.authorization_url });
   } catch (error) { next(error); }
 });
@@ -845,6 +898,8 @@ router.patch('/claims/:id', async (req, res) => {
         'VALUES (?,?,?,?,?,?,?,?,?)'
       ).run(paymentId, claim.patient_id, claim.visit_id, claim.amount, 'Insurance', 'pending',
         claim.id, paymentNow, JSON.stringify({ claimId: claim.id, claimNumber: claim.claim_number }));
+      await reservedIds.reserveId('payment', paymentId, {
+        ownerRef: claim.visit_id, source: 'insurance-claim' });
       payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(paymentId);
     }
     if (payment.status !== 'successful') {

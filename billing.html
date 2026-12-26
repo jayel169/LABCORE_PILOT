@@ -747,7 +747,8 @@ async function applyPayment(amount, method, full) {
       momoNetwork: momoNetwork || undefined, payerPhone: payerPhone || undefined
     });
   } catch (error) {
-    if (window.lcToast) window.lcToast('Payment was not recorded: ' + error.message, 'error');
+    var plain409 = window.lcReservedIdMessage && window.lcReservedIdMessage(error);
+    if (window.lcToast) window.lcToast(plain409 || ('Payment was not recorded: ' + error.message), 'error');
     return;
   }
 
@@ -852,7 +853,7 @@ function showReceiptModal(receipt, current, pay) {
     '<div>Paid: ' + money(pay) + '</div>' +
     '<div>Method: ' + esc(receipt.paymentMethod || '') + (receipt.paymentNote ? ' · ' + esc(receipt.paymentNote) : '') + '</div>' +
     '<div>Balance: ' + money(receipt.balanceRemaining || 0) + '</div>' +
-    '<div style="margin-top:8px;color:#666">Review, then print.</div></div>';
+    '<div style="margin-top:8px;color:#666">Receipt number issued by the server — IDs once issued are never reused. Review, then print.</div></div>';
   document.getElementById('btnPrintReceipt').onclick = function () {
     if (window.lcPrintReceipt) window.lcPrintReceipt(receipt, 'a4-2up');
     closeReceiptModal();

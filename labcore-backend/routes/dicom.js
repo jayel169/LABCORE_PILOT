@@ -20,6 +20,7 @@ const imagingSync = require('../utils/imaging-sync');
 const customRoles = require('../utils/custom-roles');
 const { sniffBuffer } = require('../utils/security');
 const { allocateAccession } = require('../utils/accession');
+const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 const VIEWERS = ['radiographer', 'sonographer', 'radiologist', 'admin', 'doctor'];
@@ -206,10 +207,18 @@ async function createStudyForPatient(req, patient, opts) {
   if (!roleSeesModality(req.user.role,modality)) modality = req.user.role==='sonographer' ? 'US' : 'XR';
   const description=String(opts.studyDescription||'').trim().slice(0,200) ||
     (MODALITY_LABELS[modality]+' image upload');
-  const id='IMG-'+crypto.randomUUID().slice(0,8).toUpperCase();
+  // v8.9.6: study ID + accession permanently reserved (the truncated
+  // UUID is re-rolled on the astronomically unlikely registry clash).
+  let id=null;
+  for (;;) {
+    id='IMG-'+crypto.randomUUID().slice(0,8).toUpperCase();
+    const r=await reservedIds.reserveId('imaging_study', id, {
+      ownerRef: enc.visit_id, source: 'dicom-upload' });
+    if (!r.already) break;
+  }
   const now=new Date().toISOString();
   let accession=null;
-  try { accession=await allocateAccession(); } catch(e) {}
+  try { accession=await allocateAccession({ ownerRef: id }); } catch(e) {}
   await db.prepare(`INSERT INTO imaging_studies
     (id,accession_number,patient_id,visit_id,modality,study_description,priority,status,created_at,updated_at)
     VALUES (?,?,?,?,?,?, 'Routine','Requested',?,?)`)

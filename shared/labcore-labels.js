@@ -92,8 +92,33 @@
     catch (e) { return false; }
   }
 
+  // Register a specimen in the local label registry. With a
+  // server-issued specimenId this is synchronous (existing callers).
+  // Without one, the ID is omitted on save, the server issues the
+  // permanent number, and the returned ID is what gets registered —
+  // labels must only ever print that returned number. Returns a
+  // Promise for the record in the omitted-ID case.
   window.lcSpecimenRegister = function (spec) {
-    if (!spec || !spec.specimenId) return false;
+    if (!spec) return false;
+    if (!String(spec.specimenId || '').trim()) {
+      if (!window.lcApiSaveSpecimen) return Promise.resolve(false);
+      var payload = Object.assign({}, spec);
+      delete payload.specimenId;
+      return window.lcApiSaveSpecimen(payload).then(function (res) {
+        var issued = res && res.specimens && res.specimens[0] &&
+          res.specimens[0].specimenId;
+        if (!issued) throw new Error('The server did not issue a specimen number.');
+        return window.lcSpecimenRegister(
+          Object.assign({}, spec, { specimenId: issued })) &&
+          Object.assign({}, spec, { specimenId: issued });
+      }).catch(function (e) {
+        var plain = window.lcReservedIdMessage && window.lcReservedIdMessage(e);
+        if (window.lcToast) {
+          window.lcToast(plain || ('Specimen not registered: ' + e.message), 'error');
+        }
+        throw e;
+      });
+    }
     const list = readRegistry();
     const i = list.findIndex(s => s.specimenId === spec.specimenId);
     const record = {
@@ -113,9 +138,17 @@
     };
     if (i >= 0) list[i] = Object.assign(list[i], record);
     else list.push(record);
-        // Push to server too (fire-and-forget)
+    // Push to server too (fire-and-forget). A 409 here means this
+    // number belongs to a different patient/visit: say so plainly
+    // instead of silently keeping a mislabelled local record.
     if (window.lcApiSaveSpecimen) {
-      try { window.lcApiSaveSpecimen(record); } catch (e) {}
+      try {
+        var pushed = window.lcApiSaveSpecimen(record);
+        if (pushed && pushed.catch) pushed.catch(function (e) {
+          var plain = window.lcReservedIdMessage && window.lcReservedIdMessage(e);
+          if (plain && window.lcToast) window.lcToast(plain, 'error');
+        });
+      } catch (e) {}
     }
 
     return writeRegistry(list);

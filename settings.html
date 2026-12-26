@@ -229,10 +229,21 @@
 <div class="st-card" id="idFormatsCard" data-sec="ids">
   <h2>ID Formats</h2>
   <div class="sub">
-    Choose how patient, visit, specimen, employee and receipt IDs are generated. 
+    Choose how patient, visit, specimen, employee and receipt IDs are generated.
     Changing a format only affects new IDs — existing IDs are never renumbered.
-    Available tokens: <code>{facilityShort}</code>, <code>{YYYY}</code>, <code>{YY}</code>, 
+    Available tokens: <code>{facilityShort}</code>, <code>{YYYY}</code>, <code>{YY}</code>,
     <code>{MM}</code>, <code>{DD}</code>, <code>{seq:N}</code>.
+  </div>
+  <div style="margin:0 0 14px;padding:11px 13px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12.5px;line-height:1.55;color:#5c4a12">
+    <strong>IDs once issued are never reused.</strong>
+    Every patient, visit, specimen, employee, receipt and imaging accession number is kept
+    forever in the server&rsquo;s reserved-ID registry &mdash; even after the record is deleted,
+    refunded, voided or cancelled, or the system is factory-reset. Specimen and receipt
+    numbers are issued by the server when you save, so two computers can never hand out the
+    same number, and a number that was already issued is refused rather than given to a
+    different patient. Changing a format here only affects new numbers; it never frees an
+    old one. Patient and visit numbers are provisional until saved &mdash; if one was already
+    issued, the server gives the next permanent number and tells you.
   </div>
 
   <div class="st-grid" id="idFormatsGrid">
@@ -240,7 +251,7 @@
   </div>
 
   <div style="margin-top:14px;padding:10px 12px;background:var(--lc-surface-2);border-radius:6px;font-size:12px;color:var(--lc-text-muted)">
-    <strong>Next IDs preview:</strong>
+    <strong>Next IDs preview</strong> (preview only &mdash; it does not reserve a number):
     <div id="idPreview" style="margin-top:6px;font-family:'Courier New',monospace;line-height:1.7">
       —
     </div>
@@ -1238,11 +1249,11 @@
    ID FORMATS
    ========================================================= */
 var ID_TYPES = [
-  { key: 'patient',  label: 'Patient ID',    hint: 'Used when registering a new patient' },
-  { key: 'visit',    label: 'Visit ID',      hint: 'Opened for every encounter' },
-  { key: 'specimen', label: 'Specimen ID',   hint: 'Generated at sample registration' },
+  { key: 'patient',  label: 'Patient ID',    hint: 'Provisional until saved — the server confirms the permanent number' },
+  { key: 'visit',    label: 'Visit ID',      hint: 'Opened for every encounter — provisional until saved' },
+  { key: 'specimen', label: 'Specimen ID',   hint: 'Issued by the server at sample registration — never reused' },
   { key: 'employee', label: 'Employee ID',   hint: 'Assigned to each staff account' },
-  { key: 'receipt',  label: 'Receipt number',hint: 'Issued with every payment' },
+  { key: 'receipt',  label: 'Receipt number',hint: 'Issued by the server with every payment — never reused' },
   { key: 'accession',label: 'Imaging accession', hint: 'Unique number for each imaging study' }
 ];
 

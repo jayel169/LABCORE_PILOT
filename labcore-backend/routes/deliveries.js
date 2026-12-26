@@ -7,6 +7,7 @@ const { v4: uuid } = require('uuid');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const reservedIds = require('../utils/reserved-ids');
 
 function hashPin(pin) {
   return bcrypt.hashSync(String(pin), 10);
@@ -24,6 +25,17 @@ const publicVerifyLimiter = rateLimit({
 function makePin() {
   // 8-digit PIN (100_000_000 space) — still human-typable on printed slips
   return String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+}
+
+// v8.9.6: delivery link IDs are permanently reserved; a revoked,
+// expired or factory-reset link ID is never issued again.
+async function newDeliveryId(visitId) {
+  for (;;) {
+    const id = 'DLV-' + crypto.randomBytes(16).toString('hex').toUpperCase(); // 128-bit unguessable link id
+    const r = await reservedIds.reserveId('delivery', id, {
+      ownerRef: visitId, source: 'delivery-link' });
+    if (!r.already) return id;
+  }
 }
 
 function downloadLimitReached(delivery) {
@@ -120,7 +132,7 @@ router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptio
   await db.prepare(
     'UPDATE deliveries SET revoked=1 WHERE patient_id=? AND visit_id=? AND channel=? AND revoked=0'
   ).run(p.patientId, p.visitId, p.channel);
-  const id = 'DLV-' + crypto.randomBytes(16).toString('hex').toUpperCase(); // 128-bit unguessable link id
+  const id = await newDeliveryId(p.visitId);
   const pin = makePin();
 
   await db.prepare(`
@@ -218,7 +230,7 @@ router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor
   const now = new Date();
   const ttl = Number(old.ttl_hours) || 24;
   const expires = new Date(now.getTime() + ttl * 3600 * 1000);
-  const id = 'DLV-' + crypto.randomBytes(16).toString('hex').toUpperCase();
+  const id = await newDeliveryId(old.visit_id);
   const pin = makePin();
   await db.prepare(`
     INSERT INTO deliveries (id, report_ref, patient_id, visit_id, channel, recipient, recipient_name,

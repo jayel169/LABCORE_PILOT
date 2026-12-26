@@ -42,6 +42,7 @@ const imagingStorage = require('../storage/imaging');
 const { sniffFile } = require('../utils/security');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { allocateAccession } = require('../utils/accession');
+const reservedIds = require('../utils/reserved-ids');
 const imagingSync = require('../utils/imaging-sync');
 const customRoles = require('../utils/custom-roles');
 const { buildLink } = require('../utils/notify');
@@ -922,7 +923,11 @@ router.post('/studies', requireRole(...PERFORMER_ROLES),
     // Unique per-study accession (Settings ID format), allocated inside
     // the transaction so concurrent claims cannot share a number. It is
     // deliberately NOT the visit number: one visit can hold many studies.
-    const accessionNumber = await allocateAccession();
+    const accessionNumber = await allocateAccession({ ownerRef: id });
+    // Study ID + accession are permanently reserved: cancelling the
+    // study never frees either number for reuse.
+    await reservedIds.reserveId('imaging_study', id, {
+      ownerRef: p.visitId, source: 'imaging-study' });
     await db.prepare(`
       INSERT INTO imaging_studies (
         id, accession_number, patient_id, visit_id, order_id, modality, body_part,

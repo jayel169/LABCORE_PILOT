@@ -300,6 +300,30 @@
     });
   };
 
+  /* ---------- RESERVED IDs (v8.9.6) ---------- */
+  // IDs once issued are never reused. Specimen / receipt numbers are
+  // issued by the server (omit the ID when saving and use the number
+  // the server returns); POST /ids/allocate issues a permanent number
+  // up front when a screen truly needs one before saving. A number
+  // that was already issued to someone else is refused 409
+  // reserved_id_conflict — show that in plain words, never as a code.
+  window.lcApiAllocateId = function (type) {
+    return window.lcApiFetch('/ids/allocate', {
+      method: 'POST', body: JSON.stringify({ type: type })
+    });
+  };
+  window.lcIsReservedIdConflict = function (err) {
+    return !!(err && err.status === 409 && err.data &&
+      err.data.error === 'reserved_id_conflict');
+  };
+  window.lcReservedIdMessage = function (err) {
+    if (!window.lcIsReservedIdConflict(err)) return null;
+    var issued = err.data.entityId ? ' (' + err.data.entityId + ')' : '';
+    return (err.data.message ||
+      ('That number' + issued + ' has already been issued and can never be reused.')) +
+      ' Nothing was saved with it — refresh and try again so the server issues a new number.';
+  };
+
   /* ---------- LOGIN ---------- */
   window.lcApiLogin = async function (email, password) {
     var data = await window.lcApiFetch('/auth/login', {
@@ -417,10 +441,12 @@
 
   window.lcApiSavePatient = async function (patient) {
     if (!patient || !patient.id) throw new Error('patient.id is required');
-    return await window.lcApiFetch('/patients', {
+    var res = await window.lcApiFetch('/patients', {
       method: 'POST',
       body: JSON.stringify(patient)
     });
+    if (res && res.renamed && res.renamed.length) applyRenamed([patient], res.renamed);
+    return res;
   };
 
   window.lcApiSavePatients = async function (list) {
@@ -462,7 +488,7 @@
       if (stored) localStorage.setItem('hms_patients_v3', JSON.stringify(fix(stored)));
     } catch (e) {}
     const text = renamed.map(function (r) { return r.from + ' is now ' + r.to; }).join(', ');
-    if (window.lcToast) window.lcToast('Number already in use: ' + text + '. Reprint any label or receipt.', 'warning');
+    if (window.lcToast) window.lcToast('Provisional number already issued: ' + text + ' (permanent). IDs once issued are never reused — reprint any label or receipt with the new number.', 'warning');
   }
 
   window.lcApiUpdateOrder = function (visitId, orderId, order) {
@@ -627,10 +653,15 @@
     });
   };
 
+  // Omit receiptNumber for a new receipt: the server issues the next
+  // permanent number and returns it as { receiptNumber, allocated }.
+  // Only send a number for a reprint of that same visit's receipt.
   window.lcApiSaveReceipt = function (receipt) {
+    var payload = Object.assign({}, receipt);
+    if (!String(payload.receiptNumber || '').trim()) delete payload.receiptNumber;
     return window.lcApiFetch('/receipts', {
       method: 'POST',
-      body: JSON.stringify(receipt)
+      body: JSON.stringify(payload)
     });
   };
 
@@ -711,20 +742,30 @@
     return Array.isArray(data) ? data : [];
   };
 
+  // Omit specimenId for a new specimen: the server issues the next
+  // permanent number and returns it in { specimens: [{ specimenId }] }.
+  // Only send an ID the server already issued for this patient/visit.
   window.lcApiSaveSpecimen = async function (specimen) {
-    if (!specimen || !specimen.specimenId) throw new Error('specimenId is required');
+    if (!specimen) throw new Error('specimen is required');
+    var payload = Object.assign({}, specimen);
+    if (!String(payload.specimenId || '').trim()) delete payload.specimenId;
     return await window.lcApiFetch('/specimens', {
       method: 'POST',
-      body: JSON.stringify(specimen)
+      body: JSON.stringify(payload)
     });
   };
 
   window.lcApiSaveSpecimens = async function (list) {
     if (!Array.isArray(list)) throw new Error('Expected an array');
     if (!list.length) return { ok: true, count: 0 };
+    var payload = list.map(function (s) {
+      var copy = Object.assign({}, s);
+      if (!String(copy.specimenId || '').trim()) delete copy.specimenId;
+      return copy;
+    });
     return await window.lcApiFetch('/specimens', {
       method: 'POST',
-      body: JSON.stringify(list)
+      body: JSON.stringify(payload)
     });
   };
 

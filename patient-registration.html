@@ -162,11 +162,12 @@
     <div class="modal-head">
       <div>
         <strong>Register New Patient</strong>
-        <div style="font-size:12px;color:#5F5B75;margin-top:2px">Creates permanent Patient ID and opens today's encounter</div>
+        <div style="font-size:12px;color:#5F5B75;margin-top:2px">Creates the Patient ID and opens today's encounter</div>
       </div>
       <button class="close" onclick="closeModal('newPatientModal')">×</button>
     </div>
     <div class="modal-body">
+      <div style="margin:0 0 12px;padding:9px 12px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12px;line-height:1.5;color:#5c4a12"><strong>Patient and visit numbers are provisional until saved.</strong> If that number was already issued, the server gives the next permanent number instead and tells you — IDs once issued are never reused, so reprint any label or receipt with the new number.</div>
       <div id="newPatientAlert"></div>
       <div class="section-title">Patient Information</div>
       <div class="grid">
@@ -356,6 +357,7 @@
       <button class="close" onclick="closeModal('encounterModal')">×</button>
     </div>
     <div class="modal-body">
+      <div style="margin:0 0 12px;padding:9px 12px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12px;line-height:1.5;color:#5c4a12"><strong>The visit number is provisional until saved.</strong> If that number was already issued, the server gives the next permanent number instead and tells you — IDs once issued are never reused, so reprint any label or receipt with the new number.</div>
       <div id="encAlert"></div>
       <div class="section-title">What is the patient here for today?</div>
       <div id="enc_serviceContainer" style="display:none"></div>

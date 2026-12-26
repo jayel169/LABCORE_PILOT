@@ -4,6 +4,7 @@ const db = require('../db');
 const { rejectIfUnpaid } = require('../utils/payment');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 const TRACKING_ROLES = ['admin', 'scientist', 'receptionist', 'nurse'];
@@ -51,7 +52,7 @@ router.get('/', requireRole('admin', 'scientist', 'receptionist', 'nurse', 'doct
 router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
   const list = Array.isArray(req.body) ? req.body : [req.body];
   if (!list.length || list.length > 100 || list.some(s =>
-    !s || typeof s.specimenId !== 'string' || !s.specimenId.trim() ||
+    !s || (s.specimenId != null && typeof s.specimenId !== 'string') ||
     (s.tests !== undefined && !Array.isArray(s.tests))
   )) {
     return res.status(400).json({ error: 'invalid_specimen_list' });
@@ -76,26 +77,64 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
     if (await rejectIfUnpaid(res, String(vid), null, 'specimen')) return;
   }
 
-  const insert = db.prepare(
-    'INSERT INTO specimens (specimen_id, patient_id, patient_name, visit_id, tests, container, ' +
-    'specimen_type, priority, received_at, received_by, label_printed) ' +
-    'VALUES (?,?,?,?,?,?,?,?,?,?,0) ' +
-    'ON CONFLICT(specimen_id) DO UPDATE SET ' +
-    'patient_id=excluded.patient_id, patient_name=excluded.patient_name, ' +
-    'visit_id=excluded.visit_id, tests=excluded.tests, container=excluded.container, ' +
-    'specimen_type=excluded.specimen_type, priority=excluded.priority, ' +
-    'received_at=excluded.received_at, received_by=excluded.received_by'
-  );
   const addEvent = db.prepare(
     'INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note) VALUES (?, ?, ?, ?, ?, ?)'
   );
   const now = new Date().toISOString();
   let created = 0;
+  const specimens = [];
 
   await db.exec('BEGIN IMMEDIATE');
   try {
     for (const s of list) {
-      const specimenId = s.specimenId.trim();
+      const ownerRef = String(s.patientId) + '|' + String(s.visitId);
+      // v8.9.6 server allocation: no specimenId (or a blank one) means
+      // the server issues the next permanent number. A supplied ID is
+      // reserved on first use; one that was already issued to a
+      // different patient/visit — or is a tombstone from a deleted
+      // specimen — is refused 409 instead of silently attaching this
+      // specimen to somebody else's label (the old ON CONFLICT DO
+      // NOTHING mislabelling). Re-registering the same specimen for
+      // the same patient/visit stays idempotent.
+      let specimenId = String(s.specimenId || '').trim();
+      let allocated = false;
+      if (!specimenId) {
+        specimenId = (await reservedIds.allocateId('specimen', {
+          ownerRef, source: 'specimen-created'
+        })).id;
+        allocated = true;
+      } else {
+        const existing = await db.prepare(
+          'SELECT specimen_id, patient_id, visit_id FROM specimens WHERE specimen_id = ?'
+        ).get(specimenId);
+        if (existing && (String(existing.patient_id) !== String(s.patientId) ||
+            String(existing.visit_id) !== String(s.visitId))) {
+          throw reservedIds.conflictError('specimen', specimenId);
+        }
+        if (!existing) {
+          // Claimable once only if pre-registered for this visit
+          // (allocate endpoint, patient save, encounter registration).
+          // A specimen that already existed and was deleted is a
+          // tombstone: 409 even for the same patient/visit.
+          const reservation = await reservedIds.getReservation('specimen', specimenId);
+          const claimable = reservation &&
+            (!reservation.owner_ref || reservation.owner_ref === ownerRef) &&
+            (String(reservation.source || '').startsWith('ids-allocate') ||
+             reservation.source === 'patient-save' ||
+             reservation.source === 'specimen-registration');
+          if (reservation && !claimable) {
+            throw reservedIds.conflictError('specimen', specimenId);
+          }
+          await reservedIds.reserveId('specimen', specimenId, {
+            ownerRef, source: 'specimen-created' });
+          await reservedIds.markReservation('specimen', specimenId,
+            'specimen-created', ownerRef);
+        } else {
+          await reservedIds.reserveId('specimen', specimenId, {
+            ownerRef, source: 'specimen-registration'
+          });
+        }
+      }
       // Server-stamped receipt (client time accepted only within 1 hour).
       let receivedAt = now;
       if (s.receivedAt && Math.abs(Date.parse(s.receivedAt) - Date.now()) < 3600 * 1000) {
@@ -106,28 +145,18 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
       // this call created the row. On Postgres this is safe under concurrent
       // save because the INSERT itself takes the row lock — the second
       // caller's RETURNING will be empty.
-      let wasNew = false;
-      try {
-        const ret = await db.prepare(
-          'INSERT INTO specimens (specimen_id, patient_id, patient_name, visit_id, tests, container, ' +
-          'specimen_type, priority, received_at, received_by, label_printed) ' +
-          'VALUES (?,?,?,?,?,?,?,?,?,?,0) ' +
-          'ON CONFLICT(specimen_id) DO NOTHING ' +
-          'RETURNING specimen_id'
-        ).get(
-          specimenId, s.patientId || null, s.patientName || null, s.visitId || null,
-          JSON.stringify(s.tests || []), s.container || null, s.specimenType || null,
-          s.priority || 'Routine', receivedAt, req.user.name
-        );
-        wasNew = !!(ret && ret.specimen_id);
-      } catch (retErr) {
-        // RETURNING unsupported → fall back to the UPDATE path
-        await insert.run(
-          specimenId, s.patientId || null, s.patientName || null, s.visitId || null,
-          JSON.stringify(s.tests || []), s.container || null, s.specimenType || null,
-          s.priority || 'Routine', receivedAt, req.user.name
-        );
-      }
+      const ret = await db.prepare(
+        'INSERT INTO specimens (specimen_id, patient_id, patient_name, visit_id, tests, container, ' +
+        'specimen_type, priority, received_at, received_by, label_printed) ' +
+        'VALUES (?,?,?,?,?,?,?,?,?,?,0) ' +
+        'ON CONFLICT(specimen_id) DO NOTHING ' +
+        'RETURNING specimen_id'
+      ).get(
+        specimenId, s.patientId || null, s.patientName || null, s.visitId || null,
+        JSON.stringify(s.tests || []), s.container || null, s.specimenType || null,
+        s.priority || 'Routine', receivedAt, req.user.name
+      );
+      const wasNew = !!(ret && ret.specimen_id);
 
       if (wasNew) {
         await addEvent.run(uuid(), specimenId, 'received', receivedAt, req.user.name, 'Specimen registered and received');
@@ -138,15 +167,22 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
           note: (s.specimenType || '') + ' · ' + (s.container || '')
         });
       }
+      specimens.push({ specimenId, patientId: s.patientId, visitId: s.visitId,
+        created: wasNew, allocated });
     }
     await db.exec('COMMIT');
   } catch (e) {
     await db.exec('ROLLBACK');
+    if (e.status === 409) {
+      return res.status(409).json({ error: e.error || 'reserved_id_conflict',
+        message: e.message, entityType: e.entityType, entityId: e.entityId });
+    }
     console.error('[specimens] save failed:', e);
     return res.status(500).json({ error: 'save_failed', message: e.message });
   }
 
-  res.json({ ok: true, count: list.length, created });
+  res.json({ ok: true, count: list.length, created, specimens,
+    specimenIds: specimens.map(x => x.specimenId) });
 });
 
 router.get('/:id/events', async (req, res) => {

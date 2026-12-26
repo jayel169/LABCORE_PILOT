@@ -3,18 +3,21 @@
 //
 // Format comes from Settings -> ID formats -> "Imaging accession"
 // (facility settings idFormats.accession), defaulting to
-// IMG-{YYYY}{MM}{DD}-{seq:4} with a daily counter. The counter lives in
-// the settings table under idCounter:accession, the same mechanism the
-// other ID types use (see routes/ids.js), and allocation checks the
-// imaging_studies table so a rendered number is never handed out twice
-// (a unique index backs this up once the backfill has run).
+// IMG-{YYYY}{MM}{DD}-{seq:4} with a daily counter.
 //
-// Allocation must run inside the caller's transaction so two studies
-// created at once cannot take the same sequence value.
+// v8.9.6: allocation is the model for all server-allocated IDs — a
+// monotonic sequence in id_sequences (utils/reserved-ids.js) plus a
+// permanent reservation in reserved_ids. A cancelled/deleted study's
+// accession is never handed out again, and numbers already issued by
+// any path (backfill, browser, legacy counter) are skipped. The legacy
+// settings counter idCounter:accession is kept in step for the Settings
+// preview. Allocation should run inside the caller's transaction where
+// one exists; even outside one, the reservation makes the number safe.
 'use strict';
 
 const db = require('../db');
 const lcIds = require('./ids');
+const reserved = require('./reserved-ids');
 
 const COUNTER_KEY = 'idCounter:accession';
 
@@ -52,37 +55,17 @@ async function writeCounter(state) {
   ).run(COUNTER_KEY, JSON.stringify(state));
 }
 
-// Allocate the next accession number. `date` lets the migration backfill
-// number a study in the period it was created; live allocation uses now.
-// `used` (a Set) lets the backfill skip numbers already kept by other
-// studies without a query per candidate.
+// Allocate + permanently reserve the next accession number. `date` lets
+// a caller number a study in the period it was created; live allocation
+// uses now. A number burned by a rolled-back insert is never reused.
 async function allocateAccession(options) {
   const opts = options || {};
   const config = opts.config || await accessionConfig();
-  const date = opts.date || new Date();
-  const period = lcIds.periodKey(config.reset, date);
-  const counter = opts.counter || await readCounter();
-  let seq = counter.period === period ? Number(counter.value) || 0 : 0;
-  for (let attempt = 0; attempt < 100000; attempt++) {
-    seq += 1;
-    const candidate = lcIds.render(config.pattern, seq, {
-      date, facilityShort: config.facilityShort
-    });
-    if (opts.used && opts.used.has(candidate)) continue;
-    if (!opts.used) {
-      const clash = await db.prepare(
-        'SELECT id FROM imaging_studies WHERE accession_number = ?'
-      ).get(candidate);
-      if (clash) continue;
-    }
-    if (!opts.counter) await writeCounter({ period, value: seq });
-    else if (period === (opts.counterPeriod || period)) {
-      counter.period = period;
-      counter.value = Math.max(Number(counter.value) || 0, seq);
-    }
-    return candidate;
-  }
-  throw new Error('Could not allocate a unique accession number.');
+  const allocated = await reserved.allocateId('imaging_accession', {
+    config, date: opts.date, ownerRef: opts.ownerRef || null,
+    source: 'imaging-accession'
+  });
+  return allocated.id;
 }
 
 module.exports = { allocateAccession, accessionConfig, readCounter, writeCounter, COUNTER_KEY };

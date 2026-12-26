@@ -44,6 +44,7 @@ const db = require('../db');
 const { writeAudit } = require('./audit');
 const deletionPolicy = require('./deletion-policy');
 const dayClose = require('./day-close');
+const reservedIds = require('./reserved-ids');
 
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const EPS = 0.005;
@@ -317,6 +318,12 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
     'requested_by_id, requested_by_name, requested_by_role, data_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
   ).run(id, patientId, visitId, paymentId || null, cleanKind, value, method, cleanReason, 'pending',
     actor.id || null, actor.name, actor.role, JSON.stringify(data), now);
+  // v8.9.6: the refund/reversal ID is permanently reserved; the
+  // original payment, receipt and invoice IDs are never changed or
+  // reused by a refund — this entry only references them.
+  await reservedIds.reserveId('refund', id, { ownerRef: visitId, source: 'refund-request' });
+  if (paymentId) await reservedIds.reserveId('payment', paymentId, {
+    ownerRef: visitId, source: 'refund-request' });
   await writeAudit({ user: actor }, cleanKind === 'void' ? 'refund.void_requested' : cleanKind === 'reversal' ? 'payment.reversal_requested' : 'refund.requested', {
     entity: 'refund_request', entityId: id, patientId, patientName, visitId,
     after: { kind: cleanKind, amount: value, method, paymentId: paymentId || null },
@@ -326,22 +333,20 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
   return getRequest(id);
 }
 
-async function nextCreditNoteNumber(now, prefix) {
+// v8.9.6: credit/reversal note numbers come from the monotonic
+// id_sequences series and are permanently reserved — the old COUNT(*)+1
+// reused a number after a refund row was deleted. CN and RV share one
+// daily series; reserved candidates are skipped (burned).
+async function nextCreditNoteNumber(now, prefix, refundId) {
   prefix = prefix || 'CN';
-  const day = now.slice(0, 10).replace(/-/g, '');
-  const row = await db.prepare(
-    "SELECT COUNT(*) AS n FROM refund_requests WHERE credit_note_number LIKE ?"
-  ).get(prefix + '-' + day + '-%');
-  let seq = Number(row.n) + 1;
-  // Defensive uniqueness loop (concurrent completions).
-  for (;;) {
-    const candidate = prefix + '-' + day + '-' + String(seq).padStart(4, '0');
-    const clash = await db.prepare(
-      'SELECT id FROM refund_requests WHERE credit_note_number = ?'
-    ).get(candidate);
-    if (!clash) return candidate;
-    seq++;
-  }
+  const allocated = await reservedIds.allocateId('credit_note', {
+    config: { pattern: prefix + '-{YYYY}{MM}{DD}-{seq:4}', reset: 'daily',
+      facilityShort: 'DC' },
+    date: new Date(now),
+    ownerRef: refundId || null,
+    source: prefix === 'RV' ? 'reversal-note' : 'credit-note'
+  });
+  return allocated.id;
 }
 
 async function commissionSnapshot(encounter) {
@@ -481,7 +486,7 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
       if (enc.overpayment && enc.amountPaid <= billed + EPS) delete enc.overpayment;
     }
 
-    const creditNoteNumber = await nextCreditNoteNumber(now, row.kind === 'reversal' ? 'RV' : 'CN');
+    const creditNoteNumber = await nextCreditNoteNumber(now, row.kind === 'reversal' ? 'RV' : 'CN', id);
     enc.refunds = Array.isArray(enc.refunds) ? enc.refunds : [];
     enc.refunds.push({
       id, creditNoteNumber, kind: row.kind, amount, method: row.method,

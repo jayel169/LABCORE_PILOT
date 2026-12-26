@@ -10,6 +10,7 @@ const { checkQcForOrder } = require('../utils/qc-gate');
 const { writeAudit } = require('../utils/audit');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
+const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -87,7 +88,7 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
   const orders = req.body && req.body.orders;
   if (!Array.isArray(orders) || !orders.length || orders.length > 100 ||
       orders.some(order => !order || typeof order.id !== 'string' ||
-        typeof order.specimenId !== 'string' || !order.specimenId.trim() ||
+        (order.specimenId != null && typeof order.specimenId !== 'string') ||
         typeof order.specimenReceivedDate !== 'string' ||
         typeof order.specimenReceivedTime !== 'string' ||
         typeof order.container !== 'string' || !order.container.trim())) {
@@ -121,6 +122,55 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
   ).get(req.params.visitId, rows[0].patient_id);
   if (!patient || !encounter || rows.some(row => row.patient_id !== rows[0].patient_id)) {
     return res.status(404).json({ error: 'patient_or_encounter_not_found' });
+  }
+
+  // v8.9.6: specimen numbers are server-allocated when the client does
+  // not supply one, and a supplied number already issued to another
+  // patient/visit (or tombstoned by a deleted specimen) is refused 409
+  // rather than mislabelling this order with somebody else's specimen.
+  // Orders in one registration sharing a supplied ID share one specimen.
+  const ownerRef = rows[0].patient_id + '|' + req.params.visitId;
+  for (const order of orders) {
+    order.specimenId = String(order.specimenId || '').trim();
+    if (!order.specimenId) {
+      order.specimenId = (await reservedIds.allocateId('specimen', {
+        ownerRef, source: 'specimen-registration'
+      })).id;
+      order.specimenAllocated = true;
+      continue;
+    }
+    const existingSpecimen = await db.prepare(
+      'SELECT patient_id, visit_id FROM specimens WHERE specimen_id = ?'
+    ).get(order.specimenId);
+    if (existingSpecimen && (String(existingSpecimen.patient_id) !== String(rows[0].patient_id) ||
+        String(existingSpecimen.visit_id) !== String(req.params.visitId))) {
+      return res.status(409).json({ error: 'reserved_id_conflict',
+        message: 'That specimen ID has already been issued to a different patient/visit and can never be reused.',
+        entityType: 'specimen', entityId: order.specimenId });
+    }
+    const otherOrder = await db.prepare(
+      'SELECT id FROM orders WHERE specimen_id = ? AND encounter_id <> ? LIMIT 1'
+    ).get(order.specimenId, req.params.visitId);
+    if (otherOrder) {
+      return res.status(409).json({ error: 'reserved_id_conflict',
+        message: 'That specimen ID has already been issued on a different visit and can never be reused.',
+        entityType: 'specimen', entityId: order.specimenId });
+    }
+    try {
+      if (existingSpecimen) {
+        // Live specimen on this visit proves ownership (backfilled
+        // reservations may carry a coarser owner_ref).
+        await reservedIds.reserveId('specimen', order.specimenId, {
+          ownerRef, source: 'specimen-registration' });
+      } else {
+        await reservedIds.reserveOrConflict('specimen', order.specimenId, {
+          ownerRef, source: 'specimen-registration' });
+      }
+    } catch (e) {
+      if (e.status === 409) return res.status(409).json({ error: e.error, message: e.message,
+        entityType: e.entityType, entityId: e.entityId });
+      throw e;
+    }
   }
 
   const now = new Date().toISOString();
@@ -227,7 +277,9 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
       after: { status: 'Specimen Received', specimenId: entry.updated.specimenId }
     });
   }
-  res.json({ ok: true, count: updatedOrders.length });
+  res.json({ ok: true, count: updatedOrders.length,
+    specimens: updatedOrders.map(entry => ({ orderId: entry.row.id,
+      specimenId: entry.updated.specimenId })) });
 });
 
 /* =========================================================
