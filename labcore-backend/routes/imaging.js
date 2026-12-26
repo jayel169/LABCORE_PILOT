@@ -2043,6 +2043,33 @@ router.post('/studies/multiple', async (req, res) => {
 // and Price Management both read from this list.
 // ============================================================
 
+// v8.9.7 (Jacob): imaging catalogue and Price Management are ONE
+// server record. Saving a procedure with a price writes the prices
+// table in the same request (previously the price was only written
+// to that browser's localStorage and never reached Price Management).
+async function imagingPriceMap() {
+  const rows = await db.prepare("SELECT key, data_json FROM prices WHERE category='imaging'").all();
+  const map = {};
+  for (const r of rows) {
+    try { const d = JSON.parse(r.data_json); if (!d.archived) map[r.key.toLowerCase()] = d; } catch (e) {}
+  }
+  return map;
+}
+async function upsertImagingPrice(req, name, modality, code, price) {
+  if (price == null) return null;
+  const clean = { price: Number(price), code: code || '', category: modality, modality, name };
+  const beforeRow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(name);
+  const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
+  await db.prepare(`INSERT INTO prices (category, key, data_json) VALUES ('imaging',?,?)
+    ON CONFLICT(category,key) DO UPDATE SET data_json=excluded.data_json`).run(name, JSON.stringify(clean));
+  const dept = modality === 'US' ? 'Sonography' : 'Radiography';
+  await writeAudit(req, 'price.changed', {
+    entity: 'price', entityId: 'imaging:' + name, department: dept, before, after: clean,
+    note: (before ? 'Updated ' : 'Created ') + name + ' (' + dept + ') at GHS ' + Number(price).toFixed(2) + ' via imaging catalogue'
+  });
+  return clean;
+}
+
 // GET /api/imaging/procedures?modality=XR|US|CT|MRI|MG|FL
 router.get('/procedures', async (req, res) => {
   const modality = String(req.query.modality || '').trim().toUpperCase();
@@ -2056,13 +2083,17 @@ router.get('/procedures', async (req, res) => {
     'SELECT * FROM imaging_exams WHERE ' + where.join(' AND ') +
     ' ORDER BY sort_order ASC, name ASC'
   ).all(...args);
+  const priceMap = await imagingPriceMap();
   res.json(rows.map(function (r) {
+    const priced = priceMap[String(r.name).toLowerCase()];
     return {
       id: r.id,
       name: r.name,
       modality: r.modality,
       bodyPart: r.body_part,
       code: r.code,
+      price: priced ? Number(priced.price) : null,
+      needsPricing: !priced || !(Number(priced.price) > 0),
       active: !!r.active,
       sortOrder: r.sort_order,
       createdAt: r.created_at,
@@ -2091,6 +2122,13 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
         : 'You can only add Radiography procedures. Ask an administrator or Sonography to add ultrasound procedures.'
     });
   }
+  let price = null;
+  if (p.price != null && p.price !== '') {
+    price = Number(p.price);
+    if (!Number.isFinite(price) || price < 0 || price > 10000000) {
+      return res.status(400).json({ error: 'invalid_price', message: 'Enter a valid price of zero or more.' });
+    }
+  }
   const now = new Date().toISOString();
   const existing = await db.prepare(
     'SELECT * FROM imaging_exams WHERE LOWER(name) = LOWER(?) AND modality = ?'
@@ -2108,10 +2146,13 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
       entity: 'imaging_exam', entityId: existing.id,
       note: name + ' (' + modality + ') already in catalogue — kept existing entry'
     });
+    const savedPrice = await upsertImagingPrice(req, existing.name, modality, p.code || existing.code, price);
     const kept = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(existing.id);
+    const current = savedPrice || (await imagingPriceMap())[String(kept.name).toLowerCase()];
     return res.status(200).json({
       id: kept.id, name: kept.name, modality: kept.modality,
       bodyPart: kept.body_part, code: kept.code, active: !!kept.active,
+      price: current ? Number(current.price) : null,
       alreadyExisted: true
     });
   }
@@ -2137,16 +2178,26 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
     entity: 'imaging_exam', entityId: id, note: name + ' (' + modality + ')'
   });
 
+  const savedPrice = await upsertImagingPrice(req, name, modality, p.code || null, price);
   const row = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(id);
   res.status(201).json({
     id: row.id, name: row.name, modality: row.modality,
-    bodyPart: row.body_part, code: row.code, active: !!row.active
+    bodyPart: row.body_part, code: row.code, active: !!row.active,
+    price: savedPrice ? savedPrice.price : null
   });
 });
 
 // DELETE /api/imaging/procedures/:id — soft-delete
 router.delete('/procedures/:id', requireRole('admin'), async (req, res) => {
+  const exam = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(req.params.id);
   await db.prepare('UPDATE imaging_exams SET active = 0 WHERE id = ?').run(req.params.id);
+  if (exam) {
+    const prow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(exam.name);
+    if (prow) {
+      const d = JSON.parse(prow.data_json); d.archived = true;
+      await db.prepare("UPDATE prices SET data_json=? WHERE category='imaging' AND key=?").run(JSON.stringify(d), exam.name);
+    }
+  }
   await writeAudit(req, 'imaging.procedure.deactivated', {
     entity: 'imaging_exam', entityId: req.params.id
   });

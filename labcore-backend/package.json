@@ -1,6 +1,6 @@
 {
   "name": "labcore-backend",
-  "version": "8.9.6",
+  "version": "8.9.7",
   "description": "LabCore LIS backend",
   "main": "server.js",
   "type": "commonjs",

@@ -2051,13 +2051,11 @@
     if (!EXAM_CATALOGUE.some(function (e) { return e.name.toLowerCase() === name.toLowerCase(); })) {
       EXAM_CATALOGUE.push({ name: name, category: category });
     }
-    if (window.lcAddPriceEntry) {
-      window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: 'Ultrasound', name: name });
-    }
     var p = (typeof window.lcApiSaveImagingProcedure === 'function')
-      ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category })
-      : Promise.resolve();
+      ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category, price: price })
+      : Promise.reject(new Error('Server unavailable — scan not saved.'));
     p.then(function (res) {
+      if (window.lcAddPriceEntry) window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: 'US', name: name });
       toast(res && res.alreadyExisted
         ? 'Scan "' + name + '" is already in the catalogue — kept the existing entry.'
         : 'Scan "' + name + '" added. It will appear in registration and Price Management.', 'ok');

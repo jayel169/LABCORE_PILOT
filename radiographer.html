@@ -2173,21 +2173,15 @@
       saveBtn.disabled = true;
       saveBtn.textContent = 'Saving…';
 
-      if (window.lcAddPriceEntry) {
-        window.lcAddPriceEntry('imaging', name, {
-          price: price,
-          code: code,
-          category: modality,
-          name: name
-        });
-      }
-
+      // v8.9.7: price goes to the server with the procedure, so Price
+      // Management (any browser) sees it. Local cache updated on success.
       var p = (typeof window.lcApiSaveImagingProcedure === 'function')
-        ? window.lcApiSaveImagingProcedure({ name: name, modality: modality, code: code, bodyPart: bodyPart })
-        : Promise.resolve();
+        ? window.lcApiSaveImagingProcedure({ name: name, modality: modality, code: code, bodyPart: bodyPart, price: price })
+        : Promise.reject(new Error('Server unavailable — procedure not saved.'));
 
       p.then(function () {
-        toast('Procedure "' + name + '" added. It will appear in registration and Price Management.', 'ok');
+        if (window.lcAddPriceEntry) window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: modality, name: name });
+        toast('Procedure "' + name + '" added at GHS ' + price.toFixed(2) + '. It is now in registration and Price Management.', 'ok');
         var m = $('examModal');
         if (m) { m.style.display = 'none'; m.classList.remove('open'); }
         // clear

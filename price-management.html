@@ -768,27 +768,21 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
   window.lcApiGetImagingProcedures({}).then(function (procedures) {
     var addedCount = 0;
     procedures.forEach(function (proc) {
-      // Skip if already priced
-      var existing = window.lcGetPrice && window.lcGetPrice('imaging', proc.name);
+      // v8.9.7: catalogue carries the server price; show it directly.
+      // Never write a zero price over a real one.
+      var existing = allItems.some(function (i) { return i.category === 'imaging' && i.name.toLowerCase() === proc.name.toLowerCase(); });
       if (existing) return;
-      if (!canEditItem({ category: 'imaging', name: proc.name, subCategory: proc.modality || '', code: proc.code || '' })) return;
-      // Add as £0 with needsPricing = true so it appears in "Missing prices"
-      if (window.lcAddPriceEntry) {
-        window.lcAddPriceEntry('imaging', proc.name, {
-          price: 0,
-          code: proc.code || proc.name.toUpperCase().replace(/\s+/g, '-'),
-          category: proc.modality || 'Imaging',
-          name: proc.name
-        });
-        addedCount++;
-      }
+      allItems.push({
+        key: proc.name, name: proc.name, category: 'imaging', categoryLabel: 'Imaging',
+        kind: 'imaging', categoryClass: 'imaging',
+        code: proc.code || '', price: proc.price != null ? Number(proc.price) : 0,
+        subCategory: proc.modality || '', source: 'catalogue', fromConfig: false
+      });
+      addedCount++;
     });
     if (addedCount > 0) {
-      console.log('[price-management] merged ' + addedCount + ' new imaging procedures from catalogue');
-      if (window.lcReloadPrices) window.lcReloadPrices();
-      // Re-render with the new entries
-      allItems = [];
-      buildAllItems();
+      console.log('[price-management] merged ' + addedCount + ' imaging procedures from catalogue');
+      updateStats(); renderTable();
     }
   }).catch(function (err) {
     console.warn('[price-management] could not load imaging procedures:', err.message);

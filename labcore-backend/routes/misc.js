@@ -107,6 +107,23 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     note: `${before ? 'Updated' : 'Created'} ${key} (${department})` +
       (before ? ` GHS ${Number(before.price).toFixed(2)} -> GHS ${price.toFixed(2)}` : ` at GHS ${price.toFixed(2)}`)
   });
+  // v8.9.7: editing an imaging price in Price Management also creates/
+  // reactivates the imaging catalogue entry, so both sides stay one record.
+  if (category === 'imaging') {
+    const sub = String(clean.modality || clean.category || '').trim().toUpperCase();
+    const modality = ['XR','US','CT','MRI','MG','FL'].includes(sub) ? sub
+      : (department === 'Sonography' ? 'US' : 'XR');
+    const now = new Date().toISOString();
+    const exam = await db.prepare('SELECT * FROM imaging_exams WHERE LOWER(name)=LOWER(?) AND modality=?').get(key, modality);
+    if (exam) {
+      await db.prepare('UPDATE imaging_exams SET active=1, code=COALESCE(?,code), updated_at=? WHERE id=?')
+        .run(clean.code || null, now, exam.id);
+    } else {
+      await db.prepare(`INSERT INTO imaging_exams (id,name,modality,body_part,code,active,sort_order,created_at,updated_at)
+        VALUES (?,?,?,?,?,1,0,?,?)`)
+        .run('PROC-' + uuid(), key, modality, null, clean.code || null, now, now);
+    }
+  }
   res.json({ ok: true, category, key, department, price });
 });
 
