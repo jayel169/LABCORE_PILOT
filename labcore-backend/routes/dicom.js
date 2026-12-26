@@ -23,14 +23,29 @@ const { allocateAccession } = require('../utils/accession');
 const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
-const VIEWERS = ['radiographer', 'sonographer', 'radiologist', 'admin', 'doctor'];
+// v8.9.8 (Jacob): sonographers do NOT use the DICOM viewer — every
+// /api/dicom route (context, instances, pixels, file, priors,
+// measurements, worklist, upload) 403s the sonographer role. Their own
+// ultrasound study upload/report via /api/imaging is untouched.
+// Radiographer / radiologist / admin are unchanged.
+const VIEWERS = ['radiographer', 'radiologist', 'admin', 'doctor'];
 // v8.9.5 (Jacob): radiologist DICOM is view-only — upload is
-// radiographer/sonographer/admin. Server 403s radiologist upload.
-const UPLOADERS = ['radiographer', 'sonographer', 'admin'];
-router.use(requireAuth, requireRole(...VIEWERS));
-// v8.9.5 custom roles: DICOM needs a ticked imaging permission (a
-// stock-only role mapping to radiologist must not open the viewer),
-// upload needs imaging.upload, claim needs imaging.report.
+// radiographer/admin. Server 403s radiologist (and sonographer) upload.
+const UPLOADERS = ['radiographer', 'admin'];
+router.use(requireAuth, (req, res, next) => {
+  if (req.user.role === 'sonographer') {
+    return res.status(403).json({
+      error: 'sonographer_no_dicom',
+      message: 'Sonographers do not use the DICOM viewer. Use your ' +
+        'Sonographer page for ultrasound studies, uploads and reports.'
+    });
+  }
+  return next();
+}, requireRole(...VIEWERS));
+// Custom roles: DICOM requires the ticked imaging.view permission
+// itself — imaging.upload / imaging.report map to base roles that
+// include sonographer, so they no longer open the viewer on their own
+// (upload additionally needs imaging.upload, claim imaging.report).
 function requireCustomImaging(permissions, message) {
   return (req, res, next) => {
     if (!customRoles.isCustomRole(req.user.role) || req.user.hasAdminPower) return next();
@@ -39,8 +54,8 @@ function requireCustomImaging(permissions, message) {
   };
 }
 router.use(requireCustomImaging(
-  ['imaging.view', 'imaging.upload', 'imaging.report'],
-  'Your custom role does not include viewing imaging/DICOM.'));
+  ['imaging.view'],
+  'Your custom role does not include viewing imaging/DICOM (imaging.view).'));
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -514,7 +529,7 @@ function cleanMeasurement(body) {
       b.text ? { text: String(b.text).slice(0, 500) } : {})
   };
 }
-const MEASUREMENT_WRITERS = ['radiographer', 'sonographer', 'radiologist', 'admin'];
+const MEASUREMENT_WRITERS = ['radiographer', 'radiologist', 'admin']; // v8.9.8: no sonographer
 
 router.get('/instances/:id/measurements', async (req, res) => {
   const row = await loadInstanceForUser(req, req.params.id);

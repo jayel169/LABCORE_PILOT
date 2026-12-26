@@ -41,7 +41,7 @@ button,input,select,textarea{font-family:inherit}
 .stage-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .stage-tab{border:1px solid #ccd5dc;background:#fff;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;transition:var(--lc-transition)}
 .stage-tab:hover{background:var(--lc-bg)}
-.stage-tab.active{background:#3A3577;color:#fff;border-color:#3A3577}
+.stage-tab.active{background:#0E6B61;color:#fff;border-color:#0E6B61}
 .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
 .metric{background:#fff;border:1px solid var(--lc-border);border-radius:8px;padding:14px;transition:var(--lc-transition)}
 .metric:hover{box-shadow:var(--lc-shadow);transform:translateY(-2px)}
@@ -68,7 +68,7 @@ td{padding:11px 12px;border-bottom:1px solid #edf0f2;vertical-align:middle}
 tr:hover{background:#fafbfc}
 .btn{border:1px solid var(--lc-border);background:#fff;border-radius:5px;padding:7px 12px;font-size:11px;font-weight:600;cursor:pointer;transition:var(--lc-transition);display:inline-flex;align-items:center;gap:5px}
 .btn:hover{background:var(--lc-bg);transform:translateY(-1px);box-shadow:var(--lc-shadow)}
-.btn-primary{background:#3A3577;color:#fff;border-color:#3A3577}
+.btn-primary{background:#0E6B61;color:#fff;border-color:#0E6B61}
 .btn-success{background:#2e7d5b;color:#fff;border-color:#2e7d5b}
 .btn-danger{background:#B3261E;color:#fff;border-color:#B3261E}
 .btn-warning{background:#9A6200;color:#fff;border-color:#9A6200}
@@ -409,7 +409,7 @@ tr:hover{background:#fafbfc}
   transition: background 0.2s;
 }
 .attach-box input[type="file"]::file-selector-button:hover {
-  background: #2A2656;
+  background: var(--lc-brand-primary, #0E6B61);
 }
 .attach-list {
   display: flex;
@@ -571,7 +571,7 @@ tr:hover{background:#fafbfc}
   border: 1px solid #DAD8E3;
   border-radius: 5px;
   word-break: break-all;
-  color: #3A3577;
+  color: #0E6B61;
 }
 
 .delivery-list {
@@ -688,8 +688,8 @@ tr:hover{background:#fafbfc}
 .pipeline .pl-step{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:16px 18px;background:#fff;color:var(--lc-text);border:1px solid var(--lc-border);border-radius:16px;cursor:pointer;text-align:left;box-shadow:var(--lc-shadow-sm);transition:transform .16s,box-shadow .16s,border-color .16s}
 .pipeline .pl-step:hover{transform:translateY(-2px);box-shadow:var(--lc-shadow-md);border-color:#B9B5D8;background:#fff}
 .pipeline .pl-step.active{border-color:#0E6B61;box-shadow:0 0 0 2px rgba(14,107,97,.2);background:#fff;color:var(--lc-text)}
-.pl-num{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#ECEAF6;color:#3E3891;flex:none;font-size:15px}
-.pl-step.active .pl-num{background:#3E3891;color:#fff}
+.pl-num{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#E3F0ED;color:#0E6B61;flex:none;font-size:15px}
+.pl-step.active .pl-num{background:#0E6B61;color:#fff}
 .pl-step.has-work:not(.active) .pl-num{background:#FBE3EC;color:#B02A5B}
 .pl-body{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .pl-title{font-weight:700;font-size:16px}
@@ -701,9 +701,9 @@ tr:hover{background:#fafbfc}
 .pl-final.active .pl-num{background:#2B7A4B;color:#fff}
 .pl-lanes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:18px}
 .pl-lanes .lane{border:1px solid var(--lc-border-strong);background:#fff;color:var(--lc-text-muted);border-radius:999px;padding:6px 8px 6px 14px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.pl-lanes .lane b{background:#EFEDF7;border-radius:999px;padding:1px 9px;font-size:12px;color:#2B2660;font-variant-numeric:tabular-nums}
+.pl-lanes .lane b{background:#EFEDF7;border-radius:999px;padding:1px 9px;font-size:12px;color:#0A554C;font-variant-numeric:tabular-nums}
 .pl-lanes .lane:hover{border-color:#8F8AB8;background:#fff}
-.pl-lanes .lane.active{background:#3E3891;color:#fff;border-color:#3E3891}
+.pl-lanes .lane.active{background:#0E6B61;color:#fff;border-color:#0E6B61}
 .pl-lanes .lane.active b{background:rgba(255,255,255,.22);color:#fff}
 .pl-lanes .lane-reject b{background:#FBE9E7;color:#B3261E}
 .lane-gap{flex:1}
@@ -731,7 +731,7 @@ tr:hover{background:#fafbfc}
 .re-steps{display:flex;align-items:center;gap:10px;padding:12px 24px;background:#F8F7FD;border-bottom:1px solid var(--lc-border);font-size:13px;flex-wrap:wrap}
 .re-step{display:inline-flex;align-items:center;gap:8px;color:#8A869C;font-weight:700}
 .re-step i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:#E9E7F3;color:#6B678A}
-.re-step.now{color:#2B2660}.re-step.now i{background:#3E3891;color:#fff;box-shadow:0 0 0 4px rgba(62,56,145,.16)}
+.re-step.now{color:#0A554C}.re-step.now i{background:#0E6B61;color:#fff;box-shadow:0 0 0 4px rgba(14,107,97,.16)}
 .re-step.done{color:#23714c}.re-step.done i{background:#2B7A4B;color:#fff}
 .re-step-sep{flex:0 0 26px;height:2px;background:#C9C6DA;border-radius:2px}
 .re-rail{flex-wrap:wrap;gap:8px;margin-bottom:14px}
@@ -739,7 +739,7 @@ tr:hover{background:#fafbfc}
 .re-chip small{font-weight:600;color:var(--lc-text-subtle);font-size:12px}
 .re-chip.dim{opacity:.55}.re-chip.dim:hover{opacity:1;border-color:#B9B5D8}
 .re-chip.relevant{border-color:#B9B5D8;background:#F6F5FD}
-.re-chip.current{border-color:#3E3891;box-shadow:0 0 0 3px rgba(62,56,145,.15);opacity:1;background:#fff}
+.re-chip.current{border-color:#0E6B61;box-shadow:0 0 0 3px rgba(14,107,97,.15);opacity:1;background:#fff}
 .re-chip .dot{width:8px;height:8px;border-radius:50%;background:#B9B5D8;display:inline-block}
 .re-chip .dot.entry{background:#8A869C}.re-chip .dot.prelim{background:#C98A12}.re-chip .dot.validation{background:#2F6FA3}.re-chip .dot.final{background:#2B7A4B}
 .re-notice{border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:13.5px;border:1px solid}
@@ -767,7 +767,7 @@ tr:hover{background:#fafbfc}
 
 .re-seg{display:inline-flex;border:1px solid var(--lc-border-strong);border-radius:9px;overflow:hidden;background:#fff}
 .re-seg button{border:0;background:none;padding:7px 12px;font:600 12.5px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
-.re-seg button.active{background:#3E3891;color:#fff}
+.re-seg button.active{background:#0E6B61;color:#fff}
 .re-chips{display:flex;flex-wrap:wrap;gap:6px}
 .re-chip.mini{padding:3px 10px;font-size:12px;cursor:default}
 .re-chip.mini.dim{opacity:.6}

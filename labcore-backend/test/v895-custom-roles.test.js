@@ -259,7 +259,7 @@ test('imaging view-only: cannot upload DICOM or write reports', async () => {
   assert.equal(r.status, 403, 'view-only claim blocked');
 });
 
-test('prices.edit + settings.edit_limited are direct, bounded permissions', async () => {
+test('prices.edit no longer writes prices (v8.9.8); settings.edit_limited bounded', async () => {
   let r = await request('POST', '/custom-roles', {
     ...ADMIN, stepUp: true,
     body: { name: 'Price And Contact Helper', permissions: ['prices.edit', 'settings.edit_limited'] }
@@ -267,9 +267,9 @@ test('prices.edit + settings.edit_limited are direct, bounded permissions', asyn
   assert.equal(r.status, 201);
   const helper = { role: 'custom:price-and-contact-helper', user: 'staff-helper-895', name: 'Hana Helper (Demo)' };
   r = await request('PUT', '/prices/labTests/FBC-DEMO', { ...helper, body: { price: 55, name: 'FBC (Demo)' } });
-  assert.equal(r.status, 200, 'department price edit passes: ' + JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.status, 403, 'custom prices.edit superseded — admin/receptionist only');
   r = await request('PUT', '/prices/services/CONSULT-DEMO', { ...helper, body: { price: 99 } });
-  assert.equal(r.status, 403, 'service price stays admin-only');
+  assert.equal(r.status, 403, 'service price stays admin/receptionist-only');
   r = await request('DELETE', '/prices/labTests/FBC-DEMO', helper);
   assert.equal(r.status, 403, 'custom role cannot delete prices');
 

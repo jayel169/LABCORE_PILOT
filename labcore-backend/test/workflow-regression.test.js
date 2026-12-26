@@ -629,14 +629,14 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(reloaded.payments[0].paymentId, 'payment-existing');
   });
 
-  await t.test('price writes are department-scoped (v8.2 policy)', async () => {
+  await t.test('price writes are admin/receptionist-only (v8.9.8 policy)', async () => {
     const key = nextId('Price');
     const path = '/api/prices/labTests/' + encodeURIComponent(key);
     const scientistAttempt = await request('PUT', path, {
       role: 'scientist',
       body: { name: key, code: key, price: 12.5 }
     });
-    assert.equal(scientistAttempt.status, 200, 'scientist edits Laboratory prices');
+    assert.equal(scientistAttempt.status, 403, 'scientist is read-only for prices');
     const saved = await request('PUT', path, {
       role: 'admin',
       body: { name: key, code: key, price: 12.5 }

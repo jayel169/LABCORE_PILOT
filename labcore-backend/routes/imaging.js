@@ -45,6 +45,8 @@ const { allocateAccession } = require('../utils/accession');
 const reservedIds = require('../utils/reserved-ids');
 const imagingSync = require('../utils/imaging-sync');
 const customRoles = require('../utils/custom-roles');
+const pricePolicy = require('../utils/prices');
+const { notifyPriceNeeded } = require('../utils/needs-pricing');
 const { buildLink } = require('../utils/notify');
 
 const router = express.Router();
@@ -2047,6 +2049,10 @@ router.post('/studies/multiple', async (req, res) => {
 // server record. Saving a procedure with a price writes the prices
 // table in the same request (previously the price was only written
 // to that browser's localStorage and never reached Price Management).
+// v8.9.8 (Jacob): radiographer/sonographer/radiologist may still create
+// the exam, but a price in their payload is NOT written — only admin/
+// receptionist set prices. An exam saved with no price is flagged
+// needsPricing and admin+receptionist are notified (deduped).
 async function imagingPriceMap() {
   const rows = await db.prepare("SELECT key, data_json FROM prices WHERE category='imaging'").all();
   const map = {};
@@ -2057,6 +2063,7 @@ async function imagingPriceMap() {
 }
 async function upsertImagingPrice(req, name, modality, code, price) {
   if (price == null) return null;
+  if (!pricePolicy.canEditPricesForUser(req.user)) return null; // v8.9.8
   const clean = { price: Number(price), code: code || '', category: modality, modality, name };
   const beforeRow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
@@ -2103,15 +2110,24 @@ router.get('/procedures', async (req, res) => {
 });
 
 // POST /api/imaging/procedures — upsert
-router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonographer', 'admin'), async (req, res) => {
+router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonographer', 'admin', 'receptionist'), async (req, res) => {
+  // Custom roles reach here via effective base roles; a front-desk
+  // (receptionist-mapped) custom role must not create exams — an
+  // imaging permission is required (price writing is literal-role only).
+  if (isCustomUser(req) && !req.user.hasAdminPower &&
+      !customRoles.hasAnyPermission(req.user, ['imaging.view', 'imaging.upload', 'imaging.report'])) {
+    return res.status(403).json({ error: 'forbidden',
+      message: 'Your custom role does not include imaging procedures.' });
+  }
   const p = req.body || {};
   const name = String(p.name || '').trim();
   const modality = String(p.modality || '').trim().toUpperCase();
   if (!name || !modality) {
     return res.status(400).json({ error: 'missing_fields', message: 'name and modality are required' });
   }
-  // v8.2 department scope: sonographer = ultrasound (US) only;
-  // radiographer/radiologist = radiography (non-US) only; admin = all.
+  // Department scope: sonographer = ultrasound (US) only;
+  // radiographer/radiologist = radiography (non-US) only;
+  // admin/receptionist = all (receptionist sets the price).
   const isUs = modality === 'US';
   if ((req.user.role === 'sonographer' && !isUs) ||
       ((req.user.role === 'radiographer' || req.user.role === 'radiologist') && isUs)) {
@@ -2129,6 +2145,7 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
       return res.status(400).json({ error: 'invalid_price', message: 'Enter a valid price of zero or more.' });
     }
   }
+  const priceIgnored = price != null && !pricePolicy.canEditPricesForUser(req.user);
   const now = new Date().toISOString();
   const existing = await db.prepare(
     'SELECT * FROM imaging_exams WHERE LOWER(name) = LOWER(?) AND modality = ?'
@@ -2149,10 +2166,18 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
     const savedPrice = await upsertImagingPrice(req, existing.name, modality, p.code || existing.code, price);
     const kept = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(existing.id);
     const current = savedPrice || (await imagingPriceMap())[String(kept.name).toLowerCase()];
+    const currentPrice = current ? Number(current.price) : null;
+    const needsPricing = !(currentPrice > 0);
+    if (needsPricing) {
+      await notifyPriceNeeded(req, {
+        kind: 'imaging_exam', name: kept.name, category: 'imaging',
+        entityId: kept.id, detail: modality
+      });
+    }
     return res.status(200).json({
       id: kept.id, name: kept.name, modality: kept.modality,
       bodyPart: kept.body_part, code: kept.code, active: !!kept.active,
-      price: current ? Number(current.price) : null,
+      price: currentPrice, needsPricing, priceIgnored,
       alreadyExisted: true
     });
   }
@@ -2180,10 +2205,19 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
 
   const savedPrice = await upsertImagingPrice(req, name, modality, p.code || null, price);
   const row = await db.prepare('SELECT * FROM imaging_exams WHERE id = ?').get(id);
+  const current = savedPrice || (await imagingPriceMap())[String(row.name).toLowerCase()];
+  const currentPrice = current ? Number(current.price) : null;
+  const needsPricing = !(currentPrice > 0);
+  if (needsPricing) {
+    await notifyPriceNeeded(req, {
+      kind: 'imaging_exam', name: row.name, category: 'imaging',
+      entityId: row.id, detail: modality
+    });
+  }
   res.status(201).json({
     id: row.id, name: row.name, modality: row.modality,
     bodyPart: row.body_part, code: row.code, active: !!row.active,
-    price: savedPrice ? savedPrice.price : null
+    price: currentPrice, needsPricing, priceIgnored
   });
 });
 

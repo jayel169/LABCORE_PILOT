@@ -54,8 +54,8 @@
     panelTatSla: {},
 
     // Theme
-    brandPrimary: '#2A2656',
-    brandAccent: '#C23B6A',
+    brandPrimary: '#0E6B61',
+    brandAccent: '#B8892E',
     sidebarStyle: 'dark',
     density: 'comfortable',
     pageBg: '#F4F7F6',
@@ -282,8 +282,10 @@
      ========================================================= */
   function applyTheme() {
     var c = current();
-    var primary = (c.brandPrimary || '').toUpperCase() === '#0B2E4F' ? DEFAULTS.brandPrimary : c.brandPrimary;
-    var accent  = (c.brandAccent  || '').toUpperCase() === '#0E7C7B' ? DEFAULTS.brandAccent  : c.brandAccent;
+    /* v8.9.9 design system: the old shipped defaults (navy/pink) migrate to
+       the teal/gold identity; a facility-chosen colour is kept as-is. */
+    var primary = ['#0B2E4F', '#2A2656'].indexOf((c.brandPrimary || '').toUpperCase()) !== -1 ? DEFAULTS.brandPrimary : c.brandPrimary;
+    var accent  = ['#0E7C7B', '#C23B6A'].indexOf((c.brandAccent  || '').toUpperCase()) !== -1 ? DEFAULTS.brandAccent  : c.brandAccent;
     try {
       document.documentElement.style.setProperty('--lc-brand-primary', primary || DEFAULTS.brandPrimary);
       document.documentElement.style.setProperty('--lc-brand-accent',  accent  || DEFAULTS.brandAccent);

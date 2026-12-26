@@ -6,6 +6,8 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const tatTarget = require('../utils/tat-target');
+const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice } = require('../utils/needs-pricing');
+const { getConfiguredPrice } = require('../utils/pricing');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -92,15 +94,29 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
     }
   }
 
-  const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(id);
+  const existingRow = await db.prepare('SELECT name, data_json FROM panels WHERE id = ?').get(id);
+  let existingPanel = null;
+  try { existingPanel = existingRow ? JSON.parse(existingRow.data_json) : null; } catch (e) {}
+  // v8.9.8: panel price written only by admin/receptionist; a
+  // scientist's submitted price is dropped (existing preserved).
+  const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
   try {
     await db.prepare(
       'INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?) ' +
       'ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json'
     ).run(id, p.name, p.code || '', JSON.stringify(p));
     await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name });
-    await tatTarget.syncPanelTat(req, p.name, tat, existingPanel && existingPanel.name);
-    res.json({ ok: true, tatHours: tat.hours });
+    await tatTarget.syncPanelTat(req, p.name, tat, existingRow && existingRow.name);
+    await upsertPanelPrice(req, p);
+    const configured = await getConfiguredPrice('labTests', p.name);
+    const panelPrice = p.price != null && p.price !== '' ? Number(p.price) : null;
+    const needsPricing = !(configured > 0) && !(panelPrice > 0);
+    if (needsPricing) {
+      await notifyPriceNeeded(req, {
+        kind: 'lab_panel', name: p.name, category: 'labTests', entityId: id
+      });
+    }
+    res.json({ ok: true, tatHours: tat.hours, needsPricing, priceIgnored });
   } catch (e) {
     console.error('[config] panel save failed:', e);
     res.status(500).json({ error: 'save_failed', message: e.message });

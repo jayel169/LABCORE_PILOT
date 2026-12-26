@@ -296,7 +296,7 @@ body {
 <div class="viewer-card" id="viewerCard">
   <!-- PIN GATE -->
   <div class="pin-gate" id="pinGate">
-    <span class="lock-icon">🔐</span>
+    <span class="lock-icon">⚿</span>
     <h1>Enter Access PIN</h1>
     <p id="pinGateInstructions">
       An 8-digit PIN was sent to you <strong>separately</strong> by the laboratory.
@@ -314,7 +314,7 @@ body {
       <input class="pin-digit" type="password" inputmode="numeric" maxlength="1" data-index="7">
     </div>
     <button class="btn-viewer btn-viewer-primary" id="btnVerifyPin" disabled>
-      🔓 Unlock Report
+      Unlock Report
     </button>
   </div>
 
@@ -324,7 +324,7 @@ body {
     <div class="viewer-doc" id="viewerDoc"></div>
     <div class="viewer-actions">
       <button class="btn-viewer btn-viewer-primary" onclick="viewerDownload()">
-        📄 Download / Print
+        Download / Print
       </button>
       <button class="btn-viewer btn-viewer-ghost" onclick="viewerClose()">
         ✕ Close
@@ -344,7 +344,7 @@ body {
 
   <!-- REVOKED STATE -->
   <div class="revoked-state" id="revokedState" style="display:none">
-    <span class="icon">🚫</span>
+    <span class="icon">⊘</span>
     <h2>This link has been revoked</h2>
     <p>
       The laboratory has revoked access to this report.
@@ -354,7 +354,7 @@ body {
 
   <!-- LIMIT STATE -->
   <div class="limit-state" id="limitState" style="display:none">
-    <span class="icon">✅</span>
+    <span class="icon">✓</span>
     <h2>This link has already been used</h2>
     <p>
       For security, each secure link can only be opened once.
@@ -364,7 +364,7 @@ body {
 
   <!-- NOT FOUND STATE -->
   <div class="revoked-state" id="notFoundState" style="display:none">
-    <span class="icon">❓</span>
+    <span class="icon">?</span>
     <h2>Report not found</h2>
     <p>
       This link is invalid or has been removed.
@@ -543,7 +543,7 @@ body {
     if (!patient || !encounter) {
       doc.innerHTML =
         '<div style="text-align:center;padding:40px;color:#6b7a8a;">' +
-        '<div style="font-size:40px;margin-bottom:12px;">📋</div>' +
+        '<div style="font-size:40px;margin-bottom:12px;">▤</div>' +
         '<h2 style="font-size:16px;margin-bottom:8px;">Report data unavailable</h2>' +
         '<p style="font-size:12px;">The original report data could not be found. ' +
         'This may occur if the patient record was removed.</p></div>';
@@ -685,7 +685,7 @@ body {
         '<div style="display:flex;align-items:center;justify-content:center;' +
         'min-height:100vh;font-family:Segoe UI,Arial,sans-serif;color:#8fa8c0;' +
         'background:#0f1a24;text-align:center;padding:20px;">' +
-        '<div><div style="font-size:48px;margin-bottom:12px;">🔒</div>' +
+        '<div><div style="font-size:48px;margin-bottom:12px;">⚿</div>' +
         '<p style="font-size:14px;">You may now close this tab.</p></div></div>';
     }, 100);
   };

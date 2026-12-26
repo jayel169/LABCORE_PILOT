@@ -96,7 +96,7 @@ test.before(async () => {
 });
 test.after(async () => { if (server) await new Promise(r => server.close(r)); });
 
-test('radiologist DICOM upload 403 (patient + plain), radiographer/sonographer/admin ok', async () => {
+test('radiologist DICOM upload 403 (patient + plain), radiographer/admin ok (v8.9.8 sonographer: no DICOM)', async () => {
   const buf = dicom.buildSyntheticDicom({ rows: 16, columns: 16, modality: 'CR' });
   let r = await req('POST', '/dicom/patient/' + PATIENT + '/upload',
     { ...DOC1, form: form(buf, 'a.dcm', { studyId }) });

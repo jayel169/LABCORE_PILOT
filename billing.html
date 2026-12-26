@@ -25,7 +25,10 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 .card { background: #fff; border: 1px solid var(--lc-border); border-radius: 10px; overflow: hidden; }
 .card-head { padding: 14px 18px; border-bottom: 1px solid var(--lc-border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
 .card-head h2 { font-size: 15px; }
-.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex: 1 1 auto; justify-content: flex-end; }
+.toolbar input[type=date] { width: 152px; }
+.toolbar select.filter { width: auto; }
+@media (max-width: 640px) { .toolbar { justify-content: stretch; } .toolbar input[type=date], .toolbar select.filter, .toolbar .search { flex: 1 1 140px; width: auto; } }
 .search { height: 36px; border: 1px solid var(--lc-border); border-radius: 6px; padding: 0 12px; font-size: 13px; min-width: 220px; }
 select.filter { height: 36px; border: 1px solid var(--lc-border); border-radius: 6px; padding: 0 10px; font-size: 12px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -116,7 +119,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
       </select>
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-      <button class="btn btn-primary btn-sm" onclick="printSelectedReceipts()">🖨 Print selected — two patients on one A4</button>
+      <button class="btn btn-primary btn-sm" onclick="printSelectedReceipts()">Print selected — two patients on one A4</button>
       <span id="receiptPickHint" style="font-size:12px;color:#666">Tick two receipts (two patients), then print them together on one A4 sheet.</span>
     </div>
     <input id="receiptSearch" placeholder="Search receipt number or patient…" oninput="renderReceipts()" style="margin-bottom:10px;padding:8px;width:100%">
@@ -1251,7 +1254,7 @@ async function handleBillingDeepLink() {
       'warning');
   } else {
     showDeepLinkNotice(
-      '🧾 Bill ready for ' + label + ' — ' + bill.items.length +
+      'Bill ready for ' + label + ' — ' + bill.items.length +
       (bill.items.length === 1 ? ' item' : ' items') + ', total ' + money(bill.total) +
       (bill.balance > 0.001 ? ', balance ' + money(bill.balance) : ', already paid') +
       '. Review it below and take payment.',

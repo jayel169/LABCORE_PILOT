@@ -48,7 +48,7 @@
             align-items: flex-start; margin-bottom: 25px;
             flex-wrap: wrap; gap: 12px;
         }
-        .page-title h1 { font-size: 24px; font-weight: 600; color: #2A2656; }
+        .page-title h1 { font-size: 24px; font-weight: 600; color: var(--lc-brand-primary, #0E6B61); }
         .page-title p { margin-top: 7px; font-size: 13px; color: var(--lc-muted); }
 
         /* SUMMARY */
@@ -159,9 +159,9 @@
         }
         .action-btn:hover { background: #f1f2ef; }
         .register-btn {
-            background: #2A2656; color: white; border-color: #2A2656;
+            background: var(--lc-brand-primary, #0E6B61); color: white; border-color: var(--lc-brand-primary, #0E6B61);
         }
-        .register-btn:hover { background: #3A3577; }
+        .register-btn:hover { background: #0E6B61; }
         .register-btn.has-awaiting {
             background: var(--lc-gold); border-color: var(--lc-gold); color: var(--lc-brand-primary);
         }
@@ -312,7 +312,7 @@
         .btn-primary {
             background: var(--lc-blue); border-color: var(--lc-blue); color: white;
         }
-        .btn-primary:hover { background: #2A2656; border-color: #2A2656; }
+        .btn-primary:hover { background: var(--lc-brand-primary, #0E6B61); border-color: var(--lc-brand-primary, #0E6B61); }
         .btn-success {
             background: var(--lc-green); border-color: var(--lc-green); color: white;
         }
@@ -333,9 +333,9 @@
         }
         .modal-btn:hover { background: var(--lc-bg); }
         .save-btn {
-            background: #2A2656; border-color: #2A2656; color: white;
+            background: var(--lc-brand-primary, #0E6B61); border-color: var(--lc-brand-primary, #0E6B61); color: white;
         }
-        .save-btn:hover { background: #3A3577; border-color: #3A3577; }
+        .save-btn:hover { background: #0E6B61; border-color: #0E6B61; }
 
         .empty {
             text-align: center; padding: 35px;

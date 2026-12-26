@@ -260,8 +260,8 @@ textarea { min-height: 80px; resize: vertical; }
   transition: var(--lc-transition);
 }
 .btn:hover { background: var(--lc-bg); transform: translateY(-1px); box-shadow: var(--lc-shadow); }
-.btn-primary { background: #2A2656; color: #fff; border-color: #2A2656; }
-.btn-primary:hover { background: #3A3577; }
+.btn-primary { background: var(--lc-brand-primary, #0E6B61); color: #fff; border-color: var(--lc-brand-primary, #0E6B61); }
+.btn-primary:hover { background: #0E6B61; }
 .btn-success { background: #2B7A4B; color: #fff; border-color: #2B7A4B; }
 .btn-success:hover { background: #206038; }
 .btn-outline { background: #fff; }
@@ -423,7 +423,7 @@ textarea { min-height: 80px; resize: vertical; }
   font-size: 12px;
   font-weight: 600;
 }
-.lc-mode-banner.opd { background: #E4EFF7; color: #3A3577; }
+.lc-mode-banner.opd { background: #E4EFF7; color: #0E6B61; }
 .lc-mode-banner.emergency { background: #FBE9E7; color: #8C1C16; }
 .lc-mode-banner.ward { background: #E5F1EA; color: #1a4a2a; }
 .lc-mode-banner .lc-mode-label {

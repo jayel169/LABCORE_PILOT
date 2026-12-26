@@ -31,7 +31,7 @@
       events.push({
         type: 'visit',
         at: enc.createdAt || (enc.date + 'T00:00:00'),
-        icon: '📋',
+        icon: '▤',
         color: 'blue',
         title: enc.service || 'Encounter',
         subtitle: enc.consultant || enc.doctor || '',
@@ -51,9 +51,9 @@
                         o.type === 'Pharmacy' ? 'Prescription' :
                         o.type === 'Radiology' ? 'Imaging request' :
                         (o.type || 'Order');
-        var icon = o.type === 'Laboratory' ? '🧪' :
-                   o.type === 'Pharmacy' ? '💊' :
-                   o.type === 'Radiology' ? '🩻' : '📦';
+        var icon = o.type === 'Laboratory' ? '⚗' :
+                   o.type === 'Pharmacy' ? '✚' :
+                   o.type === 'Radiology' ? '▦' : '▤';
         var color = o.type === 'Laboratory' ? 'sky' :
                     o.type === 'Pharmacy' ? 'green' :
                     o.type === 'Radiology' ? 'amber' : 'gray';
@@ -85,7 +85,7 @@
             events.push({
               type: 'result',
               at: o.validatedAt || orderTime,
-              icon: crit ? '🚨' : '✅',
+              icon: crit ? '⚠' : '✓',
               color: crit ? 'red' : 'green',
               title: o.item + ' — ' + param,
               subtitle: r.value + (r.unit ? ' ' + r.unit : '') + (r.flag ? ' · ' + r.flag : ''),
@@ -106,7 +106,7 @@
         events.push({
           type: 'billing',
           at: enc.closedAt || enc.createdAt || (enc.date + 'T00:00:00'),
-          icon: '💰',
+          icon: '₵',
           color: 'gold',
           title: 'Bill finalized',
           subtitle: 'GHS ' + total.toFixed(2) + (enc.paymentStatus ? ' · ' + enc.paymentStatus : ''),

@@ -62,16 +62,16 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 .care-plan-card .evals { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ddd; font-size: 11px; color: #444; }
 .med-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--lc-border); border-radius: 6px; margin-bottom: 6px; font-size: 12px; }
 .med-row .drug { font-weight: 700; }
-.med-row .time-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #E4EFF7; color: #3A3577; font-weight: 600; }
+.med-row .time-chip { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #E4EFF7; color: #0E6B61; font-weight: 600; }
 .note-row { padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 12px; }
 .note-row .meta { font-size: 10px; color: var(--lc-muted); }
 .empty { padding: 30px; text-align: center; color: var(--lc-muted); font-size: 13px; }
 .alert { padding: 10px 14px; border-radius: 6px; font-size: 12px; margin-bottom: 12px; }
-.alert-info { background: #E4EFF7; color: #3A3577; }
+.alert-info { background: #E4EFF7; color: #0E6B61; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; }
 .badge-ward { background: #E5F1EA; color: #2B7A4B; }
 .badge-er { background: #FBE9E7; color: #B3261E; }
-.badge-opd { background: #E4EFF7; color: #3A3577; }
+.badge-opd { background: #E4EFF7; color: #0E6B61; }
 .lc-loading-overlay { position: absolute; inset: 0; background: rgba(255,255,255,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 50; border-radius: 9px; }
 .lc-loading-spinner { width: 40px; height: 40px; border: 4px solid var(--lc-border); border-top-color: var(--lc-blue); border-radius: 50%; animation: lcSpin 0.8s linear infinite; }
 .lc-loading-text { margin-top: 12px; font-size: 13px; color: var(--lc-muted); }
@@ -90,11 +90,11 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 <div class="main">
   <div class="topbar">
     <div>
-      <h1>🩺 Nursing Station</h1>
+      <h1>Nursing Station</h1>
       <p>Vitals · Care plans · MAR · Fluid balance · Handover — for admitted and outpatient patients</p>
     </div>
     <div>
-      <button class="btn btn-sm" onclick="loadAll()">🔄 Refresh</button>
+      <button class="btn btn-sm" onclick="loadAll()">Refresh</button>
     </div>
   </div>
 
@@ -102,7 +102,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     <div class="stat-card"><div class="label">Admitted patients</div><div class="number" id="statAdmitted">0</div></div>
     <div class="stat-card"><div class="label">Due for vitals</div><div class="number" id="statDueVitals" style="color:#B3261E">0</div></div>
     <div class="stat-card"><div class="label">Today's vitals recorded</div><div class="number" id="statTodayVitals" style="color:#2B7A4B">0</div></div>
-    <div class="stat-card"><div class="label">Active care plans</div><div class="number" id="statCarePlans" style="color:#3A3577">0</div></div>
+    <div class="stat-card"><div class="label">Active care plans</div><div class="number" id="statCarePlans" style="color:#0E6B61">0</div></div>
   </div>
 
   <div class="layout">
@@ -124,7 +124,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 
     <!-- RIGHT: Workstation -->
     <div class="card" id="workstation" style="position: relative;">
-      <div id="wsEmpty" class="empty">👈 Select a patient to begin nursing care</div>
+      <div id="wsEmpty" class="empty">Select a patient to begin nursing care</div>
       <div id="wsContent" style="display: none;">
         <div class="card-head" id="wsHeader">—</div>
         <div class="tabs" id="wsTabs">
@@ -152,7 +152,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
             <div class="form-group" style="grid-column: 1 / -1;"><label>Notes</label><input id="vNotes" placeholder="e.g. patient drowsy"></div>
           </div>
           <div style="margin-top: 10px;">
-            <button class="btn btn-primary" onclick="saveVitals()">💾 Save Vitals</button>
+            <button class="btn btn-primary" onclick="saveVitals()">Save Vitals</button>
           </div>
 
           <div style="margin-top: 20px;">
@@ -215,7 +215,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
           <div class="form-group"><label>Background</label><textarea id="sbarB" placeholder="Relevant history / context"></textarea></div>
           <div class="form-group"><label>Assessment</label><textarea id="sbarA" placeholder="What you think the problem is"></textarea></div>
           <div class="form-group"><label>Recommendation</label><textarea id="sbarR" placeholder="What you want done"></textarea></div>
-          <button class="btn btn-primary" onclick="saveSBAR()">💾 Save Handover</button>
+          <button class="btn btn-primary" onclick="saveSBAR()">Save Handover</button>
 
           <div style="margin-top: 20px;">
             <div style="font-weight: 700; font-size: 13px; margin-bottom: 8px;">Previous Handovers</div>
@@ -402,9 +402,9 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     list.innerHTML = filtered.map(function (i) {
       var p = i.patient;
       var badge = i.mode === 'ward'
-        ? '<span class="badge badge-ward">🏥 ' + esc(i.ward || 'WARD') + ' B' + esc(i.bed || '') + '</span>'
+        ? '<span class="badge badge-ward">' + esc(i.ward || 'WARD') + ' B' + esc(i.bed || '') + '</span>'
         : i.mode === 'er'
-          ? '<span class="badge badge-er">🚨 ER</span>'
+          ? '<span class="badge badge-er">ER</span>'
           : '<span class="badge badge-opd">OPD</span>';
 
       var dueTag = i.due ? '<span class="warn-tag">VITALS DUE</span>' : '';
@@ -454,7 +454,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     var p = currentPatient;
     var subtitle = '';
     if (mode === 'ward' && p.admission) {
-      subtitle = '🏥 ' + esc(p.admission.ward || 'Ward') + ' · Bed ' + esc(p.admission.bed || '—') +
+      subtitle = '' + esc(p.admission.ward || 'Ward') + ' · Bed ' + esc(p.admission.bed || '—') +
         ' · Admitted ' + fmtDate(p.admission.admittedAt) +
         ' · Dr. ' + esc(p.admission.attendingDoctor || '—');
     } else if (visitId) {
@@ -591,7 +591,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
       return '<div class="care-plan-card ' + (isResolved ? 'resolved' : '') + '">' +
         '<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">' +
           '<div>' +
-            '<div class="title">' + esc(cp.diagnosis) + (isResolved ? ' ✅' : '') + '</div>' +
+            '<div class="title">' + esc(cp.diagnosis) + (isResolved ? ' ✓' : '') + '</div>' +
             (cp.relatedTo ? '<div class="related">Related to: ' + esc(cp.relatedTo) + '</div>' : '') +
           '</div>' +
           '<div style="font-size: 10px; color: var(--lc-muted); white-space: nowrap;">' +
@@ -613,8 +613,8 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
         (isResolved
           ? '<div style="margin-top: 8px; font-size: 11px; color: #2B7A4B;">Resolved ' + fmtDate(cp.resolvedAt) + ' — ' + esc(cp.resolvedBy) + '</div>'
           : '<div style="margin-top: 10px; display: flex; gap: 6px;">' +
-            '<button class="btn btn-sm" onclick="evaluatePlan(\'' + esc(cp.id) + '\')">📝 Evaluate</button>' +
-            '<button class="btn btn-sm btn-success" onclick="resolvePlan(\'' + esc(cp.id) + '\')">✅ Mark Resolved</button>' +
+            '<button class="btn btn-sm" onclick="evaluatePlan(\'' + esc(cp.id) + '\')">Evaluate</button>' +
+            '<button class="btn btn-sm btn-success" onclick="resolvePlan(\'' + esc(cp.id) + '\')">✓ Mark Resolved</button>' +
             '</div>') +
       '</div>';
     }).join('');
@@ -740,7 +740,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
           '<div class="time-chip">' + given + ' given</div>' +
           '<div style="font-size: 11px;">Prescribed ' + fmtDate(m.prescribedAt) + '</div>' +
           '<div>' +
-            '<button class="btn btn-sm btn-success" onclick="administerMed(\'' + esc(m.id) + '\')">✅ Administer</button>' +
+            '<button class="btn btn-sm btn-success" onclick="administerMed(\'' + esc(m.id) + '\')">✓ Administer</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -773,7 +773,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
         '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;">' +
           '<div class="stat-card"><div class="label">Intake today</div><div class="number" style="font-size: 18px; color: #2B7A4B;">' + sum.intake + ' mL</div></div>' +
           '<div class="stat-card"><div class="label">Output today</div><div class="number" style="font-size: 18px; color: #B3261E;">' + sum.output + ' mL</div></div>' +
-          '<div class="stat-card"><div class="label">Balance</div><div class="number" style="font-size: 18px; color: ' + (sum.balance >= 0 ? '#3A3577' : '#B3261E') + ';">' + (sum.balance >= 0 ? '+' : '') + sum.balance + ' mL</div></div>' +
+          '<div class="stat-card"><div class="label">Balance</div><div class="number" style="font-size: 18px; color: ' + (sum.balance >= 0 ? '#0E6B61' : '#B3261E') + ';">' + (sum.balance >= 0 ? '+' : '') + sum.balance + ' mL</div></div>' +
         '</div>';
     }
     var entries = (p.admission.fluidBalance || []).slice().reverse().slice(0, 30);

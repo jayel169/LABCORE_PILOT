@@ -205,7 +205,7 @@
 
   <main class="content">
     <div id="root">
-      <h1 class="page-title">💊 Pharmacy</h1>
+      <h1 class="page-title">Pharmacy</h1>
       <p class="page-sub">Walk-in dispensing · Doctor-ordered prescriptions · OTC add-on</p>
 
       <div id="statsBar" class="stats"></div>
@@ -266,11 +266,11 @@
           <input type="text" id="d_category" placeholder="e.g. Analgesic, Antibiotic" />
         </div>
       </div>
+      <div style="background:#fff8e1;border:1px solid #f0d78c;border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:12px;">
+        <span style="display:inline-block;background:#ff9800;color:#fff;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;">Needs pricing</span>
+        No price here — the price is set in <strong>Price Management</strong> by admin / receptionist.
+      </div>
       <div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div class="field">
-          <label>Price (GHS) <span class="req">*</span></label>
-          <input type="number" id="d_price" step="0.01" min="0" placeholder="0.00" />
-        </div>
         <div class="field">
           <label>Stock on Hand</label>
           <input type="number" id="d_stock" min="0" value="0" />
@@ -316,7 +316,7 @@
         <div class="readonly-drug">
           <div class="rname" id="orderedDrugName"></div>
           <div class="rmeta" id="orderedDrugMeta"></div>
-          <div class="rlock">🔒 Prescription details stay unchanged. Use "+ Add OTC item" for extras.</div>
+          <div class="rlock">Prescription details stay unchanged. Use "+ Add OTC item" for extras.</div>
         </div>
         <div class="field" id="orderedMatchField" style="display:none;">
           <label>Match prescription to catalogue drug <span class="req">*</span></label>
@@ -577,11 +577,11 @@
       var sourceLabel = isOrdered ? 'Doctor-ordered' : 'Walk-in';
       var sourceClass = isOrdered ? 'source-ordered' : 'source-walkin';
       var drugLine = isOrdered
-        ? '<div class="drug readonly">💊 ' + escapeHtml(it.drug || '(drug not specified)') +
+        ? '<div class="drug readonly">' + escapeHtml(it.drug || '(drug not specified)') +
           (it.dose ? ' · ' + escapeHtml(it.dose) : '') + '</div>'
         : '<div class="drug none">No prescription on file</div>';
       var actionBtn = isOrdered
-        ? '<button class="btn btn-primary btn-sm" data-action="dispense" data-idx="' + idx + '">💊 Dispense</button>'
+        ? '<button class="btn btn-primary btn-sm" data-action="dispense" data-idx="' + idx + '">Dispense</button>'
         : '<button class="btn btn-primary btn-sm" data-action="walkin-add" data-idx="' + idx + '">+ Add prescription</button>';
 
       html += '<div class="queue-row">'
@@ -660,7 +660,7 @@
           +       '<div style="font-weight:600;' + (low ? 'color:var(--danger);' : '') + '">' + stock + ' on hand</div>'
           +       (low ? '<div class="cmeta" style="color:var(--danger);">≤ reorder (' + reorder + ')</div>' : '')
           +     '</div>'
-          +     (isAdmin() || (state.user && state.user.role === 'pharmacist') ? '<button class="btn btn-sm" data-edit-drug="' + d.id + '">✏️</button>' : '')
+          +     (isAdmin() || (state.user && state.user.role === 'pharmacist') ? '<button class="btn btn-sm" data-edit-drug="' + d.id + '">Edit</button>' : '')
           +   '</div>'
           + '</div>';
       });
@@ -783,23 +783,13 @@
     $('d_reorder').value = drug ? (drug.reorderLevel || 10) : 10;
     $('d_code').value = drug ? (drug.code || '') : '';
 
-    // Get price from pricing module if available
-    var price = 0;
-    if (drug && drug.name && window.lcGetPrice) {
-      var pObj = window.lcGetPrice('pharmacy', drug.name);
-      if (pObj) price = pObj.price;
-    }
-    $('d_price').value = price || '';
-
     $('drugModal').classList.add('open');
   }
 
   $('saveDrugBtn').addEventListener('click', function() {
     var name = $('d_name').value.trim();
-    var price = parseFloat($('d_price').value);
-
+    // v8.9.8: no price field — admin/receptionist price it in Price Management.
     if (!name) { toast('Drug name is required', 'err'); return; }
-    if (isNaN(price)) { toast('Valid price is required', 'err'); return; }
 
     var drugData = {
       id: state.editingDrugId || ('drg-' + Date.now()),
@@ -821,18 +811,8 @@
       ? window.lcApiSavePharmacyDrug(drugData)
       : Promise.resolve();
 
-    // 2. Save to Pricing Module
-    if (window.lcAddPriceEntry) {
-      window.lcAddPriceEntry('pharmacy', drugData.name, {
-        price: price,
-        code: drugData.code,
-        category: drugData.category || 'Pharmacy',
-        name: drugData.name
-      });
-    }
-
     p1.then(function() {
-      toast('Drug saved successfully', 'ok');
+      toast('Drug saved — Needs pricing: admin/receptionist set the price in Price Management.', 'ok');
       $('drugModal').classList.remove('open');
       return refreshAll();
     }).catch(function(err) {
@@ -1045,7 +1025,7 @@
       html += '<div class="basket-item">'
         +   '<div class="bi-top">'
         +     '<div class="bi-name">' +
-                (isOrdered ? '💊 ' : '➕ ') + escapeHtml(b.drugName) +
+                '' + escapeHtml(b.drugName) +
                 (b.strength ? ' · ' + escapeHtml(b.strength) : '') +
                 (isOrdered ? ' <span style="font-size:10px;color:#075985;background:#e0f2fe;padding:1px 6px;border-radius:999px;margin-left:4px;">PRESCRIBED</span>' : ' <span style="font-size:10px;color:#5b21b6;background:#ede9fe;padding:1px 6px;border-radius:999px;margin-left:4px;">OTC</span>') +
               '</div>'

@@ -28,7 +28,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .btn-sm{padding:4px 10px;font-size:11px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;background:#fff;border:1px solid #e6e4e0;border-radius:10px;padding:8px}
 .tabs .tab{border:1px solid transparent;background:transparent;padding:8px 14px;border-radius:8px;font:600 13px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
-.tabs .tab.active{background:var(--lc-brand-primary,#3E3891);color:#fff;border-color:var(--lc-brand-primary,#3E3891)}
+.tabs .tab.active{background:var(--lc-brand-primary,#0E6B61);color:#fff;border-color:var(--lc-brand-primary,#0E6B61)}
 .tabs .tab:not(.active):hover{background:#F4F3F9;color:var(--lc-text)}
 .pane{display:none}
 .pane.active{display:block}
@@ -67,7 +67,7 @@ tr:hover{background:#F8F7FB}
 .empty{text-align:center;padding:40px;color:var(--lc-muted);font-size:13px}
 .user-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;background:#fff;border:1px solid var(--lc-border);border-radius:20px;font-size:12px;font-weight:600}
 .user-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--lc-green)}
-.profile-card{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,#fff,#f8f7fb);border:1px solid var(--lc-border);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.profile-card{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--lc-border);border-radius:10px;padding:18px 20px;margin-bottom:16px}
 .profile-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:50%;display:grid;place-items:center;background:var(--lc-blue);color:#fff;font-size:18px;font-weight:700}
 .profile-details{min-width:0;flex:1}
 .profile-details h2{font-size:17px}
@@ -105,7 +105,7 @@ tr:hover{background:#F8F7FB}
         <label for="fromDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input type="date" id="fromDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
         <label for="toDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="toDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
       </span>
-      <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
+      <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
       <select id="exportFormat" class="btn btn-sm" title="Export format" aria-label="Export format">
         <option value="xlsx">Excel (.xlsx)</option>
         <option value="csv">CSV (.csv)</option>
@@ -272,7 +272,7 @@ tr:hover{background:#F8F7FB}
       #pane-logistics .lg-disc-card{background:#fff;border:1px solid var(--lc-border);border-radius:10px;overflow:hidden}
       #pane-logistics .lg-disc-card .dc-head{padding:10px 14px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#fff}
       #pane-logistics .lg-disc-card.consult .dc-head{background:#2A2656}
-      #pane-logistics .lg-disc-card.lab .dc-head{background:#3A3577}
+      #pane-logistics .lg-disc-card.lab .dc-head{background:#0E6B61}
       #pane-logistics .lg-disc-card.imaging .dc-head{background:#C2410C}
       #pane-logistics .lg-disc-card.rx .dc-head{background:#2B7A4B}
       #pane-logistics .lg-disc-card .dc-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
@@ -312,7 +312,7 @@ tr:hover{background:#F8F7FB}
       #pane-logistics .lg-drill-body{padding:20px}
       #pane-logistics .lg-nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding:6px;background:#fff;border:1px solid var(--lc-border);border-radius:10px}
       #pane-logistics .lg-nav button{border:0;background:transparent;border-radius:8px;padding:8px 12px;font:700 12px var(--lc-font);color:var(--lc-muted);white-space:nowrap;cursor:pointer}
-      #pane-logistics .lg-nav button.active{background:var(--lc-brand-primary,#3E3891);color:#fff}
+      #pane-logistics .lg-nav button.active{background:var(--lc-brand-primary,#0E6B61);color:#fff}
       #pane-logistics [data-lg-view]{scroll-margin-top:18px}
       #pane-logistics [data-lg-view].lg-view-hidden{display:none!important}
       @media(max-width:1200px){
@@ -345,7 +345,7 @@ tr:hover{background:#F8F7FB}
       <label for="lgTo">To</label>
       <input type="date" id="lgTo">
       <button class="btn-p" onclick="lgLoad()">Apply</button>
-      <button class="btn-g" onclick="lgExport()">📊 Export Excel</button>
+      <button class="btn-g" onclick="lgExport()">Export Excel</button>
       <span id="lgPeriodInfo" style="font-size:11px;color:var(--lc-muted);margin-left:auto"></span>
     </div>
     <nav class="lg-nav" aria-label="Logistics sections">
@@ -530,7 +530,7 @@ tr:hover{background:#F8F7FB}
       keys.push(day.toISOString().slice(0, 10));
       labels.push(day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }));
     }
-    var colours = ['#3A3577', '#2B7A4B', '#9A6200'];
+    var colours = ['#0E6B61', '#2B7A4B', '#9A6200'];
     // Bars, so a single day ("Today") is still visible.
     drawChart('mineChart', 'bar', labels, mine.slice(0, 3).map(function (c, i) {
       return { label: c[1], backgroundColor: colours[i],
@@ -736,7 +736,7 @@ tr:hover{background:#F8F7FB}
           t.receiveToValidated.avg || 0,
           t.validatedToReported.avg || 0
         ],
-        backgroundColor: ['#3A3577', '#9A6200', '#2B7A4B', '#8fa0af']
+        backgroundColor: ['#0E6B61', '#9A6200', '#2B7A4B', '#8fa0af']
       }]);
   }
 
@@ -858,7 +858,7 @@ tr:hover{background:#F8F7FB}
       [{
         label: 'Performed',
         data: top.map(t => t.performed),
-        backgroundColor: '#3A3577'
+        backgroundColor: '#0E6B61'
       }], true);
   }
 
@@ -1261,10 +1261,10 @@ tr:hover{background:#F8F7FB}
     html += '<div class="lg-card" data-lg-view="imaging"><div class="lg-card-head"><h3>By modality</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Modality</th><th class="num">Studies</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byModality"></tbody></table></div>';
-    html += '<div class="lg-card" data-lg-view="lab"><div class="lg-card-head"><h3>🧫 Specimen types</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="lab"><div class="lg-card-head"><h3>Specimen types</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Specimen</th><th class="num">Count</th><th class="num">Avg TAT</th><th class="num">Reject %</th></tr></thead>' +
       '<tbody id="lgBody-bySpecimenType"></tbody></table></div>';
-    html += '<div class="lg-card" data-lg-view="services"><div class="lg-card-head"><h3>🏥 Referral source</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services"><div class="lg-card-head"><h3>Referral source</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Source</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byReferralSource"></tbody></table></div>';
     html += '</div>';
@@ -1288,7 +1288,7 @@ tr:hover{background:#F8F7FB}
     html += '<div class="lg-card" data-lg-view="payments"><div class="lg-card-head"><h3>Payments by method</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Method</th><th class="num">Count</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byPaymentMethod"></tbody></table></div>';
-    html += '<div class="lg-card" data-lg-view="services" style="grid-column:span 2"><div class="lg-card-head"><h3>📋 Encounters by service</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services" style="grid-column:span 2"><div class="lg-card-head"><h3>Encounters by service</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Service</th><th class="num">Count</th><th class="num">Billed</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byService"></tbody></table></div>';
     html += '</div>';
@@ -1635,7 +1635,7 @@ tr:hover{background:#F8F7FB}
         labels: ['Consultation', 'Laboratory', 'X-ray / Scan'],
         datasets: [{
           data: revData,
-          backgroundColor: ['#2A2656', '#3A3577', '#C2410C'],
+          backgroundColor: ['#2A2656', '#0E6B61', '#C2410C'],
           borderColor: '#fff',
           borderWidth: 3
         }]
@@ -1656,7 +1656,7 @@ tr:hover{background:#F8F7FB}
         labels: ['Consultations', 'Laboratory', 'X-ray / Scan'],
         datasets: [
           { label: 'Requests / encounters', data: [Number(t.encounters)||0, Number(t.labOrdersPlaced)||0, Number(t.imagingOrdered)||0],
-            backgroundColor: ['#2A2656', '#3A3577', '#C2410C'], borderRadius: 6 }
+            backgroundColor: ['#2A2656', '#0E6B61', '#C2410C'], borderRadius: 6 }
         ]
       },
       options: {
@@ -1675,7 +1675,7 @@ tr:hover{background:#F8F7FB}
         type: 'bar',
         data: {
           labels: labRows.map(function (x) { return x.testName; }),
-          datasets: [{ label: 'Performed', data: labRows.map(function (x) { return x.ordered; }), backgroundColor: '#3A3577', borderRadius: 5 }]
+          datasets: [{ label: 'Performed', data: labRows.map(function (x) { return x.ordered; }), backgroundColor: '#0E6B61', borderRadius: 5 }]
         },
         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
       });
@@ -1724,7 +1724,7 @@ tr:hover{background:#F8F7FB}
         data: {
           labels: methods.map(function (x) { return x.method || 'Unknown'; }),
           datasets: [{ data: methods.map(function (x) { return Number(x.collected) || 0; }),
-            backgroundColor: ['#2A2656', '#3A3577', '#C2410C', '#2B7A4B', '#B3261E', '#8A5600', '#1d5a80', '#5F5B75'], borderColor: '#fff', borderWidth: 2 }]
+            backgroundColor: ['#2A2656', '#0E6B61', '#C2410C', '#2B7A4B', '#B3261E', '#8A5600', '#1d5a80', '#5F5B75'], borderColor: '#fff', borderWidth: 2 }]
         },
         options: {
           responsive: true, maintainAspectRatio: false, cutout: '58%',

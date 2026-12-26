@@ -4,15 +4,17 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
-const customRoles = require('../utils/custom-roles');
+const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice } = require('../utils/needs-pricing');
+const { getConfiguredPrice } = require('../utils/pricing');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
 const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
 
-/* ---------- PRICES (v8.2 policy: all staff view; admin all-edit;
-   department staff edit own department only; every change audited) ---------- */
+/* ---------- PRICES (v8.9.8 policy, Jacob: all staff view/read-only;
+   ONLY admin + receptionist create/edit/delete/clear, every category;
+   every change audited) ---------- */
 router.get('/prices', requireAuth, async (req, res) => {
   const rows = await db.prepare('SELECT * FROM prices').all();
   const out = { services: {}, labTests: {}, imaging: {}, pharmacy: {} };
@@ -20,9 +22,25 @@ router.get('/prices', requireAuth, async (req, res) => {
   res.json(out);
 });
 
+// v8.9.8: literal admin/receptionist only (or full-admin-power custom
+// role). Department edit and custom prices.edit no longer grant writes.
+function canEditPriceForUser(user) {
+  return pricePolicy.canEditPricesForUser(user);
+}
+function priceDenied(res) {
+  return res.status(403).json({
+    error: 'price_edit_not_allowed',
+    message: pricePolicy.editDeniedMessage()
+  });
+}
+function requirePriceEditor(req, res, next) {
+  if (!canEditPriceForUser(req.user)) return priceDenied(res);
+  return next();
+}
+
 // Price history: visible to all staff (transparency). Old/new values use
 // oldValue/newValue keys so money-field stripping never hides them.
-router.post('/prices/clear-all', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+router.post('/prices/clear-all', requireAuth, requirePriceEditor, requireStepUp, async (req, res) => {
   if (String((req.body||{}).confirm||'') !== 'CLEAR PRICES') {
     return res.status(400).json({ error:'confirm_required', message:'Type CLEAR PRICES to confirm clearing every price.' });
   }
@@ -50,25 +68,6 @@ router.get('/prices/history', requireAuth, async (req, res) => {
   }));
 });
 
-// v8.9.5: a custom role with prices.edit may change department prices
-// (Laboratory/Radiography/Sonography). Service/pharmacy prices stay
-// admin-only, and custom roles never delete prices.
-function canEditPriceForUser(user, category, key, entry) {
-  if (pricePolicy.canEditPrice(user.role, category, key, entry)) return true;
-  if (user.hasAdminPower) return true;
-  if (!customRoles.isCustomRole(user.role)) return false;
-  if (!customRoles.hasPermission(user, 'prices.edit')) return false;
-  const dept = pricePolicy.priceDepartment(category, key, entry);
-  return ['Laboratory', 'Radiography', 'Sonography'].includes(dept);
-}
-
-function priceDenied(res, role, category, key, entry) {
-  return res.status(403).json({
-    error: 'price_edit_not_allowed',
-    message: pricePolicy.editDeniedMessage(role, category, key, entry)
-  });
-}
-
 router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   const { category, key } = req.params;
   if (!pricePolicy.CATEGORIES.includes(category) || !key || key.length > 200) {
@@ -88,14 +87,7 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   // Scope is judged on the EXISTING entry first, so re-labelling an
   // ultrasound as X-Ray (or vice versa) cannot steal edit rights.
   const scopeEntry = before || clean;
-  if (!canEditPriceForUser(req.user, category, key, scopeEntry)) {
-    return priceDenied(res, req.user.role, category, key, scopeEntry);
-  }
-  if (before && pricePolicy.priceDepartment(category, key, before) !==
-      pricePolicy.priceDepartment(category, key, clean) &&
-      req.user.role !== 'admin' && !req.user.hasAdminPower) {
-    return priceDenied(res, req.user.role, category, key, before);
-  }
+  if (!canEditPriceForUser(req.user)) return priceDenied(res);
   const department = pricePolicy.priceDepartment(category, key, scopeEntry);
   await db.prepare(`
     INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
@@ -128,21 +120,14 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
 });
 
 router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
-  if (customRoles.isCustomRole(req.user.role) && !req.user.hasAdminPower) {
-    return res.status(403).json({
-      error: 'custom_role_cannot_delete',
-      message: 'Custom roles cannot delete prices. Ask an administrator.'
-    });
-  }
+  if (!canEditPriceForUser(req.user)) return priceDenied(res);
   const { category, key } = req.params;
   if (!pricePolicy.CATEGORIES.includes(category) || !key) {
     return res.status(400).json({ error: 'invalid_price_key', message: 'That price category or item is not valid.' });
   }
   const beforeRow = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
-  if (!canEditPriceForUser(req.user, category, key, before || {})) {
-    return priceDenied(res, req.user.role, category, key, before || {});
-  }
+  // (editor check above)
   const department = pricePolicy.priceDepartment(category, key, before || {});
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
   await writeAudit(req, 'price.deleted', {
@@ -152,9 +137,10 @@ router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Insert-missing-only import of locally configured prices. Entries outside
-// the caller's edit scope are SKIPPED (never written, never an error), so
-// Price Management can load for every role without a Forbidden wall.
+// Insert-missing-only import of locally configured prices. Only
+// admin/receptionist inserts; everyone else's entries are SKIPPED
+// (never written, never an error), so Price Management can load for
+// every role without a Forbidden wall.
 router.post('/prices/sync', requireAuth, async (req, res) => {
   const prices = req.body || {};
   for (const category of pricePolicy.CATEGORIES) {
@@ -169,7 +155,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   const inserted = [];
   for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
-      if (!canEditPriceForUser(req.user, category, key, value)) { skippedCount++; continue; }
+      if (!canEditPriceForUser(req.user)) { skippedCount++; continue; }
       const result = await db.prepare(`
         INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
         ON CONFLICT(category,key) DO NOTHING
@@ -203,14 +189,28 @@ router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async 
   const tat = require('../utils/tat-target').parsePanelTat(p);
   if (tat.error) return res.status(400).json({ error: 'invalid_tat', message: tat.error });
   p.tatHours = tat.hours; p.tatValue = tat.value; p.tatUnit = tat.unit;
-  const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(id);
+  const existingRow = await db.prepare('SELECT name, data_json FROM panels WHERE id = ?').get(id);
+  let existingPanel = null;
+  try { existingPanel = existingRow ? JSON.parse(existingRow.data_json) : null; } catch (e) {}
+  // v8.9.8: panel price is written only by admin/receptionist; a
+  // scientist's submitted price is dropped (existing price preserved).
+  const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
   await db.prepare(`
     INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json
   `).run(id, p.name || '', p.code || '', JSON.stringify(p));
   await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name || '' });
-  await require('../utils/tat-target').syncPanelTat(req, p.name, tat, existingPanel && existingPanel.name);
-  res.json({ ok: true, tatHours: tat.hours });
+  await require('../utils/tat-target').syncPanelTat(req, p.name, tat, existingRow && existingRow.name);
+  await upsertPanelPrice(req, p);
+  const configured = p.name ? await getConfiguredPrice('labTests', p.name) : null;
+  const panelPrice = p.price != null && p.price !== '' ? Number(p.price) : null;
+  const needsPricing = !(configured > 0) && !(panelPrice > 0);
+  if (needsPricing && p.name) {
+    await notifyPriceNeeded(req, {
+      kind: 'lab_panel', name: p.name, category: 'labTests', entityId: id
+    });
+  }
+  res.json({ ok: true, tatHours: tat.hours, needsPricing, priceIgnored });
 });
 
 /* ---------- RECEIPTS ---------- */

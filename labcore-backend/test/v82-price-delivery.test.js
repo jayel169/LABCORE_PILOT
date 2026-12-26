@@ -1,4 +1,5 @@
-// v8.2: price policy (all view, department edit, audit) + delivery PIN reissue.
+// v8.2 price policy, updated v8.9.8: all view/read-only; only admin +
+// receptionist edit prices (audit) + delivery PIN reissue.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -51,7 +52,7 @@ async function request(method, route, { role = 'admin', body } = {}) {
 const putPrice = (role, category, key, body) =>
   request('PUT', '/api/prices/' + category + '/' + encodeURIComponent(key), { role, body });
 
-test('v8.2 price policy + delivery PIN reissue', async (t) => {
+test('price policy (v8.9.8 admin/receptionist edit) + delivery PIN reissue', async (t) => {
   await db.ready;
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -64,7 +65,11 @@ test('v8.2 price policy + delivery PIN reissue', async (t) => {
       body: { id: 'PANEL-V82', name: 'Demo Vitamin Panel', code: 'VIT', tests: [{ name: 'Vitamin D', code: 'VITD' }] }
     });
     assert.equal(panel.status, 200, panel.text);
-    const price = await putPrice('scientist', 'labTests', 'Demo Vitamin Panel',
+    // Scientist creates the panel but cannot set its price (v8.9.8);
+    // receptionist sets it.
+    assert.equal((await putPrice('scientist', 'labTests', 'Demo Vitamin Panel',
+      { name: 'Demo Vitamin Panel', price: 1 })).status, 403);
+    const price = await putPrice('receptionist', 'labTests', 'Demo Vitamin Panel',
       { name: 'Demo Vitamin Panel', code: 'VIT', category: 'Laboratory', price: 85 });
     assert.equal(price.status, 200, price.text);
     assert.equal(price.body.department, 'Laboratory');
@@ -85,20 +90,17 @@ test('v8.2 price policy + delivery PIN reissue', async (t) => {
     assert.equal(line.amount, 85, 'server price applied, client amount ignored');
   });
 
-  await t.test('department edit matrix + view-only roles + clear messages', async () => {
-    // Own department OK
-    assert.equal((await putPrice('radiographer', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 100 })).status, 200);
-    assert.equal((await putPrice('radiologist', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 110 })).status, 200);
-    assert.equal((await putPrice('sonographer', 'imaging', 'Demo Ultrasound', { name: 'Demo Ultrasound', code: 'US-DEMO', category: 'US', price: 200 })).status, 200);
-    // Cross-department blocked with human message, incl. re-label tampering
-    const cross = await putPrice('scientist', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 1 });
-    assert.equal(cross.status, 403);
-    assert.match(cross.body.message, /only change Laboratory prices/);
-    assert.equal((await putPrice('sonographer', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'US', price: 1 })).status, 403, 're-labelling XR as US cannot steal rights');
-    assert.equal((await putPrice('radiographer', 'imaging', 'Demo Ultrasound', { name: 'Demo Ultrasound', code: 'US-DEMO', category: 'XR', price: 1 })).status, 403);
-    assert.equal((await putPrice('radiographer', 'labTests', 'Demo Vitamin Panel', { price: 1 })).status, 403);
+  await t.test('admin/receptionist edit matrix + read-only roles + clear messages', async () => {
+    // Receptionist edits every category; department roles are read-only.
+    assert.equal((await putPrice('receptionist', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 100 })).status, 200);
+    assert.equal((await putPrice('receptionist', 'imaging', 'Demo Ultrasound', { name: 'Demo Ultrasound', code: 'US-DEMO', category: 'US', price: 200 })).status, 200);
+    for (const role of ['scientist', 'radiographer', 'radiologist', 'sonographer']) {
+      const cross = await putPrice(role, 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 1 });
+      assert.equal(cross.status, 403, role + ' cannot edit prices');
+      assert.match(cross.body.message, /Only an administrator or receptionist/);
+    }
     // View-only roles: can view all, cannot write/delete
-    for (const role of ['receptionist', 'billing', 'doctor', 'nurse', 'pharmacist']) {
+    for (const role of ['billing', 'doctor', 'nurse', 'pharmacist']) {
       const view = await request('GET', '/api/prices', { role });
       assert.equal(view.status, 200, role + ' views prices');
       assert.equal(view.body.labTests['Demo Vitamin Panel'].price, 85);
@@ -107,31 +109,36 @@ test('v8.2 price policy + delivery PIN reissue', async (t) => {
       assert.match(write.body.message, /can view prices but cannot change/);
       assert.equal((await request('DELETE', '/api/prices/labTests/' + encodeURIComponent('Demo Vitamin Panel'), { role })).status, 403);
     }
-    // Services/pharmacy admin-only; admin edits all
+    // Services/pharmacy: admin + receptionist only
     assert.equal((await putPrice('scientist', 'services', 'OPD', { price: 1 })).status, 403);
     assert.equal((await putPrice('pharmacist', 'pharmacy', 'Demo Drug', { price: 5 })).status, 403);
     assert.equal((await putPrice('admin', 'services', 'OPD', { name: 'OPD Consultation', price: 30 })).status, 200);
-    assert.equal((await putPrice('admin', 'pharmacy', 'Demo Drug', { name: 'Demo Drug', price: 5 })).status, 200);
-    // Sync: view-only loads, out-of-scope skipped
+    assert.equal((await putPrice('receptionist', 'pharmacy', 'Demo Drug', { name: 'Demo Drug', price: 5 })).status, 200);
+    // Sync: read-only roles load but insert nothing; receptionist inserts
     const sync = await request('POST', '/api/prices/sync', {
-      role: 'receptionist',
+      role: 'scientist',
       body: { labTests: { 'Sync Sneak': { name: 'Sync Sneak', price: 9 } } }
     });
     assert.equal(sync.status, 200);
     assert.equal(sync.body.inserted, 0);
     assert.equal(sync.body.skipped, 1);
+    const syncOk = await request('POST', '/api/prices/sync', {
+      role: 'receptionist',
+      body: { labTests: { 'Sync Sneak': { name: 'Sync Sneak', price: 9 } } }
+    });
+    assert.equal(syncOk.body.inserted, 1);
   });
 
   await t.test('price history records who, old and new', async () => {
-    await putPrice('scientist', 'labTests', 'Demo Vitamin Panel',
+    await putPrice('receptionist', 'labTests', 'Demo Vitamin Panel',
       { name: 'Demo Vitamin Panel', code: 'VIT', category: 'Laboratory', price: 90 });
     const history = await request('GET', '/api/prices/history', { role: 'receptionist' });
     assert.equal(history.status, 200);
     const row = history.body.find(r => r.item === 'Demo Vitamin Panel' && r.newValue === 90);
     assert.ok(row, 'history row present');
     assert.equal(row.oldValue, 85);
-    assert.equal(row.by, 'Test scientist');
-    assert.equal(row.role, 'scientist');
+    assert.equal(row.by, 'Test receptionist');
+    assert.equal(row.role, 'receptionist');
     assert.equal(row.department, 'Laboratory');
     const audit = await db.prepare(
       "SELECT COUNT(*) AS n FROM audit_log WHERE event='price.changed' AND entity_id='labTests:Demo Vitamin Panel'"

@@ -111,9 +111,9 @@
     <button type="button" id="viewPatient" onclick="setWorklistView('patient')">By patient</button>
   </span>
   <button type="button" class="btn btn-sm" id="mineBtn" onclick="toggleMine()" title="Only tests I typed">Mine</button>
-  <button type="button" class="btn btn-sm" onclick="openScanMode()">📷 Scan</button>
-  <button type="button" class="btn btn-primary btn-sm" onclick="openPatientFinder()">👤 Find Patient</button>
-  <button type="button" class="btn btn-sm" onclick="exportWorklistToExcel()">📊</button>
+  <button type="button" class="btn btn-sm" onclick="openScanMode()">Scan</button>
+  <button type="button" class="btn btn-primary btn-sm" onclick="openPatientFinder()">Find Patient</button>
+  <button type="button" class="btn btn-sm" onclick="exportWorklistToExcel()">Export</button>
 </div>
     </div>
     <div class="cardbody" style="overflow:auto;position:relative;">
@@ -163,7 +163,7 @@
     <div class="modal-body" id="profBody"></div>
     <div class="modal-footer">
       <button class="btn" onclick="closePatientProfile()">Close</button>
-      <button class="btn btn-primary" onclick="printCumulativeFromProfile()">🖨️ Print Cumulative Report</button>
+      <button class="btn btn-primary" onclick="printCumulativeFromProfile()">Print Cumulative Report</button>
     </div>
   </div>
 </div>
@@ -208,7 +208,7 @@
         <span class="comment-template" onclick="insertComment('Sample shows evidence of icterus. Results may be affected.')">Icterus</span>
       </div>
       <div class="analyser-bar" id="analyserBar">
-        <button type="button" class="btn btn-sm" id="btnAnalyser" onclick="openAnalyserModal()">📡 Retrieve from Analyser</button>
+        <button type="button" class="btn btn-sm" id="btnAnalyser" onclick="openAnalyserModal()">Retrieve from Analyser</button>
         <span style="font-size:11px;color:#8A869C">Import instrument results, then review flags before saving</span>
       </div>
       <table class="result-table">
@@ -233,7 +233,7 @@
         <strong>Rejection reason</strong>
         <textarea id="rejectReason" placeholder="Why is this being rejected?"></textarea>
       </div>
-      <div style="font-size:11px;color:var(--lc-muted);margin-top:8px;">💡 Press Ctrl+Enter to save · Esc to close</div>
+      <div style="font-size:11px;color:var(--lc-muted);margin-top:8px;">Press Ctrl+Enter to save · Esc to close</div>
     </div>
     <div class="modal-footer" id="entryFooter"></div>
   </div>
@@ -263,7 +263,7 @@
           <input id="analyserSampleId" placeholder="e.g. SP-20260826-0001">
         </div>
       </div>
-      <button class="btn btn-primary btn-sm" type="button" onclick="searchAnalyser()">🔍 Search Analyser</button>
+      <button class="btn btn-primary btn-sm" type="button" onclick="searchAnalyser()">Search Analyser</button>
       <div id="analyserDiff" class="diff-warn" style="display:none"></div>
       <div id="analyserResults" class="analyser-found" style="display:none"></div>
     </div>
@@ -401,7 +401,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="document.getElementById('shareModal').classList.remove('active')">Cancel</button>
-      <button class="btn btn-success" onclick="sendShareRequest()">📤 Share Results</button>
+      <button class="btn btn-success" onclick="sendShareRequest()">Share Results</button>
     </div>
   </div>
 </div>
@@ -411,7 +411,7 @@
   <div class="modal">
     <div class="modal-header">
       <div>
-        <h2>📤 Secure Report Delivery</h2>
+        <h2>Secure Report Delivery</h2>
         <p id="deliveryModalSub">Create a PIN-gated link and relay the PIN separately</p>
       </div>
       <button class="modal-close" onclick="closeDeliveryModal()">×</button>
@@ -471,25 +471,25 @@
       <!-- STEP 2: pin + link + send -->
       <div id="deliveryStep2" style="display:none;">
         <div class="pin-display">
-          <div class="pin-label">📌 Access PIN — relay to recipient separately</div>
+          <div class="pin-label">Access PIN — relay to recipient separately</div>
           <div class="pin-value" id="deliveryPinDisplay">------</div>
           <div class="pin-warning">
             ⚠️ This PIN is shown <strong>only once</strong> and cannot be retrieved later. Copy it now, send the link first, then send the PIN via a <strong>different channel</strong> (call/SMS/separate message). If it is lost, use <strong>Delivery History → Reissue PIN/link</strong> — the old link stops working.
             (e.g. phone call or SMS) than the report link itself.
           </div>
           <div class="pin-actions">
-            <button class="btn btn-sm btn-primary" onclick="copyDeliveryPin()">📋 Copy PIN</button>
-            <button class="btn btn-sm" onclick="copyDeliveryLink()">📋 Copy link</button>
-            <button class="btn btn-sm" onclick="copyDeliveryWhatsAppMessage()">📋 Copy WhatsApp message (link only, no PIN)</button>
+            <button class="btn btn-sm btn-primary" onclick="copyDeliveryPin()">Copy PIN</button>
+            <button class="btn btn-sm" onclick="copyDeliveryLink()">Copy link</button>
+            <button class="btn btn-sm" onclick="copyDeliveryWhatsAppMessage()">Copy WhatsApp message (link only, no PIN)</button>
           </div>
         </div>
 
         <div class="delivery-link-box">
-          <div class="box-label" id="deliveryLinkLabel">🔗 PIN-protected Viewer Link</div>
+          <div class="box-label" id="deliveryLinkLabel">PIN-protected Viewer Link</div>
           <div class="link-row">
             <div class="link-text" id="deliveryLinkText">—</div>
-            <button class="btn btn-sm" onclick="copyDeliveryLink()">📋 Copy</button>
-            <button class="btn btn-sm" onclick="openDeliveryLinkPreview()">🔍 Preview</button>
+            <button class="btn btn-sm" onclick="copyDeliveryLink()">Copy</button>
+            <button class="btn btn-sm" onclick="openDeliveryLinkPreview()">Preview</button>
           </div>
         </div>
 
@@ -499,9 +499,9 @@
     </div>
     <div class="modal-footer" id="deliveryFooter">
       <button class="btn" onclick="closeDeliveryModal()">Cancel</button>
-      <button class="btn btn-primary" id="btnCreateDelivery" onclick="createDeliveryRecord()">🔐 Create Secure Link</button>
-      <button class="btn btn-success" id="btnSendDelivery" style="display:none;" onclick="sendViaChannel()">📤 Open Channel Composer</button>
-      <button class="btn btn-success" id="btnPrintQrReport" style="display:none;" onclick="printReportWithCurrentDelivery()">🖨️ Print Report with QR</button>
+      <button class="btn btn-primary" id="btnCreateDelivery" onclick="createDeliveryRecord()">Create Secure Link</button>
+      <button class="btn btn-success" id="btnSendDelivery" style="display:none;" onclick="sendViaChannel()">Open Channel Composer</button>
+      <button class="btn btn-success" id="btnPrintQrReport" style="display:none;" onclick="printReportWithCurrentDelivery()">Print Report with QR</button>
     </div>
   </div>
 </div>
@@ -511,7 +511,7 @@
   <div class="modal">
     <div class="modal-header">
       <div>
-        <h2>🔗 Delivery History</h2>
+        <h2>Delivery History</h2>
         <p id="manageDeliveriesSub">All secure links issued for this encounter</p>
       </div>
       <button class="modal-close" onclick="closeManageDeliveries()">×</button>
@@ -573,11 +573,11 @@
       <div class="report-doc" id="reportDoc"></div>
     </div>
     <div class="modal-footer report-actions">
-      <button class="btn" onclick="showAuditTrailForCase()">📋 Audit Trail</button>
-      <button class="btn btn-success" onclick="printFullReportDirect()">🖨️ Print Full Report</button>
-      <button class="btn" onclick="window.print()">📄 Download PDF</button>
-      <button class="btn btn-primary" onclick="openDeliveryModal()">📤 Secure Delivery</button>
-      <button class="btn" onclick="openManageDeliveries()">🔗 Manage Deliveries</button>
+      <button class="btn" onclick="showAuditTrailForCase()">Audit Trail</button>
+      <button class="btn btn-success" onclick="printFullReportDirect()">Print Full Report</button>
+      <button class="btn" onclick="window.print()">Download PDF</button>
+      <button class="btn btn-primary" onclick="openDeliveryModal()">Secure Delivery</button>
+      <button class="btn" onclick="openManageDeliveries()">Manage Deliveries</button>
       <button class="btn" onclick="document.getElementById('reportModal').classList.remove('active')">Close</button>
     </div>
   </div>
@@ -593,7 +593,7 @@
     <div class="modal-body"><div id="qcContent"></div></div>
     <div class="modal-footer">
       <button class="btn" onclick="document.getElementById('qcModal').classList.remove('active')">Close</button>
-      <button class="btn btn-primary" onclick="exportQCData()">📊 Export QC Data</button>
+      <button class="btn btn-primary" onclick="exportQCData()">Export QC Data</button>
     </div>
   </div>
 </div>
@@ -611,7 +611,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn" onclick="document.getElementById('historyGraphModal').classList.remove('active')">Close</button>
-      <button class="btn btn-primary" onclick="exportHistoryData()">📊 Export Data</button>
+      <button class="btn btn-primary" onclick="exportHistoryData()">Export Data</button>
     </div>
   </div>
 </div>
@@ -626,12 +626,12 @@
     <div class="modal-body"><div id="statsContent"></div></div>
     <div class="modal-footer">
       <button class="btn" onclick="document.getElementById('statsModal').classList.remove('active')">Close</button>
-      <button class="btn btn-primary" onclick="exportStatistics()">📊 Export Statistics</button>
+      <button class="btn btn-primary" onclick="exportStatistics()">Export Statistics</button>
     </div>
   </div>
 </div>
 
-<div id="autoSaveIndicator">💾 Auto-save active</div>
+<div id="autoSaveIndicator">Auto-save active</div>
 <div id="printReportContainer" class="print-report-container" style="display:none"></div>
 <div class="toast-container" id="toastContainer"></div>
 <script src="shared/labcore-api.js"></script>

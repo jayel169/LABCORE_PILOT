@@ -76,12 +76,12 @@ tr:hover{background:#F8F7FB}
 <div class="main">
   <div class="topbar">
     <div>
-      <h1>🛏️ Ward Board</h1>
+      <h1>Ward Board</h1>
       <p id="boardSub">Live occupancy · bed board · triage · admissions</p>
     </div>
     <div class="toolbar">
-      <button class="btn btn-sm" onclick="refreshAll()">🔄 Refresh</button>
-      <button class="btn btn-sm btn-primary" onclick="exportCensus()">📊 Export census</button>
+      <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="exportCensus()">Export census</button>
     </div>
   </div>
 
@@ -129,7 +129,7 @@ tr:hover{background:#F8F7FB}
 
   <div class="card">
     <div class="card-head">
-      <span>🚨 Emergency triage</span>
+      <span>Emergency triage</span>
       <span id="triageCount" style="font-size:11px;color:var(--lc-muted)"></span>
     </div>
     <div style="overflow-x:auto">
@@ -277,8 +277,8 @@ tr:hover{background:#F8F7FB}
         '<td>'+esc(adm.admissionDiagnosis||'—')+'</td>'+
         '<td style="font-size:11px">'+vitals+'</td>'+
         '<td>'+
-          '<button class="btn btn-sm" onclick="window.location.href=\'nursing-station.html\'">🩺 Chart</button> '+
-          '<button class="btn btn-sm btn-primary" onclick="window.location.href=\'consultation.html\'">👨‍⚕️ Round</button>'+
+          '<button class="btn btn-sm" onclick="window.location.href=\'nursing-station.html\'">Chart</button> '+
+          '<button class="btn btn-sm btn-primary" onclick="window.location.href=\'consultation.html\'">Round</button>'+
         '</td>'+
       '</tr>';
     }).join('');

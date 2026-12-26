@@ -39,10 +39,10 @@
                 </div>
                 <div class="header-right">
                     <div class="header-actions">
-                        <button class="btn btn-sm" onclick="toggleDarkMode()" title="Toggle Dark Mode">🌓</button>
-                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Export configuration">📤 Export</button>
-                        <button class="btn btn-sm" onclick="importConfiguration()" title="Import Configuration">📥</button>
-                        <button class="btn btn-sm" onclick="exportRanges()" title="Export ranges">📊 Ranges</button>
+                        <button class="btn btn-sm" onclick="toggleDarkMode()" title="Toggle Dark Mode">Dark mode</button>
+                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Export configuration">Export</button>
+                        <button class="btn btn-sm" onclick="importConfiguration()" title="Import Configuration">Import</button>
+                        <button class="btn btn-sm" onclick="exportRanges()" title="Export ranges">Ranges</button>
                     </div>
                     <div class="header-date" id="currentDate"></div>
                 </div>
@@ -66,7 +66,7 @@
                     <button class="tab" data-tab="ranges">Reference Ranges</button>
                     <button class="tab" data-tab="flags">Flags</button>
                     <button class="tab" data-tab="units">Units</button>
-                    <button class="tab" data-tab="pricing">💰 Pricing</button>
+                    <button class="tab" data-tab="pricing">Pricing</button>
                 </div>
 
                 <!-- TAB 1: CATEGORIES -->
@@ -101,7 +101,7 @@
                             <span style="font-size:11px;color:var(--lc-muted);" id="panelCount"></span>
                         </div>
                         <button class="btn btn-primary btn-sm" onclick="showCreatePanel()">+ New Panel</button>
-                        <button class="btn btn-danger btn-sm" onclick="clearAllPanels()" title="Admin only: remove/archive every panel so you can enter your own">🧹 Clear all panels</button>
+                        <button class="btn btn-danger btn-sm" onclick="clearAllPanels()" title="Admin only: remove/archive every panel so you can enter your own">Clear all panels</button>
                     </div>
                     <div style="font-size:11px;color:var(--lc-muted);margin:-6px 0 10px;">
                         Test Catalogue is organized as <strong>Department → Panel → Parameters</strong>.
@@ -130,8 +130,8 @@
                             <option value="Female">Female</option>
                         </select>
                         <button class="btn btn-primary btn-sm" onclick="addAgeGroupRange()">+ Add Age Group</button>
-                        <button class="btn btn-sm" onclick="loadUrinalysisDefaults()" title="Populate the reference ranges for this panel with ISO-compliant urinalysis defaults (dual-mode where appropriate)">🧪 Load Urinalysis defaults</button>
-                        <button class="btn btn-sm" onclick="exportRanges()" title="Export Ranges to Excel">📊 Export</button>
+                        <button class="btn btn-sm" onclick="loadUrinalysisDefaults()" title="Populate the reference ranges for this panel with ISO-compliant urinalysis defaults (dual-mode where appropriate)">Load Urinalysis defaults</button>
+                        <button class="btn btn-sm" onclick="exportRanges()" title="Export Ranges to Excel">Export</button>
                     </div>
                     <div id="rangesContainer">
                         <div class="empty-state">
@@ -191,25 +191,25 @@
                             <span class="flag-symbol" style="color:#FF9800;">L</span>
                             <div class="flag-color" style="background:#FF9800;"></div>
                             <div class="flag-label">Low</div>
-                            <div style="font-size:11px;color:var(--lc-muted);">Orange 🔻</div>
+                            <div style="font-size:11px;color:var(--lc-muted);">Orange</div>
                         </div>
                         <div class="flag-card">
                             <span class="flag-symbol" style="color:#F44336;">H*</span>
                             <div class="flag-color" style="background:#F44336;"></div>
                             <div class="flag-label">High*</div>
-                            <div style="font-size:11px;color:var(--lc-muted);">Red 🔺*</div>
+                            <div style="font-size:11px;color:var(--lc-muted);">Red*</div>
                         </div>
                         <div class="flag-card">
                             <span class="flag-symbol" style="color:#B3261E;">LL</span>
                             <div class="flag-color" style="background:#B3261E;"></div>
                             <div class="flag-label">Critical Low</div>
-                            <div style="font-size:11px;color:var(--lc-muted);">Red 🚨</div>
+                            <div style="font-size:11px;color:var(--lc-muted);">Red</div>
                         </div>
                         <div class="flag-card">
                             <span class="flag-symbol" style="color:#B3261E;">HH*</span>
                             <div class="flag-color" style="background:#B3261E;"></div>
                             <div class="flag-label">Critical High*</div>
-                            <div style="font-size:11px;color:var(--lc-muted);">Red 🚨*</div>
+                            <div style="font-size:11px;color:var(--lc-muted);">Red*</div>
                         </div>
                     </div>
                 </div>
@@ -224,22 +224,21 @@
                             </span>
                         </div>
                         <div class="toolbar-right">
-                            <button class="btn btn-success btn-sm" onclick="saveAllPrices()">💾 Save All Prices</button>
-                            <button class="btn btn-sm" onclick="exportPrices()">📤 Export</button>
-                            <button class="btn btn-sm" onclick="importPrices()">📥 Import</button>
+                            <button class="btn btn-success btn-sm" onclick="saveAllPrices()">Save All Prices</button>
+                            <button class="btn btn-sm" onclick="exportPrices()">Export</button>
+                            <button class="btn btn-sm" onclick="importPrices()">Import</button>
                             <button class="btn btn-sm btn-danger" onclick="resetAllPrices()">↺ Reset Defaults</button>
                         </div>
                     </div>
 
-                    <div style="margin-bottom:15px;padding:10px;background:#fff3df;border:1px solid #f0d78c;border-radius:6px;font-size:12px;">
-                        <strong>💡 How it works:</strong>
-                        Tests created in <strong>Test Panels</strong> automatically appear here when you add a price.
-                        You can also add custom tests/services directly from this page.
+                    <div id="pricingHowItWorks" style="margin-bottom:15px;padding:10px;background:#fff3df;border:1px solid #f0d78c;border-radius:6px;font-size:12px;">
+                        <strong>How it works:</strong>
+                        <span id="pricingHowItWorksText">View only — admin and receptionist can edit prices in Price Management. New panels show as Needs pricing until they set a price.</span>
                     </div>
 
                     <div style="background:white;border:1px solid var(--lc-border);border-radius:var(--lc-radius);padding:15px;margin-bottom:15px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="font-size:14px;">🏥 Consultation Services</h3>
+                            <h3 style="font-size:14px;">Consultation Services</h3>
                             <button class="btn btn-sm btn-primary" onclick="addPricingItem('services')">+ Add Service</button>
                         </div>
                         <div id="pricingServices" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
@@ -247,7 +246,7 @@
 
                     <div style="background:white;border:1px solid var(--lc-border);border-radius:var(--lc-radius);padding:15px;margin-bottom:15px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="font-size:14px;">🧪 Laboratory Panels <span style="font-size:11px;color:var(--lc-muted);font-weight:400;">— bundle price when ordered as a panel</span></h3>
+                            <h3 style="font-size:14px;">Laboratory Panels <span style="font-size:11px;color:var(--lc-muted);font-weight:400;">— bundle price when ordered as a panel</span></h3>
                             <button class="btn btn-sm btn-primary" onclick="addPricingItem('labPanels')">+ Add Panel</button>
                         </div>
                         <div id="pricingLabPanels" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;"></div>
@@ -255,7 +254,7 @@
 
                     <div style="background:white;border:1px solid var(--lc-border);border-radius:var(--lc-radius);padding:15px;margin-bottom:15px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="font-size:14px;">🔬 Laboratory Tests <span style="font-size:11px;color:var(--lc-muted);font-weight:400;">— individual price when ordered alone</span></h3>
+                            <h3 style="font-size:14px;">Laboratory Tests <span style="font-size:11px;color:var(--lc-muted);font-weight:400;">— individual price when ordered alone</span></h3>
                             <button class="btn btn-sm btn-primary" onclick="addPricingItem('labTests')">+ Add Test</button>
                         </div>
                         <div id="pricingLabTests" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;"></div>
@@ -263,7 +262,7 @@
 
                     <div style="background:white;border:1px solid var(--lc-border);border-radius:var(--lc-radius);padding:15px;margin-bottom:15px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="font-size:14px;">🩻 Imaging / Radiology</h3>
+                            <h3 style="font-size:14px;">Imaging / Radiology</h3>
                             <button class="btn btn-sm btn-primary" onclick="addPricingItem('imaging')">+ Add Imaging</button>
                         </div>
                         <div id="pricingImaging" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;"></div>
@@ -271,7 +270,7 @@
 
                     <div style="background:white;border:1px solid var(--lc-border);border-radius:var(--lc-radius);padding:15px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                            <h3 style="font-size:14px;">💊 Pharmacy / Medications</h3>
+                            <h3 style="font-size:14px;">Pharmacy / Medications</h3>
                             <button class="btn btn-sm btn-primary" onclick="addPricingItem('pharmacy')">+ Add Medication</button>
                         </div>
                         <div id="pricingPharmacy" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;"></div>
@@ -389,6 +388,10 @@
                     <label>Description</label>
                     <textarea id="panelDesc" placeholder="e.g., Complete blood count with differential"></textarea>
                 </div>
+                <div style="background:#fff8e1;border:1px solid #f0d78c;border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:12px;">
+                    <span style="display:inline-block;background:#ff9800;color:#fff;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;">Needs pricing</span>
+                    No price here — the price is set in <strong>Price Management</strong> by admin / receptionist. A new panel shows as <strong>Needs pricing</strong> until they set it.
+                </div>
 
                 <div class="form-row-3">
                     <div class="form-group">
@@ -411,7 +414,7 @@
                     <label style="font-size:11px;font-weight:600;color:#4A4660;">Tests / Parameters in this Panel</label>
                     <p style="font-size:11px;color:var(--lc-muted);margin:6px 0 10px;">
                         Each sub-test has its own result mode: <strong>Numeric</strong> (min/max), <strong>Coded</strong> (dropdown with per-value role), <strong>Free text</strong> (lab types what they see, matched against expected normal values), or <strong>Dual</strong> (analyst explicitly chooses Numeric or Coded — required when both a count and a semi-quantitative word are valid, e.g. urine microscopy).
-                        Use the ✏️ button on an added row to edit it.
+                        Use the button on an added row to edit it.
                     </p>
                     <div style="display:flex;gap:10px;margin:10px 0;flex-wrap:wrap;align-items:center;">
                         <input type="text" id="newTestName" placeholder="Parameter name e.g. Colour / Glucose"
@@ -513,7 +516,7 @@
 
     <!-- ============================================================
          EDIT SUB-TEST MODAL
-         Appears when ✏️ is clicked on an added row in the panel editor.
+         Appears when is clicked on an added row in the panel editor.
          Supports numeric / coded / freeText / dual.
     ============================================================ -->
     <div class="modal-overlay" id="editTestModal">
@@ -730,6 +733,7 @@
 <!-- Dual-mode engine — used by the panel/range editor and by result-entry -->
 <script src="shared/labcore-dual-mode.js"></script>
 
+    <script src="shared/labcore-pricing.js"></script>
     <script src="shared/pages/test-configuration.js"></script>
 <script src="shared/labcore-connectivity.js"></script>
 <script src="shared/labcore-animations.js"></script>

@@ -227,8 +227,8 @@ textarea { resize: vertical; min-height: 60px; }
   gap: 6px;
 }
 .btn:hover { background: var(--lc-bg); transform: translateY(-1px); box-shadow: var(--lc-shadow); }
-.btn-primary { background: #2A2656; color: #fff; border-color: #2A2656; }
-.btn-primary:hover { background: #3A3577; }
+.btn-primary { background: var(--lc-brand-primary, #0E6B61); color: #fff; border-color: var(--lc-brand-primary, #0E6B61); }
+.btn-primary:hover { background: #0E6B61; }
 .btn-success { background: #2B7A4B; color: #fff; border-color: #2B7A4B; }
 .btn-success:hover { background: #206038; }
 .btn-danger { background: #B3261E; color: #fff; border-color: #B3261E; }

@@ -65,7 +65,7 @@
     if (!bell.querySelector('.lc-notif-icon')) {
       bell.innerHTML =
         '<span class="lc-drag-grip" aria-hidden="true">⠿</span>' +
-        '<span class="lc-notif-icon" aria-hidden="true">🔔</span>' +
+        '<span class="lc-notif-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>' +
         '<span class="lc-notif-badge" style="display:none">0</span>';
     } else if (!bell.querySelector('.lc-drag-grip')) {
       var grip = document.createElement('span');
@@ -148,9 +148,9 @@
   }
 
   function notifIcon(n) {
-    return (n && n.icon) || (n && n.type === 'success' ? '✅'
-      : n && (n.type === 'warning' || n.type === 'critical') ? '⚠️'
-      : n && n.type === 'danger' ? '🚨' : '🔔');
+    return (n && n.icon) || (n && n.type === 'success' ? '✓'
+      : n && (n.type === 'warning' || n.type === 'critical') ? '⚠'
+      : n && n.type === 'danger' ? '⚠' : 'i');
   }
 
   function showToastCard(n, extraCount) {
@@ -205,7 +205,7 @@
       showToastCard({
         title: '+' + (fresh.length - MAX_TOASTS) + ' more new notifications',
         body: fresh[MAX_TOASTS].title || '',
-        icon: '🔔', type: 'info'
+        icon: 'i', type: 'info'
       }, fresh.length - MAX_TOASTS);
     }
   }

@@ -53,8 +53,8 @@ const PERMISSION_CATALOGUE = [
   // Imaging
   { id: 'imaging.view', group: 'Imaging', label: 'View imaging studies & DICOM',
     description: 'View-only: studies and DICOM viewer. No upload, no reporting.', roles: ['radiologist'] },
-  { id: 'imaging.upload', group: 'Imaging', label: 'Acquire & upload images / DICOM',
-    description: 'Create/acquire studies and upload images or DICOM files.', roles: ['radiographer', 'sonographer'] },
+  { id: 'imaging.upload', group: 'Imaging', label: 'Acquire & upload images',
+    description: 'Create/acquire studies and upload images. The DICOM viewer also needs "View imaging studies & DICOM".', roles: ['radiographer', 'sonographer'] },
   { id: 'imaging.report', group: 'Imaging', label: 'Write & sign imaging reports',
     description: 'Draft, sign/release and amend imaging reports (incl. ultrasound).', roles: ['radiologist', 'sonographer'] },
   // Billing
@@ -67,8 +67,11 @@ const PERMISSION_CATALOGUE = [
   // Prices
   { id: 'prices.view', group: 'Prices', label: 'View prices',
     description: 'Price Management in view mode (all staff can already quote prices).', roles: [] },
-  { id: 'prices.edit', group: 'Prices', label: 'Edit department prices',
-    description: 'Change Laboratory/Radiography/Sonography prices. Service & pharmacy prices and price deletion stay admin-only.', roles: [] },
+  // v8.9.8: prices.edit no longer grants price writing (only admin +
+  // receptionist edit prices). Kept in the catalogue so existing roles
+  // holding it stay valid; it now has no effect beyond prices.view.
+  { id: 'prices.edit', group: 'Prices', label: 'Edit prices (no longer used)',
+    description: 'Prices are read-only except for administrators and receptionists, so this no longer changes prices.', roles: [] },
   // Stock
   { id: 'stock.view', group: 'Stock', label: 'View stock',
     description: 'See stock levels for their department (set the staff department to Laboratory, Radiography or Sonography).', roles: ['radiologist'] },

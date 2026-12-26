@@ -223,7 +223,7 @@
     ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer']],
     ['results',      'Analyser Integration','analyser.html',               'lab',  ['scientist', 'admin']],
     ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'receptionist', 'admin']],
-    ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'sonographer', 'admin']],
+    ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'admin']], // v8.9.8: sonographer does not see DICOM Viewer
     ['reports',      'TAT Dashboard',       'tat-dashboard.html',          'lab',  ['scientist', 'admin', 'billing', 'receptionist']],
     ['imaging',      'Radiographer',        'radiographer.html',           'lab',  ['radiographer', 'admin']],
     ['imaging',      'Sonographer',         'sonographer.html',            'lab',  ['sonographer', 'admin']],
@@ -421,6 +421,9 @@
       var roles = item[4];
       if (seen[href]) return;
       seen[href] = true;
+      // v8.9.8: DICOM Viewer never shows for sonographer-only users,
+      // even if a page-visibility override says otherwise.
+      if (href === 'dicom-viewer.html' && window.lcIsSonographerOnly && window.lcIsSonographerOnly(user)) return;
       var overrides = null;
       try { overrides = JSON.parse(localStorage.getItem('lc_role_pages') || 'null'); } catch (e) {}
       if (isCustom) {
@@ -841,10 +844,10 @@
     if (document.getElementById('lcDarkToggle')) return;
     var btn = document.createElement('button');
     btn.id = 'lcDarkToggle';
-    btn.textContent = '🌙';
+    btn.textContent = '◐';
     btn.title = 'Toggle dark mode';
-    btn.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999;width:44px;height:44px;border-radius:50%;border:none;background:#2A2656;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);';
-    btn.onclick = function(){ window.lcToggleDark(); btn.textContent = localStorage.getItem(KEY)==='1' ? '☀️' : '🌙'; };
+    btn.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999;width:44px;height:44px;border-radius:50%;border:none;background:#0B3D36;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);';
+    btn.onclick = function(){ window.lcToggleDark(); btn.textContent = localStorage.getItem(KEY)==='1' ? '◐' : '◐'; };
     document.body.appendChild(btn);
   });
 })();

@@ -440,7 +440,7 @@
   <main class="workspace" id="workspace" hidden>
     <section class="rad-panel" id="radPanel-study" data-rad-tab="study" role="tabpanel" aria-labelledby="radTab-study" hidden>
       <div class="ws-empty lc-empty">
-        <span class="lc-empty-icon">🩻</span>
+        <span class="lc-empty-icon">▤</span>
         <strong>No study selected</strong>
         Select a request from the worklist to claim it, assign a radiologist, check safety, acquire images and send them for reporting.
         <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
@@ -448,7 +448,7 @@
     </section>
     <section class="rad-panel" id="radPanel-report" data-rad-tab="report" role="tabpanel" aria-labelledby="radTab-report" hidden>
       <div class="ws-empty lc-empty">
-        <span class="lc-empty-icon">📝</span>
+        <span class="lc-empty-icon">▤</span>
         <strong>No study selected</strong>
         Select a study from the worklist to see its report status. Reports are written and signed by the radiologist; this tab is read-only.
         <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
@@ -456,7 +456,7 @@
     </section>
     <section class="rad-panel" id="radPanel-history" data-rad-tab="history" role="tabpanel" aria-labelledby="radTab-history" hidden>
       <div class="ws-empty lc-empty">
-        <span class="lc-empty-icon">🕘</span>
+        <span class="lc-empty-icon">◷</span>
         <strong>No study selected</strong>
         Select a study from the worklist to see its facts, timeline and prior studies.
         <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
@@ -498,9 +498,9 @@
         <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Body Part / Category</label>
         <input type="text" id="e_bodypart" placeholder="e.g. Chest, Abdomen, Spine" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;" />
       </div>
-      <div class="field" style="margin-bottom:12px;">
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Price (GHS)</label>
-        <input type="number" id="e_price" min="0" step="0.01" placeholder="0.00" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;" />
+      <div class="field" style="margin-bottom:12px;background:#fff8e1;border:1px solid #f0d78c;border-radius:6px;padding:10px 12px;font-size:12px;">
+        <span style="display:inline-block;background:#ff9800;color:#fff;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;">Needs pricing</span>
+        No price here — the price is set in <strong>Price Management</strong> by admin / receptionist. This exam will show as <strong>Needs pricing</strong> until they set it.
       </div>
       <div class="field">
         <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Code</label>
@@ -694,9 +694,9 @@
   // left on screen under the newly selected row.
   function renderWorkspacePlaceholder(title, msg) {
     $('workspace').innerHTML =
-      emptyPanel('study', '🩻', title, msg) +
-      emptyPanel('report', '📝', 'No study loaded yet', 'The report status will appear here once the study loads.') +
-      emptyPanel('history', '🕘', 'No study loaded yet', 'Study facts, timeline and priors will appear here once the study loads.');
+      emptyPanel('study', '', title, msg) +
+      emptyPanel('report', '', 'No study loaded yet', 'The report status will appear here once the study loads.') +
+      emptyPanel('history', '', 'No study loaded yet', 'Study facts, timeline and priors will appear here once the study loads.');
     applyPageTab();
   }
 
@@ -892,7 +892,7 @@
 
     var host = $('queueList');
     if (!filtered.length) {
-      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">🩻</span>' +
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">▤</span>' +
         '<strong>' + (q || pri || type || sex || from || to ? 'No requests match these filters' : 'Worklist is clear') + '</strong>' +
         (q ? 'Nothing matches "' + esc(q) + '". Try a name, patient ID or accession number.'
            : 'New imaging requests will appear here as soon as they are registered or ordered.') +
@@ -1404,11 +1404,11 @@
           '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
           '      <button class="lc-btn lc-btn--sm" id="btnRetrieveMachine" type="button">Retrieve from X-ray machine</button>' +
           '      <button class="lc-btn lc-btn--sm lc-btn--primary" id="btnAddMore" type="button">+ Add images</button>' +
-          '      <button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">🩻 Open DICOM</button></div>' +
+          '      <button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">Open DICOM</button></div>' +
           '    <div class="lc-upload-list" id="uploadList" aria-live="polite"></div>'
         : '') +
       '    <div class="gallery-grid" id="galleryGrid" style="margin-top:14px;"></div>' +
-      (canAdd ? '' : '    <div style="margin-top:8px;"><button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">🩻 Open DICOM</button></div>') +
+      (canAdd ? '' : '    <div style="margin-top:8px;"><button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">Open DICOM</button></div>') +
       '  </div>' +
       '  <div class="lc-panel">' +
       '    <div class="lc-panel-head"><div><h3 id="viewerTitle">Image viewer</h3>' +
@@ -1420,7 +1420,7 @@
 
     var grid = $('galleryGrid');
     if (!imageFiles.length) {
-      grid.innerHTML = '<div class="lc-empty" style="grid-column:1/-1;"><span class="lc-empty-icon">🖼</span>' +
+      grid.innerHTML = '<div class="lc-empty" style="grid-column:1/-1;"><span class="lc-empty-icon">▦</span>' +
         '<strong>No images yet</strong>Upload the first image above — it is saved to this study immediately.</div>';
     } else {
       grid.innerHTML = imageFiles.map(function (f, i) {
@@ -1523,7 +1523,7 @@
         (f.metadataOnly
           ? '<div class="lc-gal-meta-only">' + esc(f.reason || 'Compressed DICOM — metadata imported, pixels cannot be viewed. Re-export uncompressed.') + '</div>'
           : f.kind === 'dicom'
-            ? '<button type="button" class="lc-btn lc-btn--primary" id="vOpenDicom">🩻 Open in DICOM viewer</button>'
+            ? '<button type="button" class="lc-btn lc-btn--primary" id="vOpenDicom">Open in DICOM viewer</button>'
             : '<span>Video file — download to view.</span>') +
         '</div></div>';
       var vod = $('vOpenDicom');
@@ -1766,7 +1766,7 @@
           (current.recommendation ? section('Recommendation', current.recommendation) : '') +
           (current.criticalFlag ? '<div class="lc-critical open"><strong style="color:var(--lc-img-danger)">⚠ Critical finding</strong>' +
             '<div style="margin-top:6px;font-size:13px;">' + esc(current.criticalNote || '') + '</div></div>' : '')
-        : '<div class="lc-empty"><span class="lc-empty-icon">📝</span><strong>Not reported yet</strong>' +
+        : '<div class="lc-empty"><span class="lc-empty-icon">▤</span><strong>Not reported yet</strong>' +
           (claimedByName(s)
             ? esc(claimedByName(s)) + ' has claimed this study and is reporting it. The signed report will appear here.'
             : lc(s) === 'submitted'
@@ -1809,7 +1809,7 @@
       if (c.notes) details.push('Notes: ' + esc(c.notes));
       host.innerHTML =
         '<section class="lc-safety lc-safety--complete" id="safetyCard" aria-label="Safety checklist">' +
-        '<div class="lc-safety-head"><h3>🛡 Safety checklist</h3>' +
+        '<div class="lc-safety-head"><h3>Safety checklist</h3>' +
         window.LcImaging.safetyBadge(s) + '</div>' +
         '<p class="lc-safety-note"><strong>' +
         (s.safetyOverrideReason ? 'Emergency override recorded' : 'Safety checklist recorded') + '</strong>' +
@@ -1827,7 +1827,7 @@
     if (!canSubmit(s.status)) {
       host.innerHTML =
         '<section class="lc-safety" id="safetyCard" aria-label="Safety checklist">' +
-        '<div class="lc-safety-head"><h3>🛡 Safety checklist</h3>' +
+        '<div class="lc-safety-head"><h3>Safety checklist</h3>' +
         window.LcImaging.safetyBadge(s) + '</div>' +
         '<p class="lc-safety-note">No safety checklist is recorded for this study.</p></section>';
       return;
@@ -1844,7 +1844,7 @@
     var inputStyle = ' style="display:block;width:100%;margin-top:4px;"';
     host.innerHTML =
       '<section class="lc-safety" id="safetyCard" aria-label="Safety checklist">' +
-      '<div class="lc-safety-head"><h3>🛡 Pregnancy / safety checklist</h3>' +
+      '<div class="lc-safety-head"><h3>Pregnancy / safety checklist</h3>' +
       '<span class="lc-badge lc-badge--safety-part">Required before acquisition</span></div>' +
       '<p class="lc-safety-note">Work through these checks with the patient before exposure. ' +
       'Saving records the checklist on the server; the study cannot move to Acquired or ' +
@@ -2164,29 +2164,26 @@
       var name = ($('e_name') && $('e_name').value || '').trim();
       var modality = ($('e_modality') && $('e_modality').value) || 'XR';
       var bodyPart = ($('e_bodypart') && $('e_bodypart').value || '').trim();
-      var price = parseFloat($('e_price') && $('e_price').value);
       var code = ($('e_code') && $('e_code').value || '').trim();
       if (!name) { toast('Exam name is required', 'err'); return; }
-      if (isNaN(price)) price = 0;
       if (!code) code = modality + '-' + name.slice(0, 6).toUpperCase().replace(/\s+/g, '');
 
       saveBtn.disabled = true;
       saveBtn.textContent = 'Saving…';
 
-      // v8.9.7: price goes to the server with the procedure, so Price
-      // Management (any browser) sees it. Local cache updated on success.
+      // v8.9.8 (Jacob): no price field on New Exam. Procedure is created
+      // unpriced (Needs pricing); admin/receptionist set the price in
+      // Price Management. No price is sent from here.
       var p = (typeof window.lcApiSaveImagingProcedure === 'function')
-        ? window.lcApiSaveImagingProcedure({ name: name, modality: modality, code: code, bodyPart: bodyPart, price: price })
+        ? window.lcApiSaveImagingProcedure({ name: name, modality: modality, code: code, bodyPart: bodyPart })
         : Promise.reject(new Error('Server unavailable — procedure not saved.'));
 
       p.then(function () {
-        if (window.lcAddPriceEntry) window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: modality, name: name });
-        toast('Procedure "' + name + '" added at GHS ' + price.toFixed(2) + '. It is now in registration and Price Management.', 'ok');
+        toast('Procedure "' + name + '" added — Needs pricing: admin/receptionist set the price in Price Management.', 'ok');
         var m = $('examModal');
         if (m) { m.style.display = 'none'; m.classList.remove('open'); }
         // clear
         if ($('e_name')) $('e_name').value = '';
-        if ($('e_price')) $('e_price').value = '';
         if ($('e_code')) $('e_code').value = '';
         if ($('e_bodypart')) $('e_bodypart').value = '';
       }).catch(function (err) {
@@ -2351,7 +2348,7 @@
           <input id="mrPatientId" type="text" placeholder="Patient ID on the machine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
         </div>
       </div>
-      <button type="button" class="btn btn-sm btn-primary" onclick="searchXrayMachine()">🔍 Search machine</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="searchXrayMachine()">Search machine</button>
       <div id="mrResults" style="margin-top:14px;"></div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #e6e4e0;">

@@ -24,7 +24,7 @@
       'backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;padding:20px;';
     overlay.innerHTML =
       '<div style="background:#fff;border-radius:10px;width:min(520px,100%);padding:26px;box-shadow:0 20px 60px rgba(0,0,0,0.3);text-align:center;">' +
-        '<div style="font-size:40px;margin-bottom:8px;">📷</div>' +
+        '<div style="font-size:40px;margin-bottom:8px;">◎</div>' +
         '<div id="lcScanLabel" style="font-size:16px;font-weight:700;margin-bottom:6px;">Scan barcode</div>' +
         '<div id="lcScanHint" style="font-size:12px;color:#7a7f7b;margin-bottom:18px;">Point the scanner at a label and pull the trigger. Press Esc to cancel.</div>' +
         '<input id="lcScanInput" type="text" autocomplete="off" spellcheck="false" ' +

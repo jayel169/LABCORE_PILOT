@@ -597,7 +597,7 @@
           <tbody id="staffBody">
             <tr><td colspan="9">
               <div class="sa-empty">
-                <span class="icon">👥</span>
+                <span class="icon">♙</span>
                 <h3>Loading staff accounts…</h3>
               </div>
             </td></tr>
@@ -761,7 +761,7 @@
       <div id="credExtra" style="text-align:left;font-size:var(--lc-fs-sm);margin-top:10px"></div>
     </div>
     <div class="lc-modal-foot">
-      <button class="btn lc-btn-outline" onclick="copyCredPin()">📋 Copy PIN</button>
+      <button class="btn lc-btn-outline" onclick="copyCredPin()">Copy PIN</button>
       <button class="btn lc-btn-primary" onclick="closeCredModal()">Done</button>
     </div>
   </div>
@@ -1006,7 +1006,7 @@
       body.innerHTML =
         '<tr><td colspan="9">' +
           '<div class="sa-empty">' +
-            '<span class="icon">👥</span>' +
+            '<span class="icon">♙</span>' +
             '<h3>No staff accounts found</h3>' +
             '<p>Click "New Staff Account" to create the first one.</p>' +
           '</div>' +
@@ -1066,7 +1066,7 @@
             '<button class="btn btn-sm lc-btn-outline" onclick="event.stopPropagation();openEditModal(\'' +
               esc(s.id) + '\')" title="Edit">Edit</button>' +
             '<button class="btn btn-sm lc-btn-ghost" onclick="event.stopPropagation();openResetPinModal(\'' +
-              esc(s.id) + '\')" title="Reset PIN">🔑</button>' +
+              esc(s.id) + '\')" title="Reset PIN">Reset PIN</button>' +
             (s.status === 'active'
               ? '<button class="btn btn-sm lc-btn-ghost" style="color:var(--lc-warning)" ' +
                 'onclick="event.stopPropagation();toggleDisable(\'' + esc(s.id) + '\')" title="Disable">Disable</button>'
@@ -1209,7 +1209,7 @@
     clearFormErrors();
     $('formAlert').innerHTML =
       '<div class="lc-alert lc-alert-info" style="font-size:12px">' +
-        'To reset this staff member\u2019s sign-in, use the 🔑 button on the table row. This revokes sessions and requires password setup again.' +
+        'To reset this staff member\u2019s sign-in, use the Reset PIN button on the table row. This revokes sessions and requires password setup again.' +
       '</div>';
     $('formModal').classList.add('show');
     setTimeout(function () { $('f_name').focus(); }, 60);

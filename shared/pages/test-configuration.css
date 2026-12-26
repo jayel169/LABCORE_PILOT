@@ -36,7 +36,7 @@
             align-items: center; margin-bottom: 25px;
             flex-wrap: wrap; gap: 12px;
         }
-        .page-title h1 { font-size: 24px; font-weight: 600; color: #2A2656; }
+        .page-title h1 { font-size: 24px; font-weight: 600; color: var(--lc-brand-primary, #0E6B61); }
         .page-title p { margin-top: 7px; font-size: 13px; color: var(--lc-muted); }
 
         /* TABS */
@@ -156,7 +156,7 @@
             display: inline-block; padding: 2px 10px; border-radius: 12px;
             font-size: 9px; font-weight: 600;
         }
-        .badge-quantitative { background: #E4EFF7; color: #3A3577; }
+        .badge-quantitative { background: #E4EFF7; color: #0E6B61; }
         .badge-qualitative { background: #f3e5f5; color: #7b1fa2; }
         .badge-categorical { background: #FBF0DA; color: #e65100; }
         .badge-dual { background: #E7F2EC; color: #1E7A46; }
@@ -250,7 +250,7 @@
             box-shadow: var(--lc-shadow);
         }
         .btn-primary { background: var(--lc-blue); border-color: var(--lc-blue); color: white; }
-        .btn-primary:hover { background: #2A2656; border-color: #2A2656; }
+        .btn-primary:hover { background: var(--lc-brand-primary, #0E6B61); border-color: var(--lc-brand-primary, #0E6B61); }
         .btn-success { background: var(--lc-green); border-color: var(--lc-green); color: white; }
         .btn-success:hover { background: #206038; border-color: #206038; }
         .btn-danger { background: var(--lc-red); border-color: var(--lc-red); color: white; }
@@ -371,10 +371,10 @@
         }
         .test-list-item .remove-btn:hover { color: #8a2a22; }
         .test-list-item .edit-row-btn {
-            background: none; border: none; color: #3A3577;
+            background: none; border: none; color: #0E6B61;
             cursor: pointer; font-size: 14px; padding: 0 4px;
         }
-        .test-list-item .edit-row-btn:hover { color: #2A2656; }
+        .test-list-item .edit-row-btn:hover { color: var(--lc-brand-primary, #0E6B61); }
         .test-list-item[draggable="true"] { cursor: grab; }
         .test-list-item[draggable="true"]:active { cursor: grabbing; }
         .test-list-item.drag-over { background: #eef2ff; border-top: 2px solid var(--lc-gold, #c9a227); }

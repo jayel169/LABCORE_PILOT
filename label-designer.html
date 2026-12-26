@@ -21,7 +21,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .btn{padding:8px 14px;border-radius:6px;border:1px solid var(--lc-border);background:#fff;cursor:pointer;font-size:12px;font-weight:600;transition:.2s;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{background:var(--lc-bg);transform:translateY(-1px);box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .btn-primary{background:var(--lc-blue);border-color:var(--lc-blue);color:#fff}
-.btn-primary:hover{background:#2A2656}
+.btn-primary:hover{background:var(--lc-brand-primary, #0E6B61)}
 .btn-success{background:var(--lc-green);border-color:var(--lc-green);color:#fff}
 .btn-success:hover{background:#206038}
 .btn-danger{background:var(--lc-red);border-color:var(--lc-red);color:#fff}
@@ -87,7 +87,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .queue-row:last-child{border-bottom:none}
 .queue-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--lc-blue);cursor:pointer}
 .queue-row .meta{font-size:11px;color:var(--lc-muted)}
-.queue-row .tests{font-size:11px;color:#3A3577;font-weight:600}
+.queue-row .tests{font-size:11px;color:#0E6B61;font-weight:600}
 .empty{text-align:center;padding:30px;color:var(--lc-muted);font-size:12px}
 .filter-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
 .filter-row input,.filter-row select{padding:6px 10px;border:1px solid var(--lc-border);border-radius:6px;font-size:11px;background:#fff;color:var(--lc-text)}
@@ -106,16 +106,16 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 <div class="main">
   <div class="topbar">
     <div>
-      <h1>🏷️ Label Designer</h1>
+      <h1>Label Designer</h1>
       <p>WYSIWYG specimen labels · thermal roll + A4 sheet · browser print + ZPL</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn btn-sm" onclick="syncFromSettings()">⚙️ Load from Settings</button>
+      <button class="btn btn-sm" onclick="syncFromSettings()">Load from Settings</button>
       <button class="btn btn-sm" onclick="resetTemplate()">↺ Reset template</button>
-      <button class="btn btn-sm" onclick="saveTemplate()">💾 Save template</button>
+      <button class="btn btn-sm" onclick="saveTemplate()">Save template</button>
       <button class="btn btn-sm" onclick="downloadZPLSelected()">⬇ ZPL for selected</button>
-      <button class="btn btn-sm" onclick="exportPDFSelected()">📄 PDF for selected</button>
-      <button class="btn btn-primary" onclick="printSelected()">🖨️ Print selected</button>
+      <button class="btn btn-sm" onclick="exportPDFSelected()">PDF for selected</button>
+      <button class="btn btn-primary" onclick="printSelected()">Print selected</button>
     </div>
   </div>
 
@@ -627,7 +627,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
         var patientName = first ? first.patientName : '(no specimens)';
         scopeBanner.innerHTML =
           '<div style="background:#E4EFF7;border:1px solid #90caf9;border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:#1F5F8B;">' +
-            '🔒 <strong>Scoped to one patient:</strong> ' + escHtml(patientName) +
+            '<strong>Scoped to one patient:</strong> ' + escHtml(patientName) +
             ' · ' + escHtml(patientFilter) +
             (visitFilter ? ' · ' + escHtml(visitFilter) : '') +
             ' &nbsp; <a href="label-designer.html" style="color:#1F5F8B;text-decoration:underline">Clear</a>' +
@@ -669,10 +669,10 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 
       container.innerHTML = Object.values(groups).map(function (g) {
         var header =
-          '<div style="background:#F8F7FB;border-top:2px solid #3A3577;border-bottom:1px solid var(--lc-border);' +
+          '<div style="background:#F8F7FB;border-top:2px solid #0E6B61;border-bottom:1px solid var(--lc-border);' +
           'padding:8px 14px;margin-top:10px;display:flex;justify-content:space-between;align-items:center;">' +
             '<div>' +
-              '<strong style="font-size:13px;color:#3A3577;">' + escHtml(g.patientName || 'Unknown') + '</strong>' +
+              '<strong style="font-size:13px;color:#0E6B61;">' + escHtml(g.patientName || 'Unknown') + '</strong>' +
               ' <span style="font-size:11px;color:#5F5B75;">' + escHtml(g.patientId || '') +
               (g.visitId ? ' · ' + escHtml(g.visitId) : '') + '</span>' +
             '</div>' +

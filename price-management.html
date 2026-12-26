@@ -109,7 +109,7 @@
             display: inline-block; padding: 2px 10px;
             border-radius: 12px; font-size: 10px; font-weight: 600;
         }
-        .category-badge.consultation { background: #E4EFF7; color: #3A3577; }
+        .category-badge.consultation { background: #E4EFF7; color: #0E6B61; }
         .category-badge.lab { background: #f3e5f5; color: #7b1fa2; }
         .category-badge.imaging { background: #FBF0DA; color: #e65100; }
         .category-badge.pharmacy { background: #e8f5e9; color: #2e7d32; }
@@ -220,12 +220,12 @@
         .sync-banner {
             background: #E4EFF7; border: 1px solid #90caf9;
             border-radius: 6px; padding: 10px 14px;
-            margin-bottom: 15px; font-size: 12px; color: #3A3577;
+            margin-bottom: 15px; font-size: 12px; color: #0E6B61;
             display: flex; justify-content: space-between; align-items: center;
             flex-wrap: wrap; gap: 8px;
         }
         .sync-banner strong { font-weight: 700; }
-        .sync-banner .btn { background: #3A3577; color: #fff; border-color: #3A3577; }
+        .sync-banner .btn { background: #0E6B61; color: #fff; border-color: #0E6B61; }
         .sync-banner .btn:hover { background: #0d47a1; border-color: #0d47a1; }
 
         @media (max-width: 900px) {
@@ -255,19 +255,19 @@
     <div class="main">
         <div class="topbar">
             <div>
-                <h1>💰 Price Management</h1>
+                <h1>Price Management</h1>
                 <p>Configure prices for all services, lab tests, imaging, and pharmacy items</p>
             </div>
             <div class="topbar-right">
-                <button class="btn btn-sm btn-warning" onclick="refreshPrices()">🔄 Refresh</button>
-                <button class="btn btn-sm btn-success" onclick="saveAllPrices()">💾 Save All</button>
+                <button class="btn btn-sm btn-warning" onclick="refreshPrices()">Refresh</button>
+                <button class="btn btn-sm btn-success" onclick="saveAllPrices()">Save All</button>
                 <button class="btn btn-sm" onclick="exportPrices('xlsx')">Excel</button>
                 <button class="btn btn-sm" onclick="exportPrices('word')">Word</button>
                 <button class="btn btn-sm" onclick="exportPrices('pdf')">PDF</button>
-                <button class="btn btn-sm" onclick="importPrices()">📥 Import</button>
+                <button class="btn btn-sm" onclick="importPrices()">Import</button>
                 <button class="btn btn-sm btn-danger" onclick="resetAllPrices()">↺ Reset</button>
                 <button class="btn btn-sm btn-primary" onclick="openAddModal()">+ Add New</button>
-                <button class="btn btn-sm btn-danger" onclick="clearAllPrices()" title="Admin only: remove/archive every price so you can enter your own">🧹 Clear all prices</button>
+                <button class="btn btn-sm btn-danger" onclick="clearAllPrices()" title="Admin and receptionist only: remove/archive every price so you can enter your own">Clear all prices</button>
             </div>
         </div>
 
@@ -290,26 +290,26 @@
             </div>
         </div>
 
-        <div class="sync-banner" id="pricePolicyBanner"><div><strong>👀 Price policy:</strong> <span id="pricePolicyText">All staff can view prices.</span></div></div>
-        <div class="sync-banner">
+        <div class="sync-banner" id="pricePolicyBanner"><div><strong>Price policy:</strong> <span id="pricePolicyText">All staff can view prices.</span></div></div>
+        <div class="sync-banner" id="priceSyncBanner">
             <div>
-                <strong>🔄 Auto-sync from Test Configuration:</strong>
+                <strong>Auto-sync from Test Configuration:</strong>
                 Lab panels are automatically pulled from your configured panels.
                 Individual analytes are priced through their panel — use the
                 "Analytes (optional)" tab only if you sell an analyte on its own.
                 <span id="syncInfo">Loading tests...</span>
             </div>
-            <button class="btn btn-sm" onclick="syncFromTestConfig()">🔄 Sync Now</button>
+            <button class="btn btn-sm" onclick="syncFromTestConfig()">Sync Now</button>
         </div>
 
                <div class="filter-tabs">
-            <button class="filter-tab active" data-filter="all" onclick="setFilter('all')">📋 All <span class="count" id="countAll">0</span></button>
+            <button class="filter-tab active" data-filter="all" onclick="setFilter('all')">All <span class="count" id="countAll">0</span></button>
             <button class="filter-tab" data-filter="consultation" onclick="setFilter('consultation')" style="display:none">Consultation</button>
-            <button class="filter-tab" data-filter="lab" onclick="setFilter('lab')">🧪 Lab Tests <span class="count" id="countLab">0</span></button>
-            <button class="filter-tab" data-filter="imaging" onclick="setFilter('imaging')">🩻 Imaging <span class="count" id="countImaging">0</span></button>
-            <button class="filter-tab" data-filter="pharmacy" onclick="setFilter('pharmacy')">💊 Pharmacy <span class="count" id="countPharmacy">0</span></button>
-            <button class="filter-tab" data-filter="missing" onclick="setFilter('missing')">⚠️ Missing Prices <span class="count" id="countMissing">0</span></button>
-            <button class="filter-tab" data-filter="analytes" onclick="setFilter('analytes')">🧫 Analytes (optional) <span class="count" id="countAnalytes">0</span></button>
+            <button class="filter-tab" data-filter="lab" onclick="setFilter('lab')">Lab Tests <span class="count" id="countLab">0</span></button>
+            <button class="filter-tab" data-filter="imaging" onclick="setFilter('imaging')">Imaging <span class="count" id="countImaging">0</span></button>
+            <button class="filter-tab" data-filter="pharmacy" onclick="setFilter('pharmacy')">Pharmacy <span class="count" id="countPharmacy">0</span></button>
+            <button class="filter-tab" data-filter="missing" onclick="setFilter('missing')">Missing Prices <span class="count" id="countMissing">0</span></button>
+            <button class="filter-tab" data-filter="analytes" onclick="setFilter('analytes')">Analytes (optional) <span class="count" id="countAnalytes">0</span></button>
         </div>
 
         <div class="bulk-toolbar">
@@ -361,7 +361,7 @@
             </div>
         </div>
     <div class="card" style="margin-top:16px;">
-            <div class="card-header"><div><h2>🕘 Price History</h2><span class="count">Every price change, who made it, old → new</span></div>
+            <div class="card-header"><div><h2>Price History</h2><span class="count">Every price change, who made it, old → new</span></div>
             <div class="toolbar"><button class="btn btn-sm" onclick="loadPriceHistory()">↻ Refresh history</button></div></div>
             <div class="table-wrapper"><table><thead><tr><th>When</th><th>Item</th><th>Department</th><th>Old (GHS)</th><th>New (GHS)</th><th>Changed by</th></tr></thead>
             <tbody id="priceHistoryBody"><tr><td colspan="6"><div class="empty-state"><h3>Loading history…</h3></div></td></tr></tbody></table></div>
@@ -381,10 +381,10 @@
                 <div class="form-group">
                     <label>Category <span class="required">*</span></label>
                     <select id="modalCategory" onchange="toggleModalFields()">
-                        <option value="consultation">🏥 Consultation Services</option>
-                        <option value="lab">🧪 Laboratory Tests</option>
-                        <option value="imaging">🩻 Imaging / Radiology</option>
-                        <option value="pharmacy">💊 Pharmacy / Medications</option>
+                        <option value="consultation">Consultation Services</option>
+                        <option value="lab">Laboratory Tests</option>
+                        <option value="imaging">Imaging / Radiology</option>
+                        <option value="pharmacy">Pharmacy / Medications</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -435,8 +435,8 @@
             const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
             if (!user) return;
 
-            // v8.2: ALL staff may view prices. Editing is scoped by
-            // department (server-enforced); read-only rows are locked below.
+            // v8.9.8 (Jacob): ALL staff may view prices; only admin and
+            // receptionist can edit/delete/create/clear (server-enforced).
         })();
 
         // =========================================================
@@ -457,9 +457,9 @@
             'pharmacy': 'pharmacy'
         };
 
-        // v8.2 price policy mirror (server is the authority):
-        // view = all staff; edit = admin all, department own only.
-        const PRICE_DEPT_BY_ROLE = { scientist: 'Laboratory', radiographer: 'Radiography', radiologist: 'Radiography', sonographer: 'Sonography' };
+        // v8.9.8 price policy mirror (server is the authority):
+        // view = all staff; edit/delete/create/clear = admin + receptionist only.
+        const PRICE_READONLY_MSG = 'View only — admin and receptionist can edit prices';
         function priceRole() { const u = window.lcGetUser && window.lcGetUser(); return u ? (u.role || u.id) : ''; }
         function itemDepartment(item) {
             if (item.category === 'lab') return 'Laboratory';
@@ -473,17 +473,12 @@
             }
             return 'Administration';
         }
-        function canEditItem(item) {
-            const role = priceRole();
-            if (role === 'admin') return true;
-            return PRICE_DEPT_BY_ROLE[role] === itemDepartment(item);
+        function canEditAnyPrice() {
+            if (window.lcCanEditPrices) return window.lcCanEditPrices();
+            return priceRole() === 'admin' || priceRole() === 'receptionist';
         }
-        function canEditAnyPrice() { return priceRole() === 'admin' || !!PRICE_DEPT_BY_ROLE[priceRole()]; }
-        function lockNote(item) {
-            return 'Read-only: ' + itemDepartment(item) + ' prices are changed by ' +
-                (itemDepartment(item) === 'Administration' || itemDepartment(item) === 'Pharmacy'
-                    ? 'an administrator.' : 'the ' + itemDepartment(item) + ' department or an administrator.');
-        }
+        function canEditItem(item) { return canEditAnyPrice(); }
+        function lockNote(item) { return PRICE_READONLY_MSG; }
 
         // An analyte is a component test inside a panel. It is normally
         // priced through its panel, so an unpriced analyte is NOT a
@@ -764,7 +759,7 @@
                 return a.name.localeCompare(b.name);
             });
             // v2.0 — pull live imaging procedures from the shared catalogue
-if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','sonographer','doctor','receptionist'].includes(priceRole())) {
+if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','sonographer','doctor','receptionist','scientist'].includes(priceRole())) {
   window.lcApiGetImagingProcedures({}).then(function (procedures) {
     var addedCount = 0;
     procedures.forEach(function (proc) {
@@ -797,8 +792,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         // SYNC FROM TEST CONFIGURATION
         // =========================================================
         function syncFromTestConfig(silent) {
-            if (!(priceRole() === 'admin' || priceRole() === 'scientist')) {
-                if (!silent) window.lcToast('Only Laboratory staff or an administrator can sync lab panels into prices. You can view all prices here.', 'warning');
+            if (!canEditAnyPrice()) {
+                if (!silent) window.lcToast(PRICE_READONLY_MSG, 'warning');
                 return;
             }
             if (typeof window.lcAddPriceEntry !== 'function') {
@@ -850,7 +845,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
             const syncInfo = document.getElementById('syncInfo');
             if (syncInfo) {
-                syncInfo.textContent = '✅ Synced! Added ' + addedCount + ' new panel(s).';
+                syncInfo.textContent = '✓ Synced! Added ' + addedCount + ' new panel(s).';
             }
             window.lcToast('Synced from Test Configuration: ' + addedCount + ' panels added', 'success');
         }
@@ -942,8 +937,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                     '<tr><td colspan="8"><div class="empty-state">' +
                     '<h3>No items found</h3>' +
                     '<p>Try adjusting your search or filter criteria</p>' +
-                    (currentFilter === 'missing' ? '<p style="margin-top:8px;">💡 All items have prices set.</p>' : '') +
-                    (currentFilter === 'lab' ? '<p style="margin-top:8px;">💡 Go to Test Configuration to create tests, then sync here.</p>' : '') +
+                    (currentFilter === 'missing' ? '<p style="margin-top:8px;">All items have prices set.</p>' : '') +
+                    (currentFilter === 'lab' ? '<p style="margin-top:8px;">Go to Test Configuration to create tests, then sync here.</p>' : '') +
                     '</div></td></tr>';
                 return;
             }
@@ -951,10 +946,10 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             tbody.innerHTML = filtered.map(function(item, index) {
                 const hasPrice = item.price > 0 && item.price !== null && item.price !== undefined;
                 const fromConfigLabel = isAnalyte(item)
-                    ? '🧫 Analyte'
+                    ? 'Analyte'
                     : item.fromConfig
-                    ? '📋 Config'
-                    : (item.source === 'pricing' ? '💰 Pricing' : '⚙️ System');
+                    ? 'Config'
+                    : (item.source === 'pricing' ? 'Pricing' : 'System');
                 const missingClass = isMissingPrice(item) ? 'missing' : '';
 
                 return (
@@ -973,13 +968,13 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                     (canEditItem(item) ? '' : 'disabled title="' + esc(lockNote(item)) + '" style="background:#F1F0FA;color:#6B6890;cursor:not-allowed;" ') +
                     'placeholder="' + (isAnalyte(item) ? 'Optional' : 'Set price') + '" onchange="onPriceChange(this)" onfocus="this.select()"></td>' +
                     '<td><span style="font-size:10px;color:' + (hasPrice ? 'var(--lc-green)' : isAnalyte(item) ? 'var(--lc-muted)' : 'var(--lc-warning)') + ';">' +
-                    (hasPrice ? '✅ Active' : isAnalyte(item) ? 'Via panel (optional)' : '⚠️ No price') + '</span></td>' +
+                    (hasPrice ? '✓ Active' : isAnalyte(item) ? 'Via panel (optional)' : '⚠ No price') + '</span></td>' +
                     '<td>' + (canEditItem(item)
-                        ? '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">✏️</button> ' +
+                        ? '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">Edit</button> ' +
                           (!item.fromConfig
-                            ? '<button class="btn btn-sm btn-danger" onclick="deleteItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">🗑️</button>'
-                            : '<span style="font-size:9px;color:var(--lc-muted);">🔒</span>')
-                        : '<span title="' + esc(lockNote(item)) + '" style="font-size:11px;color:var(--lc-muted);">🔒 View only</span>') +
+                            ? '<button class="btn btn-sm btn-danger" onclick="deleteItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">Delete</button>'
+                            : '<span style="font-size:11px;color:var(--lc-muted);">Locked</span>')
+                        : '<span title="' + esc(lockNote(item)) + '" style="font-size:11px;color:var(--lc-muted);">View only</span>') +
                     '</td></tr>'
                 );
                       }).join('');
@@ -1040,7 +1035,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         function confirmBulk(message) {
             const targets = bulkTargets();
             if (!targets.length) {
-                window.lcToast('No items you can edit in the current view. Prices outside your department are view-only.', 'warning');
+                window.lcToast('No items to update in the current view. ' + PRICE_READONLY_MSG, 'warning');
                 return null;
             }
             if (!confirm(message + '\n\n' + targets.length + ' item(s) will be affected. Continue?')) {
@@ -1231,7 +1226,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         }
 
         function importPrices() {
-            if (priceRole() !== 'admin') { window.lcToast('Only an administrator can import prices. You can view and export the price list.', 'warning'); return; }
+            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             const input = document.createElement('input');
             input.type = 'file';
             input.accept = '.json';
@@ -1263,7 +1258,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         }
 
         function resetAllPrices() {
-            if (priceRole() !== 'admin') { window.lcToast('Only an administrator can reset prices.', 'warning'); return; }
+            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             if (!confirm('⚠️ Reset all prices to default values? This cannot be undone.')) return;
             if (window.lcResetPrices) {
                 window.lcResetPrices();
@@ -1284,7 +1279,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         // ADD / EDIT MODAL
         // =========================================================
         function openAddModal() {
-            if (!canEditAnyPrice()) { window.lcToast('Your role can view prices but cannot add or change them. Ask an administrator or the department concerned.', 'warning'); return; }
+            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             editingKey = null;
             editingCategory = null;
             document.getElementById('modalTitle').textContent = 'Add New Price';
@@ -1293,12 +1288,10 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             document.getElementById('modalCode').value = '';
             document.getElementById('modalPrice').value = '';
             document.getElementById('modalSubCategory').value = '';
-            const roleDept = PRICE_DEPT_BY_ROLE[priceRole()];
-            document.getElementById('modalCategory').value =
-                priceRole() === 'admin' ? 'consultation' : roleDept === 'Laboratory' ? 'lab' : 'imaging';
+            // Admin + receptionist have full controls: every category.
+            document.getElementById('modalCategory').value = 'consultation';
             Array.from(document.getElementById('modalCategory').options).forEach(function(opt) {
-                const probe = { category: opt.value, name: '', subCategory: opt.value === 'imaging' && roleDept === 'Sonography' ? 'US' : 'XR', code: '' };
-                opt.disabled = !canEditItem(probe);
+                opt.disabled = false;
             });
             toggleModalFields();
             document.getElementById('priceModal').classList.add('active');
@@ -1306,6 +1299,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         }
 
         function editItem(category, key) {
+            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             const item = allItems.find(function(i) {
                 return i.category === category && i.key === key;
             });
@@ -1418,7 +1412,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
         async function deleteItem(category, key) {
             const item = allItems.find(function(i) { return i.category === category && i.key === key; });
-            if (item && !canEditItem(item)) { window.lcToast(lockNote(item), 'warning'); return; }
+            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             if (!confirm('Delete "' + key + '" from pricing? This cannot be undone.')) return;
             try {
                 await window.lcDeletePriceEntry(CATEGORY_MAP[category], key);
@@ -1468,25 +1462,24 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         }
 
         function applyPricePermissions() {
-            const role = priceRole();
-            const dept = PRICE_DEPT_BY_ROLE[role];
+            const canEdit = canEditAnyPrice();
             const text = document.getElementById('pricePolicyText');
-            if (text) text.textContent = role === 'admin'
-                ? 'You are admin: you can view and edit every price. Every change is recorded in Price History below.'
-                : dept
-                  ? 'You can view every price, and edit ' + dept + ' prices only. Other departments are locked (🔒). Every change is recorded below.'
-                  : 'You can view every price to quote patients. Prices are changed by an administrator or the department concerned — locked rows show 🔒.';
+            if (text) text.textContent = canEdit
+                ? 'You can view and edit every price. Every change is recorded in Price History below.'
+                : PRICE_READONLY_MSG + '. Prices stay visible so you can quote patients.';
             const hide = function(sel) { document.querySelectorAll(sel).forEach(function(el) { el.style.display = 'none'; }); };
-            if (!canEditAnyPrice()) {
+            if (!canEdit) {
+                // Read-only: no edit/delete/add/clear/bulk/import/reset/sync controls.
                 hide('[onclick="saveAllPrices()"]'); hide('[onclick="openAddModal()"]');
+                hide('[onclick="importPrices()"]'); hide('[onclick="resetAllPrices()"]');
+                hide('[onclick="clearAllPrices()"]'); hide('[onclick="syncFromTestConfig()"]');
                 hide('.bulk-toolbar');
-            }
-            if (role !== 'admin') { hide('[onclick="importPrices()"]'); hide('[onclick="resetAllPrices()"]'); }
-            if (!(role === 'admin' || role === 'scientist')) {
-                const b = document.querySelector('[onclick="syncFromTestConfig()"]');
-                if (b) b.style.display = 'none';
+                const banner = document.getElementById('priceSyncBanner');
+                if (banner) banner.style.display = 'none';
             }
         }
+        // Hide read-only controls immediately, not only after server init.
+        applyPricePermissions();
 
         // =========================================================
         // INIT
@@ -1501,7 +1494,9 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                 imaging: window.lcGetAllImaging(),
                 pharmacy: window.lcGetAllPharmacy()
             };
-            await window.lcApiSyncPrices(localPrices);
+            // v8.9.8: read-only roles never write — skip the local->server
+            // sync (admin/receptionist only) and just load server prices.
+            if (canEditAnyPrice()) await window.lcApiSyncPrices(localPrices);
             const serverPrices = await window.lcApiGetPrices();
             window.lcImportPrices(JSON.stringify(serverPrices), true);
             window.lcPriceServerSyncEnabled = true;
@@ -1548,6 +1543,10 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 <script src="shared/labcore-animations.js"></script>
 <script>
 window.clearAllPrices = async function(){
+  if (!(window.lcCanEditPrices && window.lcCanEditPrices())) {
+    if (window.lcToast) window.lcToast('View only — admin and receptionist can edit prices', 'warning');
+    return;
+  }
   var typed = prompt('Clear ALL prices so you can enter your own?\n\nPrices used on existing bills are archived (hidden, history kept); unused prices are removed. Starter prices will NOT come back on restart.\n\nType CLEAR PRICES to confirm:');
   if (typed !== 'CLEAR PRICES') { if (typed !== null && window.lcToast) window.lcToast('Cancelled — nothing was cleared.', 'warning'); return; }
   try {

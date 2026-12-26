@@ -1,4 +1,6 @@
-// v8.9.7: imaging catalogue <-> Price Management single server record.
+// v8.9.7 imaging catalogue <-> Price Management single server record,
+// updated v8.9.8: only admin/receptionist write the price; a
+// radiographer/sonographer exam save is needsPricing until they do.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
@@ -25,22 +27,36 @@ test('v8.9.7 imaging price sync', async (t) => {
   await db.ready; server=app.listen(0,'127.0.0.1'); await once(server,'listening');
   baseUrl='http://127.0.0.1:'+server.address().port; t.after(()=>server.close());
 
-  await t.test('radiographer adds X-ray with price -> Price Management sees it', async () => {
+  await t.test('radiographer adds X-ray, price NOT written; receptionist prices it', async () => {
     const r = await request('POST','/api/imaging/procedures',{role:'radiographer',
       body:{name:'X-Ray Demo Wrist',modality:'XR',code:'XR-WRIST',bodyPart:'Wrist',price:120}});
-    assert.equal(r.status,201,r.text); assert.equal(r.body.price,120);
-    const prices = await request('GET','/api/prices',{role:'receptionist'});
+    assert.equal(r.status,201,r.text);
+    assert.equal(r.body.price,null); assert.equal(r.body.needsPricing,true);
+    assert.equal(r.body.priceIgnored,true);
+    let prices = await request('GET','/api/prices',{role:'receptionist'});
+    assert.equal(prices.body.imaging['X-Ray Demo Wrist'],undefined);
+    const put = await request('PUT','/api/prices/imaging/'+encodeURIComponent('X-Ray Demo Wrist'),
+      {role:'receptionist',body:{name:'X-Ray Demo Wrist',code:'XR-WRIST',category:'XR',price:120}});
+    assert.equal(put.status,200,put.text);
+    prices = await request('GET','/api/prices',{role:'receptionist'});
     assert.equal(prices.body.imaging['X-Ray Demo Wrist'].price,120);
     const procs = await request('GET','/api/imaging/procedures?modality=XR',{role:'admin'});
     const p = procs.body.find(x=>x.name==='X-Ray Demo Wrist');
     assert.equal(p.price,120); assert.equal(p.needsPricing,false);
   });
 
-  await t.test('sonographer adds scan with price -> Price Management sees it; cross-dept blocked', async () => {
+  await t.test('sonographer adds scan, price NOT written; receptionist syncs it; cross-dept blocked', async () => {
     const r = await request('POST','/api/imaging/procedures',{role:'sonographer',
       body:{name:'Demo Renal Ultrasound',modality:'US',code:'US-RENAL',price:250}});
     assert.equal(r.status,201,r.text);
-    const prices = await request('GET','/api/prices',{role:'admin'});
+    assert.equal(r.body.needsPricing,true); assert.equal(r.body.price,null);
+    let prices = await request('GET','/api/prices',{role:'admin'});
+    assert.equal(prices.body.imaging['Demo Renal Ultrasound'],undefined);
+    const priced = await request('POST','/api/imaging/procedures',{role:'receptionist',
+      body:{name:'Demo Renal Ultrasound',modality:'US',code:'US-RENAL',price:250}});
+    assert.equal(priced.status,200,priced.text); assert.equal(priced.body.price,250);
+    assert.equal(priced.body.needsPricing,false);
+    prices = await request('GET','/api/prices',{role:'admin'});
     assert.equal(prices.body.imaging['Demo Renal Ultrasound'].price,250);
     assert.equal((await request('POST','/api/imaging/procedures',{role:'sonographer',
       body:{name:'Sneak X-Ray',modality:'XR',price:1}})).status,403);
@@ -60,8 +76,13 @@ test('v8.9.7 imaging price sync', async (t) => {
     assert.ok(ct,'catalogue entry created from Price Management'); assert.equal(ct.price,600);
   });
 
-  await t.test('re-adding existing procedure updates price, no duplicate', async () => {
-    const r = await request('POST','/api/imaging/procedures',{role:'radiographer',
+  await t.test('re-adding existing: radiographer price ignored, receptionist updates, no duplicate', async () => {
+    const ignored = await request('POST','/api/imaging/procedures',{role:'radiographer',
+      body:{name:'X-Ray Demo Wrist',modality:'XR',price:175}});
+    assert.equal(ignored.status,200,ignored.text);
+    assert.equal(ignored.body.price,150,'existing price kept');
+    assert.equal(ignored.body.priceIgnored,true);
+    const r = await request('POST','/api/imaging/procedures',{role:'receptionist',
       body:{name:'X-Ray Demo Wrist',modality:'XR',price:175}});
     assert.equal(r.status,200,r.text); assert.equal(r.body.price,175);
     const prices = await request('GET','/api/prices',{role:'admin'});

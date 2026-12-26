@@ -43,7 +43,7 @@ tr:hover { background: #F8F7FB; }
 .btn-danger { color: var(--lc-danger, #BE3428); }
 .badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .badge-queued { background: #FBF0DA; color: #9a5b00; }
-.badge-sending { background: #E4EFF7; color: #3A3577; }
+.badge-sending { background: #E4EFF7; color: #0E6B61; }
 .badge-sent, .badge-delivered, .badge-read { background: #E5F1EA; color: #2B7A4B; }
 .badge-simulated { background: #EDE9FE; color: #5B21B6; }
 .badge-failed { background: #FBE4DF; color: #BE3428; }
@@ -93,7 +93,7 @@ tr:hover { background: #F8F7FB; }
 
   <div id="providerBanner" class="banner"></div>
   <div class="card" id="waSetupChecklist" style="margin:14px 0;padding:16px 18px;">
-    <h3 style="margin:0 0 8px;">🚀 Go-live setup checklist — WhatsApp</h3>
+    <h3 style="margin:0 0 8px;">Go-live setup checklist — WhatsApp</h3>
     <p style="margin:0 0 10px;" class="muted">Lab results <strong>and signed X-ray/scan reports</strong> already send the same way: secure link + PIN instructions only — never result values, findings, or the PIN itself. Until the token + phone-number-id are entered below, status shows <strong>Not connected</strong> and sends fail visibly — no simulation.</p>
     <ol style="margin:0;padding-left:20px;line-height:1.9;">
       <li>Create/verify a <strong>Meta Business</strong> account and a <strong>WhatsApp Business</strong> number for the facility (a number not already on personal WhatsApp).</li>
@@ -274,7 +274,7 @@ tr:hover { background: #F8F7FB; }
     var banner = document.getElementById('providerBanner');
     if (cfg.inProgress) {
       banner.className = 'banner show simulated';
-      banner.innerHTML = '<strong>🚧 WhatsApp — in progress.</strong> Setup is not finished, so messages are not sending yet. ' +
+      banner.innerHTML = '<strong>WhatsApp — in progress.</strong> Setup is not finished, so messages are not sending yet. ' +
         (isAdmin() ? 'You can continue setup below (checklist, settings, test send), then tick “Mark WhatsApp live” and Save to unmask it for staff.'
                    : 'Coming soon — an administrator is finishing the setup. Please use print / secure link delivery meanwhile.');
     } else if (!cfg.enabled) {

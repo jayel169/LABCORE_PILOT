@@ -19,8 +19,8 @@
   .search-row { display: flex; gap: 10px; margin-bottom: 16px; }
   .search-box { position: relative; flex: 1; }
   .search-box input { width: 100%; padding: 10px 14px 10px 36px; border: 1px solid var(--lc-border); border-radius: 6px; font-size: 13px; outline: none; }
-  .search-box input:focus { border-color: #2A2656; box-shadow: 0 0 0 3px rgba(42,38,86,0.1); }
-  .search-box::before { content: '🔍'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.5; }
+  .search-box input:focus { border-color: var(--lc-brand-primary, #0E6B61); box-shadow: 0 0 0 3px rgba(14,107,97,0.14); }
+  .search-box::before { content: '⌕'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: 0.5; }
 
   .filter-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .filter-group label { display: block; font-size: 11px; font-weight: 600; color: #5F5B75; margin-bottom: 4px; }
@@ -28,8 +28,8 @@
 
   .tabs-row { display: flex; gap: 4px; border-bottom: 2px solid #E2E8F0; margin-bottom: 16px; overflow-x: auto; }
   .tab-btn { padding: 10px 16px; background: none; border: none; font-size: 13px; font-weight: 600; color: #5F5B75; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
-  .tab-btn:hover { color: #2A2656; }
-  .tab-btn.active { color: #2A2656; border-bottom-color: #2A2656; }
+  .tab-btn:hover { color: var(--lc-brand-primary, #0E6B61); }
+  .tab-btn.active { color: var(--lc-brand-primary, #0E6B61); border-bottom-color: var(--lc-brand-primary, #0E6B61); }
   .tab-btn .count { font-size: 11px; color: #888; margin-left: 6px; }
 
   .card { background: #fff; border: 1px solid var(--lc-border); border-radius: 8px; overflow: hidden; }

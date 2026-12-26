@@ -155,7 +155,7 @@
     overlayEl.innerHTML =
       '<div class="lc-cmdk-box" role="dialog" aria-label="Command palette">' +
         '<div class="lc-cmdk-inputwrap">' +
-          '<span class="lc-cmdk-icon">🔍</span>' +
+          '<span class="lc-cmdk-icon">⌕</span>' +
           '<input class="lc-cmdk-input" type="text" placeholder="Search patients, specimens, panels, or jump to a page…" autocomplete="off" spellcheck="false">' +
           '<kbd class="lc-cmdk-esc">ESC</kbd>' +
         '</div>' +
@@ -238,10 +238,10 @@
   }
 
   function typeIcon(type) {
-    if (type === 'patient') return '👤';
-    if (type === 'encounter') return '📋';
-    if (type === 'lab-order') return '🧪';
-    if (type === 'specimen') return '🏷️';
+    if (type === 'patient') return '♙';
+    if (type === 'encounter') return '▤';
+    if (type === 'lab-order') return '⚗';
+    if (type === 'specimen') return '▦';
     if (type === 'action') return '⚡';
     return '•';
   }

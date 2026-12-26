@@ -32,7 +32,7 @@
           '</div>' +
           '<div class="lc-pp-actions">' +
             '<button class="lc-pp-btn" id="lcPpCancel">Cancel</button>' +
-            '<button class="lc-pp-btn lc-pp-btn-primary" id="lcPpConfirm">🖨️ Print</button>' +
+            '<button class="lc-pp-btn lc-pp-btn-primary" id="lcPpConfirm">Print</button>' +
           '</div>' +
         '</div>' +
       '</div>';

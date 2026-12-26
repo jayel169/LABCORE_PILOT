@@ -256,6 +256,30 @@
   }
   window.lcIsCustomRole = isCustomRoleId;
 
+  /* v8.9.8 (Jacob): sonographer does not see the DICOM viewer, and
+     prices are edited only by admin + receptionist. Custom roles use
+     their effective base roles. A custom role that also carries
+     radiographer/radiologist/admin keeps DICOM (it is not
+     sonographer-only). */
+  function effectiveRoleList(u) {
+    if (!u) return [];
+    var role = u.role || u.id || '';
+    if (isCustomRoleId(role)) return Array.isArray(u.effectiveRoles) ? u.effectiveRoles.slice() : [];
+    return role ? [role] : [];
+  }
+  window.lcEffectiveRoles = function (u) {
+    return effectiveRoleList(u || (window.lcGetUser && window.lcGetUser()));
+  };
+  window.lcIsSonographerOnly = function (u) {
+    var roles = effectiveRoleList(u || (window.lcGetUser && window.lcGetUser()));
+    return roles.indexOf('sonographer') !== -1 &&
+      !roles.some(function (r) { return ['radiographer', 'radiologist', 'admin'].indexOf(r) !== -1; });
+  };
+  window.lcCanEditPrices = function (u) {
+    var roles = effectiveRoleList(u || (window.lcGetUser && window.lcGetUser()));
+    return roles.indexOf('admin') !== -1 || roles.indexOf('receptionist') !== -1;
+  };
+
   window.lcGetUser = function () {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);

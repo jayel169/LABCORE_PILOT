@@ -313,7 +313,7 @@
     if (c.dicom) bits.push(c.dicom + ' DICOM');
     if (!bits.length && c.total) bits.push(c.total + ' image' + (c.total === 1 ? '' : 's'));
     return bits.length
-      ? '<span class="lc-badge lc-badge--routine" title="Images on this study">🖼 ' + esc(bits.join(' · ')) + '</span>'
+      ? '<span class="lc-badge lc-badge--routine" title="Images on this study">' + esc(bits.join(' · ')) + '</span>'
       : '<span class="lc-badge lc-badge--routine" title="No images yet">No images</span>';
   }
   function kindBadge(item) {

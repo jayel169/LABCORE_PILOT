@@ -76,7 +76,7 @@ tr:hover { background: #F8F7FB; }
 .badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 10px; font-weight: 700; }
 .badge-cash { background: #E5F1EA; color: #2B7A4B; }
 .badge-momo { background: #FBF0DA; color: #9a5b00; }
-.badge-card { background: #E4EFF7; color: #3A3577; }
+.badge-card { background: #E4EFF7; color: #0E6B61; }
 .badge-ins { background: #f3e5f5; color: #6b21a8; }
 .badge-bank { background: #e0e7ff; color: #3730a3; }
 
@@ -250,7 +250,7 @@ tr:hover { background: #F8F7FB; }
 
     <div class="modal-foot">
       <button class="btn" onclick="closeReprintModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="doReprint()">🖨️ Print</button>
+      <button class="btn btn-primary" onclick="doReprint()">Print</button>
     </div>
   </div>
 </div>
@@ -361,7 +361,7 @@ tr:hover { background: #F8F7FB; }
         '<td style="text-align: right;" class="money positive">' + money(r.amountPaid) + '</td>' +
         '<td style="text-align: right;" class="money ' + balClass + '">' + money(r.balanceRemaining) + '</td>' +
         '<td>' + esc(r.printedBy) + '</td>' +
-        '<td><button class="btn btn-sm btn-primary" onclick="openReprint(\'' + esc(r.receiptNumber) + '\')">🖨️ Reprint</button></td>' +
+        '<td><button class="btn btn-sm btn-primary" onclick="openReprint(\'' + esc(r.receiptNumber) + '\')">Reprint</button></td>' +
       '</tr>';
     }).join('');
 

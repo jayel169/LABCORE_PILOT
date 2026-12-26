@@ -285,10 +285,10 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       assert.equal(unscoped.status, 400);
     });
 
-    await t.test('price tampering outside department scope is refused (v8.2)', async () => {
-      // Scientist may edit Laboratory prices (own department); receptionist
-      // and billing are view-only and must be refused.
-      for (const token of [rec.token, bill.token]) {
+    await t.test('price tampering by non-admin/receptionist is refused (v8.9.8)', async () => {
+      // v8.9.8: only admin + receptionist edit prices; scientist and
+      // radiographer are read-only and must be refused.
+      for (const token of [sci.token, rad.token]) {
         const r = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
           token, body: { price: 0 }
         });

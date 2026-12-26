@@ -52,9 +52,9 @@
   .page-header-left { display: flex; align-items: center; gap: 14px; }
   .page-icon {
     width: 44px; height: 44px; border-radius: 12px;
-    background: linear-gradient(135deg, #0E6B61, #1E9684);
+    background: var(--lc-brand-primary, #0E6B61);
     display: flex; align-items: center; justify-content: center;
-    color: #fff; font-size: 22px; flex-shrink: 0;
+    color: #fff; font-size: 15px; font-weight: 800; letter-spacing: .04em; flex-shrink: 0;
   }
   h1.page-title { font-size: 22px; font-weight: 700; margin: 0 0 2px; letter-spacing: -0.02em; }
   .page-sub { color: var(--muted); margin: 0; font-size: 13px; }
@@ -95,20 +95,6 @@
   .stat-icon.purple { background: #ede9fe; color: #7c3aed; }
   .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
   .stat .value { font-size: 24px; font-weight: 700; margin-top: 2px; line-height: 1.1; }
-
-  /* ===== Main 3-column workbench ===== */
-  .workbench {
-    display: grid;
-    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) minmax(300px, 360px);
-    gap: 14px; align-items: start; min-width: 0;
-  }
-  @media (max-width: 1400px) {
-    .workbench { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); }
-    .report-panel { grid-column: 1 / -1; }
-  }
-  @media (max-width: 900px) {
-    .workbench { grid-template-columns: 1fr; }
-  }
 
   /* ===== Panels ===== */
   .panel {
@@ -191,7 +177,7 @@
   .ws-patient { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .ws-avatar {
     width: 40px; height: 40px; border-radius: 50%;
-    background: linear-gradient(135deg, #3b82f6, #0d6efd); color: #fff;
+    background: var(--lc-brand-primary, #0E6B61); color: #fff;
     font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
   .ws-patient-info { min-width: 0; }
@@ -199,17 +185,6 @@
   .ws-patient-meta { font-size: 12px; color: var(--muted); margin-top: 1px; }
   .ws-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-  .ws-tabs {
-    display: flex; gap: 0; border-bottom: 1px solid var(--line); padding: 0 12px;
-    background: #fff;
-  }
-  .ws-tab {
-    padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--muted);
-    border-bottom: 2px solid transparent; cursor: pointer; background: none; border-top: none; border-left: none; border-right: none;
-    transition: all .15s;
-  }
-  .ws-tab:hover { color: var(--ink); }
-  .ws-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
 
   .ws-body { padding: 14px; min-height: 320px; }
 
@@ -391,7 +366,8 @@
     display: none;
     align-items: stretch;
     justify-content: stretch;
-    background: transparent;
+    background: transparent !important;
+    backdrop-filter: none;
     z-index: 1;
     padding: 0;
   }
@@ -461,9 +437,47 @@
     padding: 10px 16px; border-bottom: 1px solid var(--line);
   }
   .catalogue-row:hover { background: #f8fafc; }
+  /* ===== Top-level tab navigation: one section at a time =====
+     Same pattern as radiographer.html (.rad-tabs): Worklist /
+     Study & Images / Report / History, hash deep-link (#tab=...). */
+  .sono-tabs{align-items:center;display:flex;gap:6px;overflow-x:auto;padding:6px;margin:0 0 16px;background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:12px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+  .sono-tabs button{flex:0 0 auto;border:0;background:transparent;padding:10px 16px;border-radius:8px;font:inherit;font-weight:700;font-size:13.5px;color:var(--muted,#64748b);cursor:pointer;white-space:nowrap;min-height:44px}
+  .sono-tabs button:hover{color:var(--ink);background:#f1f5f9}
+  .sono-tabs button[aria-selected="true"]{background:var(--lc-brand-primary,#0E6B61);color:#fff}
+  .sono-tabs button:focus-visible{outline:3px solid rgba(14,107,97,.45);outline-offset:2px}
+  .sono-tabs .c{font-weight:600;opacity:.75;margin-left:4px}
+  [data-sono-tab][hidden]{display:none!important}
+  .sono-panel{min-width:0}
+  /* Worklist tab: full width, page scrolls (no side column) */
+  .sono-panel .panel-body{max-height:none;overflow:visible}
+  @media (min-width:1100px){
+    #queueList{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+    #queueList>.lc-empty,#queueList>.queue-empty{grid-column:1/-1}
+    #queueList .queue-row:nth-child(odd){border-right:1px solid var(--line)}
+  }
+  /* Report tab: page scrolls, editor gets a readable measure */
+  .report-panel{max-height:none;max-width:880px}
+  .report-body{overflow:visible}
+  /* History tab */
+  .sono-history-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px;align-items:start}
+  @media (max-width:900px){.sono-history-grid{grid-template-columns:1fr}}
+  .sono-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;margin:0}
+  .sono-facts dt{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .sono-facts dd{margin:2px 0 0;font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+  .sono-context{font-size:13px;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+  .sono-context strong{color:var(--ink);font-size:15px}
+  .sono-empty-actions{margin-top:14px}
+  @media (max-width:600px){.sono-tabs button{padding:10px 13px}.stats{grid-template-columns:1fr 1fr}}
+  @media print{
+    .sono-tabs{display:none!important}
+    [data-sono-tab][hidden]{display:block!important}
+    .sono-panel{margin-bottom:14px}
+    .report-panel{max-width:none}
+  }
+
   /* ===== Polish: accessibility + touch (all three imaging pages) ===== */
   :focus-visible { outline:2px solid #3b82f6; outline-offset:2px; border-radius:6px; }
-  button, .btn, .tab, .wtab, .worklist-tab, .viewer-tab, .ws-tab { transition:background-color .15s, border-color .15s, box-shadow .15s, color .15s; }
+  button, .btn, .tab, .wtab, .worklist-tab, .viewer-tab { transition:background-color .15s, border-color .15s, box-shadow .15s, color .15s; }
   @media (hover:hover) { .queue-row:hover, .study-row:hover { background:#f8fafc; } }
   @media (pointer:coarse) { button, .btn { min-height:40px; } }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
@@ -481,7 +495,7 @@
       <!-- Page header -->
       <div class="page-header">
         <div class="page-header-left">
-          <div class="page-icon">🩺</div>
+          <div class="page-icon" aria-hidden="true">US</div>
           <div>
             <h1 class="page-title">Sonographer Workbench</h1>
             <p class="page-sub">Perform ultrasound examinations, manage images and prepare reports</p>
@@ -489,22 +503,27 @@
         </div>
         <div class="page-header-right">
           <div class="header-meta" id="headerMeta">
-            <span>📅</span>
             <strong id="headerDate"></strong>
           </div>
         </div>
       </div>
 
+      <!-- Top navigation: one section at a time (like radiographer) -->
+      <nav class="sono-tabs" role="tablist" aria-label="Sonographer sections">
+        <button type="button" role="tab" id="sonoTab-worklist" data-sono-tab-btn="worklist" aria-controls="sonoPanel-worklist" aria-selected="true">Worklist<span class="c" id="sonoWorklistCount"></span></button>
+        <button type="button" role="tab" id="sonoTab-study" data-sono-tab-btn="study" aria-controls="sonoPanel-study" aria-selected="false" tabindex="-1">Study &amp; Images<span class="c" id="sonoStudyCount"></span></button>
+        <button type="button" role="tab" id="sonoTab-report" data-sono-tab-btn="report" aria-controls="sonoPanel-report" aria-selected="false" tabindex="-1">Report</button>
+        <button type="button" role="tab" id="sonoTab-history" data-sono-tab-btn="history" aria-controls="sonoPanel-history" aria-selected="false" tabindex="-1">History</button>
+      </nav>
+
+      <!-- ============ WORKLIST ============ -->
+      <div class="sono-panel" id="sonoPanel-worklist" data-sono-tab="worklist" role="tabpanel" aria-labelledby="sonoTab-worklist">
       <!-- Stats -->
       <div id="statsBar" class="stats"></div>
 
-      <!-- 3-column workbench -->
-      <div id="workbench" class="workbench">
-
-        <!-- LEFT: Pending Worklist -->
         <section class="panel">
           <div class="panel-head">
-            <h2>📋 Pending Worklist</h2>
+            <h2>Pending Worklist</h2>
             <div style="display:flex;gap:6px;">
               <button class="btn btn-sm" id="refreshQueueBtn" title="Refresh">↻</button>
               <button class="btn btn-primary btn-sm" id="addNewExamBtn" title="Add new ultrasound procedure">+ New Exam</button>
@@ -525,23 +544,34 @@
             <div class="queue-empty">Loading worklist…</div>
           </div>
         </section>
+      </div>
 
-        <!-- CENTER: Ultrasound Workspace -->
+      <!-- ============ STUDY & IMAGES ============ -->
+      <div class="sono-panel" id="sonoPanel-study" data-sono-tab="study" role="tabpanel" aria-labelledby="sonoTab-study" hidden>
         <section class="panel" id="centerPanel">
           <div id="workspaceEmpty" class="workspace-empty">
-            <div class="big">🩺</div>
-            <div style="font-weight:600;margin-bottom:4px;">Select a study from the worklist</div>
-            <div style="font-size:13px;">Patient details, images and report editor will appear here.</div>
+            <div style="font-weight:600;margin-bottom:4px;">No study selected</div>
+            <div style="font-size:13px;">Select a request from the worklist to claim it, then add images here.</div>
+            <div class="sono-empty-actions"><button type="button" class="btn btn-primary" data-goto-sono-tab="worklist">Go to Worklist</button></div>
           </div>
           <div id="workspace" style="display:none;">
             <!-- filled by JS -->
           </div>
         </section>
+      </div>
 
-        <!-- RIGHT: Report Editor -->
+      <!-- ============ REPORT ============ -->
+      <div class="sono-panel" id="sonoPanel-report" data-sono-tab="report" role="tabpanel" aria-labelledby="sonoTab-report" hidden>
+        <section class="panel" id="reportEmpty">
+          <div class="workspace-empty">
+            <div style="font-weight:600;margin-bottom:4px;">No study selected</div>
+            <div style="font-size:13px;">Select a study from the worklist to write, save and sign its report here.</div>
+            <div class="sono-empty-actions"><button type="button" class="btn btn-primary" data-goto-sono-tab="worklist">Go to Worklist</button></div>
+          </div>
+        </section>
         <section class="panel report-panel" id="reportPanel" style="display:none;">
           <div class="panel-head">
-            <h2>📝 Report</h2>
+            <h2 id="reportPanelTitle">Report</h2>
             <div style="display:flex;gap:6px;">
               <button class="btn btn-sm" id="useTemplateBtn" title="Apply template">Use Template ▾</button>
             </div>
@@ -553,6 +583,19 @@
             <!-- filled by JS -->
           </div>
         </section>
+      </div>
+
+      <!-- ============ HISTORY ============ -->
+      <div class="sono-panel" id="sonoPanel-history" data-sono-tab="history" role="tabpanel" aria-labelledby="sonoTab-history" hidden>
+        <div id="historyBody">
+          <section class="panel">
+            <div class="workspace-empty">
+              <div style="font-weight:600;margin-bottom:4px;">No study selected</div>
+              <div style="font-size:13px;">Select a study from the worklist to see its details and previous ultrasound studies.</div>
+              <div class="sono-empty-actions"><button type="button" class="btn btn-primary" data-goto-sono-tab="worklist">Go to Worklist</button></div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -638,9 +681,9 @@
           <option value="Other">Other</option>
         </select>
       </div>
-      <div class="field">
-        <label>Price (GHS) <span style="font-weight:400;color:var(--muted)">— optional, can be set later in Price Management</span></label>
-        <input type="number" id="e_price" min="0" step="0.01" placeholder="0.00" />
+      <div class="field" style="background:#fff8e1;border:1px solid #f0d78c;border-radius:6px;padding:10px 12px;font-size:12px;">
+        <span style="display:inline-block;background:#ff9800;color:#fff;font-weight:700;border-radius:10px;padding:1px 8px;margin-right:6px;">Needs pricing</span>
+        No price here — the price is set in <strong>Price Management</strong> by admin / receptionist. This scan will show as <strong>Needs pricing</strong> until they set it.
       </div>
       <div class="field">
         <label>Code</label>
@@ -861,6 +904,7 @@
     selected: null,
     activeStudy: null,
     activeTab: 'images',
+    pageTab: 'worklist',
     create: { sourceItem: null, originalExam: '', changed: false },
     registry: [],
     viewer: { files: [], index: 0, zoom: 1, rotation: 0, blobUrls: {} },
@@ -932,6 +976,62 @@
     $('accessDenied').style.display = 'block';
   }
 
+  /* ---------- Top-level tabs: Worklist / Study & Images / Report / History ---------- */
+  var PAGE_TABS = ['worklist', 'study', 'report', 'history'];
+  function pageTabFromHash() {
+    var m = /(?:^#|&)tab=(worklist|study|report|history)(?:&|$)/.exec(window.location.hash || '');
+    return m ? m[1] : null;
+  }
+  function applyPageTab() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sono-tab-btn]'), function (b) {
+      var on = b.getAttribute('data-sono-tab-btn') === state.pageTab;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sono-tab]'), function (el) {
+      el.hidden = el.getAttribute('data-sono-tab') !== state.pageTab;
+    });
+  }
+  function showPageTab(name, push, scroll) {
+    if (PAGE_TABS.indexOf(name) < 0) name = 'worklist';
+    state.pageTab = name;
+    applyPageTab();
+    if (push !== false) {
+      try { history.replaceState(null, '', '#tab=' + name); } catch (e) {}
+    }
+    var bar = document.querySelector('.sono-tabs');
+    if (scroll && bar) bar.scrollIntoView({ block: 'start' });
+    var btn = document.querySelector('[data-sono-tab-btn="' + name + '"]');
+    if (btn && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function wirePageTabs() {
+    state.pageTab = pageTabFromHash() || 'worklist';
+    applyPageTab();
+    var btns = Array.prototype.slice.call(document.querySelectorAll('[data-sono-tab-btn]'));
+    btns.forEach(function (b, i) {
+      b.addEventListener('click', function () { showPageTab(b.getAttribute('data-sono-tab-btn')); });
+      b.addEventListener('keydown', function (e) {
+        var n = null;
+        if (e.key === 'ArrowRight') n = btns[(i + 1) % btns.length];
+        else if (e.key === 'ArrowLeft') n = btns[(i - 1 + btns.length) % btns.length];
+        else if (e.key === 'Home') n = btns[0];
+        else if (e.key === 'End') n = btns[btns.length - 1];
+        if (!n) return;
+        e.preventDefault();
+        showPageTab(n.getAttribute('data-sono-tab-btn'));
+        n.focus();
+      });
+    });
+    window.addEventListener('hashchange', function () {
+      var t = pageTabFromHash();
+      if (t && t !== state.pageTab) showPageTab(t, false);
+    });
+    document.addEventListener('click', function (e) {
+      var go = e.target && e.target.closest ? e.target.closest('[data-goto-sono-tab]') : null;
+      if (go) showPageTab(go.getAttribute('data-goto-sono-tab'), true, true);
+    });
+  }
+
   /* ---------- Stats ---------- */
   function renderStats() {
     var today = new Date().toDateString();
@@ -951,11 +1051,11 @@
 
     $('statsBar').innerHTML =
       '<div class="stat">' +
-      '  <div class="stat-icon blue">📋</div>' +
+      '  <div class="stat-icon blue">≡</div>' +
       '  <div><div class="label">Today\'s Scans</div><div class="value">' + todays + '</div></div>' +
       '</div>' +
       '<div class="stat">' +
-      '  <div class="stat-icon amber">⏱</div>' +
+      '  <div class="stat-icon amber">◷</div>' +
       '  <div><div class="label">In Progress</div><div class="value">' + inProg + '</div></div>' +
       '</div>' +
       '<div class="stat">' +
@@ -963,7 +1063,7 @@
       '  <div><div class="label">Completed Today</div><div class="value">' + completed + '</div></div>' +
       '</div>' +
       '<div class="stat">' +
-      '  <div class="stat-icon purple">📊</div>' +
+      '  <div class="stat-icon purple">◔</div>' +
       '  <div><div class="label">Avg. Time</div><div class="value">' + (typeof avgMin === 'number' ? avgMin + ' min' : avgMin) + '</div></div>' +
       '</div>';
   }
@@ -1015,6 +1115,8 @@
       return st === 'Reported' || st === 'Verified' || st === 'Released';
     }).length;
     if ($('cntMyReported')) $('cntMyReported').textContent = myRep;
+    var sonoCount = $('sonoWorklistCount');
+    if (sonoCount) sonoCount.textContent = all.length ? '(' + all.length + ')' : '';
   }
 
   function renderQueue() {
@@ -1154,7 +1256,11 @@
     var params = new URLSearchParams(window.location.search);
     var studyId = params.get('study');
     var pendingId = params.get('pending');
-    if (studyId) { loadStudyIntoWorkspace(studyId); return; }
+    if (studyId) {
+      if (!pageTabFromHash()) showPageTab('study', true, true);
+      loadStudyIntoWorkspace(studyId);
+      return;
+    }
     if (!pendingId) return;
     var item = state.allStudies.find(function (x) { return x.pendingId === pendingId; });
     if (!item) { toast('That request is no longer waiting — it may already have been started.', 'err'); return; }
@@ -1165,6 +1271,9 @@
     if (!item) return;
     state.selected = item;
     renderQueue();
+    // Selecting a request jumps straight to Study & Images, where the
+    // claim (start-study) form and the image workspace live.
+    showPageTab('study', true, true);
 
     // Existing studies (already claimed, whatever their status) open
     // directly; only unclaimed pending requests go through create.
@@ -1230,8 +1339,11 @@
     if (modal) {
       var center = $('centerPanel');
       if (center) center.appendChild(modal);
+      var empty = $('workspaceEmpty');
+      if (empty) empty.style.display = 'none';
       modal.classList.add('open');
       modal.style.display = 'block';
+      modal.scrollIntoView({ block: 'start' });
     } else {
       toast('Start-study dialog not found', 'err');
     }
@@ -1241,6 +1353,10 @@
     if (modal) {
       modal.classList.remove('open');
       modal.style.display = 'none';
+    }
+    if (!state.activeStudy) {
+      var empty = $('workspaceEmpty');
+      if (empty) empty.style.display = 'flex';
     }
     state.create.sourceItem = null;
   }
@@ -1286,6 +1402,7 @@
       var studyId = (res && (res.id || res.studyId)) || null;
       toast('Study created', 'ok');
       closeCreateModal();
+      showPageTab('study', true, true);
       return loadQueue().then(function () {
         if (studyId) loadStudyIntoWorkspace(studyId);
       });
@@ -1352,15 +1469,19 @@
     var empty = $('workspaceEmpty');
     var ws = $('workspace');
     var reportPanel = $('reportPanel');
+    var reportEmpty = $('reportEmpty');
     if (!state.activeStudy) {
       empty.style.display = 'flex';
       ws.style.display = 'none';
       reportPanel.style.display = 'none';
+      if (reportEmpty) reportEmpty.style.display = 'block';
+      renderHistoryPanel();
       return;
     }
     empty.style.display = 'none';
     ws.style.display = 'block';
     reportPanel.style.display = 'flex';
+    if (reportEmpty) reportEmpty.style.display = 'none';
 
     var s = state.activeStudy;
     var ageSex = [s.age ? s.age + (s.sex ? s.sex[0] : '') : (s.sex || ''), s.patientId].filter(Boolean).join(' · ');
@@ -1384,31 +1505,22 @@
       '    </div>' +
       '  </div>' +
       '  <div class="ws-actions">' +
-      '    <button class="btn btn-sm" id="wsActionsBtn">⚡ Actions ▾</button>' +
+      '    <button class="btn btn-sm" id="wsActionsBtn">Actions ▾</button>' +
       '  </div>' +
-      '</div>' +
-      '<div class="ws-tabs">' +
-      '  <button class="ws-tab' + (state.activeTab === 'images' ? ' active' : '') + '" data-tab="images">🖼 Images</button>' +
-      '  <button class="ws-tab' + (state.activeTab === 'history' ? ' active' : '') + '" data-tab="history">🕘 History</button>' +
-      '  <button class="ws-tab' + (state.activeTab === 'previous' ? ' active' : '') + '" data-tab="previous">📁 Previous Studies</button>' +
       '</div>' +
       '<div class="ws-body" id="wsBody"></div>' +
       '<div class="ws-footer" id="wsFooter"></div>';
 
-    Array.prototype.forEach.call(ws.querySelectorAll('.ws-tab'), function (t) {
-      t.addEventListener('click', function () {
-        state.activeTab = t.getAttribute('data-tab');
-        renderWorkspace();
-        renderReportPanel();
-      });
-    });
-
-    if (state.activeTab === 'images') renderImagesTab(s);
-    else if (state.activeTab === 'history') renderHistoryTab(s);
-    else if (state.activeTab === 'previous') renderPreviousTab(s);
+    // Images live on this tab; History / Previous Studies moved to the
+    // top-level History tab, the report editor to the Report tab.
+    state.activeTab = 'images';
+    renderImagesTab(s);
+    renderHistoryPanel();
 
     // Status footer
     var imgCount = (s.files || []).filter(function (f) { return (f.category || 'image') === 'image'; }).length;
+    var sonoStudyCount = $('sonoStudyCount');
+    if (sonoStudyCount) sonoStudyCount.textContent = imgCount ? '(' + imgCount + ')' : '';
     $('wsFooter').innerHTML =
       '<span class="ok-dot"></span>' +
       ' Images uploaded: <strong>' + imgCount + '</strong>' +
@@ -1513,7 +1625,7 @@
     });
     galleryHtml +=
       '<div class="gallery-add" id="btnRetrieveUS" style="border-style:solid;background:#F4F3F9;">' +
-      '  <span class="plus" style="font-size:18px;">📡</span><span>Retrieve from ultrasound</span>' +
+      '  <span class="plus" style="font-size:18px;">⇩</span><span>Retrieve from ultrasound</span>' +
       '</div>' +
       '<div class="gallery-add" id="addImagesBtn">' +
       '  <span class="plus">+</span><span>Add Images</span>' +
@@ -1726,32 +1838,60 @@
     });
   }
 
-  /* ---------- History / Previous tabs (placeholders for now) ---------- */
-  function renderHistoryTab(s) {
-    $('wsBody').innerHTML =
-      '<div style="color:var(--muted);font-size:13px;padding:12px 0;">' +
-      '  Study status timeline and audit events will appear here.<br/>' +
-      '  Current status: <strong>' + escapeHtml(s.status) + '</strong>' +
-      '</div>';
-  }
-  function renderPreviousTab(s) {
-    var prev = s.previousStudies || [];
-    if (!prev.length) {
-      $('wsBody').innerHTML = '<div class="queue-empty">No previous ultrasound studies found for this patient.</div>';
+  /* ---------- History tab: study facts + previous studies ---------- */
+  function renderHistoryPanel() {
+    var host = $('historyBody');
+    if (!host) return;
+    var s = state.activeStudy;
+    if (!s) {
+      host.innerHTML =
+        '<section class="panel"><div class="workspace-empty">' +
+        '<div style="font-weight:600;margin-bottom:4px;">No study selected</div>' +
+        '<div style="font-size:13px;">Select a study from the worklist to see its details and previous ultrasound studies.</div>' +
+        '<div class="sono-empty-actions"><button type="button" class="btn btn-primary" data-goto-sono-tab="worklist">Go to Worklist</button></div>' +
+        '</div></section>';
       return;
     }
-    var html = '<div style="display:flex;flex-direction:column;gap:8px;">';
-    prev.forEach(function (p) {
-      html +=
-        '<div class="queue-row" style="border:1px solid var(--line);border-radius:8px;">' +
-        '  <div class="queue-info">' +
-        '    <div class="queue-name">' + escapeHtml(p.studyDescription || 'Ultrasound') + '</div>' +
-        '    <div class="queue-meta">' + escapeHtml(fmtTime(p.performedAt || p.createdAt)) + ' · ' + escapeHtml(p.status || '') + '</div>' +
-        '  </div>' +
-        '</div>';
-    });
-    html += '</div>';
-    $('wsBody').innerHTML = html;
+    var ageSex = [s.age ? s.age + (s.sex ? s.sex[0] : '') : (s.sex || ''), s.patientId].filter(Boolean).join(' · ');
+    function fact(k, v) {
+      return '<div><dt>' + escapeHtml(k) + '</dt><dd>' + escapeHtml(v || '—') + '</dd></div>';
+    }
+    var prev = s.previousStudies || [];
+    var prevHtml = prev.length
+      ? prev.map(function (p) {
+          return '<div class="queue-row">' +
+            '  <div class="queue-info">' +
+            '    <div class="queue-name">' + escapeHtml(p.studyDescription || 'Ultrasound') + '</div>' +
+            '    <div class="queue-meta">' + escapeHtml(fmtTime(p.performedAt || p.createdAt)) +
+              (p.status ? ' · ' + escapeHtml(p.status) : '') + '</div>' +
+            '  </div>' +
+            '  <div class="queue-right">' + statusBadge(p.status) + '</div>' +
+            '</div>';
+        }).join('')
+      : '<div class="queue-empty">No previous ultrasound studies found for this patient.</div>';
+    host.innerHTML =
+      '<p class="sono-context" style="margin:0 0 12px;"><strong>' + escapeHtml(s.patientName) + '</strong>' +
+        (ageSex ? ' · ' + escapeHtml(ageSex) : '') + ' · ' + escapeHtml(s.studyDescription) + '</p>' +
+      '<div class="sono-history-grid">' +
+      '  <section class="panel">' +
+      '    <div class="panel-head"><h2>Study Details</h2>' + statusBadge(s.status) + '</div>' +
+      '    <div style="padding:16px;"><dl class="sono-facts">' +
+             fact('Exam', s.studyDescription) +
+             fact('Body part / region', s.bodyPart) +
+             fact('Priority', s.priority) +
+             fact('Requested', fmtTime(s.requestedAt)) +
+             fact('Performed', fmtTime(s.performedAt)) +
+             fact('Performed by', s.performedByName) +
+             fact('Requested by', s.requestingDoctor) +
+             fact('Accession', s.accessionNumber) +
+             fact('Clinical indication', s.clinicalIndication) +
+      '    </dl></div>' +
+      '  </section>' +
+      '  <section class="panel">' +
+      '    <div class="panel-head"><h2>Previous Studies</h2></div>' +
+      '    <div>' + prevHtml + '</div>' +
+      '  </section>' +
+      '</div>';
   }
 
   /* ---------- Report panel ---------- */
@@ -1800,6 +1940,8 @@
   function renderReportPanel() {
     var s = state.activeStudy;
     if (!s) return;
+    var title = $('reportPanelTitle');
+    if (title) title.textContent = 'Report — ' + (s.patientName || '') + ' · ' + (s.studyDescription || 'Ultrasound');
     var r = s.report || {};
     var draft = readDraft(s.id);
     var src = draft || r;
@@ -1816,7 +1958,7 @@
       '  <select id="templatePick">' + templateOptions + '</select>' +
       '  <button class="btn btn-sm" id="applyTemplateBtn">Apply</button>' +
       '</div>' +
-      (draft ? '<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:12px;margin-bottom:12px;color:#78350f;">📝 Unsaved draft restored. Save when ready.</div>' : '') +
+      (draft ? '<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:12px;margin-bottom:12px;color:#78350f;">Unsaved draft restored. Save when ready.</div>' : '') +
       '<div class="field"><label>Clinical Indication</label>' +
       '  <textarea id="rptIndication" placeholder="Why the exam was requested">' + escapeHtml(src.clinicalHistory || s.clinicalIndication || '') + '</textarea></div>' +
       '<div class="field"><label>Technique</label>' +
@@ -1828,7 +1970,7 @@
       '<div class="field"><label>Recommendation</label>' +
       '  <textarea id="rptRecommendation" placeholder="Follow-up or further action">' + escapeHtml(src.recommendation || '') + '</textarea></div>' +
       '<div class="field" style="margin-top:14px;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">' +
-      '  <label style="font-weight:600;">📎 Or upload a finished report (Word / PDF)</label>' +
+      '  <label style="font-weight:600;">Or upload a finished report (Word / PDF)</label>' +
       '  <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">Type in Word on your PC, save, then upload the file here.</div>' +
       '  <input type="file" id="reportFileInput" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />' +
       '  <button type="button" class="btn btn-sm" id="uploadReportFileBtn" style="margin-top:8px;">Upload Report File</button>' +
@@ -1846,12 +1988,12 @@
     var isFinal = ['Reported', 'Verified', 'Released'].indexOf(s.status) >= 0;
     window.__lcSonoCurrentStudy = s;
     $('reportActions').innerHTML =
-      '<button class="btn" id="saveDraftBtn">💾 Save Draft</button>' +
-      '<button class="btn" id="previewReportBtn">👁 Preview</button>' +
+      '<button class="btn" id="saveDraftBtn">Save Draft</button>' +
+      '<button class="btn" id="previewReportBtn">Preview</button>' +
       '<button class="btn btn-primary" id="submitReportBtn">' +
-      (isFinal ? '✏️ Amend & Re-release →' : '✓ Sign & Submit Report →') + '</button>' +
-      (isFinal ? '<button class="btn" id="sendWhatsAppBtn">💬 Send via WhatsApp</button>' +
-                 '<button class="btn" id="sendEmailBtn">✉️ Send via Email</button>' : '');
+      (isFinal ? 'Amend & Re-release →' : '✓ Sign & Submit Report →') + '</button>' +
+      (isFinal ? '<button class="btn" id="sendWhatsAppBtn">Send via WhatsApp</button>' +
+                 '<button class="btn" id="sendEmailBtn">Send via Email</button>' : '');
 
     // Wire autosave
     ['rptIndication', 'rptTechnique', 'rptFindings', 'rptImpression', 'rptRecommendation', 'rptCriticalNote'].forEach(function (id) {
@@ -1874,7 +2016,7 @@
     if (fileList && s.files) {
       var docs = s.files.filter(function (f) { return f.category === 'report'; });
       fileList.innerHTML = docs.length
-        ? docs.map(function (f) { return '<div>📄 ' + escapeHtml(f.filename || f.originalName || 'Report') + '</div>'; }).join('')
+        ? docs.map(function (f) { return '<div>' + escapeHtml(f.filename || f.originalName || 'Report') + '</div>'; }).join('')
         : '<span style="color:var(--muted);">No report files uploaded yet.</span>';
     }
 
@@ -2023,6 +2165,7 @@
     btn.addEventListener('click', function () {
       var id = btn.getAttribute('data-close');
       var el = $(id);
+      if (id === 'createModal') { closeCreateModal(); return; }
       if (el) el.classList.remove('open');
     });
   });
@@ -2041,8 +2184,8 @@
   // Save new exam to catalogue
   $('saveExamBtn').addEventListener('click', function () {
     var name = $('e_name').value.trim();
-    var price = parseFloat($('e_price').value);
-    if (isNaN(price)) price = 0;   // price is optional; set it later in Price Management
+    // v8.9.8 (Jacob): no price field — created unpriced (Needs pricing);
+    // admin/receptionist set the price in Price Management.
     var category = $('e_category').value;
     if (!name) { toast('Scan name is required', 'err'); return; }
     var code = $('e_code').value.trim() || ('US-' + name.slice(0, 4).toUpperCase().replace(/\s+/g, ''));
@@ -2052,13 +2195,12 @@
       EXAM_CATALOGUE.push({ name: name, category: category });
     }
     var p = (typeof window.lcApiSaveImagingProcedure === 'function')
-      ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category, price: price })
+      ? window.lcApiSaveImagingProcedure({ name: name, modality: 'US', code: code, bodyPart: category })
       : Promise.reject(new Error('Server unavailable — scan not saved.'));
     p.then(function (res) {
-      if (window.lcAddPriceEntry) window.lcAddPriceEntry('imaging', name, { price: price, code: code, category: 'US', name: name });
       toast(res && res.alreadyExisted
         ? 'Scan "' + name + '" is already in the catalogue — kept the existing entry.'
-        : 'Scan "' + name + '" added. It will appear in registration and Price Management.', 'ok');
+        : 'Scan "' + name + '" added — Needs pricing: admin/receptionist set the price in Price Management.', 'ok');
       loadExamCatalogue();
       $('examModal').classList.remove('open');
     }).catch(function (err) {
@@ -2088,7 +2230,7 @@
     $('usrAccession').value = state.activeStudy.accessionNumber || state.activeStudy.accession || '';
     $('usrPatientId').value = state.activeStudy.patientId || state.activeStudy.patient_id || '';
     $('usrHint').textContent = 'Study: ' + (state.activeStudy.studyDescription || state.activeStudy.id) +
-      ' · Demo mode until the ultrasound unit is connected (DICOM).';
+      ' · Demo mode until the ultrasound unit is connected.';
     loadUSMachines();
   }
 
@@ -2143,7 +2285,7 @@
         return;
       }
       var modeNote = data.mode === 'demo'
-        ? '<div style="font-size:12px;color:#8A5600;background:#FBF0DA;padding:8px 10px;border-radius:8px;margin-bottom:10px;">Demo series — live pull starts when the ultrasound unit / DICOM gateway is connected.</div>'
+        ? '<div style="font-size:12px;color:#8A5600;background:#FBF0DA;padding:8px 10px;border-radius:8px;margin-bottom:10px;">Demo series — live pull starts when the ultrasound unit is connected.</div>'
         : '';
       $('usrResults').innerHTML = modeNote + usMachineState.series.map(function (s, i) {
         return '<label style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #e6e4e0;cursor:pointer;">' +
@@ -2205,6 +2347,7 @@
     }
     state.user = u;
     if (!roleAllowed()) { showAccessDenied(); return; }
+    wirePageTabs();
     loadExamCatalogue();
     loadQueue();
     loadRegistry();
@@ -2240,7 +2383,7 @@
           <input id="usrPatientId" type="text" placeholder="Patient ID on the machine" style="width:100%;height:38px;border:1px solid #BDBACB;border-radius:8px;padding:0 10px;">
         </div>
       </div>
-      <button type="button" class="btn btn-sm btn-primary" onclick="searchUSMachine()">🔍 Search machine</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="searchUSMachine()">Search machine</button>
       <div id="usrResults" style="margin-top:14px;"></div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid #e6e4e0;">

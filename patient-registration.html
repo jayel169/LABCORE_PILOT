@@ -37,7 +37,7 @@
       <button class="btn btn-sm btn-outline" onclick="exportPatientList()" title="Export patients">Patients</button>
       <button class="btn btn-sm btn-outline" onclick="exportPatientsWithTests()" title="Patients and requested tests">Tests</button>
       <button class="btn btn-sm btn-outline" onclick="exportPatientsWithReports()" title="Patients and lab reports">Reports</button>
-      <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()" title="Statistics">📈</button>
+      <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()" title="Statistics">Statistics</button>
       <small id="clock"></small>
     </div>
   </header>
@@ -46,7 +46,7 @@
         <!-- DELETION REQUESTS BANNER -->
     <div id="deletionRequestsBanner" style="display:none;margin-bottom:16px;">
       <div class="alert alert-warning" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <span style="font-size:20px;">🗑️</span>
+        <span style="font-size:20px;">✕</span>
         <div style="flex:1;">
           <strong id="deletionRequestsText">Pending encounter deletion requests</strong>
         </div>
@@ -87,8 +87,8 @@
         <p>Every patient has direct actions: Open Encounter · View Patient · Billing</p>
       </div>
       <div class="toolbar-right">
-        <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()">📈 Stats</button>
-        <button class="btn btn-sm btn-outline" onclick="exportPatientList()">📊 Export</button>
+        <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()">Stats</button>
+        <button class="btn btn-sm btn-outline" onclick="exportPatientList()">Export</button>
         <button class="btn btn-primary" onclick="openNewPatientModal()">+ Register New Patient</button>
         <button class="btn btn-outline" id="btnCreateInvoice" type="button">Create Invoice</button>
         <button class="btn btn-outline" id="btnInvoices" type="button">Invoices</button>
@@ -425,11 +425,11 @@
     <div class="modal-body" id="profileBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('profileModal')">Close</button>
-      <button class="btn btn-outline" id="profileEditBtn">✏️ Edit Patient</button>
+      <button class="btn btn-outline" id="profileEditBtn">Edit Patient</button>
       <button class="btn btn-primary" id="profileOpenEncBtn">Open New Encounter</button>
-      <a class="btn btn-warning lc-money" id="profileBillBtn" href="billing.html" style="text-decoration:none;">🧾 Bill patient</a>
-      <a class="btn btn-outline" id="profileDicomBtn" href="dicom-viewer.html" style="text-decoration:none;">🩻 DICOM / Images</a>
-      <button class="btn btn-success" id="profilePrintBtn" onclick="printPatientReport()">🖨️ Print Report</button>
+      <a class="btn btn-warning lc-money" id="profileBillBtn" href="billing.html" style="text-decoration:none;">Bill patient</a>
+      <a class="btn btn-outline" id="profileDicomBtn" href="dicom-viewer.html" style="text-decoration:none;">DICOM / Images</a>
+      <button class="btn btn-success" id="profilePrintBtn" onclick="printPatientReport()">Print Report</button>
     </div>
   </div>
 </div>
@@ -447,8 +447,8 @@
     <div class="modal-body" id="encounterDetailBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('encounterDetailModal')">Close</button>
-      <button class="btn btn-danger" id="encDetailDeleteBtn" style="margin-right:auto">🗑️ Delete Encounter</button>
-      <button class="btn btn-primary" onclick="printEncounterReport()">🖨️ Print Encounter</button>
+      <button class="btn btn-danger" id="encDetailDeleteBtn" style="margin-right:auto">Delete Encounter</button>
+      <button class="btn btn-primary" onclick="printEncounterReport()">Print Encounter</button>
     </div>
   </div>
 </div>
@@ -466,7 +466,7 @@
     <div class="modal-body" id="billingBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('billingModal')">Close</button>
-      <button class="btn btn-primary" onclick="exportBillingData()">📊 Export Billing</button>
+      <button class="btn btn-primary" onclick="exportBillingData()">Export Billing</button>
     </div>
   </div>
 </div>
@@ -549,7 +549,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('editPatientModal')">Cancel</button>
-      <button class="btn btn-success" onclick="savePatientEdits()">💾 Save Changes</button>
+      <button class="btn btn-success" onclick="savePatientEdits()">Save Changes</button>
     </div>
   </div>
 </div>
@@ -594,7 +594,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('requestDeletionModal')">Cancel</button>
-      <button class="btn btn-warning" onclick="submitDeletionRequest()">📩 Submit Request</button>
+      <button class="btn btn-warning" onclick="submitDeletionRequest()">Submit Request</button>
     </div>
   </div>
 </div>
@@ -621,7 +621,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('adminDeleteEncounterModal')">Cancel</button>
-      <button class="btn btn-danger" onclick="confirmAdminDelete()">🗑️ Soft-Delete Encounter</button>
+      <button class="btn btn-danger" onclick="confirmAdminDelete()">Soft-Delete Encounter</button>
     </div>
   </div>
 </div>
@@ -639,7 +639,7 @@
     <div class="modal-body" id="statsBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('statsModal')">Close</button>
-      <button class="btn btn-primary" onclick="exportStatistics()">📊 Export Stats</button>
+      <button class="btn btn-primary" onclick="exportStatistics()">Export Stats</button>
     </div>
   </div>
 </div>

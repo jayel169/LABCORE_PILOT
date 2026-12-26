@@ -454,7 +454,7 @@
   <!-- ===================== WORKLIST ===================== -->
   <section class="rad-panel" id="radPanel-worklist" data-rad-panel="worklist" role="tabpanel" aria-labelledby="radTab-worklist">
     <div class="kpi-row" aria-label="Workbench counters">
-      <div class="kpi blue"><div class="icon">📁</div><div><span class="k-label">Pending review</span><span class="k-value" id="kpiPending">0</span><div class="k-sub">Studies awaiting interpretation</div></div></div>
+      <div class="kpi blue"><div class="icon">▤</div><div><span class="k-label">Pending review</span><span class="k-value" id="kpiPending">0</span><div class="k-sub">Studies awaiting interpretation</div></div></div>
       <div class="kpi amber"><div class="icon">⏱</div><div><span class="k-label">Awaiting verification</span><span class="k-value" id="kpiAwaiting">0</span><div class="k-sub">Submitted for sign-off</div></div></div>
       <div class="kpi green"><div class="icon">✓</div><div><span class="k-label">Signed today</span><span class="k-value" id="kpiVerified">0</span><div class="k-sub">Signed by radiologists</div></div></div>
       <div class="kpi purple"><div class="icon">⏳</div><div><span class="k-label">Avg. turnaround</span><span class="k-value" id="kpiTAT">—</span><div class="k-sub">Reported → verified</div></div></div>
@@ -507,24 +507,24 @@
     </div>
 
     <div class="card lc-empty" id="viewerEmpty">
-      <span class="lc-empty-icon">🩻</span>
+      <span class="lc-empty-icon">▤</span>
       <strong>No study selected</strong>
       Pick a study from the Worklist — its images and previous studies open here.
     </div>
 
     <div class="actions-bar" id="actionsBar" style="display:none;">
       <span class="a-label">Study actions</span>
-      <button id="btnRequestImages">📷 Request More Images</button>
-      <button id="btnAmend">✏️ Amend Report</button>
-      <button id="btnCancel" class="danger">🗑 Cancel Study</button>
-      <button id="btnOpenDicom">🩻 Open DICOM</button>
-      <button id="btnClaimStudy">✋ Claim study</button>
+      <button id="btnRequestImages">Request More Images</button>
+      <button id="btnAmend">Amend Report</button>
+      <button id="btnCancel" class="danger">Cancel Study</button>
+      <button id="btnOpenDicom">Open DICOM</button>
+      <button id="btnClaimStudy">Claim study</button>
       <button id="btnReleaseClaim" hidden>↩ Release my claim</button>
       <select id="assignSelect" aria-label="Assign to radiologist" style="display:none;border:1px solid var(--lc-img-line);border-radius:8px;padding:6px;font-size:12px;"><option value="">Assign to…</option></select>
       <span class="assign-note" id="assignLockNote" hidden></span>
-      <button id="btnPrint">🖨 Print Report</button>
-      <button id="btnSendWhatsApp">💬 Send via WhatsApp</button>
-      <button id="btnSendEmail">✉️ Send via Email</button>
+      <button id="btnPrint">Print Report</button>
+      <button id="btnSendWhatsApp">Send via WhatsApp</button>
+      <button id="btnSendEmail">Send via Email</button>
       <button id="btnExport">⬇ Export PDF</button>
     </div>
   </section>
@@ -988,7 +988,7 @@
 
     var host = $('studyList');
     if (!state.filtered.length) {
-      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">🩻</span>' +
+      host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">▤</span>' +
         '<strong>No studies in this view</strong>' +
         (q ? 'Nothing matches "' + esc(q) + '".' : 'Studies sent by the radiographer will appear here for reporting.') + '</div>';
       return;
@@ -1012,7 +1012,7 @@
         (window.LcImagingSync ? window.LcImagingSync.countsBadge(s) : '') +
         (function () { var a = assignmentState(s);
           return a.locked
-            ? '<span class="lc-badge lc-badge--routine">🔒 Claimed: ' + esc(a.claimedByName || a.assignedName || '') + '</span>'
+            ? '<span class="lc-badge lc-badge--routine">Claimed: ' + esc(a.claimedByName || a.assignedName || '') + '</span>'
             : (a.assignedName ? '<span class="lc-badge lc-badge--routine">Assigned to: ' + esc(a.assignedName) + '</span>' : '');
         })() +
         (s.createdAt ? '<span class="lc-badge lc-badge--routine">' + esc(fmtTime(s.createdAt)) +
@@ -1163,7 +1163,7 @@
           (s.assignedByName ? ' (by ' + esc(s.assignedByName) + ')' : '')
         : 'Unassigned'],
       ['Claimed', assignmentState(s).locked
-        ? '🔒 ' + esc(assignmentState(s).claimedByName || assignmentState(s).assignedName || 'Claimed') +
+        ? '' + esc(assignmentState(s).claimedByName || assignmentState(s).assignedName || 'Claimed') +
           (s.claimedAt ? ' · ' + esc(fmtTime(s.claimedAt)) : '') + ' (assignment locked)'
         : 'Not claimed yet'],
       ['Submitted', s.submittedAt ? esc(fmtTime(s.submittedAt)) + (s.submittedByName ? ' by ' + esc(s.submittedByName) : '') : '—'],
@@ -1197,7 +1197,7 @@
       (s.patientId ? ' · ' + s.patientId : '') +
       (s.studyDescription ? ' · ' + s.studyDescription : '') +
       (acc ? ' · Acc ' + acc : '') +
-      (aState.locked ? ' · 🔒 Claimed by ' + (aState.claimedByName || aState.assignedName || '')
+      (aState.locked ? ' · Claimed by ' + (aState.claimedByName || aState.assignedName || '')
         : aState.assignedName ? ' · Assigned to ' + aState.assignedName : ' · Unassigned');
     $('reportContext').textContent = ctxLine;
     $('historyContext').textContent = ctxLine;
@@ -1268,7 +1268,7 @@
     note.className = 'assign-note' + (a.locked ? ' locked' : '');
     if (a.locked) {
       claimBtn.disabled = true;
-      claimBtn.textContent = a.mine ? '✓ Claimed by you' : '🔒 Claimed by ' + (a.claimedByName || a.assignedName || 'another radiologist');
+      claimBtn.textContent = a.mine ? '✓ Claimed by you' : 'Claimed by ' + (a.claimedByName || a.assignedName || 'another radiologist');
       claimBtn.title = 'Assignment locked — claimed' +
         (a.claimedAt ? ' ' + fmtTime(a.claimedAt) : '');
       sel.disabled = !isAdmin;
@@ -1282,7 +1282,7 @@
           (isAdmin ? ' · Admin override: use Assign to…' : '');
     } else if (a.assignedName && !a.mine && !isAdmin) {
       claimBtn.disabled = true;
-      claimBtn.textContent = '✋ Claim study';
+      claimBtn.textContent = 'Claim study';
       claimBtn.title = 'Assigned to ' + a.assignedName + ' — only they (or an admin) can claim it';
       sel.disabled = true;
       sel.title = 'Assignment is set by the radiographer';
@@ -1290,7 +1290,7 @@
       note.textContent = 'Assigned to ' + a.assignedName + ' — not claimed yet';
     } else {
       claimBtn.disabled = false;
-      claimBtn.textContent = '✋ Claim study';
+      claimBtn.textContent = 'Claim study';
       claimBtn.title = a.mine
         ? 'Claim this study assigned to you — claiming locks the assignment'
         : 'Claim this study — claiming locks the assignment to you';
@@ -1342,7 +1342,7 @@
       });
     }
     if (!imageFiles.length) {
-      host.innerHTML = uploadBar + '<div class="lc-empty"><span class="lc-empty-icon">🖼</span>' +
+      host.innerHTML = uploadBar + '<div class="lc-empty"><span class="lc-empty-icon">▦</span>' +
         '<strong>No images uploaded</strong>Ask the radiographer to upload images, or use “Request More Images” below.</div>';
       wireUpload();
       return;
@@ -1372,7 +1372,7 @@
       '    <button type="button" class="lc-tool" id="btnInvert" title="Invert">Invert</button>' +
       '    <span style="flex:1"></span>' +
       '    <span style="font-size:11px;color:#9DB8B1;">Drag to pan · scroll to zoom</span>' +
-      '    <button type="button" class="lc-tool" id="btnFull" title="Fullscreen">⛶ Full</button>' +
+      '    <button type="button" class="lc-tool" id="btnFull" title="Fullscreen">Full screen</button>' +
       '  </div>' +
       (imageFiles.length > 1
         ? '  <div class="lc-thumbs" id="thumbStrip">' +
@@ -1417,7 +1417,7 @@
           (active.metadataOnly
             ? '<div class="lc-gal-meta-only">' + esc(active.reason || 'Compressed DICOM — metadata only, pixels cannot be viewed. Re-export uncompressed.') + '</div>'
             : active.kind === 'dicom'
-              ? '<button type="button" class="lc-btn lc-btn--primary" id="btnOpenThisDicom">🩻 Open in DICOM viewer</button>'
+              ? '<button type="button" class="lc-btn lc-btn--primary" id="btnOpenThisDicom">Open in DICOM viewer</button>'
               : '<span>Video file.</span>');
         stageEl.appendChild(box);
         var ob = $('btnOpenThisDicom');
@@ -1639,7 +1639,7 @@
       if (!state.detail || state.detail.study.id !== s.id) return;
       var others = (rows || []).filter(function (r) { return r.id !== s.id; });
       if (!others.length) {
-        host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">📅</span><strong>No previous imaging</strong>This is the first recorded study for this patient.</div>';
+        host.innerHTML = '<div class="lc-empty"><span class="lc-empty-icon">▦</span><strong>No previous imaging</strong>This is the first recorded study for this patient.</div>';
         return;
       }
       host.innerHTML = '<div class="previous-wrap"><h4>Previous studies for comparison (' + others.length + ') — select one to open it</h4>' +
@@ -1700,7 +1700,7 @@
 
     host.innerHTML =
       (state.amending
-        ? '<div class="lc-amend"><h4>✏️ Amending signed report</h4>' +
+        ? '<div class="lc-amend"><h4>Amending signed report</h4>' +
           '<p>You are creating a new version. The signed original stays on record. Reason: <strong>' +
           esc(state.amendReason) + '</strong></p>' +
           '<button type="button" class="lc-btn lc-btn--sm" id="btnCancelAmend">Cancel amendment</button></div>'
@@ -1718,7 +1718,7 @@
           '<button type="button" class="lc-btn lc-btn--primary" id="btnStartAmend">Start amendment</button></div>'
         : '') +
       (showRestore
-        ? '<div class="lc-restore"><span>💾 A draft typed on this device at ' +
+        ? '<div class="lc-restore"><span>A draft typed on this device at ' +
           esc(new Date(local.savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) +
           ' differs from the saved report.</span><span class="spacer"></span>' +
           '<button type="button" class="lc-btn lc-btn--sm lc-btn--primary" id="btnRestoreDraft">Restore it</button>' +
@@ -1780,7 +1780,7 @@
     if (fl && state.detail.files) {
       var docs = state.detail.files.filter(function (f) { return f.category === 'report'; });
       fl.innerHTML = docs.length
-        ? docs.map(function (f) { return '<div>📄 ' + esc(f.filename || 'Report') + '</div>'; }).join('')
+        ? docs.map(function (f) { return '<div>' + esc(f.filename || 'Report') + '</div>'; }).join('')
         : '<span style="color:var(--lc-img-muted)">No report files uploaded yet.</span>';
     }
     var pill = $('autosavePill');

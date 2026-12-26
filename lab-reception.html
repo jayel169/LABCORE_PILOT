@@ -44,9 +44,9 @@
                                <div class="header-right">
 
                     <div class="header-actions">
-                        <button class="btn btn-sm" onclick="openScanMode()" title="Scan barcode">📷 Scan</button>
-                        <button class="btn btn-sm" onclick="exportSpecimenList()" title="Export to Excel">📊</button>
-                        <a class="btn btn-sm" href="label-designer.html" title="Open Label Designer">🏷️</a>
+                        <button class="btn btn-sm" onclick="openScanMode()" title="Scan barcode">Scan</button>
+                        <button class="btn btn-sm" onclick="exportSpecimenList()" title="Export to Excel">Export</button>
+                        <a class="btn btn-sm" href="label-designer.html" title="Open Label Designer">Labels</a>
                     </div>
 
                     <div class="notification">
@@ -70,7 +70,7 @@
                     </div>
 
                     <div>
-                        <a class="btn btn-sm btn-primary" href="label-designer.html">🏷️ Open Label Designer</a>
+                        <a class="btn btn-sm btn-primary" href="label-designer.html">Open Label Designer</a>
                     </div>
 
                 </div>
@@ -113,7 +113,7 @@
                     <a class="summary-card" href="critical-followup.html" style="text-decoration:none;color:inherit;cursor:pointer" title="Open the critical alerts queue">
                         <div class="summary-top">
                             <span class="summary-label">Critical alerts</span>
-                            <span class="summary-icon" style="background:#FBE9E7;color:#B3261E">🚨</span>
+                            <span class="summary-icon" style="background:#FBE9E7;color:#B3261E">⚠</span>
                         </div>
                         <div class="summary-number" id="criticalCount" style="color:#B3261E">0</div>
                     </a>
@@ -135,7 +135,7 @@
                             <input type="text" id="searchInput" class="search" placeholder="Search patient, ID or visit..."
                                 oninput="window.lcDebounce(renderTable, 300)()">
                             <button class="btn btn-sm btn-outline" onclick="clearSearch()">Clear</button>
-                            <button class="btn btn-sm btn-primary" onclick="exportSpecimenList()">📊 Export</button>
+                            <button class="btn btn-sm btn-primary" onclick="exportSpecimenList()">Export</button>
                         </div>
 
                     </div>

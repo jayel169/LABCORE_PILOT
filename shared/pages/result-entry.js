@@ -2491,7 +2491,7 @@ function showHistoryGraph(patientId, testName) {
       data: {
         labels: results.map(r => new Date(r.date).toLocaleDateString()),
         datasets: [{ label: testName, data: results.map(r => r.value),
-          borderColor: '#2A2656', backgroundColor: 'rgba(26,58,92,0.1)', borderWidth: 2,
+          borderColor: '#0E6B61', backgroundColor: 'rgba(14,107,97,0.1)', borderWidth: 2,
           pointBackgroundColor: results.map(r => {
             if (r.flag === 'LL' || r.flag === 'HH') return '#c0392b';
             if (r.flag === 'L' || r.flag === 'H') return '#9A6200';

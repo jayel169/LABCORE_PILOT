@@ -1,12 +1,21 @@
-// utils/prices.js — v8.2 price policy (Jacob-approved):
-//   VIEW: every authenticated staff role, all categories (prices are quotable).
-//   EDIT: admin = everything; scientist = Laboratory (labTests);
-//         radiographer/radiologist = Radiography (imaging, non-ultrasound);
-//         sonographer = Sonography (imaging, ultrasound);
-//         everyone else view-only. Services/pharmacy prices are admin-only.
+// utils/prices.js — v8.9.8 price policy (Jacob, supersedes the v8.2
+// department-edit policy and the v8.9.5 custom prices.edit permission):
+//   VIEW: every authenticated staff role, all categories (prices are
+//         quotable) — Price Management is read-only for most roles.
+//   EDIT/CREATE/DELETE/CLEAR: administrator and receptionist ONLY,
+//         every category. Scientist / radiographer / radiologist /
+//         sonographer (and every other role, incl. a custom role with
+//         the old prices.edit tick) cannot write a price anywhere:
+//         Price Management, price sync, imaging-exam creation and lab
+//         panel creation all enforce this server-side.
+// A custom role only counts as an editor when it has full admin power
+// (facility toggle ON + admin-power permission — i.e. it IS an admin);
+// an effective-base-role mapping to receptionist does not grant it.
 'use strict';
 
 const CATEGORIES = ['services', 'labTests', 'imaging', 'pharmacy'];
+const PRICE_EDITOR_ROLES = ['admin', 'receptionist'];
+// Kept for department labelling/audit only — no longer grants editing.
 const DEPT_BY_ROLE = {
   scientist: 'Laboratory',
   radiographer: 'Radiography',
@@ -24,7 +33,7 @@ function isUltrasound(key, entry) {
   return /ultrasound|sonograph|echocardiogram|doppler/.test(name);
 }
 
-/** Department that owns a price entry. */
+/** Department that owns a price entry (audit/labelling). */
 function priceDepartment(category, key, entry) {
   if (category === 'labTests') return 'Laboratory';
   if (category === 'imaging') return isUltrasound(key, entry) ? 'Sonography' : 'Radiography';
@@ -32,21 +41,26 @@ function priceDepartment(category, key, entry) {
   return 'Administration'; // services
 }
 
-function canEditPrice(role, category, key, entry) {
-  if (role === 'admin') return true;
-  const dept = DEPT_BY_ROLE[role];
-  if (!dept) return false;
-  return priceDepartment(category, key, entry) === dept;
+/** Literal-role check: only admin/receptionist may write any price. */
+function canEditPrice(role) {
+  return PRICE_EDITOR_ROLES.includes(role);
 }
 
-function editDeniedMessage(role, category, key, entry) {
-  const dept = priceDepartment(category, key, entry);
-  if (!DEPT_BY_ROLE[role]) {
-    return 'Your role can view prices but cannot change them. Ask an administrator or the ' +
-      dept + ' department to update this price.';
-  }
-  return 'You can only change ' + DEPT_BY_ROLE[role] + ' prices. This is a ' + dept +
-    ' price — ask an administrator or the ' + dept + ' department to update it.';
+/** User check: literal admin/receptionist, or a custom role with full
+ *  admin power. Custom prices.edit / effective receptionist do NOT count. */
+function canEditPricesForUser(user) {
+  if (!user) return false;
+  return canEditPrice(user.role) || user.hasAdminPower === true;
 }
 
-module.exports = { CATEGORIES, DEPT_BY_ROLE, isUltrasound, priceDepartment, canEditPrice, editDeniedMessage };
+function editDeniedMessage() {
+  return 'You can view prices but cannot change them. Only an administrator ' +
+    'or receptionist can create, edit, delete or clear prices — ask ' +
+    'reception or an administrator to update this price.';
+}
+
+module.exports = {
+  CATEGORIES, PRICE_EDITOR_ROLES, DEPT_BY_ROLE,
+  isUltrasound, priceDepartment, canEditPrice, canEditPricesForUser,
+  editDeniedMessage
+};
