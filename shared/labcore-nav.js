@@ -163,9 +163,35 @@
       mark.innerHTML = window.lcIcon ? window.lcIcon('logo', 22) : 'LC';
     }
   }
-  window.lcNavRefreshBrand = refreshBrandMark;
-  window.addEventListener('lc-settings-updated', refreshBrandMark);
-  window.addEventListener('storage', refreshBrandMark);
+  // v8.7.1: refresh the facility NAME + short code too, not just the logo.
+  // The sidebar is built before settings sync from the server finishes, and
+  // it used to read a legacy storage key nothing writes any more — so the
+  // saved facility name never appeared ("Diagnostic Centre" forever).
+  function refreshBrand() {
+    refreshBrandMark();
+    var name = '', sub = '';
+    try {
+      var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+      name = (s && s.facilityName) || '';
+      sub = (s && s.facilityShort) || '';
+      if (!name) name = localStorage.getItem('lc_facility_name') || '';
+      if (!sub) sub = localStorage.getItem('lc_facility_short') || '';
+    } catch (e) {}
+    if (!name) name = 'Diagnostic Centre';
+    var nameEl = document.querySelector('.lc-brand-text .name');
+    var subEl = document.querySelector('.lc-brand-text .sub');
+    if (nameEl) { nameEl.textContent = name; nameEl.title = name; }
+    if (subEl) subEl.textContent = sub;
+    if (document.title && /labcore/i.test(document.title) && name !== 'Diagnostic Centre') {
+      document.title = document.title.replace(/labcore/ig, name);
+    }
+  }
+  window.lcNavRefreshBrand = refreshBrand;
+  window.addEventListener('lc-settings-updated', refreshBrand);
+  window.addEventListener('storage', refreshBrand);
+  if (window.lcSettings && window.lcSettings.ready && window.lcSettings.ready.then) {
+    window.lcSettings.ready.then(function () { refreshBrand(); }).catch(function () {});
+  }
 
   var current = (location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
 
@@ -275,14 +301,14 @@
     var brandName = 'Diagnostic Centre';
     var brandSub = '';
     try {
-      var raw = localStorage.getItem('labcore_settings');
-      var s = raw ? JSON.parse(raw) : {};
-      if (s.facilityName) brandName = s.facilityName;
-      if (s.facilityShort) brandSub = s.facilityShort;
-      if (!s.facilityName && window.lcSettings && window.lcSettings.facilityName) {
-        var fn = window.lcSettings.facilityName();
-        if (fn && fn.indexOf('not configured') < 0) brandName = fn;
+      var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+      if (s && s.facilityName) brandName = s.facilityName;
+      if (s && s.facilityShort) brandSub = s.facilityShort;
+      if (brandName === 'Diagnostic Centre') {
+        var cached = localStorage.getItem('lc_facility_name');
+        if (cached) brandName = cached;
       }
+      if (!brandSub) brandSub = localStorage.getItem('lc_facility_short') || '';
     } catch (e) {}
     if (document.title && /labcore/i.test(document.title)) {
       document.title = document.title.replace(/labcore/ig, brandName);
@@ -524,6 +550,10 @@
       document.body.style.overflow = open ? 'hidden' : '';
     }
 
+    // v8.7.1: let Settings open the real sidebar to preview a style on
+    // phones, where it is otherwise hidden off-canvas and a tapped card
+    // looked like it changed nothing.
+    window.lcSetSidebarOpen = setSidebarOpen;
     toggle.addEventListener('click', function () {
       var sidebar = document.querySelector('.sidebar');
       if (sidebar) setSidebarOpen(!sidebar.classList.contains('open'));

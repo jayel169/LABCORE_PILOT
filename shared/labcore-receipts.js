@@ -130,11 +130,10 @@
     while (seqStr.length < 3) seqStr = '0' + seqStr;
     var prefix = 'LC';
     try {
-      var raw = localStorage.getItem('labcore_settings');
-      if (raw) {
-        var s = JSON.parse(raw);
-        if (s.facilityShort) prefix = String(s.facilityShort).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LC';
-      }
+      var short = (window.lcSettings && window.lcSettings.facilityShort)
+        ? window.lcSettings.facilityShort()
+        : (localStorage.getItem('lc_facility_short') || '');
+      if (short) prefix = String(short).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LC';
     } catch (e) {}
     return {
       number: prefix + '-' + dateKey + '-' + shortVisitCode(visitId) + '-' + seqStr,

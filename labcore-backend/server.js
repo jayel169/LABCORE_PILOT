@@ -190,6 +190,8 @@ const PUBLIC_API = [
   /^\/health$/
 ];
 app.use('/api', (req, res, next) => {
+  // v8.7.1: facility branding (name/short/logo only) for the login screen
+  if (req.method === 'GET' && req.path === '/settings/branding') return next();
   if (PUBLIC_API.some(re => re.test(req.path))) return next();
   return require('./middleware/auth').requireAuth(req, res, next);
 });

@@ -244,14 +244,28 @@ document.getElementById('forgotBtn').addEventListener('click', function () {
 document.getElementById('email').focus();
 </script>
 <script>
-try {
-  var s = JSON.parse(localStorage.getItem('labcore_settings') || '{}');
-  if (s.facilityName) {
+// v8.7.1: show the saved facility name on login. It used to read a legacy
+// storage key nothing writes; now: cached pref instantly, then the public
+// branding endpoint (login is signed-out).
+(function () {
+  function show(name) {
+    if (!name) return;
     var el = document.getElementById('loginBrand');
-    if (el) el.textContent = s.facilityName;
-    document.title = 'Login | ' + s.facilityName;
+    if (el) el.textContent = name;
+    document.title = 'Login | ' + name;
   }
-} catch (e) {}
+  try { show(localStorage.getItem('lc_facility_name') || ''); } catch (e) {}
+  fetch('/api/settings/branding').then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (b) {
+      if (b && b.facilityName) {
+        show(b.facilityName);
+        try {
+          localStorage.setItem('lc_facility_name', b.facilityName);
+          if (b.facilityShort) localStorage.setItem('lc_facility_short', b.facilityShort);
+        } catch (e) {}
+      }
+    }).catch(function () {});
+})();
 </script>
 <script>
 if ('serviceWorker' in navigator) {

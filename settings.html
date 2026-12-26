@@ -664,7 +664,9 @@
                   <option value="light">Light</option>
                   <option value="custom">Custom colour</option>
                 </select>
-                <div class="st-hint">Tap a card to preview it live on this page; Save keeps it for everyone. Glassy Dark, Emerald, Workspace and Glassy Light can collapse to an icon rail with the arrow at the top of the menu (desktop).</div>
+                <div class="st-hint">Tap a card to preview it — on a phone the menu opens so you can see the new sidebar. Then tap <strong>Save theme</strong> to keep it for everyone. Glassy Dark, Emerald, Workspace and Glassy Light can collapse to an icon rail with the arrow at the top of the menu (desktop).</div>
+                <div id="sidebarStyleStatus" class="st-hint" role="status" style="margin-top:6px;font-weight:600"></div>
+                <button type="button" class="btn lc-btn-primary" style="margin-top:10px" onclick="saveSettings()">💾 Save theme</button>
               </div>
               <div class="st-field">
                 <label>Density</label>
@@ -1104,7 +1106,17 @@
     }
 
     window.lcSettings.ready = Promise.resolve({ source: 'server', settings: patch });
+    // v8.7.1: cache branding/style prefs + confirm in the Theme card itself
+    try {
+      if (patch.sidebarStyle) localStorage.setItem('lc_sidebar_style', patch.sidebarStyle);
+      if (patch.facilityName) localStorage.setItem('lc_facility_name', patch.facilityName);
+      if (patch.facilityShort) localStorage.setItem('lc_facility_short', patch.facilityShort);
+    } catch (e) {}
+    var statusEl = document.getElementById('sidebarStyleStatus');
+    if (statusEl) statusEl.textContent = '✓ Saved — this sidebar style and facility name now show for everyone.';
+    if (window.lcNavRefreshBrand) window.lcNavRefreshBrand();
     showAlert('Settings saved to server. All users will see the change after refresh.', 'success');
+    if (window.lcToast) window.lcToast('Settings saved — sidebar and facility name updated', 'success');
   };
 
   window.resetSettings = function () {
@@ -1178,7 +1190,21 @@ function renderIdFormats() {
   refreshIdPreview();
 }
 
-  window.previewSidebarStyle = function(v){ document.documentElement.setAttribute('data-sidebar', v); try{localStorage.setItem('lc_sidebar_style',v);}catch(e){} if (typeof renderSidebarStylePicker === 'function') renderSidebarStylePicker(); }
+  window.previewSidebarStyle = function(v){
+    document.documentElement.setAttribute('data-sidebar', v);
+    try{localStorage.setItem('lc_sidebar_style',v);}catch(e){}
+    if (typeof renderSidebarStylePicker === 'function') renderSidebarStylePicker();
+    var label = v;
+    try { var st = SIDEBAR_STYLES.filter(function(x){return x.id===v;})[0]; if (st) label = st.name; } catch(e){}
+    var status = document.getElementById('sidebarStyleStatus');
+    if (status) status.textContent = 'Previewing “' + label + '” — tap Save theme to keep it for everyone.';
+    // v8.7.1: on phones the sidebar is hidden off-canvas, so a tapped card
+    // looked like it changed nothing. Open the real menu to show the preview.
+    if (window.innerWidth <= 960 && window.lcSetSidebarOpen) {
+      setTimeout(function(){ window.lcSetSidebarOpen(true); }, 60);
+    }
+    if (window.lcToast) window.lcToast('Sidebar preview: ' + label + ' — tap Save theme to keep it', 'info');
+  }
   window.resetNotificationBar = function(){ if (window.lcResetFloatingWidgets) window.lcResetFloatingWidgets(); try{localStorage.removeItem('lc_pill_pos');localStorage.removeItem('lc_bell_pos');}catch(e){} if (window.lcToast) window.lcToast('Bell and notification bar reset to their corners', 'success'); }
   var SIDEBAR_STYLES = [
     { id:'glassy-light', name:'Glassy Light', desc:'Frosted pale blue, floating, blue pill', bg:'linear-gradient(165deg,rgba(255,255,255,.95),rgba(191,219,254,.85))', bar:'#2563eb', line:'#cbd5e1', radius:'16px' },

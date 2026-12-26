@@ -213,6 +213,10 @@ td.lc-num,
   font-size: var(--lc-fs-md);
   color: var(--lc-sidebar-text-hi);
   letter-spacing: -0.01em;
+  /* v8.7.1: show the FULL facility name — wrap instead of clipping */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 .lc-brand-text .sub {
   font-size: var(--lc-fs-xs);

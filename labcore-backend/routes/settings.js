@@ -6,6 +6,24 @@ const { writeAudit } = require('../utils/audit');
 const { validateDataUrlsDeep } = require('../utils/security');
 
 const router = express.Router();
+
+// v8.7.1: public branding for the login screen (facility name/short/logo
+// only — the same identity printed on every receipt). Login is signed-out,
+// so it cannot use the authenticated settings route; without this the
+// saved facility name never showed there.
+router.get('/branding', async (req, res) => {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+  let settings = {};
+  if (row) {
+    try { settings = JSON.parse(row.value) || {}; } catch (e) {}
+  }
+  res.json({
+    facilityName: settings.facilityName || '',
+    facilityShort: settings.facilityShort || '',
+    logoDataUrl: settings.logoDataUrl || ''
+  });
+});
+
 router.use(requireAuth);
 
 function normaliseVisitIdFormat(settings) {

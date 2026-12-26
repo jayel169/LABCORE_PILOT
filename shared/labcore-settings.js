@@ -140,7 +140,7 @@
   /* =========================================================
      GET / SET
      ========================================================= */
-  function current() {
+  function current(key) {
     var stored = readRaw() || {};
     var merged = Object.assign({}, DEFAULTS, stored);
     if (merged.idFormats && merged.idFormats.visit &&
@@ -149,6 +149,10 @@
         '{facilityShort}-{YYYY}{MM}{DD}-{seq:4}';
       writeRaw(merged);
     }
+    // v8.7.1: lcSettings.get('facilityName') must return the value, not the
+    // whole object — callers in auth/report-centre relied on the key form
+    // and silently got an object (facility name never showed).
+    if (typeof key === 'string' && key) return merged[key];
     return merged;
   }
 
@@ -183,6 +187,14 @@
     if (!writeRaw(merged)) {
       throw new Error('Facility settings were loaded but could not be cached in this browser.');
     }
+    // v8.7.1: the server copy wins over stale browser prefs, so an admin's
+    // saved sidebar style / facility name reaches every browser (a leftover
+    // lc_sidebar_style preview used to override the saved style forever).
+    try {
+      if (merged.sidebarStyle) localStorage.setItem('lc_sidebar_style', merged.sidebarStyle);
+      if (merged.facilityName) localStorage.setItem('lc_facility_name', merged.facilityName);
+      if (merged.facilityShort) localStorage.setItem('lc_facility_short', merged.facilityShort);
+    } catch (e) {}
     applyTheme();
     try {
       window.dispatchEvent(new CustomEvent('lc-settings-updated', { detail: merged }));

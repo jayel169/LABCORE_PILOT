@@ -1,4 +1,4 @@
-const CACHE_NAME = 'labcore-v8.7';
+const CACHE_NAME = 'labcore-v8.7.1';
 const ASSETS = [
   '/shared/labcore-nav.css',
   '/shared/labcore-nav.js',
