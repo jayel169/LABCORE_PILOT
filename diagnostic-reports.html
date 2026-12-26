@@ -181,6 +181,7 @@
 <script src="shared/labcore-messaging.js"></script>
 <script src="shared/labcore-print.js"></script>
 <script src="shared/labcore-delivery.js"></script>
+<script src="shared/labcore-imaging-sync.js"></script>
 <script src="shared/labcore-report-centre.js"></script>
 
 <script>
@@ -328,7 +329,7 @@
     await Promise.all(reports.filter(r => r.isImaging).map(async function (report) {
       try {
         const detail = await window.lcApiFetch('/imaging/studies/' + encodeURIComponent(report.id));
-        imagingDetails[report.id] = detail && detail.report ? detail.report : (detail || {});
+        imagingDetails[report.id] = (detail && (detail.currentReport || detail.report)) || (detail && detail.reports && detail.reports[0]) || {};
       } catch (e) {}
     }));
 
@@ -618,7 +619,9 @@
         const studies = await window.lcApiFetch('/imaging/studies/all');
         const list = Array.isArray(studies) ? studies : [];
         imagingReports = list
-          .filter(s => ['Reported', 'Verified', 'Released'].includes(s.status))
+          .filter(s => window.LcImagingSync
+            ? ['signed', 'amended'].includes(window.LcImagingSync.lifecycle(s))
+            : ['Verified', 'Released'].includes(s.status))
           .map(s => ({
             id: s.id,
             patientId: s.patientId,
@@ -628,9 +631,9 @@
             panel: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
             accession: s.accessionNumber || s.id,
             visitId: s.visitId,
-            date: s.reportedAt || s.createdAt,
+            date: (s.reportState && s.reportState.signedAt) || s.verifiedAt || s.reportedAt || s.createdAt,
             status: 'Final',
-            statusLabel: 'final',
+            statusLabel: window.LcImagingSync ? window.LcImagingSync.lifecycleLabel(s) : 'final',
             totalStartTime: s.createdAt,
             totalEndTime: s.verifiedAt || s.reportedAt,
             intraStartTime: s.performedAt,

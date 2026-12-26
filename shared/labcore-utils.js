@@ -127,12 +127,12 @@
     // ---------- GENERATE ENCOUNTER ID ----------
     window.lcGenerateEncounterId = function() {
         const d = new Date();
-        var shortCode = "LC";
+        var shortCode = "DC";
         var cfg = null;
         try {
             if (window.lcSettings && window.lcSettings.facilityShort) {
                 var s = window.lcSettings.facilityShort();
-                if (s) shortCode = s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "LC";
+                if (s) shortCode = s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "DC";
             }
             if (window.lcSettings && window.lcSettings.get) {
                 var formats = window.lcSettings.get().idFormats || {};
@@ -150,7 +150,7 @@
         }
         var datePart = d.toISOString().slice(0, 10).replace(/-/g, "");
         var seq = String(Math.floor(Math.random() * 9000) + 1000);
-        return "VIS-" + datePart + "-" + seq;
+        return shortCode + "-" + datePart + "-" + seq;
     };
 
     // ---------- FUZZY SEARCH (simple implementation) ----------

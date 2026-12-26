@@ -75,14 +75,15 @@ router.get('/', async (req, res) => {
     if (!byPanel.has(key)) {
       byPanel.set(target.panel.toLowerCase(), {
         panel: target.panel, total: 0, completed: 0, open: 0, overdue: 0,
-        metTarget: 0, tatTotal: 0, tatCount: 0, targetHours: target.target_hours
+        metTarget: 0, tatTotal: 0, tatCount: 0, targetHours: target.target_hours,
+        targetSource: 'panel'
       });
     }
   });
 
   open.concat(completed).forEach(item => {
     const key = item.panel.toLowerCase();
-    if (!byPanel.has(key)) byPanel.set(key, { panel: item.panel, total: 0, completed: 0, open: 0, overdue: 0, metTarget: 0, tatTotal: 0, tatCount: 0, targetHours: item.targetHours });
+    if (!byPanel.has(key)) byPanel.set(key, { panel: item.panel, total: 0, completed: 0, open: 0, overdue: 0, metTarget: 0, tatTotal: 0, tatCount: 0, targetHours: item.targetHours, targetSource: item.targetSource });
     const panel = byPanel.get(key);
     panel.total++;
     if (item.validatedAt) {
@@ -103,7 +104,8 @@ router.get('/', async (req, res) => {
     overdue: panel.overdue,
     metTarget: panel.metTarget,
     averageHours: panel.tatCount ? Number((panel.tatTotal / panel.tatCount).toFixed(2)) : null,
-    targetHours: panel.targetHours
+    targetHours: panel.targetHours,
+    targetSource: panel.targetSource || 'global-default'
   })).sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.panel.localeCompare(b.panel));
   const validatedOrders = rows.map(row => {
     const data = row.data_json ? JSON.parse(row.data_json) : {};

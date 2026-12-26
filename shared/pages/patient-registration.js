@@ -351,7 +351,7 @@ function ageFromDob(dob) {
 }
 
 function generatePatientId() {
-  // Facility short code from Settings, fallback to LC
+  // Facility short code from Settings, neutral DC fallback
   var shortCode = "DC";
   try {
     if (window.lcSettings && typeof window.lcSettings.facilityShort === "function") {
@@ -1440,6 +1440,48 @@ function createEncounter() {
 /* =========================================================
    PATIENT PROFILE
 ========================================================= */
+function loadProfileImaging(patientId) {
+  var host = document.getElementById("tab-imaging");
+  if (!host || !window.lcApiGetPatientImaging) return;
+  window.lcApiGetPatientImaging(patientId).then(function(rows) {
+    if (!document.getElementById("tab-imaging")) return;
+    host = document.getElementById("tab-imaging");
+    if (!rows || !rows.length) {
+      host.innerHTML = '<div class="empty">No imaging studies for this patient yet.</div>';
+      return;
+    }
+    var S = window.LcImagingSync;
+    var role = ((window.lcGetUser && window.lcGetUser()) || {}).role || '';
+    host.innerHTML = rows.map(function(st) {
+      var l = S ? S.lifecycle(st) : '';
+      var inst = (st.gallery || []).find(function(g) { return g.source === 'dicom_instance'; });
+      var links = '';
+      if (['radiographer', 'admin'].indexOf(role) >= 0 && st.modality !== 'US')
+        links += '<a class="btn btn-sm btn-outline" href="radiographer.html?study=' + encodeURIComponent(st.id) + '">Radiographer</a> ';
+      if (['radiologist', 'admin'].indexOf(role) >= 0)
+        links += '<a class="btn btn-sm btn-outline" href="radiologist-console.html?study=' + encodeURIComponent(st.id) + '">Radiologist</a> ';
+      if (['radiographer', 'radiologist', 'sonographer', 'admin'].indexOf(role) >= 0)
+        links += '<a class="btn btn-sm btn-outline" href="' + esc(S ? S.dicomLink(st.id, inst && inst.id) : 'dicom-viewer.html?studyId=' + encodeURIComponent(st.id)) + '">DICOM</a> ';
+      if (l === 'signed' || l === 'amended')
+        links += '<a class="btn btn-sm btn-outline" href="results-ready.html">Signed report</a>';
+      return '<div style="padding:10px 12px;border-bottom:1px solid #eee;font-size:12.5px">' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>' +
+        esc(st.modality || '') + ' ' + esc(st.studyDescription || 'Imaging study') + '</strong>' +
+        (S ? S.badgeHtml(st) + S.countsBadge(st) : esc(st.status || '')) +
+        '<span style="color:#5F5B75">' + esc(String(st.createdAt || '').slice(0, 10)) +
+        (st.accessionNumber ? ' · Acc ' + esc(st.accessionNumber) : '') +
+        (st.assignedToName ? ' · Claimed: ' + esc(st.assignedToName) : '') + '</span></div>' +
+        (st.currentReport && st.currentReport.impression
+          ? '<div style="margin-top:4px;color:#486581">' + esc(st.currentReport.impression) + '</div>' : '') +
+        (links ? '<div style="margin-top:6px">' + links + '</div>' : '') +
+        '</div>';
+    }).join('');
+  }).catch(function(err) {
+    var h = document.getElementById("tab-imaging");
+    if (h) h.innerHTML = '<div class="empty">Could not load imaging: ' + esc(err.message || err) + '</div>';
+  });
+}
+
 function openProfile(patientId) {
   currentProfilePatient = patients.find(function(p) { return p.id === patientId; });
   if (!currentProfilePatient) return;
@@ -1507,6 +1549,7 @@ function openProfile(patientId) {
     '<div class="tab lc-money" data-tab="billing">Billing Summary</div>' +
     '<div class="tab" data-tab="demographics">Full Demographics</div>' +
     (hasLabOrders ? '<div class="tab" data-tab="laborders">Lab Orders (' + labOrdersList.length + ')</div>' : '') +
+    '<div class="tab" data-tab="imaging">Imaging</div>' +
     '</div>';
 
   // Encounters tab
@@ -1602,7 +1645,10 @@ function openProfile(patientId) {
     html += (labHtml || '<div class="empty">No lab orders found.</div>') + '</div>';
   }
 
+  html += '<div class="tab-content" id="tab-imaging"><div class="empty">Loading imaging studies…</div></div>';
+
   document.getElementById("profileBody").innerHTML = html;
+  loadProfileImaging(p.id);
 
   // Tab switching
   document.querySelectorAll("#profileBody .tab").forEach(function(tab) {

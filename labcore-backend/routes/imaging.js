@@ -42,6 +42,7 @@ const imagingStorage = require('../storage/imaging');
 const { sniffFile } = require('../utils/security');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { allocateAccession } = require('../utils/accession');
+const imagingSync = require('../utils/imaging-sync');
 
 const router = express.Router();
 
@@ -52,14 +53,23 @@ const FILE_UPLOAD_ROLES = PERFORMER_ROLES.concat('radiologist');
 const RADIOGRAPHER_MODALITIES = ['XR', 'CT', 'MRI', 'MG', 'FL'];
 const IMAGING_MODALITIES = RADIOGRAPHER_MODALITIES.concat('US');
 const STUDY_TRANSITIONS = {
-  Requested: ['In Progress', 'Cancelled'],
+  Requested: ['In Progress', 'Acquired', 'Cancelled'],
   'In Progress': ['Acquired', 'Cancelled'],
-  Acquired: ['With Radiologist', 'Reported', 'Cancelled'],
+  Acquired: ['With Radiologist', 'Reported', 'In Progress', 'Cancelled'],
   'With Radiologist': ['Reported', 'Released', 'Acquired', 'Cancelled'],
   Reported: ['Verified', 'Released'],
   Verified: [],
   Released: [],
   Cancelled: []
+};
+
+// v8.9: PATCH /studies/:id/status also accepts lifecycle names so every
+// page speaks one language: submitted -> With Radiologist, signed ->
+// Released. 'reporting'/'amended' are derived states (claim/draft and
+// amend-with-reason), never set directly.
+const LIFECYCLE_ALIASES = {
+  requested: 'Requested', acquired: 'Acquired', submitted: 'With Radiologist',
+  signed: 'Released', cancelled: 'Cancelled'
 };
 
 router.use(requireAuth, requireRole(...IMAGING_ROLES));
@@ -190,6 +200,14 @@ function studyDto(row) {
     cancelledReason: row.cancelled_reason,
     assignedToId: row.assigned_to_id || null,
     assignedToName: row.assigned_to_name || null,
+    // v8.9 sync: claimed = radiologist assignment; submitted stamp set
+    // when the radiographer hands the study over.
+    claimedById: row.assigned_to_id || null,
+    claimedByName: row.assigned_to_name || null,
+    claimedAt: row.claimed_at || null,
+    submittedById: row.submitted_by_id || null,
+    submittedByName: row.submitted_by_name || null,
+    submittedAt: row.submitted_at || null,
     dicomStudyUid: row.dicom_study_uid || null,
     safetyRequired: safetyRequired(row.modality),
     safetyChecklist: parseSafetyChecklist(row),
@@ -199,6 +217,48 @@ function studyDto(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
+}
+
+// v8.9: every study payload (list, detail, create, status, claim) carries
+// the same sync fields, derived in utils/imaging-sync.js from the one
+// study row + its files/DICOM instances/reports. Receptionists read
+// status only: counts + report state, no gallery items or file URLs.
+async function attachSync(dtos, rows, user) {
+  if (!rows.length) return dtos;
+  const includeGallery = !user || user.role !== 'receptionist';
+  const sync = await imagingSync.syncForStudies(rows, { includeGallery });
+  dtos.forEach((dto, i) => {
+    const entry = sync.get(rows[i].id);
+    if (!dto || !entry) return;
+    dto.lifecycleStatus = entry.lifecycleStatus;
+    dto.lifecycleLabel = entry.lifecycleLabel;
+    dto.statusKey = entry.lifecycleStatus;
+    dto.counts = entry.counts;
+    dto.imageCount = entry.imageCount;
+    dto.gallery = entry.gallery;
+    dto.reportState = entry.reportState;
+    // Unsigned drafts are visible only to reporting roles; everyone else
+    // sees the report once signed (radiographer/receptionist/patient views).
+    const canSeeDraft = !user || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(user.role);
+    dto.currentReport = entry.currentReport &&
+      (entry.currentReport.signed_at || canSeeDraft)
+      ? reportDto(entry.currentReport) : null;
+  });
+  return dtos;
+}
+
+
+// ?status= accepts legacy statuses AND lifecycle names (submitted,
+// reporting, signed, amended…); lifecycle is post-filtered on the DTO
+// because reporting/amended are derived, not stored.
+function lifecycleWanted(req) {
+  const raw = String((req.query || {}).lifecycle || (req.query || {}).status || '').trim();
+  const key = raw.toLowerCase();
+  return ['requested', 'acquired', 'submitted', 'reporting', 'signed',
+    'amended', 'cancelled'].includes(key) ? key : null;
+}
+function filterLifecycle(dtos, wanted) {
+  return wanted ? dtos.filter(d => d && d.lifecycleStatus === wanted) : dtos;
 }
 
 async function attachPayment(dtos, rows) {
@@ -218,17 +278,23 @@ async function attachPayment(dtos, rows) {
   }
   return dtos;
 }
-async function studyDtoWithPayment(row) {
+async function studyDtoWithPayment(row, user) {
   const dto = studyDto(row);
-  if (dto) await attachPayment([dto], [row]);
+  if (dto) { await attachPayment([dto], [row]); await attachSync([dto], [row], user); }
   return dto;
 }
-async function studyDtosWithPayment(rows) {
-  return attachPayment(rows.map(studyDto), rows);
+async function studyDtosWithPayment(rows, user) {
+  const dtos = rows.map(studyDto);
+  await attachPayment(dtos, rows);
+  return attachSync(dtos, rows, user);
 }
 
 function fileDto(row) {
+  const item = imagingSync.fileGalleryItem(row);
   return {
+    kind: item.kind, source: item.source, url: item.url, fileUrl: item.fileUrl,
+    thumbnailUrl: item.thumbnailUrl, pixelUrl: null,
+    metadataOnly: false, compressed: false, metadataOnlyReason: null, series: null,
     id: row.id,
     studyId: row.study_id,
     filename: row.filename,
@@ -263,7 +329,8 @@ function reportDto(row) {
     signedByName: row.signed_by_name,
     signedAt: row.signed_at,
     isCurrent: !!row.is_current,
-    amendedReason: row.amended_reason
+    amendedReason: row.amended_reason,
+    state: imagingSync.reportStateOf(row).state
   };
 }
 
@@ -466,7 +533,9 @@ router.get('/studies', async (req, res) => {
   const args = [];
 
   if (modality) { where.push('s.modality = ?'); args.push(modality); }
-  if (status)   { where.push('s.status = ?');   args.push(status); }
+  const wanted = lifecycleWanted(req);
+  if (status && !wanted) { where.push('s.status = ?'); args.push(status); }
+  if (wanted === 'cancelled') { where.push("s.status = 'Cancelled'"); }
   if (from)     { where.push('s.created_at >= ?'); args.push(from); }
   if (to)       { where.push('s.created_at <= ?'); args.push(to); }
   if (q) {
@@ -488,7 +557,7 @@ router.get('/studies', async (req, res) => {
   // supplied — it concatenated an "AND s.status != 'Cancelled'" string
   // outside of a WHERE clause, producing invalid SQL. Fixed by pushing
   // the exclusion into the same `where` array as everything else.
-  where.push("s.status != 'Cancelled'");
+  if (wanted !== 'cancelled') where.push("s.status != 'Cancelled'");
 
   const sql = 'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data ' +
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
@@ -499,7 +568,7 @@ router.get('/studies', async (req, res) => {
     's.created_at DESC LIMIT 500';
 
   const rows = await db.prepare(sql).all(...args);
-  res.json(await studyDtosWithPayment(rows));
+  res.json(filterLifecycle(await studyDtosWithPayment(rows, req.user), wanted));
 });
 
 // GET /api/imaging/studies/:id  — full detail (files + reports + study)
@@ -508,7 +577,8 @@ router.get('/studies/all', async (req, res) => {
   let where = [];
   let args = [];
 
-  if (status) {
+  const wanted = lifecycleWanted(req);
+  if (status && !wanted) {
     where.push('s.status = ?');
     args.push(status);
   }
@@ -548,25 +618,54 @@ router.get('/studies/all', async (req, res) => {
      ORDER BY s.created_at DESC LIMIT ${limit}`
   ).all(...args);
 
-  res.json(await studyDtosWithPayment(studies));
+  res.json(filterLifecycle(await studyDtosWithPayment(studies, req.user), wanted));
 });
 
 router.get('/studies/:id', async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
 
+  const dto = await studyDtoWithPayment(study, req.user);
+  // Receptionists track status/report readiness only — no gallery, file
+  // URLs or report text (the signed report reaches them via Report Centre).
+  if (req.user.role === 'receptionist') {
+    return res.json({
+      study: dto, files: [], reports: [], gallery: [], dicomInstances: [],
+      priors: [], currentReport: null,
+      lifecycleStatus: dto.lifecycleStatus, lifecycleLabel: dto.lifecycleLabel,
+      counts: dto.counts, imageCount: dto.imageCount, reportState: dto.reportState
+    });
+  }
+
   const files = await db.prepare(
     'SELECT * FROM imaging_files WHERE study_id = ? ORDER BY uploaded_at ASC'
   ).all(study.id);
-
   const reports = await db.prepare(
     'SELECT * FROM imaging_reports WHERE study_id = ? ORDER BY version DESC'
   ).all(study.id);
+  const dicomInstances = (dto.gallery || []).filter(g => g.source === 'dicom_instance');
+
+  // Priors: same patient, other studies. Performers only get gallery URLs
+  // for studies in their modality scope that they performed (or unassigned).
+  let priors = await imagingSync.priorsFor(study);
+  priors = priors.filter(pr => canAccessModality(req.user.role, pr.modality));
+  if (req.user.role === 'radiographer' || req.user.role === 'sonographer') {
+    priors = priors.map(pr => (pr.performedById && pr.performedById !== req.user.id)
+      ? Object.assign({}, pr, { gallery: [] }) : pr);
+  }
 
   res.json({
-    study: await studyDtoWithPayment(study),
+    study: dto,
     files: files.map(fileDto),
-    reports: reports.map(reportDto)
+    reports: reports
+      .filter(r => r.signed_at || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(req.user.role))
+      .map(reportDto),
+    gallery: dto.gallery || [],
+    dicomInstances,
+    priors,
+    currentReport: dto.currentReport || null,
+    lifecycleStatus: dto.lifecycleStatus, lifecycleLabel: dto.lifecycleLabel,
+    counts: dto.counts, imageCount: dto.imageCount, reportState: dto.reportState
   });
 });
 
@@ -708,7 +807,7 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
     'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(id);
-  res.status(201).json(await studyDtoWithPayment(row));
+  res.status(201).json(await studyDtoWithPayment(row, req.user));
 });
 
 // PUT /api/imaging/studies/:id/safety-checklist
@@ -781,8 +880,17 @@ router.put('/studies/:id/safety-checklist', requireRole(...PERFORMER_ROLES), asy
     after: { pregnancyStatus: checklist.pregnancyStatus || null, override: !!overrideReason },
     note: overrideReason || ('Pregnancy: ' + (checklist.pregnancyStatus || 'n/a'))
   });
+  // Images uploaded before the checklist was recorded acquire now.
+  const fresh = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
+  const imgCount = await db.prepare(
+    "SELECT (SELECT COUNT(*) FROM imaging_files WHERE study_id = ? AND category = 'image') + " +
+    '(SELECT COUNT(*) FROM dicom_instances WHERE study_id = ?) AS n'
+  ).get(study.id, study.id);
+  if (fresh && Number(imgCount.n) > 0) {
+    await imagingSync.markAcquiredOnUpload(req, fresh);
+  }
   const row = await loadStudyForUser(study.id, req.user);
-  res.json(await studyDtoWithPayment(row));
+  res.json(await studyDtoWithPayment(row, req.user));
 });
 
 // PATCH /api/imaging/studies/:id/status
@@ -791,9 +899,15 @@ router.patch('/studies/:id/status', async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
 
-  const next = String((req.body || {}).status || '').trim();
+  const rawNext = String((req.body || {}).status || (req.body || {}).lifecycle || '').trim();
+  const next = LIFECYCLE_ALIASES[rawNext.toLowerCase()] || rawNext;
   if (!Object.prototype.hasOwnProperty.call(STUDY_TRANSITIONS, next)) {
-    return res.status(400).json({ error: 'invalid_status' });
+    return res.status(400).json({ error: 'invalid_status',
+      message: 'Use a lifecycle status: requested, acquired, submitted, signed, cancelled.' });
+  }
+  if (next === study.status) {
+    // Idempotent retry (double-click / reconnect): already there.
+    return res.json(await studyDtoWithPayment(study, req.user));
   }
   if (!STUDY_TRANSITIONS[study.status] || !STUDY_TRANSITIONS[study.status].includes(next)) {
     return res.status(409).json({
@@ -880,6 +994,19 @@ router.patch('/studies/:id/status', async (req, res) => {
   if (next === 'Cancelled') {
     patch.cancelled_reason = String((req.body || {}).reason || '').slice(0, 500) || null;
   }
+  if (next === 'With Radiologist') {
+    patch.submitted_by_id = req.user.id;
+    patch.submitted_by_name = req.user.name;
+    patch.submitted_at = now;
+  }
+  if (sendingBack) {
+    // Back with the radiographer: submission + claim are cleared so the
+    // next submit/claim starts clean.
+    patch.submitted_by_id = null; patch.submitted_by_name = null;
+    patch.submitted_at = null;
+    patch.assigned_to_id = null; patch.assigned_to_name = null;
+    patch.claimed_at = null;
+  }
 
   await db.exec('BEGIN IMMEDIATE');
   try {
@@ -921,15 +1048,37 @@ router.patch('/studies/:id/status', async (req, res) => {
   await writeAudit(req, 'imaging.study.status_changed', {
     entity: 'imaging_study', entityId: study.id,
     patientId: study.patient_id, visitId: study.visit_id,
-    before: { status: study.status }, after: { status: next },
+    before: { status: study.status },
+    after: { status: next, lifecycleStatus: imagingSync.lifecycleFor(
+      Object.assign({}, study, { status: next }), null).lifecycleStatus },
     note: next === 'Released'
       ? 'Report signed and released by ' + req.user.name
       : (patch.cancelled_reason || '')
   });
 
+  // Notifications: radiologists on submit, receptionists on sign.
+  if (next === 'With Radiologist') {
+    await imagingSync.notifyRoles(req, ['radiologist'], {
+      kind: 'imaging', type: 'info', icon: '🩻',
+      title: 'Imaging study submitted for reporting',
+      body: imagingSync.studyLabel(study),
+      link: '/radiologist-console.html?study=' + encodeURIComponent(study.id),
+      meta: { studyId: study.id, event: 'imaging.submitted' }
+    });
+  }
+  if (next === 'Reported' || next === 'Released' || next === 'Verified') {
+    await imagingSync.notifyRoles(req, ['receptionist'], {
+      kind: 'imaging', type: 'success', icon: '🩻',
+      title: 'Imaging report signed and ready',
+      body: imagingSync.studyLabel(study),
+      link: '/results-ready.html',
+      meta: { studyId: study.id, event: 'imaging.signed' }
+    });
+  }
+
   const row = await loadStudyForUser(study.id, req.user) ||
     await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
-  res.json(await studyDtoWithPayment(row));
+  res.json(await studyDtoWithPayment(row, req.user));
 });
 
 // ============================================================
@@ -952,11 +1101,14 @@ router.post(
       if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
       return res.status(404).json({ error: 'not_found' });
     }
-    if (['Verified', 'Released', 'Cancelled'].includes(study.status)) {
+    const signedReport = await db.prepare(
+      'SELECT id FROM imaging_reports WHERE study_id = ? AND is_current = 1 AND signed_at IS NOT NULL'
+    ).get(study.id);
+    if (['Verified', 'Released', 'Cancelled'].includes(study.status) || signedReport) {
       if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
       return res.status(409).json({
         error: 'study_locked',
-        message: 'Cannot add files after report release, verification, or cancellation.'
+        message: 'Cannot add files after the report is signed/released or the study is cancelled.'
       });
     }
     if (!req.file) {
@@ -997,6 +1149,33 @@ router.post(
     const fileId = newId('FILE');
     const caption = String(req.body.caption || '').slice(0, 500) || null;
 
+    // v8.9: DICOM sent to the imaging files route (radiographer /
+    // radiologist page) becomes a dicom_instance — the same gallery item
+    // the DICOM page shows — never a dead imaging_files row.
+    if (mime === 'application/dicom') {
+      try {
+        const buffer = await fs.promises.readFile(req.file.path);
+        const { row, transition, duplicate } = await imagingSync.storeDicomInstance(
+          req, buffer, req.file.originalname, { study });
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+        const item = imagingSync.dicomGalleryItem(row);
+        const fresh = await loadStudyForUser(study.id, req.user);
+        const dto = fresh ? await studyDtoWithPayment(fresh, req.user) : null;
+        return res.status(duplicate ? 200 : 201).json(Object.assign({}, item, {
+          instanceId: row.id, duplicate: !!duplicate,
+          safetyBlocked: !!(transition && transition.safetyBlocked),
+          study: dto,
+          studyStatus: dto ? dto.status : study.status,
+          lifecycleStatus: dto ? dto.lifecycleStatus : null,
+          counts: dto ? dto.counts : null
+        }));
+      } catch (err) {
+        try { fs.unlinkSync(req.file.path); } catch (e) {}
+        return res.status(err.status || 500).json({
+          error: 'dicom_import_failed', message: err.message });
+      }
+    }
+
     try {
       const stored = await imagingStorage.put(
         study.id, fileId, req.file.originalname, mime, req.file.path
@@ -1020,8 +1199,21 @@ router.post(
               + ' · category ' + category
       });
 
+      // First image/DICOM on the study = acquired (safety gate inside).
+      let transition = null;
+      if (category === 'image') {
+        transition = await imagingSync.markAcquiredOnUpload(req, study);
+      }
       const row = await db.prepare('SELECT * FROM imaging_files WHERE id = ?').get(fileId);
-      res.status(201).json(fileDto(row));
+      const fresh = await loadStudyForUser(study.id, req.user);
+      const dto = fresh ? await studyDtoWithPayment(fresh, req.user) : null;
+      res.status(201).json(Object.assign({}, fileDto(row), {
+        safetyBlocked: !!(transition && transition.safetyBlocked),
+        study: dto,
+        studyStatus: dto ? dto.status : study.status,
+        lifecycleStatus: dto ? dto.lifecycleStatus : null,
+        counts: dto ? dto.counts : null
+      }));
     } catch (err) {
       try { fs.unlinkSync(req.file.path); } catch (e) {}
       const status = err.status || 500;
@@ -1150,6 +1342,104 @@ router.delete('/studies/:id/files/:fileId', async (req, res) => {
 // re-released — there is no window where an unsigned draft is the
 // released report. Only the reporting clinician for the modality
 // (radiologist, or sonographer for ultrasound) or an admin may amend.
+
+// PUT /api/imaging/studies/:id/report-draft
+// Server autosave for the report editor: upserts the ONE unsigned draft
+// version in place (never version spam, never touches a signed report).
+// Partial fields merge over the existing draft. Saving a draft as the
+// radiologist claims an unassigned study (lifecycle -> reporting).
+router.put('/studies/:id/report-draft', requireRole(...REPORT_ROLES), async (req, res) => {
+  const study = await loadStudyForUser(req.params.id, req.user);
+  if (!study) return res.status(404).json({ error: 'not_found' });
+  if (study.status === 'Cancelled') return res.status(409).json({ error: 'study_cancelled' });
+  if (!['Acquired', 'With Radiologist', 'Reported'].includes(study.status)) {
+    return res.status(409).json({ error: 'invalid_transition',
+      message: 'A report draft can only be saved after acquisition.' });
+  }
+  const p = req.body || {};
+  const prev = await db.prepare(
+    'SELECT * FROM imaging_reports WHERE study_id = ? AND is_current = 1 ORDER BY version DESC LIMIT 1'
+  ).get(study.id);
+  if (prev && prev.signed_at) {
+    return res.status(409).json({ error: 'report_signed',
+      message: 'This report is signed. Amend it with a reason instead of editing the draft.' });
+  }
+  const pick = (key, col) => p[key] !== undefined
+    ? (String(p[key] || '').slice(0, 20000) || null)
+    : (prev ? prev[col] : null);
+  const fields = {
+    clinical_history: pick('clinicalHistory', 'clinical_history'),
+    technique: pick('technique', 'technique'),
+    findings: pick('findings', 'findings'),
+    impression: pick('impression', 'impression'),
+    recommendation: pick('recommendation', 'recommendation'),
+    critical_flag: p.criticalFlag !== undefined ? (p.criticalFlag ? 1 : 0)
+      : (prev ? prev.critical_flag : 0),
+    critical_note: pick('criticalNote', 'critical_note')
+  };
+  if (!fields.clinical_history && !fields.technique && !fields.findings &&
+      !fields.impression && !fields.recommendation) {
+    return res.status(400).json({ error: 'empty_report', message: 'Draft is empty.' });
+  }
+  if (fields.critical_flag && !fields.critical_note) {
+    return res.status(400).json({ error: 'critical_note_required',
+      message: 'A critical finding requires a note.' });
+  }
+  const now = nowIso();
+  const changed = !prev || Object.keys(fields).some(k =>
+    String(prev[k] == null ? '' : prev[k]) !== String(fields[k] == null ? '' : fields[k]));
+  let id;
+  if (prev) {
+    id = prev.id;
+    await db.prepare(`UPDATE imaging_reports SET clinical_history = ?, technique = ?,
+      findings = ?, impression = ?, recommendation = ?, critical_flag = ?,
+      critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?
+      WHERE id = ? AND signed_at IS NULL`)
+      .run(fields.clinical_history, fields.technique, fields.findings,
+        fields.impression, fields.recommendation, fields.critical_flag,
+        fields.critical_note, req.user.id, req.user.name, now, id);
+  } else {
+    id = newId('REP');
+    const maxV = await db.prepare(
+      'SELECT MAX(version) AS v FROM imaging_reports WHERE study_id = ?').get(study.id);
+    await db.prepare(`INSERT INTO imaging_reports (
+        id, study_id, version, clinical_history, technique, findings, impression,
+        recommendation, critical_flag, critical_note, written_by_id,
+        written_by_name, written_at, is_current, amended_reason,
+        signed_by_id, signed_by_name, signed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,NULL,NULL,NULL,NULL)`)
+      .run(id, study.id, Number(maxV.v || 0) + 1, fields.clinical_history,
+        fields.technique, fields.findings, fields.impression,
+        fields.recommendation, fields.critical_flag, fields.critical_note,
+        req.user.id, req.user.name, now);
+  }
+  // Drafting = reporting: claim if unassigned (radiologist, non-US).
+  if (req.user.role === 'radiologist' && !study.assigned_to_id &&
+      String(study.modality || '').toUpperCase() !== 'US') {
+    await db.prepare(`UPDATE imaging_studies SET assigned_to_id = ?, assigned_to_name = ?,
+      claimed_at = COALESCE(claimed_at, ?), updated_at = ? WHERE id = ?`)
+      .run(req.user.id, req.user.name, now, now, study.id);
+  } else {
+    await db.prepare('UPDATE imaging_studies SET updated_at = ? WHERE id = ?')
+      .run(now, study.id);
+  }
+  if (changed) {
+    await writeAudit(req, prev ? 'imaging.report.draft_saved' : 'imaging.report.draft_created', {
+      entity: 'imaging_report', entityId: id,
+      patientId: study.patient_id, visitId: study.visit_id,
+      after: { version: prev ? Number(prev.version) : 1, lifecycleStatus: 'reporting' },
+      note: 'Report draft autosaved by ' + req.user.name
+    });
+  }
+  const row = await db.prepare('SELECT * FROM imaging_reports WHERE id = ?').get(id);
+  const fresh = await loadStudyForUser(study.id, req.user);
+  const dto = fresh ? await studyDtoWithPayment(fresh, req.user) : null;
+  res.status(prev ? 200 : 201).json(Object.assign({}, reportDto(row), {
+    study: dto, lifecycleStatus: dto ? dto.lifecycleStatus : 'reporting',
+    reportState: dto ? dto.reportState : null
+  }));
+});
+
 router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
@@ -1203,10 +1493,14 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
   }
 
   const prev = await db.prepare(
-    'SELECT version, signed_at FROM imaging_reports WHERE study_id = ? ORDER BY version DESC LIMIT 1'
+    'SELECT * FROM imaging_reports WHERE study_id = ? ORDER BY version DESC LIMIT 1'
   ).get(study.id);
-  const version = prev ? Number(prev.version) + 1 : 1;
-  const finalStatus = ['Reported', 'Verified', 'Released'].includes(study.status);
+  // An unsigned draft (incl. legacy 'Reported' draft) is edited/signed in
+  // place as the same version; only a signed report is amended as N+1.
+  const unsignedDraft = !!(prev && !prev.signed_at && prev.is_current);
+  const version = unsignedDraft ? Number(prev.version)
+    : (prev ? Number(prev.version) + 1 : 1);
+  const finalStatus = ['Verified', 'Released'].includes(study.status);
   const amending = !!(prev && (prev.signed_at || finalStatus));
   if (amending) {
     if (!canSign) {
@@ -1231,7 +1525,7 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
     }
   }
 
-  const id = newId('REP');
+  const id = unsignedDraft ? prev.id : newId('REP');
   const now = nowIso();
 
   await db.exec('BEGIN IMMEDIATE');
@@ -1240,23 +1534,37 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       'UPDATE imaging_reports SET is_current = 0 WHERE study_id = ?'
     ).run(study.id);
 
-    await db.prepare(`
-      INSERT INTO imaging_reports (
-        id, study_id, version, clinical_history, technique, findings, impression, recommendation,
-        critical_flag, critical_note, written_by_id, written_by_name,
-        written_at, is_current, amended_reason, signed_by_id, signed_by_name, signed_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
-    `).run(
-      id, study.id, version,
-      p.clinicalHistory || null, p.technique || null,
-      p.findings || null, p.impression || null, p.recommendation || null,
-      p.criticalFlag ? 1 : 0, p.criticalNote || null,
-      req.user.id, req.user.name, now,
-      amending ? String(p.amendedReason).slice(0, 500) : null,
-      release ? req.user.id : null,
-      release ? req.user.name : null,
-      release ? now : null
-    );
+    if (unsignedDraft) {
+      await db.prepare(`UPDATE imaging_reports SET clinical_history = ?, technique = ?,
+        findings = ?, impression = ?, recommendation = ?, critical_flag = ?,
+        critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?,
+        is_current = 1, signed_by_id = ?, signed_by_name = ?, signed_at = ?
+        WHERE id = ? AND signed_at IS NULL`)
+        .run(p.clinicalHistory || null, p.technique || null,
+          p.findings || null, p.impression || null, p.recommendation || null,
+          p.criticalFlag ? 1 : 0, p.criticalNote || null,
+          req.user.id, req.user.name, now,
+          release ? req.user.id : null, release ? req.user.name : null,
+          release ? now : null, id);
+    } else {
+      await db.prepare(`
+        INSERT INTO imaging_reports (
+          id, study_id, version, clinical_history, technique, findings, impression, recommendation,
+          critical_flag, critical_note, written_by_id, written_by_name,
+          written_at, is_current, amended_reason, signed_by_id, signed_by_name, signed_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
+      `).run(
+        id, study.id, version,
+        p.clinicalHistory || null, p.technique || null,
+        p.findings || null, p.impression || null, p.recommendation || null,
+        p.criticalFlag ? 1 : 0, p.criticalNote || null,
+        req.user.id, req.user.name, now,
+        amending ? String(p.amendedReason).slice(0, 500) : null,
+        release ? req.user.id : null,
+        release ? req.user.name : null,
+        release ? now : null
+      );
+    }
 
     const newStatus = release ? 'Released'
       : (study.status === 'With Radiologist' ? 'With Radiologist' : 'Reported');
@@ -1265,6 +1573,9 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
         status = ?,
         reported_by_id = ?, reported_by_name = ?, reported_at = ?,
         verified_by_id = ?, verified_by_name = ?, verified_at = ?,
+        assigned_to_id = COALESCE(assigned_to_id, ?),
+        assigned_to_name = COALESCE(assigned_to_name, ?),
+        claimed_at = COALESCE(claimed_at, ?),
         updated_at = ?
       WHERE id = ? AND status = ?
     `).run(
@@ -1276,6 +1587,9 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       release ? req.user.id : study.verified_by_id,
       release ? req.user.name : study.verified_by_name,
       release ? now : study.verified_at,
+      (!isUS && req.user.role === 'radiologist') ? req.user.id : null,
+      (!isUS && req.user.role === 'radiologist') ? req.user.name : null,
+      (!isUS && req.user.role === 'radiologist') ? now : null,
       now, study.id, study.status);
     if (!updated.changes) {
       throw Object.assign(new Error('invalid_transition'), { status: 409 });
@@ -1297,7 +1611,7 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
   }
 
   // Create critical alert if imaging finding is critical
-  if (p.criticalFlag) {
+  if (p.criticalFlag && !(prev && prev.critical_flag && prev.critical_note === p.criticalNote)) {
     try {
       const alertId = require('crypto').randomUUID();
       await db.prepare(`
@@ -1335,8 +1649,24 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       : (release ? 'Signed and released by ' + req.user.name : 'Version ' + version)
   });
 
+  if (release) {
+    await imagingSync.notifyRoles(req, ['receptionist'], {
+      kind: 'imaging', type: 'success', icon: '🩻',
+      title: amending ? 'Imaging report amended and re-released'
+        : 'Imaging report signed and ready',
+      body: imagingSync.studyLabel(study),
+      link: '/results-ready.html',
+      meta: { studyId: study.id, event: amending ? 'imaging.amended' : 'imaging.signed',
+        version }
+    });
+  }
   const row = await db.prepare('SELECT * FROM imaging_reports WHERE id = ?').get(id);
-  res.status(201).json(reportDto(row));
+  const fresh = await loadStudyForUser(study.id, req.user);
+  const dto = fresh ? await studyDtoWithPayment(fresh, req.user) : null;
+  res.status(unsignedDraft ? 200 : 201).json(Object.assign({}, reportDto(row), {
+    study: dto, lifecycleStatus: dto ? dto.lifecycleStatus : null,
+    reportState: dto ? dto.reportState : null
+  }));
 });
 
 // ============================================================
@@ -1359,7 +1689,7 @@ router.get('/patients/:patientId', async (req, res) => {
     where.join(' AND ') +
     ' ORDER BY s.created_at DESC LIMIT 100'
   ).all(...args);
-  res.json(await studyDtosWithPayment(rows));
+  res.json(await studyDtosWithPayment(rows, req.user));
 });
 
 

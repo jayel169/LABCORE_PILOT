@@ -101,7 +101,7 @@ test('v8.7.1 sidebar picker + facility name', async (t) => {
       'server style wins over stale preview pref');
     const guard = read('shared/labcore-storage-guard.js');
     assert.ok(guard.includes('lc_facility_name: 1'), 'branding pref allowed (non-sensitive)');
-    assert.ok(read('service-worker.js').includes('labcore-v8.8'), 'SW cache bumped');
+    assert.ok(read('service-worker.js').includes('labcore-v8.9'), 'SW cache bumped');
     assert.ok(read('labcore-backend/server.js').includes("req.path === '/settings/branding'"),
       'default-deny gate lets GET branding through');
   });

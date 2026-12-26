@@ -33,8 +33,18 @@ router.post('/preview', requireAuth, requireRole('admin'), async (req, res) => {
   const period = lcIds.periodKey(reset, now);
   const currentSeq = state.period === period ? Number(state.value) || 0 : 0;
   const nextSeq = currentSeq + 1;
+  let facilityShort = String(body.facilityShort || '')
+    .toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  if (!facilityShort) {
+    try {
+      const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+      const settings = row ? JSON.parse(row.value || '{}') : {};
+      facilityShort = String(settings.facilityShort || '')
+        .toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    } catch (e) {}
+  }
   const nextId = lcIds.render(pattern, nextSeq, {
-    facilityShort: String(body.facilityShort || 'LC'),
+    facilityShort: facilityShort || 'DC',
     date: now
   });
 

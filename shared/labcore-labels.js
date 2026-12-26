@@ -9,9 +9,24 @@
 
   // ---------- DEFAULT TEMPLATE ----------
   // Built dynamically so it always reflects the Settings page.
-  function buildDefaultTemplate() {
+  // v8.9 white-label: patient-facing label header is the facility short
+  // code, else neutral Diagnostic Centre — never the software name.
+  function facilityShort() {
     var s = window.lcSettings || {};
-    var shortName = (s.facilityShort && s.facilityShort()) || 'LABCORE';
+    return (s.facilityShort && s.facilityShort()) || '';
+  }
+  function isSoftwareHeader(text) {
+    return /^(labcore|lc)$/i.test(String(text || '').trim());
+  }
+  function labelHeaderText(tpl) {
+    var header = tpl && tpl.headerText ? String(tpl.headerText) : '';
+    if (!header || isSoftwareHeader(header)) return facilityShort() || 'DIAGNOSTIC CENTRE';
+    return header;
+  }
+  window.lcLabelHeaderText = labelHeaderText;
+
+  function buildDefaultTemplate() {
+    var shortName = facilityShort() || 'DIAGNOSTIC CENTRE';
     return {
       sizeId: '50x30',
       widthMm: 50,
@@ -46,18 +61,16 @@
     const raw = localStorage.getItem(TEMPLATE_KEY);
     if (raw) {
       const saved = Object.assign({}, DEFAULT_TEMPLATE, JSON.parse(raw));
-      var liveShort = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || '';
-      if (liveShort &&
-          (!saved.headerText ||
-           saved.headerText === 'LABCORE' ||
-           saved.headerText === 'LabCore' ||
-           saved.headerText === 'Labcore')) {
+      var liveShort = facilityShort();
+      if (isSoftwareHeader(saved.headerText)) {
+        saved.headerText = liveShort || 'DIAGNOSTIC CENTRE';
+      } else if (liveShort && !saved.headerText) {
         saved.headerText = liveShort;
       }
       return saved;
     }
   } catch (e) {}
-  return Object.assign({}, DEFAULT_TEMPLATE);
+  return buildDefaultTemplate();
 };
 
   window.lcLabelSaveTemplate = function (tpl) {
@@ -67,6 +80,7 @@
 
   window.lcLabelSizePresets = SIZE_PRESETS;
   window.lcLabelDefaultTemplate = DEFAULT_TEMPLATE;
+  window.lcLabelBuildDefaultTemplate = buildDefaultTemplate;
 
   // ---------- SPECIMEN REGISTRY ----------
   function readRegistry() {
@@ -237,52 +251,57 @@
       let y = 8;
 
       // Header text (acts as logo)
-      if (tpl.headerText) {
-        zpl += '^FO10,' + y + '^A0N,20,20^FD' + tpl.headerText + '^FS\n';
+      var headerText = tpl.headerText ? labelHeaderText(tpl) : '';
+      if (headerText) {
+        zpl += '^FO10,' + y + '^A0N,20,20^FD' + zplText(headerText) + '^FS\n';
         zpl += '^FO' + (W - 10 - mmToDots(8)) + ',' + y + '^A0N,16,16^FD' + String(s.priority || 'Routine').replace(/[\^~]/g, '') + '^FS\n';
         y += 22;
       }
 
       // Barcode
-      const barcodeValue = tpl.encodeTestsInBarcode
+      const barcodeValue = zplText(tpl.encodeTestsInBarcode
         ? (s.specimenId + ' ' + (s.tests || []).join(','))
-        : s.specimenId;
+        : s.specimenId);
       zpl += '^FO10,' + y + '^BY1.6,2.0,' + mmToDots(tpl.barcodeHeightMm) + '^BCN,,' + (tpl.showTests ? 'N' : 'Y') + ',N,N^FD' + barcodeValue + '^FS\n';
       y += mmToDots(tpl.barcodeHeightMm) + (tpl.showTests ? 4 : 22);
 
       // Human-readable ID (only if barcode does not display value)
       if (tpl.showTests) {
-        zpl += '^FO10,' + y + '^A0N,18,18^FD' + s.specimenId + '^FS\n';
+        zpl += '^FO10,' + y + '^A0N,18,18^FD' + zplText(s.specimenId) + '^FS\n';
         y += 20;
       }
 
       if (tpl.showPatientName && s.patientName) {
-        zpl += '^FO10,' + y + '^A0N,15,15^FD' + truncate(s.patientName, 28) + '^FS\n';
+        zpl += '^FO10,' + y + '^A0N,15,15^FD' + zplText(truncate(s.patientName, 28)) + '^FS\n';
         y += 16;
       }
       if (tpl.showPatientId || tpl.showVisitId) {
         const line = [];
         if (tpl.showPatientId) line.push(s.patientId);
         if (tpl.showVisitId) line.push(s.visitId);
-        zpl += '^FO10,' + y + '^A0N,13,13^FD' + line.join(' · ') + '^FS\n';
+        zpl += '^FO10,' + y + '^A0N,13,13^FD' + zplText(line.join(' · ')) + '^FS\n';
         y += 14;
       }
       if (tpl.showTests && s.tests && s.tests.length) {
         const txt = truncate(s.tests.join(', '), 42);
-        zpl += '^FO10,' + y + '^A0N,13,13^FD' + txt + '^FS\n';
+        zpl += '^FO10,' + y + '^A0N,13,13^FD' + zplText(txt) + '^FS\n';
         y += 14;
       }
       if (tpl.showContainer || tpl.showDate) {
         const parts = [];
         if (tpl.showContainer && s.container) parts.push(s.container);
         if (tpl.showDate && s.receivedAt) parts.push(new Date(s.receivedAt).toISOString().slice(0, 10));
-        zpl += '^FO10,' + y + '^A0N,11,11^FD' + parts.join(' · ') + '^FS\n';
+        zpl += '^FO10,' + y + '^A0N,11,11^FD' + zplText(parts.join(' · ')) + '^FS\n';
       }
 
       zpl += '^XZ\n';
     });
     return zpl;
   };
+
+  function zplText(str) {
+    return String(str == null ? '' : str).replace(/[\^~]/g, '');
+  }
 
   function truncate(str, n) {
     str = String(str || '');

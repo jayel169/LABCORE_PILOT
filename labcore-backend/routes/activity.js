@@ -5,9 +5,10 @@ const express = require('express');
 const db = require('../db');
 const { requestingDoctorName } = require('../utils/encounter-status');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const imagingSync = require('../utils/imaging-sync');
 
 const router = express.Router();
-router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'nurse', 'billing'));
+router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'nurse', 'billing', 'radiographer', 'radiologist', 'sonographer', 'doctor'));
 
 const FEED_EVENTS = [
   'lab.result.preliminary', 'lab.result.submitted', 'lab.result.validated', 'lab.result.rejected',
@@ -119,10 +120,13 @@ router.get('/overview', requireRole('admin', 'scientist', 'receptionist', 'nurse
   }
   const lab = Array.from(byVisit.values()).slice(0, 60);
   const scans = await db.prepare(`
-    SELECT i.id AS study_id, i.visit_id, i.patient_id, p.full_name, COALESCE(i.verified_at, i.updated_at) AS at,
-           i.modality, i.study_description, COALESCE(i.verified_by_name, i.reported_by_name) AS by_name
+    SELECT i.id AS study_id, i.visit_id, i.patient_id, p.full_name, COALESCE(r.signed_at, i.verified_at, i.updated_at) AS at,
+           i.modality, i.study_description, i.accession_number, i.status,
+           COALESCE(r.signed_by_name, i.verified_by_name, i.reported_by_name) AS by_name,
+           r.version AS report_version, r.amended_reason
     FROM imaging_studies i JOIN patients p ON p.id = i.patient_id
-    WHERE i.status IN ('Verified', 'Amended', 'Released') AND COALESCE(i.verified_at, i.updated_at) >= ?
+    JOIN imaging_reports r ON r.study_id = i.id AND r.is_current = 1 AND r.signed_at IS NOT NULL
+    WHERE COALESCE(r.signed_at, i.verified_at, i.updated_at) >= ?
     ORDER BY at DESC LIMIT 60
   `).all(new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString());
 
@@ -197,9 +201,13 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
   `).all(since);
   const scanRows = await db.prepare(`
     SELECT i.id AS study_id, i.visit_id, i.patient_id, p.full_name, i.modality, i.study_description,
-           COALESCE(i.verified_at, i.updated_at) AS at, COALESCE(i.verified_by_name, i.reported_by_name) AS by_name
+           i.accession_number, i.status,
+           COALESCE(r.signed_at, i.verified_at, i.updated_at) AS at,
+           COALESCE(r.signed_by_name, i.verified_by_name, i.reported_by_name) AS by_name,
+           r.version AS report_version, r.amended_reason
     FROM imaging_studies i JOIN patients p ON p.id = i.patient_id
-    WHERE i.status IN ('Verified', 'Amended', 'Released') AND COALESCE(i.verified_at, i.updated_at) >= ?
+    JOIN imaging_reports r ON r.study_id = i.id AND r.is_current = 1 AND r.signed_at IS NOT NULL
+    WHERE COALESCE(r.signed_at, i.verified_at, i.updated_at) >= ?
     ORDER BY at DESC LIMIT 500
   `).all(since);
 
@@ -212,7 +220,11 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
   }
   for (const r of scanRows) {
     groups.set('scan|' + r.study_id, { kind: 'scan', visitId: r.visit_id, patientId: r.patient_id, patient: r.full_name,
-      studyId: r.study_id, items: [studyName(r.modality, r.study_description)], at: r.at, by: r.by_name });
+      studyId: r.study_id, items: [studyName(r.modality, r.study_description)], at: r.at, by: r.by_name,
+      accessionNumber: r.accession_number || null,
+      lifecycleStatus: r.amended_reason && Number(r.report_version) > 1 ? 'amended' : 'signed',
+      reportState: { state: r.amended_reason && Number(r.report_version) > 1 ? 'amended' : 'signed',
+        version: Number(r.report_version), signedAt: r.at, signedByName: r.by_name } });
   }
 
   const lastDelivery = db.prepare('SELECT created_at, channel FROM deliveries WHERE visit_id = ? AND revoked = 0 ORDER BY created_at DESC LIMIT 1');
@@ -240,22 +252,32 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
 
 /* Read-only copy of a finished scan report, for the front desk to read and print.
    Only studies whose report has been verified are returned. */
-router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse'), async (req, res) => {
+router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse', 'radiographer', 'radiologist', 'sonographer', 'doctor'), async (req, res) => {
   const s = await db.prepare(
     'SELECT s.*, p.full_name AS patient_name, p.dob, p.sex, e.consultant, e.data_json AS encounter_data FROM imaging_studies s ' +
     'LEFT JOIN patients p ON p.id = s.patient_id LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(req.params.id);
   if (!s) return res.status(404).json({ error: 'not_found' });
-  if (!['Verified', 'Amended', 'Released', 'Reported'].includes(s.status)) return res.status(409).json({ error: 'not_ready', message: 'This scan report is not verified yet.' });
-  const r = await db.prepare('SELECT * FROM imaging_reports WHERE study_id = ? ORDER BY is_current DESC, version DESC').get(s.id);
+  const r = await db.prepare('SELECT * FROM imaging_reports WHERE study_id = ? AND is_current = 1 ORDER BY version DESC').get(s.id);
   if (!r) return res.status(404).json({ error: 'no_report' });
+  // Report Centre shows the signed truth only — a draft is never final.
+  if (!r.signed_at) return res.status(409).json({ error: 'not_ready',
+    message: 'This scan report is not signed yet.', lifecycleStatus: 'reporting',
+    reportState: imagingSync.reportStateOf(r) });
+  const sync = (await imagingSync.syncForStudies([s], { includeGallery: false })).get(s.id);
   res.json({
     study: { id: s.id, patientId: s.patient_id, patientName: s.patient_name, visitId: s.visit_id, modality: s.modality, bodyPart: s.body_part,
       studyDescription: s.study_description, status: s.status, dob: s.dob || null, sex: s.sex || null, accessionNumber: s.accession_number || null, performedByName: s.performed_by_name, performedAt: s.performed_at, consultant: requestingDoctorName({ consultant: s.consultant, data_json: s.encounter_data }), requestingDoctor: requestingDoctorName({ consultant: s.consultant, data_json: s.encounter_data }),
-      reportedByName: s.reported_by_name, reportedAt: s.reported_at, verifiedByName: s.verified_by_name, verifiedAt: s.verified_at, createdAt: s.created_at },
+      reportedByName: s.reported_by_name, reportedAt: s.reported_at, verifiedByName: s.verified_by_name, verifiedAt: s.verified_at, createdAt: s.created_at,
+      lifecycleStatus: sync.lifecycleStatus, lifecycleLabel: sync.lifecycleLabel,
+      counts: sync.counts, imageCount: sync.imageCount, reportState: sync.reportState,
+      assignedToName: s.assigned_to_name || null, claimedAt: s.claimed_at || null,
+      submittedByName: s.submitted_by_name || null, submittedAt: s.submitted_at || null },
     report: { id: r.id, version: r.version, clinicalHistory: r.clinical_history, technique: r.technique, findings: r.findings, impression: r.impression,
       recommendation: r.recommendation, criticalFlag: !!r.critical_flag, writtenByName: r.written_by_name, writtenAt: r.written_at,
-      signedByName: r.signed_by_name, signedAt: r.signed_at, isCurrent: !!r.is_current, amendedReason: r.amended_reason }
+      signedByName: r.signed_by_name, signedAt: r.signed_at, isCurrent: !!r.is_current, amendedReason: r.amended_reason,
+      state: imagingSync.reportStateOf(r).state },
+    lifecycleStatus: sync.lifecycleStatus, reportState: sync.reportState, counts: sync.counts
   });
 });
 

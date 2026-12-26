@@ -827,18 +827,35 @@ async function computeTat(filters) {
     for (const item of items) {
       if (item.rejected) continue;
       const key = keyFn(item) || '—';
-      if (!groups.has(key)) groups.set(key, { name: key, completedHours: [], open: 0, overdue: 0 });
+      if (!groups.has(key)) groups.set(key, { name: key, completedHours: [], open: 0, overdue: 0, hasLab: false });
       const g = groups.get(key);
+      if (item.kind === 'lab') g.hasLab = true;
       if (item.finishAt) g.completedHours.push(item.hours);
       else { g.open++; if (item.overdue) g.overdue++; }
     }
     return Array.from(groups.values()).map(g => Object.assign(
       { name: g.name, open: g.open, overdue: g.overdue },
-      summariseHours(g.completedHours, targetFn ? targetFn(g.name) : null)
+      summariseHours(g.completedHours, targetFn ? targetFn(g.name, g) : null)
     )).sort((a, b) => b.overdue - a.overdue || (b.p90Hours || 0) - (a.p90Hours || 0));
   }
 
-  const byTest = groupBy(i => i.test, name => { const v = targetMap.get(String(name).toLowerCase()); return v != null ? v : globalTarget; });
+  // Lab panels judge against their panel target (else the global default);
+  // imaging-only groups have no lab target and must not inherit one.
+  const byTest = groupBy(i => i.test, (name, g) => {
+    if (!g.hasLab) return null;
+    const v = targetMap.get(String(name).toLowerCase());
+    return v != null ? v : globalTarget;
+  });
+  // A panel TAT saved in Test Configuration shows on the dashboard
+  // immediately, even before its first order is received/validated.
+  targets.forEach(t => {
+    if (!byTest.some(g => g.name.toLowerCase() === String(t.panel).toLowerCase())) {
+      byTest.push(Object.assign({ name: t.panel, open: 0, overdue: 0 },
+        summariseHours([], t.target_hours)));
+    }
+  });
+  byTest.sort((a, b) => b.overdue - a.overdue || (b.p90Hours || 0) - (a.p90Hours || 0) ||
+    a.name.localeCompare(b.name));
   const byDepartment = groupBy(i => i.department);
   const byStaff = groupBy(i => i.staff);
   const byDoctor = groupBy(i => String(i.requestingDoctor || '').split('·')[0].trim());

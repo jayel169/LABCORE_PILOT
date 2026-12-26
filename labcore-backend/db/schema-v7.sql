@@ -124,7 +124,10 @@ CREATE TABLE IF NOT EXISTS dicom_instances (
   transfer_syntax TEXT, supported INTEGER DEFAULT 1,
   file_path TEXT, file_size INTEGER DEFAULT 0,
   metadata_json TEXT,
-  uploaded_by TEXT, created_at TEXT NOT NULL
+  uploaded_by TEXT, created_at TEXT NOT NULL,
+  -- v8.9 imaging sync (also ALTER-added in db/index.js for old databases)
+  uploaded_by_id TEXT, original_filename TEXT,
+  metadata_only INTEGER DEFAULT 0, metadata_only_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_dicom_study ON dicom_instances(study_id, series_uid, instance_number);
 CREATE INDEX IF NOT EXISTS idx_dicom_patient ON dicom_instances(patient_id, created_at);

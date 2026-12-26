@@ -138,5 +138,5 @@ test('UI markers: nav badge, banners, toggles, mask helper, SW version', () => {
   for (const p of ['diagnostic-reports.html', 'radiologist-console.html', 'result-entry.html', 'sonographer.html']) {
     assert.ok(read(p).includes('labcore-messaging.js'), p + ' includes mask helper');
   }
-  assert.ok(read('service-worker.js').includes('labcore-v8.8.2'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9'));
 });

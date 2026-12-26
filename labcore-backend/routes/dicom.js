@@ -16,6 +16,7 @@ const { writeAudit } = require('../utils/audit');
 const dicomUtil = require('../utils/dicom');
 const lab = require('../utils/labpower');
 const imagingStorage = require('../storage/imaging');
+const imagingSync = require('../utils/imaging-sync');
 
 const router = express.Router();
 const VIEWERS = ['radiographer', 'sonographer', 'radiologist', 'admin', 'doctor'];
@@ -35,6 +36,7 @@ const upload = multer({
 function parseJson(t, fb) { try { return t ? JSON.parse(t) : fb; } catch (e) { return fb; } }
 
 function instanceDto(r) {
+  const item = imagingSync.dicomGalleryItem(r);
   return {
     id: r.id, studyId: r.study_id, patientId: r.patient_id, visitId: r.visit_id,
     studyUid: r.study_uid, seriesUid: r.series_uid, sopUid: r.sop_uid,
@@ -43,9 +45,44 @@ function instanceDto(r) {
     rows: r.rows_count, columns: r.columns_count, bitsAllocated: r.bits_allocated,
     pixelRepresentation: r.pixel_representation,
     windowCenter: r.window_center, windowWidth: r.window_width,
-    transferSyntax: r.transfer_syntax, supported: !!r.supported,
-    fileSize: r.file_size, uploadedBy: r.uploaded_by, createdAt: r.created_at,
+    transferSyntax: r.transfer_syntax, supported: !!r.supported && !item.metadataOnly,
+    // v8.9: compressed/unsupported DICOM is an explicit metadata-only state
+    // on every surface, never a broken image.
+    metadataOnly: item.metadataOnly, compressed: item.compressed,
+    metadataOnlyReason: item.metadataOnlyReason,
+    kind: 'dicom', source: 'dicom_instance',
+    filename: item.filename, originalFilename: r.original_filename || null,
+    mimeType: 'application/dicom', category: 'image',
+    url: item.url, fileUrl: item.fileUrl, pixelUrl: item.pixelUrl,
+    thumbnailUrl: item.thumbnailUrl, series: item.series,
+    fileSize: r.file_size, sizeBytes: r.file_size,
+    uploadedBy: r.uploaded_by, uploadedById: r.uploaded_by_id || null,
+    uploadedByName: r.uploaded_by || null,
+    uploadedAt: r.created_at, createdAt: r.created_at,
     metadata: parseJson(r.metadata_json, {})
+  };
+}
+
+async function studySyncFields(studyId) {
+  if (!studyId) return {};
+  const study = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(studyId);
+  if (!study) return {};
+  const sync = (await imagingSync.syncForStudies([study])).get(study.id);
+  return {
+    studyStatus: study.status,
+    lifecycleStatus: sync.lifecycleStatus, lifecycleLabel: sync.lifecycleLabel,
+    counts: sync.counts, imageCount: sync.imageCount,
+    reportState: sync.reportState,
+    assignedToId: study.assigned_to_id || null,
+    assignedToName: study.assigned_to_name || null,
+    claimedById: study.assigned_to_id || null,
+    claimedByName: study.assigned_to_name || null,
+    claimedAt: study.claimed_at || null,
+    submittedById: study.submitted_by_id || null,
+    submittedByName: study.submitted_by_name || null,
+    submittedAt: study.submitted_at || null
   };
 }
 
@@ -55,7 +92,7 @@ async function validateLink(req, link) {
     if (!['admin', 'radiologist'].includes(req.user.role)) {
       throw Object.assign(new Error('A studyId is required for DICOM import.'), { status: 400 });
     }
-    return { studyId: null, patientId: null, visitId: null };
+    return { studyId: null, patientId: null, visitId: null, study: null };
   }
   const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(link.studyId);
   if (!study) throw Object.assign(new Error('Study not found.'), { status: 404 });
@@ -76,58 +113,25 @@ async function validateLink(req, link) {
   if (link.visitId && link.visitId !== study.visit_id) {
     throw Object.assign(new Error('Visit does not match the study.'), { status: 400 });
   }
-  return { studyId: study.id, patientId: study.patient_id, visitId: study.visit_id };
+  return { studyId: study.id, patientId: study.patient_id, visitId: study.visit_id, study };
 }
 
 async function storeInstance(req, buffer, originalName, rawLink) {
   const link = await validateLink(req, rawLink || {});
-  const parsed = dicomUtil.parseDicom(buffer);
-  if (!parsed.ok) {
-    throw Object.assign(new Error(parsed.reason || 'Not a DICOM file'), { status: 400 });
+  // One storage path for every upload surface (DICOM page, radiographer,
+  // radiologist): auto-acquire, metadata-only flag, uploader, audit.
+  const { row, transition, duplicate } = await imagingSync.storeDicomInstance(
+    req, buffer, originalName,
+    { study: link.study, patientId: link.patientId, visitId: link.visitId });
+  const dto = instanceDto(row);
+  dto.duplicate = !!duplicate;
+  if (transition) {
+    dto.studyStatus = transition.to;
+    dto.safetyBlocked = !!transition.safetyBlocked;
   }
-  const id = 'DCM-' + uuid();
-  const tmpPath = require('path').join(os.tmpdir(), 'labcore-dicom-' + crypto.randomUUID() + '.dcm');
-  await fs.promises.writeFile(tmpPath, buffer);
-  let stored;
-  try {
-    stored = await imagingStorage.put(
-      link.studyId || 'dicom-unlinked', id, id + '.dcm',
-      'application/dicom', tmpPath);
-  } finally {
-    await fs.promises.unlink(tmpPath).catch(() => {});
-  }
-  const m = parsed.meta;
-  const at = new Date().toISOString();
-  await db.prepare(`
-    INSERT INTO dicom_instances
-      (id, study_id, patient_id, visit_id, study_uid, series_uid, sop_uid, modality,
-       study_description, series_description, instance_number, rows_count, columns_count,
-       bits_allocated, pixel_representation, window_center, window_width,
-       transfer_syntax, supported, file_path, file_size, metadata_json, uploaded_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, link.studyId || null, link.patientId || (link.studyId ? null : m.patientId) || null,
-    link.visitId || null, m.studyInstanceUID || null, m.seriesInstanceUID || null,
-    m.sopInstanceUID || null, m.modality || null, m.studyDescription || null,
-    m.seriesDescription || null, m.instanceNumber || 1, m.rows || null,
-    m.columns || null, m.bitsAllocated || null, m.pixelRepresentation || 0,
-    m.windowCenter != null ? m.windowCenter : null,
-    m.windowWidth != null ? m.windowWidth : null,
-    parsed.transferSyntax, parsed.supported ? 1 : 0,
-    stored.storageKey, stored.sizeBytes,
-    JSON.stringify(Object.assign({}, m, { unsupportedReason: parsed.reason })),
-    req.user.name, at);
-  if (link.studyId && m.studyInstanceUID) {
-    await db.prepare('UPDATE imaging_studies SET dicom_study_uid = ? WHERE id = ?')
-      .run(m.studyInstanceUID, link.studyId);
-  }
-  await writeAudit(req, 'dicom.instance.imported', {
-    entity: 'dicom_instance', entityId: id,
-    patientId: link.patientId || null, visitId: link.visitId,
-    note: (m.modality || '') + ' ' + (m.studyDescription || '') +
-      (parsed.supported ? '' : ' · metadata only: ' + parsed.reason)
-  });
-  const row = await db.prepare('SELECT * FROM dicom_instances WHERE id = ?').get(id);
-  return instanceDto(row);
+  Object.assign(dto, await studySyncFields(row.study_id));
+  if (transition && transition.safetyBlocked) dto.safetyBlocked = true;
+  return dto;
 }
 
 async function readInstanceBuffer(row) {
@@ -184,7 +188,7 @@ router.post('/upload', requireRole(...UPLOADERS), (req, res) => {
         patientId: (req.body && req.body.patientId) || null,
         visitId: (req.body && req.body.visitId) || null
       });
-      res.status(201).json(instance);
+      res.status(instance.duplicate ? 200 : 201).json(instance);
     } catch (e) {
       res.status(e.status || 500).json({ error: 'dicom_import_failed', message: e.message });
     }
@@ -232,8 +236,11 @@ router.get('/instances/:id/pixels', async (req, res) => {
   const buffer = await readInstanceBuffer(row);
   const parsed = dicomUtil.parseDicom(buffer);
   if (!parsed.supported) {
+    const info = imagingSync.metadataOnlyInfo(row);
     return res.status(422).json({ error: 'unsupported_transfer_syntax',
-      message: parsed.reason, metadata: parsed.meta });
+      metadataOnly: true, compressed: info.compressed,
+      metadataOnlyReason: info.metadataOnlyReason,
+      message: info.metadataOnlyReason || parsed.reason, metadata: parsed.meta });
   }
   const pixels = dicomUtil.extractPixels(buffer, parsed);
   const bytesPer = parsed.meta.bitsAllocated === 8 ? 1 : 2;
@@ -280,31 +287,240 @@ router.get('/instances/:id/priors', async (req, res) => {
     WHERE patient_id = ? AND COALESCE(study_uid, '') != COALESCE(?, '')
     ORDER BY created_at DESC, instance_number ASC LIMIT 200
   `).all(row.patient_id, row.study_uid);
-  res.json(rows.map(instanceDto));
+  const visible = [];
+  for (const r of rows) if (await loadInstanceForUser(req, r.id)) visible.push(r);
+  res.json(visible.map(instanceDto));
 });
+
+// ---------- measurements / annotations (per instance, v8.9) ----------
+const MEASUREMENT_KINDS = ['length', 'distance', 'angle', 'area', 'ellipse',
+  'rectangle', 'arrow', 'text', 'point'];
+function measurementDto(r) {
+  const geometry = parseJson(r.geometry_json, {});
+  return {
+    id: r.id, instanceId: r.instance_id, studyId: r.study_id,
+    kind: r.kind, type: r.kind, label: r.label, value: r.value, unit: r.unit,
+    points: geometry.points || [], geometry, text: geometry.text || null,
+    authorId: r.author_id, authorName: r.author_name, authorRole: r.author_role,
+    createdByName: r.author_name, createdAt: r.created_at, updatedAt: r.updated_at
+  };
+}
+function cleanMeasurement(body) {
+  const b = body || {};
+  let kind = String(b.kind || b.type || 'length').toLowerCase();
+  if (kind === 'distance') kind = 'length';
+  if (!MEASUREMENT_KINDS.includes(kind)) {
+    throw Object.assign(new Error('Unknown measurement kind.'), { status: 400 });
+  }
+  const geometry = (b.geometry && typeof b.geometry === 'object') ? b.geometry : {};
+  let points = b.points || geometry.points || [];
+  if (!points.length && (b.start || b.end)) points = [b.start, b.end].filter(Boolean);
+  points = (Array.isArray(points) ? points : []).slice(0, 64).map(pt => ({
+    x: Number(pt && (pt.x != null ? pt.x : pt.col)),
+    y: Number(pt && (pt.y != null ? pt.y : pt.row))
+  }));
+  if (!points.length || points.some(pt => !Number.isFinite(pt.x) || !Number.isFinite(pt.y))) {
+    throw Object.assign(new Error('Measurement points (image coordinates) are required.'),
+      { status: 400 });
+  }
+  const minPoints = { length: 2, angle: 3, area: 3, ellipse: 2, rectangle: 2,
+    arrow: 2, text: 1, point: 1 }[kind] || 1;
+  if (points.length < minPoints) {
+    throw Object.assign(new Error(kind + ' needs at least ' + minPoints + ' point(s).'),
+      { status: 400 });
+  }
+  const value = b.value != null ? Number(b.value)
+    : (b.distanceMm != null ? Number(b.distanceMm)
+    : (b.lengthMm != null ? Number(b.lengthMm) : null));
+  return {
+    kind,
+    label: String(b.label || b.name || (kind === 'length' ? 'Distance' : kind)).slice(0, 200),
+    value: value != null && Number.isFinite(value) ? value : null,
+    unit: String(b.unit || (kind === 'angle' ? '°' : 'mm')).slice(0, 20),
+    geometry: Object.assign({}, geometry, { points },
+      b.text ? { text: String(b.text).slice(0, 500) } : {})
+  };
+}
+const MEASUREMENT_WRITERS = ['radiographer', 'sonographer', 'radiologist', 'admin'];
+
+router.get('/instances/:id/measurements', async (req, res) => {
+  const row = await loadInstanceForUser(req, req.params.id);
+  if (!row) return res.status(404).json({ error: 'instance_not_found' });
+  const rows = await db.prepare(
+    'SELECT * FROM dicom_measurements WHERE instance_id = ? ORDER BY created_at ASC'
+  ).all(row.id);
+  res.json(rows.map(measurementDto));
+});
+
+router.post('/instances/:id/measurements', requireRole(...MEASUREMENT_WRITERS),
+  async (req, res) => {
+    const row = await loadInstanceForUser(req, req.params.id);
+    if (!row) return res.status(404).json({ error: 'instance_not_found' });
+    let m;
+    try { m = cleanMeasurement(req.body); }
+    catch (e) { return res.status(e.status || 400).json({ error: 'invalid_measurement', message: e.message }); }
+    const id = 'MEA-' + crypto.randomUUID();
+    const at = new Date().toISOString();
+    await db.prepare(`INSERT INTO dicom_measurements
+      (id, instance_id, study_id, kind, label, value, unit, geometry_json,
+       author_id, author_name, author_role, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, row.id, row.study_id || null, m.kind, m.label, m.value, m.unit,
+        JSON.stringify(m.geometry), req.user.id, req.user.name, req.user.role, at, at);
+    await writeAudit(req, 'dicom.measurement.created', {
+      entity: 'dicom_instance', entityId: row.id,
+      patientId: row.patient_id, visitId: row.visit_id,
+      after: { measurementId: id, kind: m.kind, value: m.value, unit: m.unit },
+      note: m.label + (m.value != null ? ' ' + m.value + ' ' + m.unit : '')
+    });
+    const saved = await db.prepare('SELECT * FROM dicom_measurements WHERE id = ?').get(id);
+    res.status(201).json(measurementDto(saved));
+  });
+
+router.put('/instances/:id/measurements/:measurementId',
+  requireRole(...MEASUREMENT_WRITERS), async (req, res) => {
+    const row = await loadInstanceForUser(req, req.params.id);
+    if (!row) return res.status(404).json({ error: 'instance_not_found' });
+    const existing = await db.prepare(
+      'SELECT * FROM dicom_measurements WHERE id = ? AND instance_id = ?'
+    ).get(req.params.measurementId, row.id);
+    if (!existing) return res.status(404).json({ error: 'measurement_not_found' });
+    if (req.user.role !== 'admin' && existing.author_id !== req.user.id) {
+      return res.status(403).json({ error: 'forbidden',
+        message: 'Only the author (or an admin) can change this measurement.' });
+    }
+    let m;
+    try { m = cleanMeasurement(req.body); }
+    catch (e) { return res.status(e.status || 400).json({ error: 'invalid_measurement', message: e.message }); }
+    await db.prepare(`UPDATE dicom_measurements SET kind = ?, label = ?, value = ?,
+      unit = ?, geometry_json = ?, updated_at = ? WHERE id = ?`)
+      .run(m.kind, m.label, m.value, m.unit, JSON.stringify(m.geometry),
+        new Date().toISOString(), existing.id);
+    await writeAudit(req, 'dicom.measurement.updated', {
+      entity: 'dicom_instance', entityId: row.id,
+      patientId: row.patient_id, visitId: row.visit_id,
+      before: { measurementId: existing.id, value: existing.value },
+      after: { measurementId: existing.id, kind: m.kind, value: m.value, unit: m.unit }
+    });
+    const saved = await db.prepare('SELECT * FROM dicom_measurements WHERE id = ?').get(existing.id);
+    res.json(measurementDto(saved));
+  });
+
+router.delete('/instances/:id/measurements/:measurementId',
+  requireRole(...MEASUREMENT_WRITERS), async (req, res) => {
+    const row = await loadInstanceForUser(req, req.params.id);
+    if (!row) return res.status(404).json({ error: 'instance_not_found' });
+    const existing = await db.prepare(
+      'SELECT * FROM dicom_measurements WHERE id = ? AND instance_id = ?'
+    ).get(req.params.measurementId, row.id);
+    if (!existing) return res.status(404).json({ error: 'measurement_not_found' });
+    if (req.user.role !== 'admin' && existing.author_id !== req.user.id) {
+      return res.status(403).json({ error: 'forbidden',
+        message: 'Only the author (or an admin) can delete this measurement.' });
+    }
+    await db.prepare('DELETE FROM dicom_measurements WHERE id = ?').run(existing.id);
+    await writeAudit(req, 'dicom.measurement.deleted', {
+      entity: 'dicom_instance', entityId: row.id,
+      patientId: row.patient_id, visitId: row.visit_id,
+      before: { measurementId: existing.id, kind: existing.kind, value: existing.value }
+    });
+    res.json({ ok: true });
+  });
 
 // ---------- radiologist worklist balancing ----------
 router.get('/worklist', async (req, res) => {
-  try { res.json(await lab.radiologistQueue()); }
-  catch (e) { res.status(500).json({ error: 'worklist_failed', message: e.message }); }
+  try {
+    const data = await lab.radiologistQueue();
+    if (data.queue.length) {
+      const ids = data.queue.map(q => q.id);
+      const rows = await db.prepare(
+        'SELECT * FROM imaging_studies WHERE id IN (' + ids.map(() => '?').join(',') + ')'
+      ).all(...ids);
+      const sync = await imagingSync.syncForStudies(rows);
+      const byId = new Map(rows.map(r => [r.id, r]));
+      for (const q of data.queue) {
+        const row = byId.get(q.id); const entry = sync.get(q.id);
+        if (!row || !entry) continue;
+        q.lifecycleStatus = entry.lifecycleStatus;
+        q.lifecycleLabel = entry.lifecycleLabel;
+        q.counts = entry.counts; q.imageCount = entry.imageCount;
+        q.reportState = entry.reportState;
+        q.claimedById = row.assigned_to_id || null;
+        q.claimedByName = row.assigned_to_name || null;
+        q.claimedAt = row.claimed_at || null;
+        q.submittedByName = row.submitted_by_name || null;
+        q.submittedAt = row.submitted_at || null;
+      }
+    }
+    res.json(data);
+  } catch (e) { res.status(500).json({ error: 'worklist_failed', message: e.message }); }
 });
+
+// Claim = a radiologist takes the study (claimed_at stamped, lifecycle
+// submitted -> reporting). Claiming another radiologist's study conflicts;
+// an admin may reassign. Assigning notifies the assignee.
+async function claimOrAssign(req, studyId, assignee, isClaim) {
+  const study = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(studyId);
+  if (!study) throw Object.assign(new Error('study_not_found'), { status: 404 });
+  if (['Cancelled', 'Verified', 'Released'].includes(study.status)) {
+    throw Object.assign(new Error('study_locked'), { status: 409 });
+  }
+  if (isClaim && study.assigned_to_id && study.assigned_to_id !== req.user.id &&
+      req.user.role !== 'admin') {
+    throw Object.assign(new Error(
+      'Already claimed by ' + (study.assigned_to_name || 'another radiologist') + '.'),
+      { status: 409 });
+  }
+  const at = new Date().toISOString();
+  await db.prepare(`UPDATE imaging_studies SET assigned_to_id = ?, assigned_to_name = ?,
+    claimed_at = ?, updated_at = ? WHERE id = ?`)
+    .run(assignee ? assignee.id : null, assignee ? assignee.name : null,
+      assignee ? at : null, at, studyId);
+  await writeAudit(req, isClaim ? 'imaging.study.claimed' : 'imaging.study.assigned', {
+    entity: 'imaging_study', entityId: studyId,
+    patientId: study.patient_id, visitId: study.visit_id,
+    before: { assignedToId: study.assigned_to_id || null },
+    after: { assignedToId: assignee ? assignee.id : null, claimedAt: assignee ? at : null },
+    note: assignee ? (isClaim ? 'Claimed by ' : 'Assigned to ') + assignee.name
+      : 'Assignment cleared'
+  });
+  if (assignee && assignee.id !== req.user.id) {
+    await imagingSync.notifyRoles(req, ['radiologist'], {
+      kind: 'imaging', type: 'info', icon: '🩻',
+      title: 'Imaging study assigned to you',
+      body: imagingSync.studyLabel(study),
+      link: '/radiologist-console.html?study=' + encodeURIComponent(studyId),
+      onlyStaffIds: [assignee.id],
+      meta: { studyId, event: 'imaging.assigned', assigneeId: assignee.id }
+    });
+  }
+  return Object.assign({
+    studyId, assignedToId: assignee ? assignee.id : null,
+    assignedToName: assignee ? assignee.name : null,
+    claimedById: assignee ? assignee.id : null,
+    claimedByName: assignee ? assignee.name : null,
+    claimedAt: assignee ? at : null
+  }, await studySyncFields(studyId));
+}
 
 router.post('/studies/:id/claim', requireRole('radiologist', 'admin'), async (req, res) => {
   try {
-    res.json(await lab.assignStudy(req, req.params.id,
-      { id: req.user.id, name: req.user.name }));
-  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+    res.json(await claimOrAssign(req, req.params.id,
+      { id: req.user.id, name: req.user.name }, true));
+  } catch (e) { res.status(e.status || 500).json({ error: e.message, message: e.message }); }
 });
 
 router.post('/studies/:id/assign', requireRole('radiologist', 'admin'), async (req, res) => {
   try {
     const staffId = (req.body || {}).staffId;
-    if (!staffId) return res.json(await lab.assignStudy(req, req.params.id, null));
+    if (!staffId) return res.json(await claimOrAssign(req, req.params.id, null, false));
     const staff = await db.prepare(
       "SELECT id, name FROM staff WHERE id = ? AND role = 'radiologist' AND status = 'active'"
     ).get(staffId);
     if (!staff) return res.status(400).json({ error: 'active_radiologist_required' });
-    res.json(await lab.assignStudy(req, req.params.id, staff));
+    res.json(await claimOrAssign(req, req.params.id, staff, false));
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 

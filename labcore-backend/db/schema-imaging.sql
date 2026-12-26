@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS imaging_studies (
   safety_checked_by_name TEXT,
   safety_checked_at      TEXT,
   safety_override_reason TEXT,
+  -- v8.9 imaging sync: who submitted the study to the radiologist and
+  -- when the radiologist claimed it (assigned_to_* added in v7).
+  submitted_by_id    TEXT,
+  submitted_by_name  TEXT,
+  submitted_at       TEXT,
+  claimed_at         TEXT,
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL,
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,

@@ -342,8 +342,17 @@
         st.study = detail.study;
         st.report = detail.report;
         if (!st.report) throw new Error('This study has no report yet.');
+        var lcLabel = st.study.lifecycleLabel ||
+          (window.LcImagingSync ? window.LcImagingSync.lifecycleLabel(st.study) : st.study.status || '');
+        var rs = st.study.reportState || {};
         $('rcSide').innerHTML = '<label class="t">Study</label><div style="font-size:13px;font-weight:600">' + esc(st.study.studyDescription || st.study.modality || 'Scan') + '</div>' +
-          '<div style="font-size:12px;color:#6B6890;margin-top:4px">Reported by ' + esc(st.study.reportedByName || '') + '</div>' + styleBlock() +
+          '<div style="font-size:12px;color:#6B6890;margin-top:4px">' + esc(lcLabel) +
+          (rs.version ? ' · report v' + esc(rs.version) : '') +
+          (st.study.accessionNumber ? ' · Acc ' + esc(st.study.accessionNumber) : '') +
+          (st.study.counts ? ' · ' + esc(st.study.counts.images || 0) + ' image(s)' : '') + '</div>' +
+          '<div style="font-size:12px;color:#6B6890;margin-top:4px">Signed by ' + esc(st.report.signedByName || st.study.reportedByName || '') +
+          (st.report.signedAt ? ' · ' + esc(new Date(st.report.signedAt).toLocaleString('en-GB')) : '') +
+          (st.report.amendedReason ? '<br>Amendment: ' + esc(st.report.amendedReason) : '') + '</div>' + styleBlock() +
           '<div style="font-size:12px;color:#6B6890;margin-top:14px">Scan reports can be read and printed here. Secure links currently cover laboratory results only.</div>';
       } else {
         var encs = await window.lcApiGetEncounters(st.patientId);

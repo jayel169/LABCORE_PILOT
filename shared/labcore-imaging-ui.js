@@ -188,7 +188,12 @@
     if (sf.complete) return '<span class="lc-badge lc-badge--safety-ok">✓ Safety checked</span>';
     return '<span class="lc-badge lc-badge--safety-part">Safety: incomplete</span>';
   }
+  // v8.9: one lifecycle vocabulary everywhere. Accepts a status string
+  // or a whole study (explicit lifecycle field wins via LcImagingSync).
   function statusBadge(status, label) {
+    var S = window.LcImagingSync;
+    if (S && status && typeof status === 'object') return S.badgeHtml(status);
+    if (S && !label) return S.badgeHtml(String(status || ''));
     var key = String(status || '').toLowerCase().replace(/[^a-z]+/g, '-');
     return '<span class="lc-badge lc-badge--status lc-status--' + esc(key) + '">' + esc(label || status || '—') + '</span>';
   }

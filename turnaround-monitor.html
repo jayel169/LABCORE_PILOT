@@ -39,7 +39,7 @@
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
   <main class="main">
     <header class="head"><div><h1>Turnaround Monitor</h1><p>Track time from specimen receipt to validated result, identify overdue work and review panel performance.</p></div><button type="button" class="btn" id="refresh">Refresh</button></header>
-    <div class="note"><strong>Targets:</strong> no turnaround SLA is assumed. An order is marked overdue only after an administrator configures a panel target. Times use specimen receipt in the facility's Africa/Accra time zone; missing receipt timestamps are excluded.</div>
+    <div class="note"><strong>Targets:</strong> each panel uses the TAT target set in Test Configuration (minutes or hours); panels without one use the facility global default. Times use specimen receipt in the facility's Africa/Accra time zone; missing receipt timestamps are excluded.</div>
     <div class="notice" id="notice" role="status"></div>
     <section class="cards" aria-label="Turnaround overview">
       <div class="card"><span>Open work</span><strong id="openCount">0</strong></div>
@@ -85,14 +85,14 @@
           var row=document.createElement('tr');cell(row,panel.panel);
           var targetCell=document.createElement('td');
           if(canManage){
-            var input=document.createElement('input');input.type='number';input.min='0.1';input.max='720';input.step='0.1';input.value=panel.targetHours||'';input.placeholder='Not set';input.setAttribute('aria-label','Target hours for '+panel.panel);targetCell.appendChild(input);
+            var input=document.createElement('input');input.type='number';input.min='0.1';input.max='720';input.step='0.1';input.value=panel.targetSource==='panel'?(panel.targetHours||''):'';input.placeholder=panel.targetHours?('Global '+panel.targetHours+'h'):'Not set';input.setAttribute('aria-label','Target hours for '+panel.panel);targetCell.appendChild(input);
             row.appendChild(targetCell);var saveCell=document.createElement('td');
             saveCell.textContent=panel.open;row.appendChild(saveCell);cell(row,panel.overdue);
             cell(row,panel.completed);cell(row,hours(panel.averageHours));
             cell(row,panel.targetHours&&panel.completed?Math.round(100*panel.metTarget/panel.completed)+'%':'—',panel.targetHours?'completed within target':'target not configured');
             var actions=document.createElement('td');actions.appendChild(button('Save target',function(){saveTarget(panel.panel,input.value);}));row.appendChild(actions);
           }else{
-            targetCell.textContent=panel.targetHours?panel.targetHours+' h':'Not configured';row.appendChild(targetCell);
+            targetCell.textContent=panel.targetHours?(panel.targetHours+' h'+(panel.targetSource==='panel'?'':' (global default)')):'Not configured';row.appendChild(targetCell);
             cell(row,panel.open);cell(row,panel.overdue);cell(row,panel.completed);cell(row,hours(panel.averageHours));
             cell(row,panel.targetHours&&panel.completed?Math.round(100*panel.metTarget/panel.completed)+'%':'—');
             cell(row,'');
@@ -117,7 +117,7 @@
           cell(row,order.patientName,order.patientId+' · '+order.visitId);
           cell(row,order.specimenId);cell(row,order.panel,order.department);
           cell(row,order.priority);
-          cell(row,hours(order.ageHours),order.targetHours?'Target '+hours(order.targetHours):'No target configured');
+          cell(row,hours(order.ageHours),order.targetHours?'Target '+hours(order.targetHours)+(order.targetSource==='panel'?'':' (global default)'):'No target configured');
           var state=document.createElement('td'),badge=document.createElement('span');badge.className='badge'+(order.overdue?' overdue':!order.targetHours?' no-target':'');badge.textContent=order.overdue?'Overdue':!order.targetHours?'Target not set':'Within target';state.appendChild(badge);row.appendChild(state);body.appendChild(row);
         });
         if(!data.open.length)body.innerHTML='<tr><td colspan="7" class="empty">No open orders with a recorded receipt timestamp.</td></tr>';

@@ -7,7 +7,10 @@ const { writeAudit } = require('./audit');
 
 function parsePanelTat(p) {
   // Accept tatValue+tatUnit (minutes|hours) or legacy tatHours.
-  let value = p.tatValue, unit = String(p.tatUnit || 'hours').toLowerCase();
+  let value = p.tatValue;
+  let unit = String(p.tatUnit || 'hours').trim().toLowerCase();
+  if (['minute', 'min', 'mins'].includes(unit)) unit = 'minutes';
+  if (['hour', 'hr', 'hrs'].includes(unit)) unit = 'hours';
   if (value == null || value === '') {
     if (p.tatHours == null || p.tatHours === '') return { hours: null, value: null, unit: 'hours' };
     value = p.tatHours; unit = 'hours';
@@ -21,9 +24,15 @@ function parsePanelTat(p) {
   return { hours: Math.round(hours * 10000) / 10000, value: n, unit };
 }
 
-async function syncPanelTat(req, panelName, tat) {
+async function syncPanelTat(req, panelName, tat, previousName) {
   const name = String(panelName || '').trim();
   if (!name) return;
+  // Panel renamed: its target follows the panel, the old name must not
+  // linger as an orphan target on the dashboards.
+  const prevName = String(previousName || '').trim();
+  if (prevName && prevName.toLowerCase() !== name.toLowerCase()) {
+    await db.prepare('DELETE FROM tat_targets WHERE LOWER(panel)=LOWER(?)').run(prevName);
+  }
   const prev = await db.prepare(
     'SELECT panel, target_hours FROM tat_targets WHERE LOWER(panel)=LOWER(?)').get(name);
   if (tat.hours == null) {
@@ -46,6 +55,18 @@ async function syncPanelTat(req, panelName, tat) {
     note: 'Panel TAT set at test configuration: ' + tat.value + ' ' + tat.unit });
 }
 
+async function removePanelTat(req, panelName) {
+  const name = String(panelName || '').trim();
+  if (!name) return;
+  const prev = await db.prepare(
+    'SELECT panel, target_hours FROM tat_targets WHERE LOWER(panel)=LOWER(?)').get(name);
+  if (!prev) return;
+  await db.prepare('DELETE FROM tat_targets WHERE LOWER(panel)=LOWER(?)').run(name);
+  await writeAudit(req, 'tat.target.updated', { entity: 'tat_target', entityId: name,
+    before: { targetHours: prev.target_hours }, after: { targetHours: null },
+    note: 'Panel deleted; TAT target removed' });
+}
+
 async function globalDefaultHours() {
   try {
     const row = await db.prepare("SELECT value FROM settings WHERE key='facility'").get();
@@ -55,4 +76,4 @@ async function globalDefaultHours() {
   return 24;
 }
 
-module.exports = { parsePanelTat, syncPanelTat, globalDefaultHours };
+module.exports = { parsePanelTat, syncPanelTat, removePanelTat, globalDefaultHours };

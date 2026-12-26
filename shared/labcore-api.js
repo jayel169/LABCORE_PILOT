@@ -911,7 +911,9 @@
     if (opts.limit)    qs.push('limit=' + encodeURIComponent(opts.limit));
     var path = '/imaging/studies' + (qs.length ? '?' + qs.join('&') : '');
     var data = await window.lcApiFetch(path);
-    return Array.isArray(data) ? data : [];
+    if (Array.isArray(data)) return data;
+    // v8.9 unified envelope: { studies:[...] } / { items:[...] }
+    return (data && (data.studies || data.items || data.data)) || [];
   };
 
   window.lcApiGetImagingStudy = async function (studyId) {
@@ -930,12 +932,31 @@
     });
   };
 
-  window.lcApiSetImagingStudyStatus = function (studyId, status, opts) {
+  window.lcApiSetImagingStudyStatus = async function (studyId, status, opts) {
     opts = opts || {};
-    return window.lcApiFetch('/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
-      method: 'PATCH',
-      body: JSON.stringify({ status: status, reason: opts.reason || '' })
-    });
+    var path = '/imaging/studies/' + encodeURIComponent(studyId) + '/status';
+    try {
+      return await window.lcApiFetch(path, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: status, reason: opts.reason || '' })
+      });
+    } catch (err) {
+      // v8.9 lifecycle vocabulary: if the server only speaks
+      // requested/acquired/submitted/..., retry once with that name.
+      var lifecycle = { 'Requested': 'requested', 'In Progress': 'acquired',
+        'Acquired': 'acquired', 'With Radiologist': 'submitted',
+        'Reported': 'reporting', 'Verified': 'signed', 'Released': 'signed',
+        'Cancelled': 'cancelled' }[status];
+      var invalid = err && (err.status === 400 || err.status === 422) &&
+        /invalid|unknown|unsupported/i.test(String(err.message || '') +
+          ' ' + JSON.stringify(err.data || {}));
+      if (!lifecycle || !invalid) throw err;
+      return window.lcApiFetch(path, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: lifecycle, lifecycle: lifecycle,
+                               reason: opts.reason || '' })
+      });
+    }
   };
 
   window.lcApiUploadImagingFile = function (studyId, file, captionOrCategory, onProgress) {
@@ -1002,10 +1023,53 @@
     });
   };
 
+  /* v8.9: server report draft (autosave). Separate from POST /reports,
+     which signs/amends — autosave must never spam
+     versions. Callers treat 404/405 as "device-only draft" and say so. */
+  window.lcApiSaveImagingReportDraft = function (studyId, report) {
+    return window.lcApiFetch('/imaging/studies/' + encodeURIComponent(studyId) + '/report-draft', {
+      method: 'PUT', body: JSON.stringify(report || {})
+    });
+  };
+
+  /* v8.9 DICOM helpers (existing /api/dicom endpoints). */
+  window.lcApiGetDicomInstances = async function (studyId) {
+    var data = await window.lcApiFetch('/dicom/instances' +
+      (studyId ? '?studyId=' + encodeURIComponent(studyId) : ''));
+    if (Array.isArray(data)) return data;
+    return (data && (data.instances || data.items || data.data)) || [];
+  };
+  window.lcApiGetDicomMeasurements = function (instanceId) {
+    return window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instanceId) + '/measurements');
+  };
+  window.lcApiSaveDicomMeasurement = function (instanceId, measurement) {
+    return window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instanceId) + '/measurements', {
+      method: 'POST', body: JSON.stringify(measurement || {})
+    });
+  };
+  window.lcApiUpdateDicomMeasurement = function (instanceId, measurementId, measurement) {
+    return window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instanceId) +
+      '/measurements/' + encodeURIComponent(measurementId),
+      { method: 'PUT', body: JSON.stringify(measurement || {}) });
+  };
+  window.lcApiDeleteDicomMeasurement = function (instanceId, measurementId) {
+    return window.lcApiFetch('/dicom/instances/' + encodeURIComponent(instanceId) +
+      '/measurements/' + encodeURIComponent(measurementId), { method: 'DELETE' });
+  };
+  window.lcApiClaimImagingStudy = function (studyId) {
+    return window.lcApiFetch('/dicom/studies/' + encodeURIComponent(studyId) + '/claim',
+      { method: 'POST', body: '{}' });
+  };
+  window.lcApiAssignImagingStudy = function (studyId, staffId) {
+    return window.lcApiFetch('/dicom/studies/' + encodeURIComponent(studyId) + '/assign',
+      { method: 'POST', body: JSON.stringify({ staffId: staffId || null }) });
+  };
+
   window.lcApiGetPatientImaging = async function (patientId) {
     if (!patientId) return [];
     var data = await window.lcApiFetch('/imaging/patients/' + encodeURIComponent(patientId));
-    return Array.isArray(data) ? data : [];
+    if (Array.isArray(data)) return data;
+    return (data && (data.studies || data.items || data.priors || data.data)) || [];
   };
     window.lcApiGetPendingImaging = async function (opts) {
     opts = opts || {};
@@ -1014,7 +1078,8 @@
     if (opts.all) qs.push('all=1');
     var path = '/imaging/pending' + (qs.length ? '?' + qs.join('&') : '');
     var data = await window.lcApiFetch(path);
-    return Array.isArray(data) ? data : [];
+    if (Array.isArray(data)) return data;
+    return (data && (data.items || data.pending || data.studies || data.data)) || [];
   };
 
   window.lcApiSearchPatients = async function (query) {

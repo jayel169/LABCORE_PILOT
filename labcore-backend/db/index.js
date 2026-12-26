@@ -27,7 +27,7 @@ async function initializePostgres() {
   });
   pool.on('error', error => console.error('[db] unexpected PostgreSQL pool error:', error.message));
   const schema = postgresSchema(
-    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql']
+    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql']
       .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8'))
       .join('\n')
   );
@@ -191,6 +191,26 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (6, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9 imaging sync: submitted/claimed stamps on the study, uploader +
+  // metadata-only (compressed DICOM) flags on instances. The
+  // dicom_measurements table is CREATE TABLE IF NOT EXISTS in
+  // schema-v89.sql (applied above on every startup).
+  for (const stmt of [
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS submitted_by_id TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS submitted_by_name TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS submitted_at TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS claimed_at TEXT',
+    'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS uploaded_by_id TEXT',
+    'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS original_filename TEXT',
+    'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS metadata_only INTEGER DEFAULT 0',
+    'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS metadata_only_reason TEXT'
+  ]) await pool.query(stmt);
+  await pool.query(
+    'UPDATE dicom_instances SET metadata_only = 1 WHERE supported = 0 AND COALESCE(metadata_only, 0) = 0');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (7, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -205,7 +225,7 @@ if (!postgres) {
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 5000;');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql'].forEach(file => {
+  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql'].forEach(file => {
     sqlite.exec(fs.readFileSync(path.join(__dirname, file), 'utf8'));
   });
   const staffColumns = new Set(sqlite.prepare('PRAGMA table_info(staff)').all().map(column => column.name));
@@ -381,6 +401,19 @@ if (!postgres) {
     const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
     for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
+
+  // v8.9 imaging sync columns (see schema-v89.sql for dicom_measurements).
+  const v89Columns = {
+    imaging_studies: [['submitted_by_id','TEXT'],['submitted_by_name','TEXT'],['submitted_at','TEXT'],['claimed_at','TEXT']],
+    dicom_instances: [['uploaded_by_id','TEXT'],['original_filename','TEXT'],['metadata_only','INTEGER DEFAULT 0'],['metadata_only_reason','TEXT']]
+  };
+  for (const [table, cols] of Object.entries(v89Columns)) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+  sqlite.exec('UPDATE dicom_instances SET metadata_only = 1 WHERE supported = 0 AND COALESCE(metadata_only, 0) = 0');
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (7, ?)')
+    .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,
   // so submitting to the radiologist or signing a report failed with

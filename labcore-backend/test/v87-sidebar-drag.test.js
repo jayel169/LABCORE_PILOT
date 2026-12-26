@@ -44,7 +44,7 @@ test('v8.7 sidebar variations + draggable bell/pill', async (t) => {
     assert.ok(conn.includes("lcMakeDraggable(el, { key: 'lc_pill_pos' })"), 'pill draggable + persisted');
     assert.ok(guard.includes('lc_bell_pos: 1') && guard.includes('lc_nav_rail: 1'), 'UI prefs allowed, nothing sensitive');
     assert.ok(settings.includes('lcResetFloatingWidgets'), 'settings reset both');
-    assert.ok(sw.includes('labcore-v8.8'), 'service worker cache bumped so phones get new code');
+    assert.ok(sw.includes('labcore-v8.9'), 'service worker cache bumped so phones get new code');
   });
 
   await t.test('logout never covered: widgets hide when mobile menu open', () => {

@@ -92,13 +92,14 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
     }
   }
 
+  const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(id);
   try {
     await db.prepare(
       'INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?) ' +
       'ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json'
     ).run(id, p.name, p.code || '', JSON.stringify(p));
     await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name });
-    await tatTarget.syncPanelTat(req, p.name, tat);
+    await tatTarget.syncPanelTat(req, p.name, tat, existingPanel && existingPanel.name);
     res.json({ ok: true, tatHours: tat.hours });
   } catch (e) {
     console.error('[config] panel save failed:', e);
@@ -109,7 +110,9 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
 /** DELETE /api/config/panels/:id */
 router.delete('/panels/:id', requireRole('admin', 'scientist'), async (req, res) => {
   try {
+    const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(req.params.id);
     await db.prepare('DELETE FROM panels WHERE id = ?').run(req.params.id);
+    if (existingPanel) await tatTarget.removePanelTat(req, existingPanel.name);
     await writeAudit(req, 'panel.deleted', { entity: 'panel', entityId: req.params.id, note: 'Deleted' });
     res.json({ ok: true });
   } catch (e) {

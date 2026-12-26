@@ -474,6 +474,7 @@
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-imaging-sync.js"></script>
 <script src="shared/labcore-imaging-ui.js"></script>
 
 <script>
@@ -497,6 +498,8 @@
     activeStudy: null,
     activeTab: 'images',
     files: [],
+    gallery: [],
+    priors: [],
     reports: [],
     viewer: { index: 0, zoom: 1, rotation: 0, blobUrls: {} },
     draftTimer: null
@@ -552,13 +555,30 @@
   };
   function statusLabel(st) { return STATUS_LABEL[st] || st; }
   // Acquired is an internal step: for the radiographer it is still "Imaging".
-  function statusGroup(st) {
+  function statusGroup(st, study) {
+    var l = study ? lc(study) : null;
+    if (l === 'requested') return 'Requested';
+    if (l === 'acquired') return 'In Progress';
+    if (l === 'submitted' || l === 'reporting') return 'With Radiologist';
+    if (l === 'signed' || l === 'amended') return 'Verified';
     if (st === 'Acquired') return 'In Progress';
-    if (st === 'Released' || st === 'Verified') return 'Verified';
+    if (st === 'Released' || st === 'Verified' || st === 'Reported') return 'Verified';
     return st;
   }
   function isFinal(st) { return st === 'Reported' || st === 'Released' || st === 'Verified'; }
   function canSubmit(st) { return st === 'Requested' || st === 'In Progress' || st === 'Acquired'; }
+  // v8.9: one lifecycle (requested/acquired/submitted/reporting/signed)
+  function lc(study) {
+    return window.LcImagingSync ? window.LcImagingSync.lifecycle(study) : 'requested';
+  }
+  function galleryItems() {
+    return (state.gallery || []).map(function (g) {
+      return Object.assign({}, g, {
+        id: g.fileId || g.instanceId || g.id,
+        category: 'image'
+      });
+    });
+  }
 
   function statusPillClass(s) {
     return {
@@ -658,13 +678,13 @@
   }
 
   function renderCounts() {
-    var n = function (g) { return state.studies.filter(function (s) { return statusGroup(s.status) === g; }).length; };
+    var n = function (g) { return state.studies.filter(function (s) { return statusGroup(s.status, s) === g; }).length; };
     $('worklistCount').textContent = state.studies.length;
     $('cAll').textContent = state.studies.length;
     $('cRequested').textContent = n('Requested');
     $('cInProgress').textContent = n('In Progress');
     $('cWithRad').textContent = n('With Radiologist');
-    $('cReported').textContent = n('Reported');
+    $('cReported').textContent = n('Verified');
     $('cVerified').textContent = n('Verified');
     var L = window.LcImaging;
     var stat = state.studies.filter(function (s) { return L.priority(s) === 'STAT' && !isFinal(s.status); }).length;
@@ -691,7 +711,7 @@
     var pri = $('filterPriority') ? $('filterPriority').value : '';
 
     var filtered = state.studies.filter(function (s) {
-      if (status !== 'all' && statusGroup(s.status) !== status) return false;
+      if (status !== 'all' && statusGroup(s.status, s) !== status && !(status === 'Reported' && statusGroup(s.status, s) === 'Verified')) return false;
       if (pri && L.priority(s) !== pri) return false;
       if (sex && String(s.patientSex || s.sex || '').toLowerCase() !== sex.toLowerCase()) return false;
       if (type && String(s.modality || '').toUpperCase() !== type) return false;
@@ -741,11 +761,13 @@
       return '<button type="button" class="queue-row lc-row lc-row--' + L.priority(s).toLowerCase() + (isActive ? ' active' : '') +
         '" data-queue-id="' + esc(s.id || s.pendingId) + '" aria-current="' + (isActive ? 'true' : 'false') + '">' +
         '<span class="lc-row-top"><span class="lc-row-name">' + esc(s.patientName) + '</span>' +
-        L.statusBadge(s.status, statusLabel(s.status)) + '</span>' +
+        (window.LcImagingSync ? window.LcImagingSync.badgeHtml(s) : L.statusBadge(s.status, statusLabel(s.status))) + '</span>' +
         '<span class="lc-row-exam">' + L.modalityChip(s) + esc(s.studyDescription || 'Imaging study') + '</span>' +
         '<span class="lc-row-meta">' + meta + '</span>' +
         (ind ? '<span class="lc-row-indication">' + esc(ind) + '</span>' : '') +
         '<span class="lc-row-badges">' + L.priorityBadge(s) + L.paymentBadge(s) + L.safetyBadge(s) +
+        (window.LcImagingSync ? window.LcImagingSync.countsBadge(s) : '') +
+        (s.assignedToName ? '<span class="lc-badge lc-badge--routine">Claimed: ' + esc(s.assignedToName) + '</span>' : '') +
         (s.createdAt ? '<span class="lc-badge lc-badge--routine">' + esc(fmtTime(s.createdAt)) +
         (L.waitLabel(s.createdAt) && !isFinal(s.status) ? ' · ' + esc(L.waitLabel(s.createdAt)) : '') + '</span>' : '') + '</span>' +
         '</button>';
@@ -825,6 +847,10 @@
 
       state.activeStudy = study;
       state.files = (res.files || []).slice();
+      state.gallery = window.LcImagingSync
+        ? window.LcImagingSync.imageGallery(res, study.id)
+        : state.files.filter(function (f) { return (f.category || 'image') === 'image'; });
+      state.priors = res.priors || [];
       state.reports = (res.reports || []).slice();
       state.selected = {
         id: study.id,
@@ -862,7 +888,7 @@
     var L = window.LcImaging;
     var ws = $('workspace');
     var wf = workflowSteps(s.status);
-    var imageFiles = state.files.filter(function (f) { return (f.category || 'image') === 'image'; });
+    var imageFiles = galleryItems();
     var reportFiles = state.files.filter(function (f) { return f.category === 'report'; });
     var acc = L.accession(s);
     var doctor = L.requestingDoctor(s);
@@ -876,7 +902,11 @@
       ['Payment', L.paymentBadge(s) || '<span style="color:var(--lc-img-muted)">—</span>'],
       ['Safety', L.safetyBadge(s) || '—'],
       ['Requested', esc(fmtTime(s.createdAt))],
-      ['Acquired by', s.performedByName ? esc(s.performedByName) : '—']
+      ['Acquired by', s.performedByName ? esc(s.performedByName) : '—'],
+      ['Submitted', s.submittedAt ? esc(fmtTime(s.submittedAt)) + (s.submittedByName ? ' by ' + esc(s.submittedByName) : '') : '—'],
+      ['Claimed by', s.assignedToName ? esc(s.assignedToName) : 'Unclaimed'],
+      ['Report', s.reportState && s.reportState.state
+        ? esc(s.reportState.state + (s.reportState.version ? ' v' + s.reportState.version : '')) : 'none']
     ];
 
     ws.innerHTML =
@@ -887,7 +917,7 @@
       '      <div class="lc-pb-meta">' + esc(s.patientId || '') +
       (L.ageSex(s) ? ' · ' + esc(L.ageSex(s)) : '') +
       (s.dob ? ' · DOB ' + esc(L.fmtDate(s.dob)) : '') + '</div></div>' +
-      '    ' + L.statusBadge(s.status, statusLabel(s.status)) +
+      '    ' + (window.LcImagingSync ? window.LcImagingSync.badgeHtml(s, state.reports) : L.statusBadge(s.status, statusLabel(s.status))) +
       '  </div>' +
       '  <div class="lc-pb-facts">' +
       facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
@@ -925,12 +955,12 @@
   }
 
   function workflowSteps(currentStatus) {
-    var labels = ['New', 'Imaging', 'With Radiologist', 'Report Ready'];
-    var pos = { 'Requested': 0, 'In Progress': 1, 'Acquired': 1, 'With Radiologist': 2,
-                'Reported': 3, 'Released': 3, 'Verified': 3, 'Cancelled': 0 };
-    var cur = pos[currentStatus] != null ? pos[currentStatus] : 0;
+    var labels = ['Requested', 'Acquired', 'Submitted', 'Reporting', 'Signed'];
+    var l = state.activeStudy ? lc(state.activeStudy) : null;
+    var pos = { requested: 0, acquired: 1, submitted: 2, reporting: 3, signed: 4, amended: 4, cancelled: 0 };
+    var cur = pos[l] != null ? pos[l] : 0;
     return labels.map(function (label, i) {
-      var done = i < cur || (i === 3 && cur === 3);
+      var done = i < cur || (i === 4 && cur === 4);
       return { label: label, num: i + 1, done: done, cls: done ? 'done' : (i === cur ? 'current' : '') };
     });
   }
@@ -949,14 +979,17 @@
       '      <span class="gallery-count-pill">' + imageFiles.length + ' image' + (imageFiles.length === 1 ? '' : 's') + ' saved</span></div>' +
       (canAdd
         ? '    <div class="lc-dropzone" id="dropzoneImages" role="button" tabindex="0" aria-label="Upload images">' +
-          '      <strong>Drop images here or click to choose</strong>JPG · PNG · WebP · DICOM' +
-          '      <input type="file" id="inputImages" accept="image/*,application/dicom" multiple></div>' +
+          '      <strong>Drop images here or click to choose</strong>JPG · PNG · WebP · DICOM (.dcm) — all appear in this one gallery and on the radiologist/DICOM pages' +
+          '      <input type="file" id="inputImages" accept="image/*,.dcm,application/dicom" multiple></div>' +
           '    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
           '      <button class="lc-btn lc-btn--sm" id="btnRetrieveMachine" type="button">Retrieve from X-ray machine</button>' +
-          '      <button class="lc-btn lc-btn--sm lc-btn--primary" id="btnAddMore" type="button">+ Add images</button></div>' +
+          '      <button class="lc-btn lc-btn--sm lc-btn--primary" id="btnAddMore" type="button">+ Add images</button>' +
+          '      <button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">🩻 Open DICOM</button></div>' +
           '    <div class="lc-upload-list" id="uploadList" aria-live="polite"></div>'
         : '') +
       '    <div class="gallery-grid" id="galleryGrid" style="margin-top:14px;"></div>' +
+      (canAdd ? '' : '    <div style="margin-top:8px;"><button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">🩻 Open DICOM</button></div>') +
+      '    <div id="priorsHost" style="margin-top:16px;"></div>' +
       '    <div style="margin-top:18px;">' +
       '      <div class="lc-panel-head"><h3>Report documents</h3><span class="gallery-count-pill">' +
       reportFiles.length + ' doc' + (reportFiles.length === 1 ? '' : 's') + '</span></div>' +
@@ -985,14 +1018,23 @@
           '" data-img-idx="' + i + '" aria-label="View image ' + (i + 1) + ': ' + esc(f.filename) + '">' +
           '  <span class="gal-thumb" data-thumb="' + esc(f.id) + '"><span class="placeholder">loading…</span></span>' +
           '  <span class="gal-meta"><span class="gname" title="' + esc(f.filename) + '">' + esc(f.filename) + '</span>' +
-          '  <span class="gcat">' + fmtBytes(f.sizeBytes) + (f.uploadedAt ? ' · ' + fmtTime(f.uploadedAt) : '') + '</span></span>' +
+          '  <span class="gcat">' + fmtBytes(f.sizeBytes) + (f.uploadedAt ? ' · ' + fmtTime(f.uploadedAt) : '') +
+          (f.uploadedByName ? ' · ' + esc(f.uploadedByName) : '') + '</span>' +
+          (window.LcImagingSync ? '<span class="lc-gal-badge-row">' + window.LcImagingSync.kindBadge(f) + '</span>' : '') +
+          (f.metadataOnly ? '<span class="lc-gal-meta-only">' + esc(f.reason || 'Compressed DICOM — metadata only') + '</span>' : '') +
+          '</span>' +
           (i === state.viewer.index ? '<span class="gal-check">✓</span>' : '') +
           '</button>';
       }).join('');
       imageFiles.forEach(function (f) {
-        loadBlob(state.activeStudy.id, f.id, function (url) {
-          var el = grid.querySelector('[data-thumb="' + cssAttr(f.id) + '"]');
-          if (!el) return;
+        var el = grid.querySelector('[data-thumb="' + cssAttr(f.id) + '"]');
+        if (!el) return;
+        if (f.kind === 'dicom') {
+          el.innerHTML = '<span class="placeholder">' + (f.metadataOnly ? 'DICOM · metadata only' : 'DICOM — open in viewer') + '</span>';
+          return;
+        }
+        if (f.kind === 'video') { el.innerHTML = '<span class="placeholder">Video</span>'; return; }
+        loadBlob(state.activeStudy.id, f.fileId || f.id, function (url) {
           el.innerHTML = url ? '<img src="' + url + '" alt="">' : '<span class="placeholder">no preview</span>';
         });
       });
@@ -1030,7 +1072,41 @@
       });
     }
     wireDrop($('dropzoneDocs'), $('inputDocs'), 'report');
+    var od = $('btnOpenDicom');
+    if (od) od.addEventListener('click', function () {
+      var cur = imageFiles[state.viewer.index];
+      var inst = (cur && cur.instanceId) ||
+        (imageFiles.find(function (f) { return f.instanceId; }) || {}).instanceId;
+      window.location.href = window.LcImagingSync
+        ? window.LcImagingSync.dicomLink(state.activeStudy.id, inst)
+        : 'dicom-viewer.html?studyId=' + encodeURIComponent(state.activeStudy.id);
+    });
+    renderPriors();
     renderViewer(imageFiles);
+  }
+
+  function renderPriors() {
+    var host = $('priorsHost');
+    if (!host) return;
+    var priors = state.priors || [];
+    if (!priors.length) {
+      host.innerHTML = '<div class="lc-panel-head"><h3>Prior studies</h3></div>' +
+        '<p style="font-size:12.5px;color:var(--lc-img-muted)">No prior imaging for this patient.</p>';
+      return;
+    }
+    host.innerHTML = '<div class="lc-panel-head"><h3>Prior studies (' + priors.length + ')</h3></div>' +
+      priors.map(function (pr) {
+        var S = window.LcImagingSync;
+        return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--lc-img-line)">' +
+          '<strong style="font-size:13px">' + esc(pr.modality || '') + ' ' + esc(pr.studyDescription || 'Study') + '</strong>' +
+          (S ? S.badgeHtml(pr) + S.countsBadge(pr) : '') +
+          '<span style="font-size:12px;color:var(--lc-img-muted)">' + esc(fmtTime(pr.createdAt)) +
+          (pr.accessionNumber ? ' · Acc ' + esc(pr.accessionNumber) : '') +
+          (pr.impression ? ' · ' + esc(pr.impression) : '') + '</span>' +
+          '<span style="flex:1"></span>' +
+          '<a class="lc-btn lc-btn--sm" href="radiographer.html?study=' + encodeURIComponent(pr.id) + '">Open study</a>' +
+          '<a class="lc-btn lc-btn--sm" href="' + esc(S ? S.dicomLink(pr.id, (pr.gallery || []).find(function(g){return g.source==='dicom_instance';}) ? (pr.gallery.find(function(g){return g.source==='dicom_instance';}).id) : '') : 'dicom-viewer.html?studyId=' + encodeURIComponent(pr.id)) + '">DICOM</a></div>';
+      }).join('');
   }
 
   function renderViewer(imageFiles) {
@@ -1044,6 +1120,31 @@
     state.viewer.index = i;
     var f = imageFiles[i];
     var title = $('viewerTitle'), count = $('viewerCount');
+    if (f.kind === 'dicom' || f.kind === 'video') {
+      if (title) title.textContent = f.filename || 'DICOM instance';
+      if (count) count.textContent = (i + 1) + ' / ' + imageFiles.length;
+      host.innerHTML = '<div class="lc-stage"><div class="lc-stage-empty">' +
+        (window.LcImagingSync ? window.LcImagingSync.kindBadge(f) : '') +
+        '<div style="margin:10px 0"><strong>' + esc(f.filename || 'DICOM') + '</strong>' +
+        (f.seriesDescription ? '<br>' + esc(f.seriesDescription) : '') +
+        (f.instanceNumber ? ' · #' + esc(f.instanceNumber) : '') + '</div>' +
+        (f.metadataOnly
+          ? '<div class="lc-gal-meta-only">' + esc(f.reason || 'Compressed DICOM — metadata imported, pixels cannot be viewed. Re-export uncompressed.') + '</div>'
+          : f.kind === 'dicom'
+            ? '<button type="button" class="lc-btn lc-btn--primary" id="vOpenDicom">🩻 Open in DICOM viewer</button>'
+            : '<span>Video file — download to view.</span>') +
+        '</div></div>';
+      var vod = $('vOpenDicom');
+      if (vod) vod.addEventListener('click', function () {
+        window.location.href = window.LcImagingSync.dicomLink(state.activeStudy.id, f.instanceId);
+      });
+      state.viewerStep = function (d) {
+        var n = state.viewer.index + d;
+        if (n < 0 || n >= imageFiles.length) return;
+        state.viewer.index = n; renderWorkspace();
+      };
+      return;
+    }
     if (title) title.textContent = f.filename || 'Image viewer';
     if (count) count.textContent = (i + 1) + ' / ' + imageFiles.length;
     state.viewer.panX = state.viewer.panX || 0;
@@ -1070,7 +1171,7 @@
       '  </div>' +
       '</div>';
 
-    loadBlob(state.activeStudy.id, f.id, function (url) {
+    loadBlob(state.activeStudy.id, f.fileId || f.id, function (url) {
       var img = $('vImg');
       if (img && url) img.src = url;
       else if (img) img.alt = 'Preview unavailable for this file';
@@ -1096,7 +1197,7 @@
       var wrap = $('stageView');
       if (wrap && wrap.requestFullscreen) wrap.requestFullscreen();
     });
-    $('vDownload').addEventListener('click', function () { downloadBlob(state.activeStudy.id, f.id); });
+    $('vDownload').addEventListener('click', function () { downloadBlob(state.activeStudy.id, f.fileId || f.id); });
 
     // pan (mouse + touch) and wheel zoom
     var stage = $('stageView'), dragging = false, sx = 0, sy = 0, px = 0, py = 0;
@@ -1258,7 +1359,7 @@
     var s = state.activeStudy;
     var current = (state.reports.find(function (r) { return r.isCurrent; })) || state.reports[0] || {};
     var body = $('tabBody');
-    var finalised = isFinal(s.status);
+    var finalised = ['signed', 'amended'].indexOf(lc(s)) >= 0 && !!(current && current.signedAt);
     function section(label, value, strong) {
       return '<div class="lc-field"><label>' + label + '</label>' +
         '<div style="white-space:pre-wrap;line-height:1.6;font-size:13.5px;' + (strong ? 'font-weight:700;' : '') + '">' +
@@ -1283,8 +1384,10 @@
           (current.criticalFlag ? '<div class="lc-critical open"><strong style="color:var(--lc-img-danger)">⚠ Critical finding</strong>' +
             '<div style="margin-top:6px;font-size:13px;">' + esc(current.criticalNote || '') + '</div></div>' : '')
         : '<div class="lc-empty"><span class="lc-empty-icon">📝</span><strong>Not reported yet</strong>' +
-          (s.status === 'With Radiologist'
-            ? 'This study is with the radiologist. You will be able to print the report here once it is signed.'
+          (lc(s) === 'reporting'
+            ? 'The radiologist is reporting this study' + (s.assignedToName ? ' (' + esc(s.assignedToName) + ')' : '') + '. The signed report will appear here.'
+            : lc(s) === 'submitted'
+            ? 'Submitted to the radiologist. You will be able to print the report here once it is signed.'
             : 'Submit the images to the radiologist to start reporting.') + '</div>') +
       '</div></div>';
     var printBtn = $('btnPrintReport');
@@ -1425,9 +1528,10 @@
         ((sf.required && !sf.complete) ? ' title="Complete the safety checklist first"' : '') +
         '>Submit to Radiologist →</button></div>';
     } else if (st === 'With Radiologist') {
-      html = '<div class="lc-actionbar lc-actionbar--wait"><div><strong>With the radiologist</strong>' +
-        '<span>The signed report will appear here as soon as it is released.</span></div></div>';
-    } else if (isFinal(st)) {
+      html = '<div class="lc-actionbar lc-actionbar--wait"><div><strong>' +
+        (lc(s) === 'reporting' ? 'Reporting' + (s.assignedToName ? ' — claimed by ' + esc(s.assignedToName) : '') : 'Submitted to the radiologist') +
+        '</strong><span>The signed report will appear here as soon as it is released.</span></div></div>';
+    } else if (['signed', 'amended'].indexOf(lc(s)) >= 0) {
       html = '<div class="lc-actionbar lc-actionbar--done"><div><strong>Report is ready</strong>' +
         '<span>Signed by the radiologist. Print it for the patient or ward.</span></div>' +
         '<button class="lc-btn lc-btn--primary" id="btnPrintTop">Print Report</button></div>';
@@ -1456,7 +1560,7 @@
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    var n = state.files.filter(function (f) { return (f.category || 'image') === 'image'; }).length;
+    var n = galleryItems().length;
     if (!n) { toast('Upload at least one image first.', 'err'); return; }
     if (!confirm('Submit ' + n + ' image' + (n === 1 ? '' : 's') + ' to the radiologist?\nYou will not be able to add more images afterwards.')) return;
     var steps = [];

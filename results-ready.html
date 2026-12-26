@@ -89,6 +89,7 @@
 <script src="shared/labcore-messaging.js"></script>
 <script src="shared/labcore-print.js"></script>
 <script src="shared/labcore-delivery.js"></script>
+<script src="shared/labcore-imaging-sync.js"></script>
 <script src="shared/labcore-report-centre.js"></script>
 <script src="shared/labcore-lively.js"></script>
 <script>
@@ -108,9 +109,14 @@
   }
 
   function stageOf(o) {
+    if (o && o.lifecycleStatus) {
+      if (o.lifecycleStatus === 'signed' || o.lifecycleStatus === 'amended') return 'ready';
+      if (o.lifecycleStatus === 'cancelled') return 'registered';
+      return 'progress';
+    }
     var rs = (o.resultStatus || o.status || '').toLowerCase();
     if (rs === 'validated' || rs === 'completed' || rs === 'final' || rs === 'verified' || rs === 'released') return 'ready';
-    if (rs === 'preliminary' || rs === 'awaiting validation' || rs === 'in progress' || rs === 'processing' || rs === 'acquired' || rs === 'with radiologist' || rs === 'reported') return 'progress';
+    if (rs === 'preliminary' || rs === 'awaiting validation' || rs === 'in progress' || rs === 'processing' || rs === 'acquired' || rs === 'with radiologist' || rs === 'reported' || rs === 'submitted' || rs === 'reporting') return 'progress';
     if (rs === 'received' || rs === 'specimen collected' || rs === 'collected' || o.specimenReceivedAt) return 'collected';
     return 'registered';
   }
@@ -157,8 +163,9 @@
             studyId: s.id,
             item: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
             stage: st,
-            at: s.verifiedAt || s.reportedAt || s.createdAt,
-            by: s.verifiedByName || s.reportedByName || '',
+            at: (s.reportState && s.reportState.signedAt) || s.verifiedAt || s.reportedAt || s.createdAt,
+            by: (s.reportState && s.reportState.signedByName) || s.verifiedByName || s.reportedByName || '',
+            lifecycleLabel: window.LcImagingSync ? window.LcImagingSync.lifecycleLabel(s) : s.status,
             order: s,
             released: false
           });

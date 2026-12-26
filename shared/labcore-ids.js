@@ -75,7 +75,10 @@
   function render(pattern, seq, opts) {
     opts = opts || {};
     var now = opts.date || new Date();
-    var facilityShort = String(opts.facilityShort || 'LC').toUpperCase();
+    // v8.9 white-label: new IDs carry the facility short code; neutral
+    // DC fallback, never the software name. Existing IDs are unchanged.
+    var facilityShort = String(opts.facilityShort || '')
+      .toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
 
     var yyyy = String(now.getFullYear());
     var yy = yyyy.slice(-2);

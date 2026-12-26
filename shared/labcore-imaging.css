@@ -78,6 +78,20 @@ body.lc-imaging .lc-live-bar * { color: inherit !important; }
 .lc-status--released,
 .lc-status--verified         { background: var(--lc-img-ok-bg); color: var(--lc-img-ok); }
 .lc-status--cancelled        { background: #EEF3F1; color: var(--lc-img-muted); }
+/* v8.9 lifecycle badges + unified gallery */
+.lc-status--submitted        { background: #E7E4F5; color: #46348A; }
+.lc-status--reporting        { background: var(--lc-img-brand-soft); color: var(--lc-img-brand-hi); }
+.lc-status--signed           { background: var(--lc-img-ok-bg); color: var(--lc-img-ok); }
+.lc-status--amended          { background: #F3E8D2; color: #7A5410; border-color: #E3C98F; }
+.lc-gal-badge-row { display:flex; gap:5px; flex-wrap:wrap; margin-top:5px; }
+.lc-gal-meta-only { font-size:11px; line-height:1.45; color:var(--lc-img-warn);
+  background:var(--lc-img-warn-bg); border:1px solid #EBD3A0; border-radius:8px; padding:7px 9px; }
+.lc-upload-retry { margin-top:6px; }
+body.lc-imaging { overflow-x:hidden; }
+body.lc-imaging img, body.lc-imaging canvas { max-width:100%; }
+@media (max-width:640px){
+  .lc-row-badges .lc-badge{white-space:normal}
+}
 .lc-modality {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 30px; padding: 2px 6px; border-radius: 6px;

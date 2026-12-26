@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Label Designer | LabCore</title>
+<title>Label Designer | Diagnostic Centre</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
 <link rel="stylesheet" href="shared/labcore-responsive.css">
 <script src="shared/labcore-storage-guard.js"></script>
@@ -266,9 +266,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
       // Was the header using the default (nothing custom)?
       var currentHeader = tpl.headerText || '';
       var wasDefault = !currentHeader ||
-                       currentHeader === 'LABCORE' ||
-                       currentHeader === 'LabCore' ||
-                       currentHeader === 'Labcore';
+                       /^(labcore|lc|diagnostic centre)$/i.test(currentHeader.trim());
 
       if (wasDefault && settingsShort) {
         // Safe: header was default → overwrite silently
@@ -296,6 +294,11 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
         } else {
           renderPreview();
         }
+      } else if (!settingsShort && /^(labcore|lc)$/i.test(currentHeader.trim())) {
+        tpl.headerText = 'DIAGNOSTIC CENTRE';
+        if (window.lcLabelSaveTemplate) window.lcLabelSaveTemplate(tpl);
+        applyTemplateToInputs();
+        renderPreview();
       } else {
         // No header change — but logo / theme might have changed
         applyTemplateToInputs();
@@ -322,12 +325,13 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     // Prefer the LIVE facility short name from Settings.
     // Only fall back to the saved template's headerText if settings are empty.
     var settingsShort = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || '';
-    var effectiveHeaderText = settingsShort || (tpl.headerText && tpl.headerText !== 'LABCORE' ? tpl.headerText : '') || 'DIAGNOSTIC CENTRE';
+    var effectiveHeaderText = settingsShort || (tpl.headerText && !/^(labcore|lc)$/i.test(tpl.headerText.trim()) ? tpl.headerText : '') || 'DIAGNOSTIC CENTRE';
 
     // Keep the in-memory template in sync so the preview and
     // next save both reflect the current facility name.
-    if (settingsShort && tpl.headerText !== settingsShort) {
-      tpl.headerText = settingsShort;
+    if (tpl.headerText !== effectiveHeaderText &&
+        (!tpl.headerText || /^(labcore|lc|diagnostic centre)$/i.test(tpl.headerText.trim()) || settingsShort)) {
+      tpl.headerText = effectiveHeaderText;
     }
 
     document.getElementById('tplW').value = tpl.widthMm;
@@ -377,7 +381,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   function onFieldChange() {
     tpl.showLogo = document.getElementById('tplLogo').checked;
     var hText = document.getElementById('tplHeader').checked;
-    var fallback = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || 'LABCORE';
+    var fallback = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || 'DIAGNOSTIC CENTRE';
     tpl.headerText = hText ? (document.getElementById('tplHeaderText').value || fallback) : '';
     tpl.showPatientName = document.getElementById('tplName').checked;
     tpl.showPatientId = document.getElementById('tplPid').checked;
@@ -390,7 +394,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     renderPreview();
   }
   function onHeaderChange() {
-    var fallback = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || 'LABCORE';
+    var fallback = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || 'DIAGNOSTIC CENTRE';
     tpl.headerText = document.getElementById('tplHeaderText').value || fallback;
     renderPreview();
   }
@@ -405,7 +409,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   }
   function resetTemplate() {
     if (!confirm('Reset to default template?')) return;
-    tpl = Object.assign({}, window.lcLabelDefaultTemplate);
+    tpl = window.lcLabelBuildDefaultTemplate ? window.lcLabelBuildDefaultTemplate() : Object.assign({}, window.lcLabelDefaultTemplate);
     window.lcLabelSaveTemplate(tpl);
     applyTemplateToInputs();
     fillSizeSelect();
@@ -417,17 +421,24 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   // Prefers the first real specimen in the queue so the preview reflects
   // what you're actually about to print. Falls back to a generic sample
   // only when there are no specimens at all.
-  var FALLBACK_SAMPLE = {
-    specimenId: 'SP-00000000-0000',
-    patientName: 'Sample Patient',
-    patientId: 'PT-000000',
-    visitId: 'ENC-00000000-0000',
-    tests: ['No tests — select a specimen'],
-    container: '—',
-    specimenType: '—',
-    priority: 'Routine',
-    receivedAt: new Date().toISOString()
-  };
+  function samplePrefix() {
+    var s = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || '';
+    return s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
+  }
+  function fallbackSample() {
+    var prefix = samplePrefix();
+    return {
+      specimenId: 'SP-20260924-0107',
+      patientName: 'Sample Patient',
+      patientId: prefix + '-260924124',
+      visitId: prefix + '-20260924-0042',
+      tests: ['FBC', 'Malaria RDT', 'Blood Film'],
+      container: 'EDTA Tube',
+      specimenType: 'Whole Blood',
+      priority: 'Routine',
+      receivedAt: new Date().toISOString()
+    };
+  }
 
   function currentPreviewSpecimen() {
     // 1. If the user has explicitly selected one or more in the queue,
@@ -457,21 +468,10 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
       return all[0];
     }
     // 4. Nothing at all in the system — use fallback.
-    return FALLBACK_SAMPLE;
+    return fallbackSample();
   }
 
-  var SAMPLE = FALLBACK_SAMPLE; // initial value; refreshed inside renderPreview() // ---------- SAMPLE DATA for preview ----------
-  var SAMPLE = {
-    specimenId: 'SP-20260924-0107',
-    patientName: 'John Kwesi Mensah',
-    patientId: 'PT-000124',
-    visitId: 'ENC-20260924-0042',
-    tests: ['FBC', 'Malaria RDT', 'Blood Film'],
-    container: 'EDTA Tube',
-    specimenType: 'Whole Blood',
-    priority: 'Routine',
-    receivedAt: new Date().toISOString()
-  };
+  var SAMPLE = fallbackSample(); // refreshed inside renderPreview()
 
   // ---------- PREVIEW RENDER ----------
    function renderPreview() {
@@ -522,7 +522,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 
     if (tpl.showLogo) {
       var logoUrl = (window.lcSettings && window.lcSettings.logoDataUrl) ? window.lcSettings.logoDataUrl() : '';
-      var facilityName = (window.lcSettings && window.lcSettings.facilityName) ? window.lcSettings.facilityName() : 'Facility';
+      var facilityName = (window.lcSettings && window.lcSettings.facilityName) ? window.lcSettings.facilityName() : 'Diagnostic Centre';
       if (logoUrl) {
         parts.push(
           '<div style="display:flex;align-items:center;gap:4px;margin-bottom:2px">' +
@@ -531,8 +531,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
           '</div>'
         );
       } else {
-        var initials = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort())
-          ? window.lcSettings.facilityShort().slice(0, 2).toUpperCase() : 'LC';
+        var initials = samplePrefix().slice(0, 2);
         parts.push(
           '<div style="display:flex;align-items:center;gap:4px;margin-bottom:2px">' +
             '<div style="width:14px;height:14px;background:#F2B5C8;color:#1E1B2E;border-radius:3px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:7pt;font-family:Arial">' + esc(initials) + '</div>' +
@@ -543,9 +542,10 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     }
 
     if (tpl.headerText) {
+      var headerText = window.lcLabelHeaderText ? window.lcLabelHeaderText(tpl) : tpl.headerText;
       parts.push(
         '<div class="l-header">' +
-          '<span>' + esc(tpl.headerText) + '</span>' +
+          '<span>' + esc(headerText) + '</span>' +
           (tpl.showPriority ? '<span class="l-priority' + (String(spec.priority).toLowerCase() === 'urgent' || String(spec.priority).toLowerCase() === 'stat' ? ' urgent' : '') + '">' + esc(spec.priority) + '</span>' : '') +
         '</div>'
       );
@@ -931,7 +931,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
       if (window.lcToast) window.lcToast('Settings module not loaded', 'error');
       return;
     }
-    var shortName = window.lcSettings.facilityShort() || 'LABCORE';
+    var shortName = window.lcSettings.facilityShort() || 'DIAGNOSTIC CENTRE';
     var fullName = (window.lcSettings.facilityName && window.lcSettings.facilityName()) || '';
     var hasLogo = !!(window.lcSettings.logoDataUrl && window.lcSettings.logoDataUrl());
 

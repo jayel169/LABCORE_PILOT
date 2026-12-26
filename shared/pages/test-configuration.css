@@ -551,3 +551,11 @@
 .dept-group{grid-template-columns:repeat(2,minmax(0,1fr))}
 .dept-group>div:first-child{grid-column:1/-1}
 @media(max-width:900px){.dept-group{grid-template-columns:1fr}}
+
+/* v8.9: TAT value+unit share one row. The generic .form-group and
+   responsive rules set width:100% on every input/select (the phone rule
+   with !important), which squeezed the number box to an unusable sliver
+   beside a full-width unit select — typing/selecting appeared broken. */
+.form-group .tat-target-row{display:flex;gap:6px;align-items:stretch}
+.form-group .tat-target-row input#panelTatHours{flex:1 1 0;min-width:0;width:auto!important;min-height:40px}
+.form-group .tat-target-row select#panelTatUnit{flex:0 0 112px;width:112px!important;min-width:112px;min-height:40px}

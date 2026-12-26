@@ -64,6 +64,7 @@ async function clearAllPanels(req) {
       } else {
         await db.prepare('DELETE FROM panels WHERE id=?').run(row.id);
         await db.prepare('DELETE FROM reference_ranges WHERE panel_id=?').run(row.id);
+        if (row.name) await db.prepare('DELETE FROM tat_targets WHERE LOWER(panel)=LOWER(?)').run(row.name);
         removed++;
       }
     }

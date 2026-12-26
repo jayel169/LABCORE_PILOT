@@ -479,7 +479,7 @@ function saveCategory() {
                                     <span>🔬 ${(p.tests || []).length} parameter(s)</span>
                                     ${p.loincCode ? `<span>LOINC: ${escapeHtml(p.loincCode)}</span>` : ''}
                                     ${p.snomedCode ? `<span>SNOMED: ${escapeHtml(p.snomedCode)}</span>` : ''}
-                                    ${p.tatHours ? `<span>⏱ ${p.tatHours}h SLA</span>` : ''}
+                                    ${p.tatHours ? `<span>⏱ ${p.tatValue != null ? p.tatValue + ' ' + (p.tatUnit === 'minutes' ? 'min' : 'h') : p.tatHours + 'h'} TAT</span>` : ''}
                                 </div>
                                 ${testChips ? `<div class="tags" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${testChips}</div>` : ''}
                             </div>
@@ -552,8 +552,8 @@ function saveCategory() {
             document.getElementById('panelName-error').className = 'lc-validation-message';
             document.getElementById('panelLoinc').value = p.loincCode || '';
             document.getElementById('panelSnomed').value = p.snomedCode || '';
-            document.getElementById('panelTatHours').value = (p.tatValue != null ? p.tatValue : p.tatHours) || '';
-            document.getElementById('panelTatUnit').value = p.tatUnit || 'hours';
+            document.getElementById('panelTatHours').value = (p.tatValue != null ? p.tatValue : p.tatHours) != null ? (p.tatValue != null ? p.tatValue : p.tatHours) : '';
+            document.getElementById('panelTatUnit').value = p.tatUnit === 'minutes' ? 'minutes' : 'hours';
             populateUnitSelect();
             populateCategorySelects();
             document.getElementById('panelCategory').value = p.categoryId;
@@ -1253,11 +1253,13 @@ function saveCategory() {
 
             const loincCode = (document.getElementById('panelLoinc').value || '').trim();
             const snomedCode = (document.getElementById('panelSnomed').value || '').trim();
-            const tatRaw = document.getElementById('panelTatHours').value;
-            const tatUnit = document.getElementById('panelTatUnit').value || 'hours';
+            const tatRaw = String(document.getElementById('panelTatHours').value || '').trim();
+            const tatUnit = document.getElementById('panelTatUnit').value === 'minutes' ? 'minutes' : 'hours';
             const tatValue = tatRaw === '' ? null : Number(tatRaw);
-            if (tatValue != null && (!Number.isFinite(tatValue) || tatValue <= 0)) {
-                showToast('Enter a TAT greater than 0, or leave blank for the global default', 'error'); return;
+            if (tatValue != null && (!Number.isFinite(tatValue) || tatValue <= 0 ||
+                (tatUnit === 'minutes' ? tatValue > 43200 : tatValue > 720))) {
+                showToast('Enter a TAT greater than 0 and no more than 720 hours (43200 minutes), or leave blank for the global default', 'error');
+                document.getElementById('panelTatHours').focus(); return;
             }
             const tatHours = tatValue == null ? null : (tatUnit === 'minutes' ? tatValue / 60 : tatValue);
 
@@ -1338,12 +1340,16 @@ function saveCategory() {
 
             const isEdit = document.getElementById('panelModalTitle').textContent.includes('Edit');
             let savedPanel = null;
+            let editSnapshot = null;
 
             if (isEdit) {
                 const editingId = document.getElementById('panelModal').dataset.editingId;
                 let target = editingId ? panels.find(p => p.id === editingId) : null;
                 if (!target) target = panels.find(p => p.name === name);
-                if (target) { Object.assign(target, data); savedPanel = target; }
+                if (target) {
+                    editSnapshot = JSON.parse(JSON.stringify(target));
+                    Object.assign(target, data); savedPanel = target;
+                }
             }
             if (!savedPanel) {
                 data.id = 'pan-' + Date.now();
@@ -1353,9 +1359,12 @@ function saveCategory() {
 
             if (window.lcApiSavePanel && window.lcGetToken && window.lcGetToken()) {
                 try {
-                    await window.lcApiSavePanel(savedPanel);
+                    const serverResult = await window.lcApiSavePanel(savedPanel);
+                    // Server is the source of truth for the synced TAT target.
+                    if (serverResult && 'tatHours' in serverResult) savedPanel.tatHours = serverResult.tatHours;
                 } catch (e) {
                     if (!isEdit) panels = panels.filter(pn => pn.id !== savedPanel.id);
+                    else if (editSnapshot) Object.assign(savedPanel, editSnapshot);
                     showToast('Panel was NOT saved: ' + e.message, 'error');
                     return;
                 }

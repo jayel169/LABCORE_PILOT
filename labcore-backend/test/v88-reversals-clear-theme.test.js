@@ -88,7 +88,7 @@ test('v8.8 reversals, clear-all, theme, income tabs', async (t) => {
     for (const page of ['income-list.html','security.html','security-dashboard.html','lab-quality.html']) {
       assert.ok(read(page).includes('labcore-settings.js'), page + ' settings sync');
     }
-    assert.ok(read('service-worker.js').includes('labcore-v8.8'));
+    assert.ok(read('service-worker.js').includes('labcore-v8.9'));
     assert.ok(read('service-worker.js').includes('labcore-theme-boot.js'));
     let r = await req('PUT', '/settings', { body: { sidebarStyle: 'royal' } });
     assert.equal(r.status, 200); assert.equal(r.body.settings.sidebarStyle, 'royal');
