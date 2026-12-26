@@ -29,6 +29,7 @@ const db = require('../db');
 const dicomUtil = require('./dicom');
 const imagingStorage = require('../storage/imaging');
 const { writeAudit } = require('./audit');
+const notify = require('./notify');
 
 function nowIso() { return new Date().toISOString(); }
 function parseJson(text, fallback) {
@@ -166,13 +167,20 @@ function assignmentLockedError(study) {
 // Notify the new assignee and (on a change) the previous radiologist.
 // Titles for the previous radiologist deliberately avoid the word
 // "assigned" so assignment notifications stay unambiguous.
-async function notifyAssignmentChange(req, study, previous, next, kind) {
-  const link = '/radiologist-console.html?study=' + encodeURIComponent(study.id);
+// v8.9.3: dedupeKey carries the assignment timestamp, so retrying the
+// same assignment never pings twice, while assigning the study back
+// to the same radiologist later (new timestamp) notifies again.
+async function notifyAssignmentChange(req, study, previous, next, kind, at) {
+  const link = notify.buildLink('radiologist-console.html', { study: study.id });
+  const stamp = at || nowIso();
   if (next && next.id && (!previous || previous.id !== next.id)) {
     await notifyRoles(req, ['radiologist'], {
       kind: 'imaging', type: 'info', icon: '🩻',
       title: 'Imaging study assigned to you',
       body: studyLabel(study), link, onlyStaffIds: [next.id],
+      dedupeKey: 'imaging:assigned:' + study.id + ':' + next.id + ':' + stamp,
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
       meta: { studyId: study.id, event: 'imaging.assigned', assigneeId: next.id,
         previousAssigneeId: previous ? previous.id : null, change: kind }
     });
@@ -186,6 +194,9 @@ async function notifyAssignmentChange(req, study, previous, next, kind) {
         ? ' It is now with ' + next.name + '.'
         : ' It is no longer with you.'),
       link, onlyStaffIds: [previous.id],
+      dedupeKey: 'imaging:assignment-moved:' + study.id + ':' + previous.id + ':' + stamp,
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
       meta: { studyId: study.id, event: 'imaging.assignment_moved',
         previousAssigneeId: previous.id, assigneeId: next ? next.id : null,
         change: kind }
@@ -282,7 +293,7 @@ async function assignRadiologist(req, study, target) {
         : 'Assignment cleared by ' + req.user.name +
           (previous ? ' (was ' + previous.name + ')' : '')
   });
-  await notifyAssignmentChange(req, study, previous, next, kind);
+  await notifyAssignmentChange(req, study, previous, next, kind, at);
   const fresh = await db.prepare(
     'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
     'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(study.id);
@@ -666,40 +677,21 @@ async function storeDicomInstance(req, buffer, originalName, link) {
 }
 
 /**
- * Notify every active staff member in the given roles through the
- * existing in-app notifications table (one row per person, keyed by
- * staff_name — that is how GET /api/notifications finds them).
- * Best-effort: a notification failure never blocks the clinical action.
- * The actor is excluded. Returns how many rows were written.
+ * Notify every active staff member in the given roles.
+ * v8.9.3: delegates to the central utils/notify.js (dedupeKey,
+ * deep-link validation, actor exclusion, one audit event per batch).
+ * API unchanged: resolves to how many rows were written, never throws.
+ * Imaging defaults (kind/icon/title) are preserved here.
  */
 async function notifyRoles(req, roles, note) {
-  try {
-    const marks = roles.map(() => '?').join(',');
-    const staff = await db.prepare(
-      "SELECT id, name, role FROM staff WHERE role IN (" + marks + ") AND status = 'active'"
-    ).all(...roles);
-    const at = nowIso();
-    let sent = 0;
-    for (const person of staff) {
-      if (note.onlyStaffIds && !note.onlyStaffIds.includes(person.id)) continue;
-      if (req && req.user && person.id === req.user.id) continue;
-      await db.prepare(`
-        INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-      `).run('NOTIF-' + crypto.randomUUID().slice(0, 12), person.name,
-        note.kind || 'imaging', note.type || 'info',
-        String(note.title || 'Imaging update').slice(0, 200),
-        String(note.body || '').slice(0, 2000),
-        note.link ? (String(note.link).startsWith('/') ? note.link : '/' + note.link) : null,
-        note.icon || '🩻', at,
-        JSON.stringify(Object.assign({}, note.meta || {}, { targetRole: person.role })));
-      sent++;
-    }
-    return sent;
-  } catch (e) {
-    console.warn('[imaging-sync] notification failed:', e.message);
-    return 0;
-  }
+  const n = note || {};
+  const result = await notify.notifyRoles(req, roles, Object.assign({}, n, {
+    kind: n.kind || 'imaging',
+    type: n.type || 'info',
+    title: n.title || 'Imaging update',
+    icon: n.icon || '🩻'
+  }));
+  return result.sent;
 }
 
 function studyLabel(study) {

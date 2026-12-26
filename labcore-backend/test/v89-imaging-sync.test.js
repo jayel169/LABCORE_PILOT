@@ -285,8 +285,10 @@ test('reporting: claim conflicts, assign notifies assignee only, server draft up
   });
   assert.equal(r.status, 200);
   assert.equal(r.body.assignedToName, DOC2.name);
+  // Exact title: v8.9.3 also sends 'New study assigned to your
+  // worklist' to radiographers when the study is created.
   const assigned = await db.prepare(
-    "SELECT * FROM notifications WHERE title LIKE '%assigned%'").all();
+    "SELECT * FROM notifications WHERE title = 'Imaging study assigned to you'").all();
   assert.equal(assigned.length, 1);
   assert.equal(assigned[0].staff_name, DOC2.name);
 

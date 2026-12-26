@@ -56,6 +56,15 @@ tr:hover { background: #F8F7FB; }
 .form-row label { display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #555; }
 .form-row input, .form-row select { width: 100%; height: 36px; border: 1px solid var(--lc-border); border-radius: 6px; padding: 0 10px; }
 .readonly-note { background: #fff8e1; border: 1px solid #f0d78c; color: #6b5a1e; padding: 10px 14px; border-radius: 6px; font-size: 12px; margin-bottom: 12px; }
+tr.lc-row-highlight td { background: #FFF3D6 !important; }
+tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
+.deep-link-notice { display: none; padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+.deep-link-notice.show { display: block; }
+.deep-link-notice.info { background: #E4EFF7; border: 1px solid #B9D6EA; color: #1F5F8B; }
+.deep-link-notice.success { background: #E5F1EA; border: 1px solid #BFE0CC; color: #2B7A4B; }
+.deep-link-notice.warning { background: #FBF0DA; border: 1px solid #F0D78C; color: #6b5a1e; }
+.deep-link-notice.error { background: #FBE9E7; border: 1px solid #F3C6C2; color: #8C1C16; }
+.deep-link-notice a { color: inherit; font-weight: 700; }
 .billing-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
 .billing-panel { min-width: 0; }
 .billing-panel table { min-width: 580px; }
@@ -113,6 +122,8 @@ tr:hover { background: #F8F7FB; }
     <input id="receiptSearch" placeholder="Search receipt number or patient…" oninput="renderReceipts()" style="margin-bottom:10px;padding:8px;width:100%">
     <div id="receiptList"></div>
   </div>
+
+  <div class="deep-link-notice" id="deepLinkNotice" role="status"></div>
 
   <div class="stats">
     <div class="stat-card">
@@ -245,6 +256,13 @@ tr:hover { background: #F8F7FB; }
 
 var bills = [];
 var currentBill = null;
+/* v8.9.3 direct billing: billing.html?patientId=…&visitId=… (legacy
+   ?visit=… still works) highlights that row and opens its bill. */
+var deepLinkParams = new URLSearchParams(window.location.search);
+var deepLinkPatientId = deepLinkParams.get('patientId') || deepLinkParams.get('patient') || '';
+var deepLinkVisitId = deepLinkParams.get('visitId') || deepLinkParams.get('visit') || '';
+var deepLinkHandled = false;
+var deepLinkScrolled = false;
 
 function money(n) {
   n = Number(n) || 0;
@@ -452,7 +470,11 @@ function renderTable() {
     else if (b.status === 'nobill') { badgeClass = 'badge-nobill'; badgeText = 'no charges'; }
     else { badgeClass = 'badge-unpaid'; badgeText = 'unpaid'; }
 
-    return '<tr>' +
+    var isDeepLinkRow = deepLinkVisitId
+      ? String(b.visitId) === String(deepLinkVisitId)
+      : (deepLinkPatientId && String(b.patientId) === String(deepLinkPatientId));
+    return '<tr data-patient-id="' + esc(b.patientId) + '" data-visit-id="' + esc(b.visitId) + '"' +
+      (isDeepLinkRow ? ' class="lc-row-highlight"' : '') + '>' +
       '<td><strong>' + esc(b.patientName) + '</strong><div style="font-size:11px;color:#5F5B75">' + esc(b.patientId) + '</div></td>' +
       '<td>' + esc(b.visitId) + '</td>' +
       '<td>' + esc(b.service) + '<div style="font-size:11px;color:#5F5B75">' + esc(b.date) + '</div></td>' +
@@ -464,6 +486,13 @@ function renderTable() {
       '<td><button class="btn btn-sm btn-primary" onclick="openBill(' + idx + ')">Open</button></td>' +
       '</tr>';
   }).join('');
+  if (!deepLinkScrolled && (deepLinkVisitId || deepLinkPatientId)) {
+    var hl = body.querySelector('tr.lc-row-highlight');
+    if (hl) {
+      deepLinkScrolled = true;
+      setTimeout(function () { hl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+    }
+  }
 }
 
 function getFilteredBills() {
@@ -496,6 +525,19 @@ function openBill(idx) {
       'Charges are added automatically when the doctor places lab, pharmacy, or imaging orders. ' +
       'If this encounter has orders but no charge lines, the encounter may have been created before ' +
       'pricing was configured. This bill is read-only until charges exist.' +
+      '</div>';
+  }
+
+  var unpriced = currentBill.items.filter(function (it) {
+    return it.needsPricing || !(Number(it.amount) > 0);
+  });
+  if (unpriced.length) {
+    html += '<div class="readonly-note">' +
+      '<strong>Needs pricing:</strong> ' +
+      esc(unpriced.map(function (it) { return it.item || 'Unnamed service'; }).join(', ')) +
+      ' — no price is set for ' + (unpriced.length === 1 ? 'this item' : 'these items') +
+      ' yet, so the total below is incomplete. Set the price in ' +
+      '<a href="price-management.html">Price Management</a>, then reopen this bill.' +
       '</div>';
   }
 
@@ -1023,13 +1065,201 @@ function exportBilling() {
   if (window.lcToast) window.lcToast('Exported Excel', 'success');
 }
 
-loadBilling().then(handlePaystackReturn).then(function () {
-  // Deep link from the front desk dashboard: billing.html?visit=V-0001-01 opens that bill
-  var v = new URLSearchParams(window.location.search).get('visit');
-  if (!v) return;
-  var idx = bills.findIndex(function (b) { return b.visitId === v; });
-  if (idx >= 0) openBill(idx);
-});
+
+/* ---------- Direct-billing deep link (v8.9.3) ----------
+   Registration / patient list link here with patientId + visitId. Ask the
+   server to build a draft invoice for that visit (charges from its
+   orders), reload, then open that patient's bill prefilled. Every failure
+   is explained in the banner and the existing bill (if any) still opens. */
+function showDeepLinkNotice(html, kind) {
+  var el = document.getElementById('deepLinkNotice');
+  if (!el) return;
+  el.className = 'deep-link-notice show ' + (kind || 'info');
+  el.innerHTML = html;
+}
+
+function draftItemsFrom(data) {
+  var src = (data && (data.invoice || data.bill || data.draft || data)) || {};
+  var raw = src.items || src.lines || src.charges || (data && data.items) || [];
+  if (!Array.isArray(raw)) return [];
+  return raw.map(function (it) {
+    if (!it || typeof it !== 'object') return null;
+    return {
+      item: it.item || it.name || it.description || it.service || 'Service',
+      amount: Number(it.amount != null ? it.amount : it.price) || 0,
+      needsPricing: !!it.needsPricing
+    };
+  }).filter(Boolean);
+}
+
+function needsPricingNames(data, bill) {
+  var names = [];
+  function add(name) { if (name && names.indexOf(name) === -1) names.push(name); }
+  var src = (data && (data.invoice || data.bill || data.draft || data)) || {};
+  [src.needsPricing, data && data.needsPricing, src.missingPrices, data && data.missingPrices]
+    .forEach(function (list) {
+      if (Array.isArray(list)) list.forEach(function (x) {
+        add(typeof x === 'string' ? x : (x && (x.item || x.name)));
+      });
+    });
+  draftItemsFrom(data).forEach(function (it) {
+    if (it.needsPricing || !(it.amount > 0)) add(it.item);
+  });
+  if (bill) bill.items.forEach(function (it) {
+    if (it.needsPricing || !(Number(it.amount) > 0)) add(it.item || 'Unnamed service');
+  });
+  return names;
+}
+
+function findDeepLinkBill() {
+  if (deepLinkVisitId) {
+    var byVisit = bills.findIndex(function (b) { return String(b.visitId) === String(deepLinkVisitId); });
+    if (byVisit >= 0) return byVisit;
+  }
+  if (deepLinkPatientId) {
+    // bills are newest-first, so the first match is the latest encounter
+    return bills.findIndex(function (b) { return String(b.patientId) === String(deepLinkPatientId); });
+  }
+  return -1;
+}
+
+/* The encounter exists but loadBilling skipped it (no orders/charges yet),
+   or the draft invoice is not reflected in the patients payload: build a
+   bill row so the modal can still open with an honest message. */
+function synthesiseDeepLinkBill(draftData) {
+  var patient = (billingPatients || []).find(function (pt) {
+    return String(pt.id) === String(deepLinkPatientId);
+  }) || null;
+  var encounter = null;
+  if (patient) {
+    encounter = (patient.encounters || []).find(function (e) {
+      return String(e.visitId) === String(deepLinkVisitId);
+    }) || (deepLinkVisitId ? null : (patient.encounters || []).slice(-1)[0]) || null;
+  }
+  var items = draftItemsFrom(draftData);
+  if (!patient && !items.length) return -1;
+  // Right patient, wrong visit, and the server made no charges: that visit
+  // does not exist — say so instead of opening an empty bill for it.
+  if (deepLinkVisitId && patient && !encounter && !items.length) return -1;
+  var visitId = deepLinkVisitId || (encounter && encounter.visitId) || '';
+  var total = items.reduce(function (sum, it) { return sum + it.amount; }, 0);
+  var paid = Number(encounter && encounter.amountPaid) || 0;
+  bills.unshift({
+    patientId: deepLinkPatientId || (patient && patient.id) || '',
+    patientName: (patient && patient.fullName) ||
+      (draftData && (draftData.patientName || (draftData.patient && draftData.patient.fullName))) ||
+      deepLinkPatientId || 'Patient',
+    visitId: visitId,
+    service: (encounter && encounter.service) || '—',
+    date: (encounter && (encounter.date || String(encounter.createdAt || '').slice(0, 10))) || '—',
+    items: items,
+    total: total,
+    paid: paid,
+    balance: Math.max(0, total - paid),
+    status: items.length ? computeBillStatus(total, paid) : 'nobill',
+    hasCharges: items.length > 0,
+    encounter: encounter || { visitId: visitId, billing: items, payments: [] },
+    patient: patient || { id: deepLinkPatientId, fullName: deepLinkPatientId }
+  });
+  return 0;
+}
+
+async function handleBillingDeepLink() {
+  if (deepLinkHandled || (!deepLinkPatientId && !deepLinkVisitId)) return;
+  deepLinkHandled = true;
+
+  // Patient-only link: bill their latest encounter.
+  if (!deepLinkVisitId && deepLinkPatientId) {
+    var latestIdx = findDeepLinkBill();
+    if (latestIdx >= 0) deepLinkVisitId = bills[latestIdx].visitId || '';
+  }
+
+  var draftData = null;
+  var draftError = null;
+  if (deepLinkVisitId) {
+    showDeepLinkNotice('Preparing the bill for visit <strong>' + esc(deepLinkVisitId) + '</strong>…', 'info');
+    try {
+      if (!window.lcApiFetch) throw new Error('billing service unavailable');
+      draftData = await window.lcApiFetch(
+        '/billing/visits/' + encodeURIComponent(deepLinkVisitId) + '/draft-invoice',
+        { method: 'POST', body: JSON.stringify({ patientId: deepLinkPatientId || undefined }) }
+      );
+    } catch (err) {
+      draftError = err;   // fall through: existing charges may still bill fine
+      console.warn('[billing] draft-invoice failed:', err && err.message);
+    }
+    // Pick up any charges the draft just created on the server.
+    try { await loadBilling(); } catch (e) {}
+  }
+
+  var idx = findDeepLinkBill();
+  if (idx < 0) idx = synthesiseDeepLinkBill(draftData);
+
+  if (idx < 0) {
+    var who = deepLinkVisitId
+      ? 'visit ' + deepLinkVisitId
+      : 'patient ' + deepLinkPatientId;
+    showDeepLinkNotice(
+      '<strong>Could not find ' + esc(who) + '.</strong> ' +
+      (draftError
+        ? 'The draft invoice could not be created (' + esc(draftError.message || 'server error') + ') and no bill exists for it yet. '
+        : 'No bill exists for it yet. ') +
+      'Check the ID, or search the list below — the patient may need an encounter with tests/exams first.',
+      'error');
+    var search = document.getElementById('searchInput');
+    if (search) { search.value = deepLinkVisitId || deepLinkPatientId; renderTable(); }
+    return;
+  }
+
+  var bill = bills[idx];
+  deepLinkPatientId = deepLinkPatientId || bill.patientId;
+  deepLinkVisitId = deepLinkVisitId || bill.visitId;
+
+  // Make sure the highlighted row is actually visible.
+  var searchEl = document.getElementById('searchInput');
+  if (searchEl) searchEl.value = bill.visitId || bill.patientId;
+  var statusEl = document.getElementById('statusFilter');
+  if (statusEl) statusEl.value = 'all';
+  ['dateFrom', 'dateTo'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  deepLinkScrolled = false;
+  renderTable();
+
+  var unpriced = needsPricingNames(draftData, bill);
+  var label = '<strong>' + esc(bill.patientName) + '</strong> · visit ' + esc(bill.visitId);
+  if (!bill.items.length) {
+    showDeepLinkNotice(
+      label + ' — <strong>no charges found for this visit yet.</strong> ' +
+      'Charges come from the tests/exams ordered on the encounter; add orders first, ' +
+      'or check the items are priced in <a href="price-management.html">Price Management</a>.',
+      'warning');
+  } else if (unpriced.length) {
+    showDeepLinkNotice(
+      label + ' — bill opened, but <strong>' + esc(unpriced.join(', ')) +
+      '</strong> still need' + (unpriced.length === 1 ? 's' : '') + ' a price. ' +
+      'Set it in <a href="price-management.html">Price Management</a> before taking payment, ' +
+      'otherwise the total is incomplete.',
+      'warning');
+  } else if (draftError) {
+    showDeepLinkNotice(
+      label + ' — a draft invoice could not be auto-created (' +
+      esc(draftError.message || 'server error') + '), so the existing bill is shown. ' +
+      'Check the items before taking payment.',
+      'warning');
+  } else {
+    showDeepLinkNotice(
+      '🧾 Bill ready for ' + label + ' — ' + bill.items.length +
+      (bill.items.length === 1 ? ' item' : ' items') + ', total ' + money(bill.total) +
+      (bill.balance > 0.001 ? ', balance ' + money(bill.balance) : ', already paid') +
+      '. Review it below and take payment.',
+      'success');
+  }
+  openBill(idx);
+}
+
+loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
 <script src="shared/labcore-connectivity.js"></script>

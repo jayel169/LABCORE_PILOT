@@ -9,6 +9,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { checkQcForOrder } = require('../utils/qc-gate');
 const { writeAudit } = require('../utils/audit');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
+const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -616,21 +617,34 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
           : updated.resultStatus === 'Preliminary'
             ? 'lab.result.preliminary'
             : 'lab.result.draft';
-    // Tell the requesting doctor the moment a result is validated (best effort — never blocks the save)
+    // v8.9.3: the moment a result is validated, reception (result
+    // ready to give out) and the requesting doctor are notified with
+    // a deep link to the exact result. Deduped per order + validatedAt,
+    // so an amended-then-revalidated result pings again but a retry
+    // never does. Best effort — never blocks the save.
     if (updated.resultStatus === 'Validated' && previousResultStatus !== 'Validated') {
-      try {
-        const reqId = row.requested_by_staff_id || updated.requestedByStaffId;
-        const doc = reqId ? await db.prepare('SELECT name FROM staff WHERE id = ?').get(reqId) : null;
-        if (doc && doc.name) {
-          await db.prepare(
-            'INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json) VALUES (?,?,?,?,?,?,?,?,0,?,?)'
-          ).run('NOTIF-' + require('crypto').randomUUID().slice(0, 12), doc.name, 'result-ready', 'success',
-            'Result ready: ' + row.item,
-            'Validated for patient ' + row.patient_id + ' (visit ' + row.encounter_id + ').',
-            'results-ready.html', '✅', new Date().toISOString(),
-            JSON.stringify({ orderId: row.id, visitId: row.encounter_id, patientId: row.patient_id }));
+      const validatedAt = updated.validatedAt || new Date().toISOString();
+      const note = {
+        kind: 'result-ready', type: 'success', icon: '✅',
+        title: 'Result ready: ' + row.item,
+        body: 'Validated for ' + (patientData.fullName || 'patient ' + row.patient_id) +
+          ' (visit ' + row.encounter_id + ').',
+        link: buildLink('results-ready.html', {
+          patientId: row.patient_id, visitId: row.encounter_id, orderId: row.id
+        }),
+        dedupeKey: 'lab:validated:' + row.id + ':' + validatedAt,
+        entity: 'order', entityId: row.id,
+        patientId: row.patient_id, patientName: patientData.fullName || '',
+        visitId: row.encounter_id,
+        meta: {
+          event: 'lab.validated', orderId: row.id, visitId: row.encounter_id,
+          patientId: row.patient_id, item: row.item, validatedAt,
+          validatedBy: updated.validatedBy || null
         }
-      } catch (e) { console.error('[encounters] result-ready notification failed:', e.message); }
+      };
+      await notifyRoles(req, ['receptionist'], note);
+      const reqId = row.requested_by_staff_id || updated.requestedByStaffId;
+      if (reqId) await notifyStaff(req, [reqId], note);
     }
     await writeAudit(req, auditEvent, {
       entity: 'order',

@@ -6,6 +6,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const payment = require('../utils/payment');
 const { getConfiguredPrice } = require('../utils/pricing');
+const { ensureEncounterCharges, normItem } = require('../utils/encounter-charges');
 const dayClose = require('../utils/day-close');
 
 // v7 day lock: a manual payment whose effective date (today, or an
@@ -351,6 +352,190 @@ router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'bi
   });
   res.json({ ok: true });
 });
+
+// ---- Direct billing: draft invoice for a visit -----------------------
+// POST /api/billing/visits/:visitId/draft-invoice  { patientId }
+// Reception/billing open the bill straight from a visit: charge lines
+// are ensured from the visit's LIVE orders (same derivation + configured
+// prices as a patient-record save, utils/encounter-charges.js), so a
+// visit registered without billing lines still bills every exam once.
+// Idempotent: re-opening adds nothing and returns the same invoice.
+// Unpriced exams stay on the invoice at 0 and are listed in
+// needsPricing instead of blocking the bill. Audited as
+// billing.draft_invoice_created when lines were added/repriced, else
+// billing.draft_invoice_opened.
+router.post('/visits/:visitId/draft-invoice',
+  requireAuth, requireRole('admin', 'receptionist', 'billing'), async (req, res) => {
+    const visitId = String(req.params.visitId || '');
+    const patientId = String((req.body || {}).patientId || '').trim();
+    if (!patientId) {
+      return res.status(400).json({ error: 'patient_id_required', message: 'patientId is required.' });
+    }
+    const money = v => Math.round((Number(v) || 0) * 100) / 100;
+    let patient; let encounter; let changed = false; let repairs = [];
+
+    await db.exec('BEGIN IMMEDIATE');
+    try {
+      if (db.postgres) {
+        await db.prepare('SELECT id FROM patients WHERE id = ? FOR UPDATE').get(patientId);
+      }
+      const encRow = await db.prepare('SELECT * FROM encounters WHERE visit_id = ?').get(visitId);
+      if (!encRow || encRow.patient_id !== patientId) {
+        throw Object.assign(new Error('encounter_not_found'), { status: 404 });
+      }
+      if (encRow.deleted_at) {
+        throw Object.assign(new Error('encounter_deleted'), { status: 409 });
+      }
+      const patientRow = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(patientId);
+      if (!patientRow) throw Object.assign(new Error('patient_not_found'), { status: 404 });
+      patient = JSON.parse(patientRow.data_json || '{}');
+      encounter = (patient.encounters || []).find(item => item.visitId === visitId) ||
+        JSON.parse(encRow.data_json || '{}');
+      encounter.visitId = visitId;
+      if (encounter.deleted || encounter.deletedAt || encounter.status === 'Deleted') {
+        throw Object.assign(new Error('encounter_deleted'), { status: 409 });
+      }
+
+      // Live orders from the orders table (authoritative status), not a
+      // possibly stale snapshot inside the encounter JSON.
+      const orderRows = await db.prepare(
+        'SELECT * FROM orders WHERE encounter_id = ? AND patient_id = ? ORDER BY ordered_at ASC'
+      ).all(visitId, patientId);
+      const liveOrders = orderRows
+        .filter(row => !row.deleted_at && row.status !== 'Cancelled' && row.status !== 'deleted')
+        .map(row => ({ id: row.id, type: row.type, item: row.item, status: row.status }));
+
+      const beforeBilling = JSON.stringify(encounter.billing || []);
+
+      // An imaging exam may already be charged under its study
+      // (chargeKey imaging-study:<id>); that line covers the order, so
+      // ensuring order charges must not add a second line for it.
+      const billingLines = Array.isArray(encounter.billing) ? encounter.billing : [];
+      const unmatchedImagingLines = billingLines.filter(line =>
+        !line.voided && String(line.chargeKey || '').startsWith('imaging'));
+      const skipChargeKeys = [];
+      for (const order of liveOrders) {
+        if (!['Radiology', 'Imaging', 'Sonography'].includes(order.type)) continue;
+        if (billingLines.some(line => line.chargeKey === 'order:' + order.id)) continue;
+        const idx = unmatchedImagingLines.findIndex(line =>
+          normItem(line.item) === normItem(order.item));
+        if (idx >= 0) {
+          skipChargeKeys.push('order:' + order.id);
+          unmatchedImagingLines.splice(idx, 1);
+        }
+      }
+
+      const forCharges = Object.assign({}, encounter, { orders: liveOrders });
+      const previous = Object.assign({}, encounter, { orders: liveOrders });
+      repairs = await ensureEncounterCharges(forCharges, previous, { skipChargeKeys });
+      encounter.billing = forCharges.billing;
+      if (repairs.length) {
+        encounter.billingAdjustments = forCharges.billingAdjustments;
+        if (forCharges.overpayment != null) encounter.overpayment = forCharges.overpayment;
+        if (forCharges.paymentStatus) encounter.paymentStatus = forCharges.paymentStatus;
+      }
+
+      // Re-price lines still flagged needsPricing (price may have been
+      // configured since the order was placed). Still-unpriced lines
+      // stay at 0 and are reported, never silently dropped.
+      for (const line of encounter.billing.filter(l => !l.voided)) {
+        const amount = Number(line.amount);
+        if (!line.needsPricing && Number.isFinite(amount) && amount >= 0) continue;
+        let category = line.category;
+        if (category === 'Radiology' || category === 'Sonography') category = 'imaging';
+        if (!['labTests', 'imaging', 'services', 'pharmacy'].includes(category)) {
+          const key = String(line.chargeKey || '');
+          if (key.startsWith('order:')) {
+            const order = liveOrders.find(o => 'order:' + o.id === key);
+            category = order && order.type !== 'Laboratory' ? 'imaging' : 'labTests';
+          } else if (key.startsWith('imaging')) category = 'imaging';
+          else if (key.startsWith('dispense')) category = 'pharmacy';
+          else category = 'services';
+        }
+        const price = await getConfiguredPrice(category, line.item);
+        if (price != null && price > 0) {
+          line.amount = price;
+          line.unitPrice = price;
+          line.needsPricing = false;
+          line.category = category;
+        }
+      }
+
+      changed = repairs.length > 0 ||
+        JSON.stringify(encounter.billing || []) !== beforeBilling;
+      if (changed) {
+        const now = new Date().toISOString();
+        patient.encounters = Array.isArray(patient.encounters) ? patient.encounters : [];
+        const at = patient.encounters.findIndex(item => item.visitId === visitId);
+        if (at >= 0) patient.encounters[at] = encounter;
+        else patient.encounters.push(encounter);
+        await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+          .run(JSON.stringify(patient), now, patientId);
+        const encData = JSON.parse(encRow.data_json || '{}');
+        encData.billing = encounter.billing;
+        if (encounter.billingAdjustments) encData.billingAdjustments = encounter.billingAdjustments;
+        await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
+          .run(JSON.stringify(encData), visitId);
+      }
+      await db.exec('COMMIT');
+    } catch (error) {
+      try { await db.exec('ROLLBACK'); } catch (rollbackError) {}
+      if (error.status) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+
+    const lines = (encounter.billing || []).filter(line => !line.voided);
+    const items = lines.map(line => ({
+      item: line.item || '',
+      amount: money(line.amount),
+      unitPrice: money(line.unitPrice != null ? line.unitPrice : line.amount),
+      quantity: 1,
+      chargeKey: line.chargeKey || null,
+      category: line.category || null,
+      orderId: String(line.chargeKey || '').startsWith('order:')
+        ? String(line.chargeKey).slice('order:'.length) : null,
+      needsPricing: !!line.needsPricing ||
+        !Number.isFinite(Number(line.amount)) || Number(line.amount) < 0
+    }));
+    const total = money(items.reduce((sum, item) => sum + item.amount, 0));
+    const paid = money(encounter.amountPaid);
+    const balance = money(Math.max(0, total - paid));
+    const needsPricing = Array.from(new Set(
+      items.filter(item => item.needsPricing).map(item => item.item || 'Unnamed service')));
+    const status = needsPricing.length ? 'needs_pricing'
+      : total > 0 && balance <= 0 ? 'paid'
+      : paid > 0 ? 'partial'
+      : total > 0 ? 'unpaid' : 'draft';
+    const invoice = {
+      patientId,
+      patientName: patient.fullName || '',
+      visitId,
+      items,
+      total,
+      paid,
+      balance,
+      status,
+      paymentStatus: status,
+      needsPricing,
+      currency: 'GHS'
+    };
+
+    await writeAudit(req,
+      changed ? 'billing.draft_invoice_created' : 'billing.draft_invoice_opened', {
+        entity: 'encounter', entityId: visitId, patientId,
+        patientName: patient.fullName || '', visitId,
+        after: {
+          items: items.length, total, paid, balance, status, needsPricing,
+          repairs: repairs.length
+        },
+        note: (changed ? 'Draft invoice created' : 'Draft invoice opened') +
+          ': ' + items.length + ' item(s), total GHS ' + total.toFixed(2) +
+          ', balance GHS ' + balance.toFixed(2) +
+          (needsPricing.length ? ' · needs pricing: ' + needsPricing.join(', ') : '')
+      });
+
+    res.json(Object.assign({ ok: true }, invoice, { invoice }));
+  });
 
 router.get('/payments', async (req, res) => {
   const rows = await db.prepare(

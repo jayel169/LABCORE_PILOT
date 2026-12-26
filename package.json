@@ -12,5 +12,5 @@
     "test": "node --experimental-sqlite --test labcore-backend/test/*.test.js",
     "test:payment": "node --experimental-sqlite labcore-backend/scripts/payment-smoke.js"
   },
-  "version": "8.9.2"
+  "version": "8.9.3"
 }

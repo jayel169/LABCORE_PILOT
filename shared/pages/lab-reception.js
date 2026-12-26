@@ -9,6 +9,20 @@
         let visits = [];
         let selectedVisitIndex = null;
 
+        /* v8.9.3 deep link: lab-reception.html?patientId=…&visitId=…
+           (e.g. from a notification) highlights that visit's row. */
+        var deepLinkParams = new URLSearchParams(window.location.search);
+        var deepLinkPatientId = deepLinkParams.get('patientId') || deepLinkParams.get('patient') || '';
+        var deepLinkVisitId = deepLinkParams.get('visitId') || deepLinkParams.get('visit') || '';
+        var deepLinkScrolled = false;
+        function isDeepLinkVisit(visit) {
+            if (deepLinkVisitId) return String(visit.visitId) === String(deepLinkVisitId) ||
+                String(visit.encounterIdForStorage || '') === String(deepLinkVisitId);
+            if (deepLinkPatientId) return String(visit.patientId) === String(deepLinkPatientId) ||
+                String(visit.patientIdForStorage || '') === String(deepLinkPatientId);
+            return false;
+        }
+
         let specimenCounter =
             Number(localStorage.getItem("hms_specimen_counter") || "100");
 
@@ -390,7 +404,14 @@
                 var originalIndex = visits.indexOf(visit);
                 var row = document.createElement("tr");
                 row.setAttribute("data-visit-idx", originalIndex);
-                row.setAttribute("data-visit-idx", originalIndex);
+                row.setAttribute("data-patient-id", visit.patientId || "");
+                row.setAttribute("data-visit-id", visit.visitId || "");
+                if (isDeepLinkVisit(visit)) {
+                    row.classList.add("lc-row-highlight");
+                    row.style.background = "#FFF3D6";
+                    row.style.outline = "2px solid #E8A33D";
+                    row.style.outlineOffset = "-2px";
+                }
 
                 // Count DISTINCT specimen IDs on this visit and show them all
                 var distinctSpecimenIds = [];
@@ -456,6 +477,13 @@
             });
 
             updateSummary(data);
+            if (!deepLinkScrolled && (deepLinkVisitId || deepLinkPatientId)) {
+                var hl = table.querySelector("tr.lc-row-highlight");
+                if (hl) {
+                    deepLinkScrolled = true;
+                    setTimeout(function () { hl.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
+                }
+            }
         }
 
         function getOverallStatus(tests) {

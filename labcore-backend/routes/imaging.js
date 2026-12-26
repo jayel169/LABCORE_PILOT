@@ -43,6 +43,7 @@ const { sniffFile } = require('../utils/security');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { allocateAccession } = require('../utils/accession');
 const imagingSync = require('../utils/imaging-sync');
+const { buildLink } = require('../utils/notify');
 
 const router = express.Router();
 
@@ -922,6 +923,23 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
     'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE s.id = ?'
   ).get(id);
+
+  // v8.9.3: the performing worklist hears about the new study
+  // (ultrasound -> sonographers, everything else -> radiographers).
+  // The creator is excluded by notifyRoles; deduped per study.
+  const isUS = modality === 'US';
+  await imagingSync.notifyRoles(req, [isUS ? 'sonographer' : 'radiographer'], {
+    kind: 'imaging', type: 'info', icon: '🩻',
+    title: 'New study assigned to your worklist',
+    body: imagingSync.studyLabel(row || { study_description: p.studyDescription }),
+    link: buildLink(isUS ? 'sonographer.html' : 'radiographer.html', { study: id }),
+    dedupeKey: 'imaging:study-created:' + id,
+    entity: 'imaging_study', entityId: id,
+    patientId: p.patientId, visitId: p.visitId,
+    meta: { studyId: id, event: 'imaging.study_created', modality,
+      orderId: p.orderId || null, patientId: p.patientId, visitId: p.visitId }
+  });
+
   res.status(201).json(await studyDtoWithPayment(row, req.user));
 });
 
@@ -1184,19 +1202,36 @@ router.patch('/studies/:id/status', async (req, res) => {
       kind: 'imaging', type: 'info', icon: '🩻',
       title: 'Imaging study submitted for reporting',
       body: imagingSync.studyLabel(study),
-      link: '/radiologist-console.html?study=' + encodeURIComponent(study.id),
+      link: buildLink('radiologist-console.html', { study: study.id }),
       onlyStaffIds: study.assigned_to_id ? [study.assigned_to_id] : undefined,
+      // Per submission: a study sent back and re-submitted pings again.
+      dedupeKey: 'imaging:submitted:' + study.id + ':' + (patch.submitted_at || now),
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
       meta: { studyId: study.id, event: 'imaging.submitted',
         assigneeId: study.assigned_to_id || null }
     });
   }
   if (next === 'Reported' || next === 'Released' || next === 'Verified') {
+    // Dedupe per signed report version, shared with the report-release
+    // path below, so signing + verifying never double-pings reception.
+    const current = await db.prepare(
+      'SELECT version FROM imaging_reports WHERE study_id = ? AND is_current = 1'
+    ).get(study.id).catch(() => null);
     await imagingSync.notifyRoles(req, ['receptionist'], {
       kind: 'imaging', type: 'success', icon: '🩻',
       title: 'Imaging report signed and ready',
       body: imagingSync.studyLabel(study),
-      link: '/results-ready.html',
-      meta: { studyId: study.id, event: 'imaging.signed' }
+      link: buildLink('results-ready.html', {
+        patientId: study.patient_id, visitId: study.visit_id, studyId: study.id
+      }),
+      dedupeKey: 'imaging:signed:' + study.id + ':' +
+        (current && current.version != null ? 'v' + current.version : now),
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
+      meta: { studyId: study.id, event: 'imaging.signed',
+        version: current ? Number(current.version) : null,
+        patientId: study.patient_id, visitId: study.visit_id }
     });
   }
 
@@ -1799,9 +1834,17 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       title: amending ? 'Imaging report amended and re-released'
         : 'Imaging report signed and ready',
       body: imagingSync.studyLabel(study),
-      link: '/results-ready.html',
+      link: buildLink('results-ready.html', {
+        patientId: study.patient_id, visitId: study.visit_id, studyId: study.id
+      }),
+      // Same key as the status-sign path: one ping per signed version;
+      // an amendment is a new version and pings again.
+      dedupeKey: 'imaging:' + (amending ? 'amended' : 'signed') + ':' +
+        study.id + ':v' + version,
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
       meta: { studyId: study.id, event: amending ? 'imaging.amended' : 'imaging.signed',
-        version }
+        version, patientId: study.patient_id, visitId: study.visit_id }
     });
   }
   const row = await db.prepare('SELECT * FROM imaging_reports WHERE id = ?').get(id);

@@ -4,6 +4,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
+const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
 
 const router = express.Router();
@@ -261,7 +262,9 @@ router.post('/notifications', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin' && !p.staffName) p.staffName = req.user.name;
   p.title = String(p.title || 'Notification').slice(0, 200);
   p.body = String(p.body || '').slice(0, 2000);
-  p.link = p.link && /^\/[A-Za-z0-9_\-./?=&%]*$/.test(String(p.link)) ? String(p.link).slice(0, 300) : null;
+  // v8.9.3: central deep-link validation (query + fragment allowed,
+  // schemes / protocol-relative / traversal stripped).
+  p.link = validateDeepLink(p.link);
   const id = 'NOTIF-' + uuid().slice(0, 12);
   await db.prepare(`
     INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)

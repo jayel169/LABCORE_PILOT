@@ -120,5 +120,5 @@ test('service worker cache bumped', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const sw = fs.readFileSync(path.join(__dirname, '..', '..', 'service-worker.js'), 'utf8');
-  assert.ok(sw.includes('labcore-v8.9.2'));
+  assert.ok(sw.includes('labcore-v8.9.3'));
 });

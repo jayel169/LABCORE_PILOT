@@ -38,6 +38,8 @@
     .event strong { font-size:13px; text-transform:capitalize; }
     .event p { margin-top:4px; }
     .empty { padding:18px; text-align:center; color:var(--lc-muted); }
+    tr.lc-row-highlight td { background:#FFF3D6 !important; }
+    tr.lc-row-highlight { outline:2px solid #E8A33D; outline-offset:-2px; }
     @media(max-width:900px) { .main { margin-left:0; padding:76px 16px 18px; } }
     @media(max-width:560px) { .head { flex-direction:column; } .filters { grid-template-columns:1fr; } }
   </style>
@@ -80,6 +82,16 @@
       'use strict';
       var specimens = [];
       var $ = function (id) { return document.getElementById(id); };
+      /* v8.9.3 deep link: specimen-tracking.html?patientId=…&visitId=… */
+      var deepLinkParams = new URLSearchParams(window.location.search);
+      var deepLinkPatientId = deepLinkParams.get('patientId') || deepLinkParams.get('patient') || '';
+      var deepLinkVisitId = deepLinkParams.get('visitId') || deepLinkParams.get('visit') || '';
+      var deepLinkScrolled = false;
+      function isDeepLinkSpecimen(sp) {
+        if (deepLinkVisitId) return String(sp.visitId || '') === String(deepLinkVisitId);
+        if (deepLinkPatientId) return String(sp.patientId || '') === String(deepLinkPatientId);
+        return false;
+      }
       var TIME_ZONE = 'Africa/Accra';
       function notice(message, error) {
         var el = $('notice'); el.textContent = message || ''; el.classList.toggle('error', !!error); el.style.display = message ? 'block' : 'none';
@@ -116,6 +128,9 @@
         var body = $('specimenRows'); body.replaceChildren();
         filtered.forEach(function (s) {
           var row = document.createElement('tr'), status = s.status || 'received';
+          row.dataset.patientId = s.patientId || '';
+          row.dataset.visitId = s.visitId || '';
+          if (isDeepLinkSpecimen(s)) row.className = 'lc-row-highlight';
           addCell(row, s.specimenId, (s.patientName || '—') + ' · ' + (s.patientId || '—') + ' · ' + (s.visitId || '—'));
           addCell(row, (s.tests || []).join(', ') || '—');
           addCell(row, s.specimenType, s.container);
@@ -135,6 +150,13 @@
           actions.appendChild(wrap); row.appendChild(actions); body.appendChild(row);
         });
         if (!filtered.length) body.innerHTML = '<tr><td class="empty" colspan="6">No specimens match these filters.</td></tr>';
+        if (!deepLinkScrolled && (deepLinkVisitId || deepLinkPatientId)) {
+          var hl = body.querySelector('tr.lc-row-highlight');
+          if (hl) {
+            deepLinkScrolled = true;
+            setTimeout(function () { hl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+          }
+        }
       }
       async function load() {
         try { specimens = await window.lcApiGetSpecimens(); render(); notice('', false); }

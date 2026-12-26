@@ -36,6 +36,7 @@
   .b.p{background:#3E3891;border-color:#3E3891;color:#fff}
   .b:disabled{opacity:.45;cursor:not-allowed}
   .empty{text-align:center;color:#6B6890;padding:50px 10px;background:#fff;border:1px solid #E7E6F2;border-radius:16px}
+  .card.lc-row-highlight{background:#FFF3D6;border-color:#E8A33D;box-shadow:0 0 0 2px #E8A33D}
   .modal{position:fixed;inset:0;background:rgba(20,16,40,.45);display:none;align-items:center;justify-content:center;z-index:80;padding:16px}
   .modal.on{display:flex}
   .box{background:#fff;border-radius:16px;width:100%;max-width:480px;padding:18px}
@@ -95,8 +96,19 @@
 <script>
 (function () {
   var filter = 'all', q = '', rows = [], printTarget = null, patientMap = {};
+  /* v8.9.3 deep link: results-ready.html?patientId=…&visitId=… highlights
+     that patient's report card(s) (e.g. from a result-ready notification). */
+  var deepLinkParams = new URLSearchParams(window.location.search);
+  var deepLinkPatientId = deepLinkParams.get('patientId') || deepLinkParams.get('patient') || '';
+  var deepLinkVisitId = deepLinkParams.get('visitId') || deepLinkParams.get('visit') || '';
+  var deepLinkScrolled = false;
+  function isDeepLinkRow(x) {
+    if (deepLinkVisitId && String(x.visitId || '') !== String(deepLinkVisitId)) return false;
+    if (deepLinkPatientId && String(x.patientId || '') !== String(deepLinkPatientId)) return false;
+    return !!(deepLinkVisitId || deepLinkPatientId);
+  }
 
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&', '<': '<', '>': '>', '"': '"' }[c]; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ago(iso) {
     if (!iso) return '';
     var t = new Date(iso).getTime();
@@ -201,7 +213,9 @@
     var cls = { registered: 'registered', collected: 'collected', progress: 'progress', ready: 'ready', given: 'given' };
     el.innerHTML = list.map(function (x, i) {
       var canPrint = x.stage === 'ready' || x.stage === 'given';
-      return '<div class="card"><div class="ico ' + (x.kind === 'scan' ? 'scan' : '') + '">' + (x.kind === 'scan' ? 'SCAN' : 'LAB') + '</div>' +
+      return '<div class="card' + (isDeepLinkRow(x) ? ' lc-row-highlight' : '') +
+        '" data-patient-id="' + esc(x.patientId || '') + '" data-visit-id="' + esc(x.visitId || '') + '">' +
+        '<div class="ico ' + (x.kind === 'scan' ? 'scan' : '') + '">' + (x.kind === 'scan' ? 'SCAN' : 'LAB') + '</div>' +
         '<div><div class="nm">' + esc(x.patient) + '<span class="tag ' + cls[x.stage] + '">' + labels[x.stage] + '</span></div>' +
         '<div class="it">' + esc(x.item) + '</div>' +
         '<div class="meta">' + esc(x.visitId || '') + (x.by ? ' · ' + esc(x.by) : '') + ' · ' + esc(ago(x.at)) + '</div></div>' +
@@ -211,6 +225,13 @@
           '<button class="b p" data-i="' + rows.indexOf(x) + '" data-a="print"' + (canPrint ? '' : ' disabled') + '>' + (canPrint ? 'Print or send' : 'Not ready') + '</button>' +
         '</div></div>';
     }).join('');
+    if (!deepLinkScrolled && (deepLinkVisitId || deepLinkPatientId)) {
+      var hl = el.querySelector('.card.lc-row-highlight');
+      if (hl) {
+        deepLinkScrolled = true;
+        setTimeout(function () { hl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+      }
+    }
   }
 
   function openPrint(x) {

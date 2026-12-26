@@ -497,11 +497,43 @@ function refreshEditOptIns(patientId) {
   });
 }
 
-function showPageAlert(msg, type) {
+function showPageAlert(msg, type, actionHtml) {
   type = type || 'success';
   var el = document.getElementById("pageAlert");
-  el.innerHTML = '<div class="alert alert-' + type + '">' + esc(msg) + '</div>';
-  setTimeout(function() { el.innerHTML = ""; }, 8000);
+  if (!el) return;
+  el.innerHTML = '<div class="alert alert-' + type + '" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">' +
+    '<span style="flex:1;min-width:200px;">' + esc(msg) + '</span>' +
+    (actionHtml || '') +
+    (actionHtml
+      ? '<button type="button" aria-label="Dismiss" onclick="document.getElementById(\'pageAlert\').innerHTML=\'\'" ' +
+        'style="border:0;background:none;font-size:16px;line-height:1;cursor:pointer;color:inherit;padding:2px;">×</button>'
+      : '') +
+    '</div>';
+  // An alert carrying an action (e.g. "Bill patient now") stays until the
+  // user clicks it or dismisses it — it must not vanish mid-registration.
+  if (!actionHtml) setTimeout(function() { el.innerHTML = ""; }, 8000);
+}
+
+/* ---------- Direct billing (v8.9.3) ----------
+   Straight to the billing desk for one visit instead of the read-only
+   billing-history modal. billing.html reads patientId/visitId, asks the
+   server for a draft invoice and opens that bill prefilled. Every entry
+   point keeps the lc-money gate, so roles that must not see money never
+   see the button. */
+function billingUrl(patientId, visitId) {
+  var url = 'billing.html?patientId=' + encodeURIComponent(patientId || '');
+  if (visitId) url += '&visitId=' + encodeURIComponent(visitId);
+  return url;
+}
+function latestEncounter(patient) {
+  var encs = ((patient && patient.encounters) || []).filter(function (e) {
+    return e && e.status !== 'Deleted' && e.visitId;
+  });
+  return encs.length ? encs[encs.length - 1] : null;
+}
+function billNowButtonHtml(patientId, visitId, label, cls) {
+  return '<a class="btn ' + (cls || 'btn-warning btn-sm') + ' lc-money" style="text-decoration:none;" href="' +
+    esc(billingUrl(patientId, visitId)) + '">' + esc(label || '🧾 Bill patient now') + '</a>';
 }
 
 function showModalAlert(prefix, msg) {
@@ -596,7 +628,7 @@ function renderPatients(list) {
       '<button class="btn btn-primary btn-sm" onclick="openEncounterModal(\'' + p.id + '\')">Open Encounter</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openProfile(\'' + p.id + '\')">View Patient</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openEditPatient(\'' + p.id + '\')">✏️ Edit</button> ' +
-      '<button class="btn btn-warning btn-sm lc-money" onclick="openBilling(\'' + p.id + '\')">Billing</button>' +
+      billNowButtonHtml(p.id, (last && last.visitId) || '', '🧾 Billing') +
       '</td>' +
       '</tr>';
   });
@@ -1360,7 +1392,8 @@ function saveNewPatient() {
   closeModal("newPatientModal");
   renderPatients();
   showToast("Patient " + patient.id + " created and encounter " + encounter.visitId + " opened", "success");
-  showPageAlert("Patient <strong>" + patient.id + "</strong> created and encounter <strong>" + encounter.visitId + "</strong> opened (" + encounter.service + ").");
+  showPageAlert("Patient " + patient.id + " created and encounter " + encounter.visitId + " opened (" + encounter.service + ").",
+    'success', moneyOK() ? billNowButtonHtml(patient.id, encounter.visitId, '🧾 Bill patient now', 'btn-warning') : '');
 }
 
 /* =========================================================
@@ -1434,7 +1467,8 @@ function createEncounter() {
   closeModal("encounterModal");
   renderPatients();
   showToast("Encounter " + encounter.visitId + " opened for " + currentPatientForEncounter.fullName, "success");
-  showPageAlert("Encounter <strong>" + encounter.visitId + "</strong> opened for <strong>" + currentPatientForEncounter.fullName + "</strong> (" + encounter.service + ").");
+  showPageAlert("Encounter " + encounter.visitId + " opened for " + currentPatientForEncounter.fullName + " (" + encounter.service + ").",
+    'success', moneyOK() ? billNowButtonHtml(currentPatientForEncounter.id, encounter.visitId, '🧾 Bill patient now', 'btn-warning') : '');
 }
 
 /* =========================================================
@@ -1495,6 +1529,12 @@ function openProfile(patientId) {
     closeModal("profileModal");
     openEditPatient(patientId);
   };
+  var profileBillBtn = document.getElementById("profileBillBtn");
+  if (profileBillBtn) {
+    var latest = latestEncounter(currentProfilePatient);
+    profileBillBtn.href = billingUrl(patientId, latest && latest.visitId);
+    profileBillBtn.style.display = moneyOK() ? '' : 'none';
+  }
 
   var p = currentProfilePatient;
   var totalBilled = 0;
@@ -1582,20 +1622,31 @@ function openProfile(patientId) {
   }
   html += '</div>';
 
-  // Billing tab
+  // Billing tab — one direct "Bill" button per encounter (v8.9.3), so a
+  // visit with no charge lines yet can still be billed from here.
   html += '<div class="tab-content lc-money" id="tab-billing">' +
-    '<table style="width:100%;margin-bottom:16px"><thead><tr><th>Date</th><th>Visit ID</th><th>Service</th><th>Items</th><th style="text-align:right">Amount</th></tr></thead><tbody>';
+    '<table style="width:100%;margin-bottom:16px"><thead><tr><th>Date</th><th>Visit ID</th><th>Service</th><th>Items</th><th style="text-align:right">Amount</th><th></th></tr></thead><tbody>';
   var hasBilling = false;
   (p.encounters || []).forEach(function(e) {
-    (e.billing || []).forEach(function(b) {
+    if (e.status === 'Deleted') return;
+    var lines = e.billing || [];
+    if (!lines.length) {
+      html += '<tr><td>' + esc(e.date || '') + '</td><td>' + esc(e.visitId || '') + '</td><td>' + esc(e.service || '') +
+        '</td><td colspan="2" style="color:#5F5B75">No charges yet</td><td style="text-align:right">' +
+        billNowButtonHtml(p.id, e.visitId, '🧾 Bill') + '</td></tr>';
+      return;
+    }
+    lines.forEach(function(b, bi) {
       hasBilling = true;
-      html += '<tr><td>' + e.date + '</td><td>' + e.visitId + '</td><td>' + e.service + '</td><td>' + esc(b.item) + '</td><td style="text-align:right">' + formatMoney(b.amount) + '</td></tr>';
+      html += '<tr><td>' + esc(e.date || '') + '</td><td>' + esc(e.visitId || '') + '</td><td>' + esc(e.service || '') +
+        '</td><td>' + esc(b.item) + '</td><td style="text-align:right">' + formatMoney(b.amount) + '</td>' +
+        '<td style="text-align:right">' + (bi === 0 ? billNowButtonHtml(p.id, e.visitId, '🧾 Bill') : '') + '</td></tr>';
     });
   });
-  if (!hasBilling) {
-    html += '<tr><td colspan="5" class="empty">No billing records.</td></tr>';
+  if (!hasBilling && !(p.encounters || []).length) {
+    html += '<tr><td colspan="6" class="empty">No encounters to bill yet.</td></tr>';
   }
-  html += '<tr class="total-row lc-money"><td colspan="4" style="text-align:right">Total Billed</td><td style="text-align:right">' + formatMoney(totalBilled) + '</td></tr>';
+  html += '<tr class="total-row lc-money"><td colspan="4" style="text-align:right">Total Billed</td><td style="text-align:right">' + formatMoney(totalBilled) + '</td><td></td></tr>';
   html += '</tbody></table></div>';
 
   // Demographics tab
@@ -2070,7 +2121,7 @@ function savePatientEdits() {
   closeModal("editPatientModal");
   renderPatients();
   showToast("Patient " + p.id + " updated", "success");
-  showPageAlert("Patient <strong>" + p.id + "</strong> updated successfully.");
+  showPageAlert("Patient " + p.id + " updated successfully.");
 }
 function printPatientReport() {
   if (!currentProfilePatient) {

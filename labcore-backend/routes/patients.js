@@ -6,20 +6,12 @@ const { v4: uuid } = require('uuid');
 const { writeAudit } = require('../utils/audit');
 const { checkDeletion, everFinalised } = require('../utils/deletion-policy');
 const { resolveIds } = require('../utils/resolve-ids');
-const { getConfiguredPrice } = require('../utils/pricing');
+const { ensureEncounterCharges } = require('../utils/encounter-charges');
 const { syncEncounterStatus } = require('../utils/encounter-status');
+const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
 
 const router = express.Router();
 router.use(requireAuth);
-
-function findUnlinkedBillingLine(billing, item) {
-  const normalized = String(item || '').trim().toLowerCase();
-  return billing.find(line =>
-    !line.chargeKey && String(line.item || '').trim().toLowerCase() === normalized
-  );
-}
-
-const normItem = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // v8: IDs are interpolated into pages/labels; reject quote/angle/semicolon
 // breakouts at the API boundary (defence in depth behind output escaping).
@@ -41,144 +33,6 @@ function sanitizePatientForRole(patient, role) {
     }));
   }
   return p;
-}
-
-// Charges are derived server-side from the encounter's orders, so every
-// flow (registration, consultation, diagnostic request, re-save) bills
-// each exam exactly once. An imaging encounter also carries
-// `imagingExam` (the first exam, kept for the worklists); that field
-// must NOT add a second charge when an imaging order for the same exam
-// exists — that was the v5 double-billing bug (X-ray 100+100).
-// Returns a list of repairs made to pre-existing duplicate charges.
-async function ensureEncounterCharges(encounter, previousEncounter) {
-  const repairs = [];
-  let billing = Array.isArray(previousEncounter && previousEncounter.billing)
-    ? previousEncounter.billing.map(line => Object.assign({}, line))
-    : [];
-
-  const orders = Array.isArray(encounter.orders) ? encounter.orders : [];
-  const previousOrders = new Map(
-    ((previousEncounter && previousEncounter.orders) || []).map(order => [order.id, order])
-  );
-  const isLiveOrder = order => {
-    const previous = previousOrders.get(order.id);
-    const status = String((previous && previous.status) || order.status || '');
-    return !order.deleted && status !== 'Cancelled' && status !== 'deleted';
-  };
-  const liveImagingOrders = orders.filter(order =>
-    ['Radiology', 'Imaging', 'Sonography'].includes(order.type) && isLiveOrder(order));
-  const liveImagingItems = new Set(liveImagingOrders.map(order => normItem(order.item)));
-
-  // Repair pre-existing duplicates (created before this fix): drop the
-  // 'imaging-encounter:' copy when an order charge for the same exam
-  // exists, and collapse exact chargeKey repeats. Paid history is never
-  // touched: payments/receipts stay as recorded, the removal is logged
-  // on encounter.billingAdjustments + the audit log, and any resulting
-  // overpayment is flagged on the encounter for refund handling.
-  const seenKeys = new Set();
-  const orderChargedItems = new Set(
-    billing.filter(l => String(l.chargeKey || '').startsWith('order:')).map(l => normItem(l.item))
-  );
-  billing = billing.filter(line => {
-    const key = String(line.chargeKey || '');
-    const duplicateEncounterCharge = key.startsWith('imaging-encounter:') &&
-      (orderChargedItems.has(normItem(line.item)) || liveImagingItems.has(normItem(line.item)));
-    const duplicateKey = key && seenKeys.has(key);
-    if (key) seenKeys.add(key);
-    if (duplicateEncounterCharge || duplicateKey) {
-      repairs.push({
-        type: 'duplicate-charge-removed',
-        item: line.item || '',
-        amount: Number(line.amount) || 0,
-        chargeKey: key,
-        at: new Date().toISOString(),
-        reason: 'Same exam was charged twice (encounter charge + order charge); kept the order charge.'
-      });
-      return false;
-    }
-    return true;
-  });
-  encounter.billing = billing;
-  if (repairs.length) {
-    encounter.billingAdjustments = (Array.isArray(previousEncounter && previousEncounter.billingAdjustments)
-      ? previousEncounter.billingAdjustments : []).concat(repairs);
-    const billedAfter = billing.filter(l => !l.voided)
-      .reduce((s, l) => s + (Number(l.amount) || 0), 0);
-    const paid = Number(encounter.amountPaid) || 0;
-    if (paid > billedAfter + 0.001) {
-      encounter.overpayment = Math.round((paid - billedAfter) * 100) / 100;
-      encounter.paymentStatus = 'paid';
-    }
-  }
-
-  async function addCharge({ category, item, chargeKey }) {
-    if (!item || billing.some(line => line.chargeKey === chargeKey)) return;
-    const existing = findUnlinkedBillingLine(billing, item);
-    if (existing) {
-      existing.chargeKey = chargeKey;
-      if (existing.needsPricing) {
-        const price = await getConfiguredPrice(category, item);
-        existing.amount = price == null ? 0 : price;
-        existing.needsPricing = price == null || price <= 0;
-        existing.unitPrice = existing.amount;
-      }
-      return;
-    }
-    const price = await getConfiguredPrice(category, item);
-    billing.push({
-      item,
-      chargeKey,
-      amount: price == null ? 0 : price,
-      unitPrice: price == null ? 0 : price,
-      needsPricing: price == null || price <= 0
-    });
-  }
-
-  const service = String(encounter.service || '');
-  if (['OPD', 'ER', 'Consultation', 'Review', 'Nursing'].includes(service)) {
-    await addCharge({
-      category: 'services',
-      item: service,
-      chargeKey: 'service:' + encounter.visitId
-    });
-  }
-
-  // Order charges first: one per live lab/imaging order.
-  for (const order of orders) {
-    if (!isLiveOrder(order)) continue;
-    if (order.type === 'Laboratory') {
-      await addCharge({
-        category: 'labTests',
-        item: order.item,
-        chargeKey: 'order:' + (order.id || `${encounter.visitId}:${order.item}`)
-      });
-    } else if (['Radiology', 'Imaging', 'Sonography'].includes(order.type)) {
-      await addCharge({
-        category: 'imaging',
-        item: order.item,
-        chargeKey: 'order:' + (order.id || `${encounter.visitId}:${order.item}`)
-      });
-    }
-  }
-
-  // Encounter-level imaging charge ONLY as a fallback for legacy
-  // encounters that carry imagingExam but no imaging order for it
-  // (and not when that exam's order was cancelled/deleted).
-  if (encounter.imagingExam && !liveImagingItems.has(normItem(encounter.imagingExam))) {
-    const cancelledSameExam = orders.some(order =>
-      ['Radiology', 'Imaging', 'Sonography'].includes(order.type) &&
-      normItem(order.item) === normItem(encounter.imagingExam) && !isLiveOrder(order));
-    const alreadyCharged = billing.some(line => normItem(line.item) === normItem(encounter.imagingExam));
-    if (!cancelledSameExam && !alreadyCharged &&
-        ['Radiographer', 'Sonographer', 'Mixed'].includes(service)) {
-      await addCharge({
-        category: 'imaging',
-        item: encounter.imagingExam,
-        chargeKey: 'imaging-encounter:' + encounter.visitId
-      });
-    }
-  }
-  return repairs;
 }
 
 function rowToPatient(row) {
@@ -239,6 +93,61 @@ router.get('/:id', async (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   res.json(sanitizePatientForRole(rowToPatient(row), req.user.role));
 });
+
+// v8.9.3: group the NEW orders of one encounter (ids the server has
+// never seen — a re-save of known orders groups nothing) into one
+// notification batch per worklist: laboratory -> scientists ("Specimen
+// to take"), radiology/imaging -> radiographers, sonography ->
+// sonographers. The dedupeKey covers the exact order set, so the same
+// set never pings twice while orders added later ping as their own set.
+const NEW_ORDER_WORKLISTS = [
+  { key: 'lab', types: ['Laboratory'], roles: ['scientist'], kind: 'lab-order',
+    icon: '🧪', title: 'Specimen to take',
+    link: (patientId, visitId) => buildLink('lab-reception.html', { patientId, visitId }) },
+  { key: 'radiology', types: ['Radiology', 'Imaging'], roles: ['radiographer'],
+    kind: 'imaging', icon: '🩻', title: 'New study assigned to your worklist',
+    link: (patientId, visitId, orders) => buildLink('radiographer.html',
+      { pending: orders[0].id, patientId, visitId }) },
+  { key: 'sonography', types: ['Sonography'], roles: ['sonographer'],
+    kind: 'imaging', icon: '🩻', title: 'New study assigned to your worklist',
+    link: (patientId, visitId, orders) => buildLink('sonographer.html',
+      { pending: orders[0].id, patientId, visitId }) }
+];
+
+function collectNewOrderBatches(patient, encounter, existingById, batches) {
+  if (!encounter || encounter.deleted || encounter.status === 'Deleted') return;
+  const seen = new Set();
+  const fresh = (encounter.orders || []).filter(order =>
+    order && order.id && !seen.has(order.id) && seen.add(order.id) &&
+    !existingById.has(order.id) && !order.deleted &&
+    order.status !== 'deleted' && order.status !== 'Cancelled');
+  for (const worklist of NEW_ORDER_WORKLISTS) {
+    const orders = fresh.filter(order => worklist.types.includes(order.type));
+    if (!orders.length) continue;
+    const orderIds = orders.map(order => order.id).sort();
+    batches.push({
+      roles: worklist.roles,
+      note: {
+        kind: worklist.kind, type: 'info', icon: worklist.icon,
+        title: worklist.title,
+        body: (patient.fullName ? patient.fullName + ' · ' : '') +
+          orders.map(order => order.item).filter(Boolean).join(', ') +
+          ' · Visit ' + encounter.visitId,
+        link: worklist.link(patient.id, encounter.visitId, orders),
+        dedupeKey: 'orders:new:' + worklist.key + ':' + patient.id + ':' +
+          encounter.visitId + ':' + hashKey(orderIds),
+        entity: 'encounter', entityId: encounter.visitId,
+        patientId: patient.id, patientName: patient.fullName || '',
+        visitId: encounter.visitId,
+        meta: {
+          event: 'orders.new.' + worklist.key,
+          patientId: patient.id, visitId: encounter.visitId,
+          orderIds, items: orders.map(order => order.item || null)
+        }
+      }
+    });
+  }
+}
 
 /**
  * POST /api/patients  — upsert one or many patients.
@@ -301,6 +210,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
   const renamed = [];
   const registered = [];
   const chargeRepairs = [];
+  const newOrderBatches = [];
   async function saveOnePatient(p) {
     await resolveIds(p, renamed);
     const savedPatient = await db.prepare('SELECT status, merged_into, merged_at, merged_by, created_at, data_json FROM patients WHERE id = ?').get(p.id);
@@ -531,6 +441,12 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         if (goneOrder) { order.status = 'deleted'; order.resultStatus = 'deleted'; restamp(order, goneOrder); }
       }
     }
+    // v8.9.3: remember which orders are genuinely new (server-sanitised
+    // above, deletion stamps re-applied) so their worklists can be
+    // notified once the save commits — never on a rolled-back save.
+    for (const encounter of p.encounters) {
+      collectNewOrderBatches(p, encounter, existingById, newOrderBatches);
+    }
     // Patient lifecycle is server-owned: status/merge fields change only
     // through deletion/merge workflows, never a record save.
     if (savedPatient) {
@@ -747,6 +663,12 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       after: repair,
       note: `Removed duplicate charge ${repair.item} GHS ${repair.amount.toFixed(2)} (${repair.chargeKey}); paid history unchanged`
     });
+  }
+
+  // v8.9.3: ping the worklists about genuinely new orders (grouped per
+  // encounter, deduped per order set, actor excluded). Best-effort.
+  for (const batch of newOrderBatches) {
+    await notifyRoles(req, batch.roles, batch.note);
   }
 
   await writeAudit(req, 'patient.saved', {
