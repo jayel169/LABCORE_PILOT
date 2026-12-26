@@ -1537,3 +1537,9 @@ body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252
 
 .lc-icon:empty { display: none; }
 .lc-link { gap: 10px; }
+
+/* v8.8.2 in-progress nav badge */
+.lc-nav-badge { margin-left:auto; font-size:9px; font-weight:700; letter-spacing:.02em;
+  background:#FCF1D6; color:#8a5a00; border:1px solid #e3c878; border-radius:999px;
+  padding:1px 7px; white-space:nowrap; }
+.lc-nav-rail .lc-nav-badge { display:none !important; }

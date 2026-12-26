@@ -436,11 +436,24 @@
       a.title = label;
       a.innerHTML =
         (window.lcIcon ? window.lcIcon(iconName, 18, 'lc-icon') : '<span class="lc-icon"></span>') +
-        '<span>' + label + '</span>';
+        '<span>' + label + '</span>' +
+        ((href === 'whatsapp.html' || href === 'email.html')
+          ? '<span class="lc-nav-badge" data-messaging-badge="' + (href === 'whatsapp.html' ? 'whatsapp' : 'email') + '" style="display:none">In progress</span>' : '');
       nav.appendChild(a);
     });
 
     wrap.appendChild(nav);
+    // v8.8.2: In-progress badges on Email/WhatsApp nav items.
+    if (window.lcApiFetch) {
+      window.lcApiFetch('/settings/messaging-status').then(function (st) {
+        nav.querySelectorAll('[data-messaging-badge]').forEach(function (b) {
+          var ch = b.getAttribute('data-messaging-badge');
+          if (st && st[ch] && st[ch].inProgress) b.style.display = '';
+        });
+      }).catch(function () {
+        nav.querySelectorAll('[data-messaging-badge]').forEach(function (b) { b.style.display = ''; });
+      });
+    }
     var searchInput = searchWrap.querySelector('input');
     if (searchInput) searchInput.addEventListener('input', function () {
       var q = searchInput.value.trim().toLowerCase();

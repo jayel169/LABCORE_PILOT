@@ -100,6 +100,7 @@ router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) =>
   const { settings, templates } = await wa.saveSettings(
     {
       enabled: body.enabled,
+      live: body.live,
       providerMode: body.providerMode,
       senderDisplay: body.senderDisplay,
       senderNumber: body.senderNumber,
@@ -119,7 +120,7 @@ router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) =>
     entity: 'whatsapp-settings',
     before: { enabled: before.enabled, providerMode: before.providerMode, maxAttempts: before.maxAttempts },
     after: {
-      enabled: settings.enabled, providerMode: settings.providerMode,
+      enabled: settings.enabled, live: settings.live, providerMode: settings.providerMode,
       senderDisplay: settings.senderDisplay, senderNumber: settings.senderNumber, maxAttempts: settings.maxAttempts,
       customisedTemplates: Object.keys(templates)
     },
@@ -234,7 +235,8 @@ function enqueueFailure(res, result) {
     invalid_phone: 'A valid Ghana mobile number is required.',
     unknown_template: 'Unknown message template.',
     patient_required: 'A patient is required for this template.',
-    disabled: 'WhatsApp notifications are switched off in settings.'
+    disabled: 'WhatsApp notifications are switched off in settings.',
+    in_progress: 'WhatsApp is still in progress — setup is not finished, so messages are not sending yet. An administrator can mark WhatsApp live in WhatsApp settings once connected.'
   };
   const status = result.reason === 'duplicate' ? 200 : 400;
   return res.status(status).json({

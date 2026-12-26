@@ -161,7 +161,7 @@ tr:hover { background: #F8F7FB; }
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="manualSendCard">
       <div class="card-head">Send an email manually
         <span class="hint">Patient templates still require opt-in.</span></div>
       <div class="card-body">
@@ -202,6 +202,8 @@ tr:hover { background: #F8F7FB; }
         <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
         <label class="switch-row"><input type="checkbox" id="setEnabled">
           <span>Email notifications enabled</span></label>
+        <label class="switch-row"><input type="checkbox" id="setLive">
+          <span><strong>Mark email live</strong> — untick = in progress (staff see “in progress”, automatic sends paused; admin test sends still work)</span></label>
         <div class="grid2">
           <div class="field"><label>Provider mode</label>
             <select id="setProviderMode">
@@ -257,6 +259,7 @@ tr:hover { background: #F8F7FB; }
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-messaging.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script>
 (function () {
@@ -297,7 +300,12 @@ tr:hover { background: #F8F7FB; }
     var cfg = data.config || {};
     var stats = data.stats || {};
     var banner = document.getElementById('providerBanner');
-    if (!cfg.enabled) {
+    if (cfg.inProgress) {
+      banner.className = 'banner show simulated';
+      banner.innerHTML = '<strong>🚧 Email — in progress.</strong> Setup is not finished, so messages are not sending yet. ' +
+        (isAdmin() ? 'You can continue setup below (wizard, settings, test send), then tick “Mark email live” and Save to unmask it for staff.'
+                   : 'Coming soon — an administrator is finishing the setup. Please use print / secure link delivery meanwhile.');
+    } else if (!cfg.enabled) {
       banner.className = 'banner show off';
       banner.innerHTML = '<strong>Email notifications are switched off.</strong> ' +
         (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
@@ -312,6 +320,8 @@ tr:hover { background: #F8F7FB; }
         'Emails are sent for real to opted-in patients.' +
         (cfg.warning ? ' ' + esc(cfg.warning) : '');
     }
+    var manualCard = document.getElementById('manualSendCard');
+    if (manualCard) manualCard.style.display = (cfg.inProgress && !isAdmin()) ? 'none' : '';
     var by = stats.byStatus || {};
     var optIns = stats.optIns || {};
     document.getElementById('statOptedIn').textContent =
@@ -328,6 +338,7 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('queueHint').textContent = cfg.connected ? '' : 'Not connected — queued mail fails visibly until the App Password is entered.';
     if (isAdmin() && !settingsDirty) {
       document.getElementById('setEnabled').checked = !!cfg.enabled;
+      document.getElementById('setLive').checked = cfg.live === true;
       var mode = document.getElementById('setProviderMode');
       if (cfg.providerMode) {
         var known = Array.prototype.some.call(mode.options, function (o) { return o.value === cfg.providerMode; });
@@ -565,6 +576,7 @@ tr:hover { background: #F8F7FB; }
         method: 'PUT',
         body: JSON.stringify({
           enabled: document.getElementById('setEnabled').checked,
+          live: document.getElementById('setLive').checked,
           providerMode: document.getElementById('setProviderMode').value,
           fromName: document.getElementById('setFromName').value.trim(),
           replyTo: replyTo,

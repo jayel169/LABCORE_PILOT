@@ -73,5 +73,5 @@ test('connectivity distinguishes waking vs offline; email UI api key + retry', (
   assert.match(page, /setApiKey/);
   assert.match(page, /Free Render hosting blocks Gmail SMTP/);
   assert.match(page, /retrying test once/);
-  assert.ok(read('service-worker.js').includes('labcore-v8.8.1'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.8.2'));
 });

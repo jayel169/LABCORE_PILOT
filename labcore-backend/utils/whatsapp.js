@@ -194,6 +194,7 @@ function renderTemplate(templateKey, vars, overrides) {
 
 const DEFAULT_SETTINGS = {
   enabled: true,
+  live: false, // v8.8.2: in-progress mask until admin marks WhatsApp live
   providerMode: 'meta', // meta only — v8.8: no simulated mode
   senderDisplay: '+233 57 701 6784', // Jacob's WhatsApp sender (editable)
   senderNumber: '+233577016784',
@@ -216,6 +217,8 @@ async function writeSetting(key, value) {
 async function getSettings() {
   const stored = (await readSetting('whatsapp')) || {};
   const settings = Object.assign({}, DEFAULT_SETTINGS, stored);
+  settings.enabled = settings.enabled !== false;
+  settings.live = settings.live === true;
   settings.maxAttempts = Math.min(10, Math.max(1, Number(settings.maxAttempts) || DEFAULT_SETTINGS.maxAttempts));
   return settings;
 }
@@ -234,6 +237,7 @@ async function saveSettings(partial, templateOverrides) {
   const next = Object.assign({}, current);
   if (partial) {
     if (partial.enabled != null) next.enabled = !!partial.enabled;
+    if (partial.live != null) next.live = !!partial.live;
     if (partial.providerMode === 'meta') next.providerMode = 'meta';
     if (partial.senderDisplay != null) next.senderDisplay = String(partial.senderDisplay).slice(0, 40);
     if (partial.senderNumber != null) {
@@ -283,6 +287,8 @@ async function publicConfig(forAdmin) {
   const { provider, configured, settings } = await resolveProvider();
   const out = {
     enabled: settings.enabled,
+    live: settings.live === true,
+    inProgress: settings.live !== true,
     provider,
     simulated: false,
     connected: configured,
@@ -373,6 +379,9 @@ async function enqueueTemplate(opts) {
   const settings = await getSettings();
   if (!settings.enabled && opts.template !== 'test_message') {
     return { queued: false, reason: 'disabled' };
+  }
+  if (settings.live !== true && opts.template !== 'test_message') {
+    return { queued: false, reason: 'in_progress' };
   }
 
   const requireOptIn = opts.requireOptIn != null
@@ -513,6 +522,7 @@ async function processOutbox(opts) {
       'AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ORDER BY created_at ASC LIMIT ?'
     ).all(nowIso, Math.min(100, opts.limit || 20));
     for (const row of rows) {
+      if (settings.live !== true && row.template !== 'test_message') { summary.paused = (summary.paused || 0) + 1; continue; }
       // Re-check consent at send time: an opt-out after enqueue must win.
       const def = TEMPLATES[row.template];
       if (row.patient_id && def && def.audience === 'patient') {
@@ -583,6 +593,10 @@ async function scanEvents(opts) {
   if (!settings.enabled && !opts.force) return { scanned: false, reason: 'disabled' };
   const state = (await readSetting('whatsapp_scan_state')) || {};
   const nowIso = new Date().toISOString();
+  if (settings.live !== true && !opts.since) {
+    await writeSetting('whatsapp_scan_state', Object.assign({}, state, { watermark: nowIso, lastScanAt: nowIso }));
+    return { scanned: false, reason: 'in_progress', watermark: nowIso, enqueued: 0 };
+  }
   if (!state.watermark && !opts.since) {
     await writeSetting('whatsapp_scan_state', { watermark: nowIso, initializedAt: nowIso });
     return { scanned: false, reason: 'initialized', watermark: nowIso, enqueued: 0 };

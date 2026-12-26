@@ -90,6 +90,7 @@ test.before(async () => {
   await insertPatient('PAT-AMA', 'Ama Serwaa (Demo)', '0244123456');
   await insertPatient('PAT-KWAME', 'Kwame Mensah (Demo)', '0555123456');
   await insertPatient('PAT-NOPHONE', 'No Phone (Demo)', '0302123456');
+  await wa.saveSettings({ live: true }); // v8.8.2: suite tests live sending; mask covered in v882 test
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   baseUrl = 'http://127.0.0.1:' + server.address().port + '/api/whatsapp';

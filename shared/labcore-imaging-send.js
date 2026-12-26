@@ -2,7 +2,7 @@
    link + 8-digit PIN shown once to staff; WhatsApp/email message carries
    the link and PIN instructions only, never findings, never the PIN.
    Queued by the WhatsApp/email event scan for opted-in patients
-   (simulated until a live sending account is connected). */
+   (masked as in progress until an admin marks the channel live). */
 (function () {
   'use strict';
   window.lcSendImagingReport = async function (study, channel) {
@@ -37,7 +37,7 @@
         'PIN (shown once — give it to the patient separately, it is NOT in the message): ' + delivery.pin + '\n\n' +
         'Link: ' + link + '\nExpires: ' + new Date(delivery.expiresAt).toLocaleString() + '\n\n' +
         'The ' + (channel === 'email' ? 'email' : 'WhatsApp message') + ' is queued automatically for opted-in patients ' +
-        '(simulated until the live sending account is connected — check the ' +
+        '(if the channel is still in progress it will not send yet — check the ' +
         (channel === 'email' ? 'Email' : 'WhatsApp') + ' page queue).';
       if (navigator.clipboard) { try { await navigator.clipboard.writeText(delivery.pin); msg += '\n\nPIN copied to clipboard.'; } catch (e) {} }
       alert(msg);

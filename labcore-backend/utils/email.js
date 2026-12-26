@@ -211,6 +211,7 @@ function renderTemplate(templateKey, vars, overrides) {
 
 const DEFAULT_SETTINGS = {
   enabled: true,
+  live: false, // v8.8.2: in-progress mask until admin marks email live
   providerMode: 'smtp', // smtp (Gmail) | api — v8.8: no simulated mode
   fromName: '',         // display name; falls back to facility name
   fromAddress: 'jantwi508@gmail.com', // Jacob's sender (editable in Settings)
@@ -240,6 +241,7 @@ async function getSettings() {
   const settings = Object.assign({}, DEFAULT_SETTINGS, stored);
   if (!PROVIDER_MODES.includes(settings.providerMode)) settings.providerMode = 'smtp';
   settings.enabled = !!settings.enabled;
+  settings.live = settings.live === true;
   settings.attachPdfReport = !!settings.attachPdfReport;
   settings.fromName = String(settings.fromName || '').replace(/[\r\n]/g, ' ').slice(0, 80);
   settings.replyTo = validateEmail(settings.replyTo) || DEFAULT_SETTINGS.replyTo;
@@ -274,6 +276,7 @@ async function saveSettings(partial, templateOverrides) {
   const next = Object.assign({}, await getSettings());
   if (partial) {
     if (partial.enabled != null) next.enabled = !!partial.enabled;
+    if (partial.live != null) next.live = !!partial.live;
     if (PROVIDER_MODES.includes(partial.providerMode)) next.providerMode = partial.providerMode;
     if (partial.fromName != null) next.fromName = String(partial.fromName).replace(/[\r\n]/g, ' ').trim().slice(0, 80);
     if (partial.replyTo != null) {
@@ -396,6 +399,8 @@ async function publicConfig(forAdmin) {
   const { provider, wanted, settings, warnings } = await resolveProvider();
   const out = {
     enabled: settings.enabled,
+    live: settings.live === true,
+    inProgress: settings.live !== true,
     provider,
     simulated: false,
     connected: provider !== 'not_connected',
@@ -496,6 +501,12 @@ async function enqueueTemplate(opts) {
   const settings = await getSettings();
   if (!settings.enabled && opts.template !== 'test_message') {
     return { queued: false, reason: 'disabled' };
+  }
+  // v8.8.2 in-progress mask: patient/staff sends are not attempted
+  // until an admin marks email live. Admin test sends still work so
+  // setup can be finished and proven before unmasking.
+  if (settings.live !== true && opts.template !== 'test_message') {
+    return { queued: false, reason: 'in_progress' };
   }
 
   const requireOptIn = opts.requireOptIn != null
@@ -935,6 +946,8 @@ async function processOutbox(opts) {
       'AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ORDER BY created_at ASC LIMIT ?'
     ).all(nowIso, Math.min(100, opts.limit || 20));
     for (const row of rows) {
+      // v8.8.2: queue paused while in progress (test sends exempt).
+      if (settings.live !== true && row.template !== 'test_message') { summary.paused = (summary.paused || 0) + 1; continue; }
       // Re-check consent at send time: an opt-out after enqueue must win.
       const def = TEMPLATES[row.template];
       if (row.patient_id && def && def.audience === 'patient') {
@@ -1008,6 +1021,12 @@ async function scanEvents(opts) {
   if (!settings.enabled && !opts.force) return { scanned: false, reason: 'disabled' };
   const state = (await readSetting('email_scan_state')) || {};
   const nowIso = new Date().toISOString();
+  if (settings.live !== true && !opts.since) {
+    // Paused while in progress; watermark advances so going live never
+    // emails patients about the in-progress period.
+    await writeSetting('email_scan_state', Object.assign({}, state, { watermark: nowIso, lastScanAt: nowIso }));
+    return { scanned: false, reason: 'in_progress', watermark: nowIso, enqueued: 0 };
+  }
   if (!state.watermark && !opts.since) {
     await writeSetting('email_scan_state', { watermark: nowIso, initializedAt: nowIso });
     return { scanned: false, reason: 'initialized', watermark: nowIso, enqueued: 0 };

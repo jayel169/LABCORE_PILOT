@@ -78,6 +78,7 @@ router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) =>
   const { settings, templates } = await email.saveSettings(
     {
       enabled: body.enabled,
+      live: body.live,
       providerMode: body.providerMode,
       fromName: body.fromName,
       replyTo: body.replyTo,
@@ -99,7 +100,7 @@ router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) =>
     entity: 'email-settings',
     before: { enabled: before.enabled, providerMode: before.providerMode, maxAttempts: before.maxAttempts, attachPdfReport: before.attachPdfReport },
     after: {
-      enabled: settings.enabled, providerMode: settings.providerMode,
+      enabled: settings.enabled, live: settings.live, providerMode: settings.providerMode,
       fromName: settings.fromName, replyTo: settings.replyTo, fromAddress: settings.fromAddress,
       maxAttempts: settings.maxAttempts, attachPdfReport: settings.attachPdfReport,
       customisedTemplates: Object.keys(templates)
@@ -222,7 +223,8 @@ function enqueueFailure(res, result) {
     invalid_email: 'A valid email address is required.',
     unknown_template: 'Unknown message template.',
     patient_required: 'A patient is required for this template.',
-    disabled: 'Email notifications are switched off in settings.'
+    disabled: 'Email notifications are switched off in settings.',
+    in_progress: 'Email is still in progress — setup is not finished, so messages are not sending yet. An administrator can mark email live in Email settings once connected.'
   };
   const status = result.reason === 'duplicate' ? 200 : 400;
   return res.status(status).json({

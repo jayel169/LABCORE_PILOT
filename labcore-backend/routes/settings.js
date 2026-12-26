@@ -27,6 +27,17 @@ router.get('/branding', async (req, res) => {
 
 router.use(requireAuth);
 
+// v8.8.2: in-progress mask status for nav badges + send buttons.
+// Any signed-in role may read it; it carries no secrets/config.
+router.get('/messaging-status', async (req, res) => {
+  const email = await require('../utils/email').publicConfig(false);
+  const whatsapp = await require('../utils/whatsapp').publicConfig(false);
+  res.json({
+    email: { live: email.live === true, inProgress: email.live !== true },
+    whatsapp: { live: whatsapp.live === true, inProgress: whatsapp.live !== true }
+  });
+});
+
 function normaliseVisitIdFormat(settings) {
   if (settings.idFormats && settings.idFormats.visit &&
       /ENC/i.test(String(settings.idFormats.visit.pattern || ''))) {
