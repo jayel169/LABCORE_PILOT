@@ -41,6 +41,16 @@
     .badge.stat{background:var(--lc-danger-bg);color:var(--lc-danger)}
     .sub{color:var(--lc-muted);font-size:11px;display:block;margin-top:2px}
     @media(max-width:1100px){.layout{grid-template-columns:1fr}.viewports.compare{grid-template-columns:1fr}}
+    .patient-banner{display:none;background:var(--lc-info-bg);border:1px solid var(--lc-border);border-radius:7px;padding:14px 16px;margin-bottom:14px}
+    .patient-banner h2{font-size:20px;margin:0}
+    .dropzone{border:2px dashed var(--lc-brand-primary);border-radius:10px;padding:28px 18px;text-align:center;cursor:pointer;background:#fff}
+    .dropzone.drag{background:var(--lc-info-bg)}
+    .dropzone .big{font-size:17px;font-weight:700}
+    .gal{display:grid;grid-template-columns:repeat(auto-fill,96px);gap:10px;margin-top:10px}
+    .gal figure{margin:0;border:2px solid var(--lc-border);border-radius:7px;overflow:hidden;cursor:pointer;background:#111}
+    .gal img,.gal canvas{width:100%;height:80px;object-fit:contain;display:block}
+    .gal figcaption{color:#ddd;font-size:10px;padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    details.advanced{margin-top:12px}details.advanced summary{cursor:pointer;font-size:12px;color:var(--lc-muted)}
     @media(max-width:900px){.main{margin-left:0;padding:76px 16px 18px}}
   </style>
   <link rel="stylesheet" href="shared/labcore-polish.css">
@@ -49,28 +59,45 @@
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
   <main class="main">
     <h1>DICOM Viewer</h1>
-    <p style="margin-bottom:14px">View uncompressed DICOM (Explicit VR Little Endian) imported from
-    modalities/PACS. JPEG, JPEG-LS, JPEG 2000 and RLE compressed files open in the viewer too.
-    Drag on the image to adjust window/level; use Measure for a distance line.</p>
+    <p style="margin-bottom:14px">Pick a patient, upload the DICOM / X-ray image, then click a picture below to view it. Drag on the image to adjust brightness/contrast; use Measure for a distance line.</p>
     <div class="notice" id="notice" role="status"></div>
+    <section class="patient-banner" id="patientBanner"></section>
 
     <section class="panel">
-      <h2>Import DICOM</h2>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-        <div><label for="upFile">DICOM file (.dcm)</label><input id="upFile" type="file" accept=".dcm,application/dicom" multiple></div>
-        <div><label for="upPatient">Patient ID (optional)</label><input id="upPatient" placeholder="Patient ID"></div>
-        <div><label for="upStudy">Study ID (optional)</label><input id="upStudy" placeholder="Imaging study ID"></div>
-        <button class="btn btn-primary" id="doUpload">Upload</button>
-        <button class="btn" id="doDemo">Add synthetic demo image</button>
+      <h2 id="uploadTitle">Upload image / DICOM file</h2>
+      <div id="studyPickWrap" style="display:none;margin-bottom:10px">
+        <label for="studyPick">Which study does this image belong to?</label>
+        <select id="studyPick" style="width:100%;max-width:560px"></select>
+        <div id="newStudyFields" style="display:none;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <input id="newStudyName" placeholder="Study name, e.g. Chest X-Ray" style="flex:2;min-width:200px">
+          <select id="newStudyModality">
+            <option value="XR">X-ray</option><option value="CT">CT scan</option>
+            <option value="MRI">MRI</option><option value="US">Ultrasound</option>
+            <option value="MG">Mammogram</option><option value="FL">Fluoroscopy</option>
+          </select>
+        </div>
       </div>
+      <div class="dropzone" id="dropZone" role="button" tabindex="0" aria-label="Upload DICOM JPEG or PNG">
+        <div class="big">📤 Tap here or drop files to upload</div>
+        <p>DICOM (.dcm), JPEG or PNG — compressed DICOM works too</p>
+        <input id="upFile" type="file" accept=".dcm,application/dicom,image/jpeg,image/png" multiple style="display:none">
+      </div>
+      <div style="margin-top:8px"><button class="btn" id="doDemo">Add synthetic demo image</button></div>
+      <details class="advanced"><summary>Advanced (IDs — only if support asks)</summary>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+          <div><label for="upPatient">Patient ID</label><input id="upPatient" placeholder="Patient ID"></div>
+          <div><label for="upStudy">Study ID</label><input id="upStudy" placeholder="Imaging study ID"></div>
+        </div>
+      </details>
+      <div id="patientGallery"></div>
     </section>
 
     <section class="panel" id="studyContext" style="display:none"></section>
 
     <div class="layout">
       <section class="panel">
-        <h2>Instances</h2>
-        <label for="filterPatient">Filter by patient ID</label>
+        <h2>Pictures</h2>
+        <label for="filterPatient">Patient ID filter (advanced)</label>
         <div style="display:flex;gap:6px"><input id="filterPatient" style="flex:1" placeholder="Patient ID">
         <button class="btn" id="applyFilter">Filter</button></div>
         <div class="thumbs" id="thumbs" style="margin-top:12px"></div>
@@ -139,6 +166,7 @@
     var view = { center: 0, width: 1, zoom: 1, panX: 0, panY: 0, invert: false };
     var measure = { on: false, points: [], annotate: false, saved: [] };
     var studyDetail = null;
+    var patientCtx = null; // v8.9.4 simple patient-first flow
     var params0 = new URLSearchParams(window.location.search);
     if (params0.get('studyId')) $('upStudy').value = params0.get('studyId');
 
@@ -393,8 +421,8 @@
     }
 
     async function loadInstances() {
-      var patient = $('filterPatient').value.trim();
       var params = new URLSearchParams(window.location.search);
+      var patient = params.get('patientId') || $('filterPatient').value.trim();
       var studyId = params.get('studyId');
       var path = '/dicom/instances' + (patient ? '?patientId=' + encodeURIComponent(patient)
         : studyId ? '?studyId=' + encodeURIComponent(studyId) : '');
@@ -416,6 +444,143 @@
       if (!first) first = instances.find(function (i) { return i.supported && !i.metadataOnly; }) || instances[0];
       if (first) await loadInstance(first, false);
       else redraw();
+    }
+
+
+    // ---- v8.9.4: patient-first simple flow ----
+    async function loadPatientContext() {
+      var pid = new URLSearchParams(window.location.search).get('patientId');
+      if (!pid) return;
+      try {
+        patientCtx = await window.lcApiFetch('/dicom/patient/' + encodeURIComponent(pid) + '/context');
+      } catch (e) { notice('Could not load patient: ' + e.message, true); return; }
+      var b = $('patientBanner');
+      b.style.display = 'block';
+      b.innerHTML = '<h2>' + esc(patientCtx.patient.name) + '</h2>' +
+        '<p>Upload this patient\u2019s DICOM / X-ray / scan image below, then click a picture to view it. ' +
+        'It also appears on the radiographer and radiologist pages automatically.</p>';
+      $('uploadTitle').textContent = 'Upload image for ' + patientCtx.patient.name;
+      $('upPatient').value = patientCtx.patient.id;
+      var pick = $('studyPick');
+      pick.innerHTML = patientCtx.studies.map(function (st) {
+        return '<option value="' + esc(st.id) + '">' + esc(st.label) + '</option>';
+      }).join('') + '<option value="__new">+ New study\u2026</option>';
+      if (!patientCtx.studies.length) pick.value = '__new';
+      $('studyPickWrap').style.display = 'block';
+      toggleNewStudy();
+      renderPatientGallery();
+    }
+    function toggleNewStudy() {
+      var isNew = $('studyPick').value === '__new';
+      $('newStudyFields').style.display = isNew ? 'flex' : 'none';
+    }
+    function renderPatientGallery() {
+      var host = $('patientGallery');
+      if (!patientCtx) { host.innerHTML = ''; return; }
+      var items = patientCtx.gallery || [];
+      host.innerHTML = '<h2 style="margin-top:14px">' + esc(patientCtx.patient.name) +
+        '\u2019s pictures (' + items.length + ')</h2>' +
+        (items.length ? '<div class="gal">' + items.map(function (g, i) {
+          var thumb = g.kind === 'dicom'
+            ? '<canvas data-gal-dicom="' + esc(g.id) + '" width="96" height="80"></canvas>'
+            : '<img alt="" src="' + esc(g.url || g.fileUrl || '') + '">';
+          return '<figure data-gal="' + i + '" title="' + esc(g.filename || '') + '">' + thumb +
+            '<figcaption>' + esc(g.filename || g.kind) + '</figcaption></figure>';
+        }).join('') + '</div>'
+        : '<p>No pictures yet — upload the first one above.</p>');
+      host.querySelectorAll('[data-gal]').forEach(function (fig) {
+        fig.addEventListener('click', function () {
+          var g = items[Number(fig.getAttribute('data-gal'))];
+          if (g.kind === 'dicom') {
+            var inst = instances.find(function (x) { return x.id === g.id; }) ||
+              { id: g.id, modality: g.modality, studyDescription: g.studyDescription,
+                instanceNumber: g.instanceNumber || 1, supported: !g.metadataOnly,
+                metadataOnly: g.metadataOnly, metadataOnlyReason: g.metadataOnlyReason,
+                rows: g.rows, columns: g.columns, transferSyntax: g.transferSyntax,
+                patientId: patientCtx.patient.id };
+            loadInstance(inst, false).then(function () {
+              $('viewerTitle').scrollIntoView({ behavior: 'smooth' });
+            }).catch(function (e) { notice(e.message, true); });
+          } else {
+            current = null; redraw();
+            var cap = $('capMain');
+            cap.textContent = g.filename || 'Image';
+            var canvas = $('canvasMain'); var ctx2 = canvas.getContext('2d');
+            var img = new Image();
+            img.onload = function () {
+              ctx2.fillStyle = '#000'; ctx2.fillRect(0, 0, canvas.width, canvas.height);
+              var sc = Math.min(canvas.width / img.width, canvas.height / img.height);
+              ctx2.drawImage(img, (canvas.width - img.width * sc) / 2,
+                (canvas.height - img.height * sc) / 2, img.width * sc, img.height * sc);
+            };
+            img.src = g.url || g.fileUrl;
+            $('viewerTitle').scrollIntoView({ behavior: 'smooth' });
+          }
+        });
+      });
+      host.querySelectorAll('[data-gal-dicom]').forEach(function (canvas) {
+        window.lcApiFetch('/dicom/instances/' + encodeURIComponent(canvas.getAttribute('data-gal-dicom')) + '/pixels')
+          .then(function (data) {
+            var pixels = decodePixels(data); var ctx2 = canvas.getContext('2d');
+            var imgData = ctx2.createImageData(96, 80);
+            var lo = data.min, range = Math.max(1, data.max - data.min);
+            for (var y = 0; y < 80; y++) for (var x = 0; x < 96; x++) {
+              var src = Math.floor(y / 80 * data.rows) * data.columns + Math.floor(x / 96 * data.columns);
+              var g = Math.round(Math.max(0, Math.min(1, (pixels[src] - lo) / range)) * 255);
+              var o = (y * 96 + x) * 4;
+              imgData.data[o] = g; imgData.data[o + 1] = g; imgData.data[o + 2] = g; imgData.data[o + 3] = 255;
+            }
+            ctx2.putImageData(imgData, 0, 0);
+          }).catch(function () {});
+      });
+    }
+    async function uploadFiles(files) {
+      if (!files.length) return;
+      var pid = new URLSearchParams(window.location.search).get('patientId');
+      var done = 0, last = null;
+      for (var i = 0; i < files.length; i++) {
+        try {
+          notice('Uploading ' + files[i].name + ' (' + (i + 1) + '/' + files.length + ')…');
+          var form = new FormData(); form.append('file', files[i]);
+          var url;
+          if (pid) {
+            url = window.LABCORE_API_BASE + '/dicom/patient/' + encodeURIComponent(pid) + '/upload';
+            form.append('studyId', $('studyPick').value || '');
+            if ($('studyPick').value === '__new') {
+              form.append('studyDescription', $('newStudyName').value.trim());
+              form.append('modality', $('newStudyModality').value);
+            }
+          } else {
+            url = window.LABCORE_API_BASE + '/dicom/upload';
+            if ($('upPatient').value.trim()) form.append('patientId', $('upPatient').value.trim());
+            if ($('upStudy').value.trim()) form.append('studyId', $('upStudy').value.trim());
+          }
+          var res = await fetch(url, { method: 'POST', body: form, credentials: 'include',
+            headers: { 'x-csrf-token': window.lcCsrfToken ? window.lcCsrfToken() : '' } });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.message || data.error || res.status);
+          done++; last = data;
+          // After first file creates/picks a study, send the rest to it.
+          if (pid && data.study && data.study.id) {
+            if (!$('studyPick').querySelector('option[value="' + data.study.id + '"]')) {
+              var opt = document.createElement('option');
+              opt.value = data.study.id; opt.textContent = data.study.label;
+              $('studyPick').insertBefore(opt, $('studyPick').lastChild);
+            }
+            $('studyPick').value = data.study.id; toggleNewStudy();
+          }
+        } catch (e) { notice('Upload failed for ' + files[i].name + ': ' + e.message, true); return; }
+      }
+      notice(done + ' file(s) uploaded' + (last && last.study ? ' to ' + last.study.label : '') +
+        '. Click a picture below to view it.');
+      $('upFile').value = '';
+      await loadPatientContext();
+      await loadInstances();
+      loadWorklist();
+      if (last && last.kind === 'dicom' && last.id) {
+        var inst = instances.find(function (x) { return x.id === last.id; });
+        if (inst) loadInstance(inst, false).catch(function () {});
+      }
     }
 
     async function loadWorklist() {
@@ -475,47 +640,24 @@
       } catch (e) { notice('Worklist failed: ' + e.message, true); }
     }
 
-    $('doUpload').addEventListener('click', async function () {
-      var files = Array.prototype.slice.call($('upFile').files || []);
-      if (!files.length) { notice('Choose a DICOM file first.', true); return; }
-      var studyId = $('upStudy').value.trim() || null;
-      var patientId = $('upPatient').value.trim() || null;
-      var done = 0; var metaOnly = 0; var last = null;
-      for (var i = 0; i < files.length; i++) {
-        try {
-          notice('Uploading ' + files[i].name + ' (' + (i + 1) + '/' + files.length + ')…');
-          var data;
-          if (window.LcImagingSync && studyId) {
-            data = await window.LcImagingSync.uploadDicom(studyId, files[i], function (frac) {
-              notice('Uploading ' + files[i].name + ' — ' + Math.round(frac * 100) + '%');
-            });
-          } else {
-            var form = new FormData();
-            form.append('file', files[i]);
-            if (patientId) form.append('patientId', patientId);
-            if (studyId) form.append('studyId', studyId);
-            var res = await fetch(window.LABCORE_API_BASE + '/dicom/upload', {
-              method: 'POST', body: form, credentials: 'include',
-              headers: { 'x-csrf-token': window.lcCsrfToken ? window.lcCsrfToken() : '' } });
-            data = await res.json();
-            if (!res.ok) throw new Error(data.message || data.error || res.status);
-          }
-          done++; last = data;
-          if (data.metadataOnly || data.supported === false) metaOnly++;
-        } catch (e) { notice('Upload failed for ' + files[i].name + ': ' + e.message, true); return; }
-      }
-      notice(done + ' DICOM instance(s) imported' +
-        (metaOnly ? ' — ' + metaOnly + ' metadata only (unsupported syntax)' : '') +
-        (last && last.lifecycleStatus ? ' · study now ' + last.lifecycleStatus : '') + '.');
-      if (last && last.id) {
-        var url = new URL(window.location.href);
-        if (studyId) url.searchParams.set('studyId', studyId);
-        url.searchParams.set('instanceId', last.id);
-        window.history.replaceState(null, '', url.toString());
-      }
-      await loadInstances();
-      loadWorklist();
+    var dz = $('dropZone');
+    dz.addEventListener('click', function () { $('upFile').click(); });
+    dz.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('upFile').click(); }
     });
+    ['dragenter','dragover'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag'); });
+    });
+    ['dragleave','drop'].forEach(function (ev) {
+      dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('drag'); });
+    });
+    dz.addEventListener('drop', function (e) {
+      uploadFiles(Array.prototype.slice.call(e.dataTransfer.files || []));
+    });
+    $('upFile').addEventListener('change', function () {
+      uploadFiles(Array.prototype.slice.call(this.files || []));
+    });
+    $('studyPick').addEventListener('change', toggleNewStudy);
     $('doDemo').addEventListener('click', async function () {
       try {
         await window.lcApiFetch('/dicom/demo', { method: 'POST', body: JSON.stringify({
@@ -658,7 +800,8 @@
     canvas.addEventListener('pointerup', function () { drag = null; });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-    loadInstances().catch(function (e) { notice('Could not load instances: ' + e.message, true); });
+    loadPatientContext().then(function () { return loadInstances(); })
+      .catch(function (e) { notice('Could not load pictures: ' + e.message, true); });
     loadWorklist();
     if (window.LcImagingSync) {
       window.LcImagingSync.autoRefresh(function () {

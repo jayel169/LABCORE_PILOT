@@ -628,6 +628,7 @@ function renderPatients(list) {
       '<button class="btn btn-primary btn-sm" onclick="openEncounterModal(\'' + p.id + '\')">Open Encounter</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openProfile(\'' + p.id + '\')">View Patient</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openEditPatient(\'' + p.id + '\')">✏️ Edit</button> ' +
+      '<a class="btn btn-outline btn-sm" href="dicom-viewer.html?patientId=' + encodeURIComponent(p.id) + '">🩻 DICOM</a> ' +
       billNowButtonHtml(p.id, (last && last.visitId) || '', '🧾 Billing') +
       '</td>' +
       '</tr>';
@@ -1534,6 +1535,10 @@ function openProfile(patientId) {
     var latest = latestEncounter(currentProfilePatient);
     profileBillBtn.href = billingUrl(patientId, latest && latest.visitId);
     profileBillBtn.style.display = moneyOK() ? '' : 'none';
+  }
+  var profileDicomBtn = document.getElementById("profileDicomBtn");
+  if (profileDicomBtn) {
+    profileDicomBtn.href = 'dicom-viewer.html?patientId=' + encodeURIComponent(patientId);
   }
 
   var p = currentProfilePatient;

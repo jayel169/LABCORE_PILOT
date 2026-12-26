@@ -17,6 +17,8 @@ const dicomUtil = require('../utils/dicom');
 const lab = require('../utils/labpower');
 const imagingStorage = require('../storage/imaging');
 const imagingSync = require('../utils/imaging-sync');
+const { sniffBuffer } = require('../utils/security');
+const { allocateAccession } = require('../utils/accession');
 
 const router = express.Router();
 const VIEWERS = ['radiographer', 'sonographer', 'radiologist', 'admin', 'doctor'];
@@ -138,6 +140,127 @@ async function readInstanceBuffer(row) {
   return Buffer.concat(chunks);
 }
 
+
+// ---------- v8.9.4 simple patient-first DICOM flow ----------
+// Jacob: click a patient -> DICOM viewer -> upload the image/file there.
+// No typing Patient ID / Study ID: the patient comes from the URL, the
+// study is picked by plain name or created automatically.
+const MODALITY_LABELS = { XR:'X-ray', CT:'CT scan', MRI:'MRI', US:'Ultrasound', MG:'Mammogram', FL:'Fluoroscopy' };
+function plainStudy(s) {
+  const when = s.created_at ? new Date(s.created_at) : null;
+  const date = when && !isNaN(when) ? when.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : '';
+  return { id:s.id, modality:s.modality, modalityLabel:MODALITY_LABELS[String(s.modality||'').toUpperCase()]||s.modality,
+    studyDescription:s.study_description, status:s.status, accessionNumber:s.accession_number||null,
+    visitId:s.visit_id, createdAt:s.created_at,
+    label:(s.study_description||'Imaging study')+' — '+(MODALITY_LABELS[String(s.modality||'').toUpperCase()]||s.modality||'')+(date?' · '+date:'')+' · '+s.status };
+}
+function roleSeesModality(role, modality) {
+  const m=String(modality||'').toUpperCase();
+  if (role==='radiographer') return ['XR','CT','MRI','MG','FL'].includes(m);
+  if (role==='sonographer') return m==='US';
+  return true;
+}
+async function patientStudies(req, patientId) {
+  const rows = await db.prepare(
+    "SELECT * FROM imaging_studies WHERE patient_id=? AND status!='Cancelled' ORDER BY created_at DESC LIMIT 100").all(patientId);
+  return rows.filter(s=>roleSeesModality(req.user.role,s.modality) &&
+    !(['radiographer','sonographer'].includes(req.user.role) && s.performed_by_id && s.performed_by_id!==req.user.id));
+}
+router.get('/patient/:patientId/context', async (req,res)=>{
+  const patient = await db.prepare('SELECT id, full_name, dob, sex FROM patients WHERE id=?').get(req.params.patientId);
+  if (!patient) return res.status(404).json({error:'patient_not_found',message:'Patient not found.'});
+  const studies = await patientStudies(req, patient.id);
+  const gallery=[];
+  for (const st of studies.slice(0,20)) {
+    const sync=(await imagingSync.syncForStudies([st])).get(st.id);
+    (sync.gallery||[]).forEach(g=>gallery.push(Object.assign({},g,{studyId:st.id,studyLabel:plainStudy(st).label})));
+  }
+  res.json({ patient:{id:patient.id,name:patient.full_name,dob:patient.dob,sex:patient.sex},
+    studies:studies.map(plainStudy), gallery,
+    canUpload: UPLOADERS.includes(req.user.role) });
+});
+async function createStudyForPatient(req, patient, opts) {
+  const enc = await db.prepare(
+    'SELECT visit_id FROM encounters WHERE patient_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(patient.id);
+  if (!enc) throw Object.assign(new Error('This patient has no visit/encounter yet. Register a visit first, then upload images.'),{status:400});
+  let modality=String(opts.modality||'XR').toUpperCase();
+  if (!MODALITY_LABELS[modality]) modality='XR';
+  if (!roleSeesModality(req.user.role,modality)) modality = req.user.role==='sonographer' ? 'US' : 'XR';
+  const description=String(opts.studyDescription||'').trim().slice(0,200) ||
+    (MODALITY_LABELS[modality]+' image upload');
+  const id='IMG-'+crypto.randomUUID().slice(0,8).toUpperCase();
+  const now=new Date().toISOString();
+  let accession=null;
+  try { accession=await allocateAccession(); } catch(e) {}
+  await db.prepare(`INSERT INTO imaging_studies
+    (id,accession_number,patient_id,visit_id,modality,study_description,priority,status,created_at,updated_at)
+    VALUES (?,?,?,?,?,?, 'Routine','Requested',?,?)`)
+    .run(id,accession,patient.id,enc.visit_id,modality,description,now,now);
+  await writeAudit(req,'imaging.study.created',{entity:'imaging_study',entityId:id,
+    patientId:patient.id,visitId:enc.visit_id,note:modality+' · '+description+' · created from DICOM patient upload'});
+  return db.prepare('SELECT * FROM imaging_studies WHERE id=?').get(id);
+}
+router.post('/patient/:patientId/upload', requireRole(...UPLOADERS), (req,res)=>{
+  upload.single('file')(req,res,async err=>{
+    if (err) return res.status(400).json({error:'upload_failed',message:err.message});
+    try {
+      if (!req.file) return res.status(400).json({error:'file_required',message:'Choose a DICOM, JPEG or PNG file first.'});
+      const patient=await db.prepare('SELECT id, full_name FROM patients WHERE id=?').get(req.params.patientId);
+      if (!patient) throw Object.assign(new Error('Patient not found.'),{status:404});
+      const buffer=await fs.promises.readFile(req.file.path);
+      const sniffed=sniffBuffer(buffer);
+      const body=req.body||{};
+      // Resolve study: explicit pick (plain-name dropdown) -> newest open
+      // study -> create one automatically. Never typed IDs.
+      let study=null; let createdStudy=false;
+      if (body.studyId && body.studyId!=='__new') {
+        study=await db.prepare('SELECT * FROM imaging_studies WHERE id=?').get(body.studyId);
+        if (!study || study.patient_id!==patient.id)
+          throw Object.assign(new Error('That study does not belong to this patient.'),{status:400});
+        if (!roleSeesModality(req.user.role,study.modality))
+          throw Object.assign(new Error('Study not in your modality scope.'),{status:403});
+      } else if (body.studyId==='__new') {
+        study=await createStudyForPatient(req,patient,body); createdStudy=true;
+      } else {
+        const open=(await patientStudies(req,patient.id))
+          .find(s=>!['Verified','Released','Cancelled'].includes(s.status));
+        if (open) study=open;
+        else { study=await createStudyForPatient(req,patient,body); createdStudy=true; }
+      }
+      let result;
+      if (sniffed && sniffed.mime==='application/dicom') {
+        result=await storeInstance(req,buffer,req.file.originalname,{studyId:study.id,patientId:patient.id});
+        result.kind='dicom';
+      } else if (sniffed && ['image/jpeg','image/png'].includes(sniffed.mime)) {
+        const fileId='FILE-'+crypto.randomUUID().slice(0,8).toUpperCase();
+        const stored=await imagingStorage.put(study.id,fileId,req.file.originalname,sniffed.mime,req.file.path);
+        const now=new Date().toISOString();
+        await db.prepare(`INSERT INTO imaging_files
+          (id,study_id,filename,storage_key,mime_type,size_bytes,sha256,caption,category,uploaded_by_id,uploaded_by_name,uploaded_at)
+          VALUES (?,?,?,?,?,?,?,NULL,'image',?,?,?)`)
+          .run(fileId,study.id,String(req.file.originalname||'').slice(0,255),stored.storageKey,
+            sniffed.mime,stored.sizeBytes,stored.sha256,req.user.id,req.user.name,now);
+        await writeAudit(req,'imaging.file.uploaded',{entity:'imaging_file',entityId:fileId,
+          patientId:patient.id,visitId:study.visit_id,note:req.file.originalname+' · DICOM patient upload'});
+        const transition=await imagingSync.markAcquiredOnUpload(req,study);
+        result={id:fileId,kind:'image',filename:req.file.originalname,mimeType:sniffed.mime,
+          safetyBlocked:!!(transition&&transition.safetyBlocked)};
+        Object.assign(result, await studySyncFields(study.id));
+      } else {
+        throw Object.assign(new Error('Please upload a DICOM (.dcm), JPEG or PNG file.'),{status:415});
+      }
+      await fs.promises.unlink(req.file.path).catch(()=>{});
+      const fresh=await db.prepare('SELECT * FROM imaging_studies WHERE id=?').get(study.id);
+      res.status(201).json(Object.assign({},result,{
+        patient:{id:patient.id,name:patient.full_name},
+        study:plainStudy(fresh), createdStudy }));
+    } catch(e) {
+      if (req.file) await fs.promises.unlink(req.file.path).catch(()=>{});
+      res.status(e.status||500).json({error:'patient_upload_failed',message:e.message});
+    }
+  });
+});
+
 // ---------- instances ----------
 async function loadInstanceForUser(req, id) {
   const row = await db.prepare('SELECT * FROM dicom_instances WHERE id = ?').get(id);
@@ -160,7 +283,7 @@ router.get('/instances', async (req, res) => {
   if (req.query.studyId) { where.push('study_id = ?'); args.push(req.query.studyId); }
   if (req.query.patientId) { where.push('patient_id = ?'); args.push(req.query.patientId); }
   if (req.query.studyUid) { where.push('study_uid = ?'); args.push(req.query.studyUid); }
-  if (['radiographer', 'sonographer'].includes(req.user.role) && !req.query.studyId) {
+  if (['radiographer', 'sonographer'].includes(req.user.role) && !req.query.studyId && !req.query.patientId) {
     return res.status(400).json({ error: 'studyId_required', message: 'Filter DICOM instances by study.' });
   }
   const rows = await db.prepare(
