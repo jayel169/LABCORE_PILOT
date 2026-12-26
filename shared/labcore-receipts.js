@@ -48,7 +48,7 @@
     var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
 
     return {
-      name:    s.facilityName || '⚠ Facility name not configured',
+      name:    s.facilityName || 'Diagnostic Centre',
       tagline: 'Laboratory Information System',
       address: buildAddressString(s),
       phone:   [s.phonePrimary, s.phoneSecondary].filter(Boolean).join(' / '),
@@ -101,7 +101,7 @@
 
   /* =========================================================
      RECEIPT NUMBER
-     Format: LABCORE-YYYYMMDD-<encounterNumber>-<sequence>
+     Format: <FACILITY>-YYYYMMDD-<encounterNumber>-<sequence>
   ========================================================= */
   function shortVisitCode(visitId) {
     if (!visitId) return '0000';
@@ -128,12 +128,12 @@
     var seq = nextSeqForDay(dateKey);
     var seqStr = String(seq);
     while (seqStr.length < 3) seqStr = '0' + seqStr;
-    var prefix = 'LC';
+    var prefix = 'DC';
     try {
       var short = (window.lcSettings && window.lcSettings.facilityShort)
         ? window.lcSettings.facilityShort()
         : (localStorage.getItem('lc_facility_short') || '');
-      if (short) prefix = String(short).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'LC';
+      if (short) prefix = String(short).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
     } catch (e) {}
     return {
       number: prefix + '-' + dateKey + '-' + shortVisitCode(visitId) + '-' + seqStr,

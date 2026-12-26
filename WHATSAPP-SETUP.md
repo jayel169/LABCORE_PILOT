@@ -4,9 +4,14 @@ LabCore can message opted-in patients on WhatsApp when:
 
 - a **payment receipt** is created (`payment_receipt`),
 - a **sample is received** (`sample_received`),
-- **results are ready** — the message carries the secure, PIN-protected
-  report link and instructions to use the 8-digit PIN given separately.
-  **Result values and the PIN itself are never sent by WhatsApp.**
+- **results are ready** (`results_ready`) — the message carries the secure,
+  PIN-protected report link and instructions to use the 8-digit PIN given
+  separately. **Result values and the PIN itself are never sent by WhatsApp.**
+- a **signed X-ray or ultrasound (scan) report is ready** (`imaging_ready`,
+  v8.8) — radiologists and sonographers use **Send via WhatsApp / Send via
+  Email** on the study; the patient gets the same secure link + PIN
+  instructions. **Findings and the PIN itself are never sent.** The report
+  must be signed/released first; unsigned studies cannot be sent.
 - a **specimen is rejected** and a new sample is needed
   (`specimen_rejection`, triggered by the rejection workflow), and
 - a **critical result** needs staff attention (`critical_alert_staff`,

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Appointments | LabCore</title>
   <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -426,7 +427,7 @@
         }).join('\r\n');
         var link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-        link.download = 'labcore-appointments-' + facilityDateValue(new Date()) + '.csv';
+        link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-appointments-' + facilityDateValue(new Date()) + '.csv';
         link.click();
         URL.revokeObjectURL(link.href);
       }
@@ -521,5 +522,6 @@
       }, 60000);
     })();
   </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

@@ -804,7 +804,7 @@ function buildReportHtmlForOrders(orderList, titleNote) {
   }).join("");
 
   return `
-    <h1>LABCORE LABORATORY</h1>
+    <h1>' + (window.lcFacilityName ? window.lcFacilityName().toUpperCase() : 'DIAGNOSTIC CENTRE') + '</h1>
     <div class="sub">Diagnostic Department · Laboratory Report · ${esc(titleNote || "Read-only")}</div>
     <div class="rline"></div>
     <div class="report-patient">

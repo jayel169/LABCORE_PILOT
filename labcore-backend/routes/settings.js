@@ -20,7 +20,8 @@ router.get('/branding', async (req, res) => {
   res.json({
     facilityName: settings.facilityName || '',
     facilityShort: settings.facilityShort || '',
-    logoDataUrl: settings.logoDataUrl || ''
+    logoDataUrl: settings.logoDataUrl || '',
+    sidebarStyle: settings.sidebarStyle || 'dark'
   });
 });
 
@@ -65,6 +66,10 @@ router.put('/', requireRole('admin'), async (req, res) => {
   const dataUrlError = validateDataUrlsDeep(req.body || {});
   if (dataUrlError) return res.status(400).json({ error: dataUrlError, message: 'Logo/signature must be a PNG/JPEG/WebP image within size limits.' });
   const merged = normaliseVisitIdFormat(Object.assign({}, current, req.body || {}));
+  const SIDEBAR_STYLES = ['glassy-light','glassy-dark','emerald','workspace','midnight','teal-glass','sunset','mono','royal','ocean','forest','dark','glass','solid','light','custom'];
+  if (merged.sidebarStyle && !SIDEBAR_STYLES.includes(merged.sidebarStyle)) {
+    return res.status(400).json({ error: 'invalid_sidebar_style', message: 'Choose a sidebar style from the list.' });
+  }
   if (JSON.stringify(merged).length > 2 * 1024 * 1024) {
     return res.status(413).json({ error: 'settings_too_large' });
   }

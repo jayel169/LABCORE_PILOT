@@ -13,7 +13,8 @@
 
 const express = require('express');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
+const secretStore = require('../utils/secret-store');
 const { writeAudit } = require('../utils/audit');
 const email = require('../utils/email');
 
@@ -62,10 +63,13 @@ router.put('/templates', requireRole('admin'), async (req, res) => {
   res.json({ ok: true, customisedTemplates: Object.keys(templates) });
 });
 
-router.put('/settings', requireRole('admin'), async (req, res) => {
+router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) => {
   const body = req.body || {};
-  if (body.providerMode != null && !['auto', 'simulated', 'smtp', 'api'].includes(body.providerMode)) {
-    return res.status(400).json({ error: 'invalid_provider_mode', message: 'Provider mode must be auto, simulated, smtp or api.' });
+  if (body.providerMode != null && !['smtp', 'api'].includes(body.providerMode)) {
+    return res.status(400).json({ error: 'invalid_provider_mode', message: 'Provider must be Gmail SMTP or API — simulation is off.' });
+  }
+  if (body.fromAddress != null && !email.validateEmail(body.fromAddress)) {
+    return res.status(400).json({ error: 'invalid_email', message: 'Sender email must be a valid address.' });
   }
   if (body.replyTo != null && String(body.replyTo).trim() !== '' && !email.validateEmail(body.replyTo)) {
     return res.status(400).json({ error: 'invalid_email', message: 'Reply-To must be a valid email address.' });
@@ -78,21 +82,29 @@ router.put('/settings', requireRole('admin'), async (req, res) => {
       fromName: body.fromName,
       replyTo: body.replyTo,
       maxAttempts: body.maxAttempts,
-      attachPdfReport: body.attachPdfReport
+      attachPdfReport: body.attachPdfReport,
+      fromAddress: body.fromAddress,
+      smtpHost: body.smtpHost,
+      smtpPort: body.smtpPort
     },
     body.templates
   );
+  let secretChanged = [];
+  if (body.appPassword !== undefined || body.apiKey !== undefined) {
+    secretChanged = await secretStore.setSecrets({
+      gmailAppPassword: body.appPassword, emailApiKey: body.apiKey });
+  }
   const config = await email.publicConfig(true);
   await writeAudit(req, 'email.settings.updated', {
     entity: 'email-settings',
     before: { enabled: before.enabled, providerMode: before.providerMode, maxAttempts: before.maxAttempts, attachPdfReport: before.attachPdfReport },
     after: {
       enabled: settings.enabled, providerMode: settings.providerMode,
-      fromName: settings.fromName, replyTo: settings.replyTo,
+      fromName: settings.fromName, replyTo: settings.replyTo, fromAddress: settings.fromAddress,
       maxAttempts: settings.maxAttempts, attachPdfReport: settings.attachPdfReport,
       customisedTemplates: Object.keys(templates)
     },
-    note: 'Email settings saved (provider: ' + config.provider + (config.simulated ? ', simulated' : '') + ')'
+    note: 'Email settings saved (provider: ' + config.provider + ')' + (secretChanged.length ? '; secret updated: ' + secretChanged.join(', ') : '')
   });
   res.json({ ok: true, config });
 });

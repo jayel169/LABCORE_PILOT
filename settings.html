@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -658,6 +659,13 @@
                   <option value="glassy-dark">Glassy Dark — dark translucent glass</option>
                   <option value="emerald">Emerald Pill — green pill menu</option>
                   <option value="workspace">Workspace Light — clean white + search</option>
+                  <option value="midnight">Midnight Gradient — deep indigo night</option>
+                  <option value="teal-glass">Teal Glass — frosted teal glass</option>
+                  <option value="sunset">Sunset Warm — warm orange glow</option>
+                  <option value="mono">Minimal Mono — black &amp; white</option>
+                  <option value="royal">Royal Purple — rich purple gradient</option>
+                  <option value="ocean">Ocean Deep — deep sea blue</option>
+                  <option value="forest">Forest — deep green gradient</option>
                   <option value="dark">Dark (default)</option>
                   <option value="glass">Glass — frosted teal</option>
                   <option value="solid">Solid brand colour</option>
@@ -960,7 +968,7 @@
     if (logoUrl) {
       l.innerHTML = '<img src="' + logoUrl + '" alt="logo">';
     } else {
-      l.textContent = (short || 'LC').slice(0, 4).toUpperCase();
+      l.textContent = (short || 'DC').slice(0, 4).toUpperCase();
     }
 
     var right = [];
@@ -1211,6 +1219,13 @@ function renderIdFormats() {
     { id:'glassy-dark', name:'Glassy Dark', desc:'Dark translucent glass, account header', bg:'linear-gradient(170deg,#155e75,#1e1b4b 55%,#020617)', bar:'rgba(255,255,255,.35)', line:'rgba(255,255,255,.35)', radius:'14px' },
     { id:'emerald', name:'Emerald Pill', desc:'White / deep green, green pill menu', bg:'#ffffff', bar:'#1e7a57', line:'#bbf7d0', radius:'6px' },
     { id:'workspace', name:'Workspace Light', desc:'Clean white, search, grouped menu', bg:'#ffffff', bar:'#dbeafe', line:'#e2e8f0', radius:'12px' },
+    { id:'midnight', name:'Midnight Gradient', desc:'Deep indigo night, floating', bg:'linear-gradient(175deg,#0f172a,#1e1b4b 55%,#020617)', bar:'#6366f1', line:'rgba(165,180,252,.45)', radius:'16px' },
+    { id:'teal-glass', name:'Teal Glass', desc:'Frosted teal glass, white pill', bg:'linear-gradient(165deg,rgba(20,184,166,.75),rgba(4,47,46,.95))', bar:'rgba(255,255,255,.92)', line:'rgba(153,246,228,.55)', radius:'16px' },
+    { id:'sunset', name:'Sunset Warm', desc:'Warm orange glow, red-orange pill', bg:'linear-gradient(170deg,#fff7ed,#fed7aa)', bar:'#f97316', line:'#fdba74', radius:'16px' },
+    { id:'mono', name:'Minimal Mono', desc:'Black & white, sharp and clean', bg:'#111111', bar:'#fafafa', line:'#525252', radius:'6px' },
+    { id:'royal', name:'Royal Purple', desc:'Rich purple gradient', bg:'linear-gradient(175deg,#3b0764,#581c87 55%,#2e1065)', bar:'#c084fc', line:'rgba(216,180,254,.5)', radius:'16px' },
+    { id:'ocean', name:'Ocean Deep', desc:'Deep sea blue gradient', bg:'linear-gradient(175deg,#082f49,#075985 55%,#0c4a6e)', bar:'#38bdf8', line:'rgba(125,211,252,.5)', radius:'16px' },
+    { id:'forest', name:'Forest', desc:'Deep green gradient', bg:'linear-gradient(175deg,#052e16,#14532d 55%,#052e16)', bar:'#22c55e', line:'rgba(134,239,172,.5)', radius:'14px' },
     { id:'dark', name:'Dark', desc:'Deep teal (default)', bg:'linear-gradient(180deg,#07332f,#0d5a4f)', bar:'#12463F', line:'rgba(255,255,255,.25)', radius:'6px' },
     { id:'glass', name:'Glass Teal', desc:'Frosted teal glass', bg:'linear-gradient(160deg,rgba(14,107,97,.75),rgba(7,41,37,.9))', bar:'rgba(255,255,255,.3)', line:'rgba(255,255,255,.3)', radius:'6px' },
     { id:'solid', name:'Solid', desc:'Solid brand colour', bg:'#0E6B61', bar:'rgba(255,255,255,.25)', line:'rgba(255,255,255,.3)', radius:'6px' },
@@ -1369,7 +1384,7 @@ async function refreshIdPreview() {
   if (!host) return;
 
   var formats = collectIdFormats();
-  var facilityShort = (document.getElementById('f_facilityShort').value || 'LC').trim();
+  var facilityShort = (document.getElementById('f_facilityShort').value || 'DC').trim();
   var lines = [];
 
   for (var i = 0; i < ID_TYPES.length; i++) {
@@ -1411,5 +1426,6 @@ if (facilityShortInput) {
 
 
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

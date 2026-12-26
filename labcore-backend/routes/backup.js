@@ -31,7 +31,7 @@ router.get('/download', requireStepUp, async (req, res) => {
         for (const { tablename } of tables) snapshot.tables[tablename] = await db.prepare('SELECT * FROM "' + tablename + '"').all();
       } finally { await db.exec('ROLLBACK'); }
       let payload = Buffer.from(JSON.stringify(snapshot), 'utf8');
-      let filename = 'labcore-backup-' + stamp + '.json';
+      let filename = 'diagnostic-centre-backup-' + stamp + '.json';
       if (sec.backupEncryptionConfigured()) { payload = sec.encryptBackup(payload); filename += '.enc'; }
       await writeAudit(req, 'backup.downloaded', { entity: 'database', note: 'Full snapshot downloaded' + (filename.endsWith('.enc') ? ' (encrypted)' : ' (UNENCRYPTED — set BACKUP_ENCRYPTION_KEY)') });
       res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + filename + '"' });
@@ -42,7 +42,7 @@ router.get('/download', requireStepUp, async (req, res) => {
     try {
       await db.exec("VACUUM INTO '" + tmp.replace(/'/g, "''") + "'");
       let buf = fs.readFileSync(tmp);
-      let filename = 'labcore-backup-' + stamp + '.db';
+      let filename = 'diagnostic-centre-backup-' + stamp + '.db';
       if (sec.backupEncryptionConfigured()) { buf = sec.encryptBackup(buf); filename += '.enc'; }
       await writeAudit(req, 'backup.downloaded', { entity: 'database', note: 'Full snapshot downloaded' + (filename.endsWith('.enc') ? ' (encrypted)' : ' (UNENCRYPTED — set BACKUP_ENCRYPTION_KEY)') });
       res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + filename + '"' });

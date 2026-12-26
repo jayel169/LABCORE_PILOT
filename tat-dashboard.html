@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+<script src="shared/labcore-theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TAT Dashboard | LabCore</title>
   <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -132,12 +133,13 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var blob = await res.blob();
         var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = 'labcore-tat.csv'; a.click();
+        a.href = URL.createObjectURL(blob); a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-tat.csv'; a.click();
         URL.revokeObjectURL(a.href);
       } catch (e) { $('notice').textContent = 'CSV export failed: ' + e.message; $('notice').style.display = 'block'; }
     });
     load();
   }());
   </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

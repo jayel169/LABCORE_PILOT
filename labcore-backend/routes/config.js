@@ -3,7 +3,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const tatTarget = require('../utils/tat-target');
 
@@ -46,6 +46,12 @@ router.put('/categories', requireRole('admin','scientist'), async (req,res)=>{
   await writeAudit(req,'panel_categories.saved',{entity:'panel-categories',entityId:'panel_categories',note:clean.length+' departments'});
   res.json({ok:true,categories:await panelCategories()});
 });
+router.post('/panels/clear-all', requireRole('admin'), requireStepUp, async (req, res) => {
+  if (String((req.body||{}).confirm||'') !== 'CLEAR PANELS') {
+    return res.status(400).json({ error:'confirm_required', message:'Type CLEAR PANELS to confirm clearing every test panel.' });
+  }
+  res.json(await require('../utils/clear-catalogue').clearAllPanels(req));
+});
 router.get('/panels', async (req, res) => {
   const rows = await db.prepare('SELECT * FROM panels ORDER BY name ASC').all();
   const cats = await panelCategories();
@@ -58,7 +64,7 @@ router.get('/panels', async (req, res) => {
     panel.status = panel.status || 'active';
     panel.tests = Array.isArray(panel.tests) ? panel.tests : [];
     return panel;
-  }));
+  }).filter(panel => req.query.includeArchived === '1' || panel.status !== 'archived'));
 });
 
 /** PUT /api/config/panels/:id — upsert one */

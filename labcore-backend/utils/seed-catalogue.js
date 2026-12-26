@@ -29,12 +29,15 @@ async function seedDefaultCatalogue() {
   const seeded = [];
   const now = new Date().toISOString();
 
-  const panelsEmpty = await countRows('SELECT COUNT(*) AS n FROM panels') === 0;
+  const clearCat = require('./clear-catalogue');
+  const panelsCleared = await clearCat.isCleared('catalogue_panels_cleared');
+  const pricesCleared = await clearCat.isCleared('catalogue_prices_cleared');
+  const panelsEmpty = !panelsCleared && await countRows('SELECT COUNT(*) AS n FROM panels') === 0;
   const examsEmpty = await countRows('SELECT COUNT(*) AS n FROM imaging_exams') === 0;
   const unitsEmpty = await countRows('SELECT COUNT(*) AS n FROM units') === 0;
   const priceCategories = [];
   for (const category of Object.keys(catalogue.PRICES)) {
-    if (await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
+    if (!pricesCleared && await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
       priceCategories.push(category);
     }
   }

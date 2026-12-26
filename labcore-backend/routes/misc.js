@@ -1,7 +1,7 @@
 // routes/misc.js
 const express = require('express');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
 const { v4: uuid } = require('uuid');
@@ -13,12 +13,18 @@ const router = express.Router();
 router.get('/prices', requireAuth, async (req, res) => {
   const rows = await db.prepare('SELECT * FROM prices').all();
   const out = { services: {}, labTests: {}, imaging: {}, pharmacy: {} };
-  rows.forEach(r => { if (out[r.category]) out[r.category][r.key] = JSON.parse(r.data_json); });
+  rows.forEach(r => { const d = JSON.parse(r.data_json); if (out[r.category] && !d.archived) out[r.category][r.key] = d; });
   res.json(out);
 });
 
 // Price history: visible to all staff (transparency). Old/new values use
 // oldValue/newValue keys so money-field stripping never hides them.
+router.post('/prices/clear-all', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (String((req.body||{}).confirm||'') !== 'CLEAR PRICES') {
+    return res.status(400).json({ error:'confirm_required', message:'Type CLEAR PRICES to confirm clearing every price.' });
+  }
+  res.json(await require('../utils/clear-catalogue').clearAllPrices(req));
+});
 router.get('/prices/history', requireAuth, async (req, res) => {
   const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
   const rows = await db.prepare(
@@ -148,7 +154,8 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
 /* ---------- TEST PANELS ---------- */
 router.get('/panels', requireAuth, async (req, res) => {
   const rows = await db.prepare('SELECT * FROM panels').all();
-  res.json(rows.map(r => JSON.parse(r.data_json)));
+  res.json(rows.map(r => JSON.parse(r.data_json))
+    .filter(panel => req.query.includeArchived === '1' || panel.status !== 'archived'));
 });
 
 router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async (req, res) => {

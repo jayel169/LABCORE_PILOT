@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Income & Payments | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -104,6 +105,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <script src="shared/labcore-auth.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-nav.js"></script>
 <script>
 (function () {
@@ -472,7 +474,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         }).join('\n');
       var a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = 'labcore-income-list.csv';
+      a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-income-list.csv';
       a.click();
     }
   }
@@ -487,5 +489,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 })();
 </script>
 <link rel="stylesheet" href="shared/labcore-polish.css">
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

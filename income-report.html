@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Income Report — LabCore Diagnostic</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -41,6 +42,14 @@
   .legend { display:flex; gap:14px; font-size:12px; margin-top:8px; }
   .legend span { display:flex; align-items:center; gap:4px; }
   .dot { width:10px; height:10px; border-radius:2px; }
+
+  /* v8.8 tab navigation — titles as tabs instead of one long page */
+  .income-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px;margin:14px 0;background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+  .income-tabs button{flex:0 0 auto;border:0;background:transparent;padding:10px 16px;border-radius:10px;font:inherit;font-weight:700;font-size:13.5px;color:var(--muted,#64748b);cursor:pointer;white-space:nowrap}
+  .income-tabs button[aria-selected="true"]{background:var(--lc-brand-primary,#0E6B61);color:#fff;box-shadow:0 8px 18px rgba(14,107,97,.25)}
+  .income-tabs button:focus-visible{outline:3px solid rgba(14,107,97,.45);outline-offset:2px}
+  [data-income-tab][hidden]{display:none!important}
+  @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}}
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
@@ -73,14 +82,22 @@
     <button onclick="window.print()">Print</button>
   </div>
 
-  <div class="cards" id="summaryCards"></div>
+  <nav class="income-tabs" role="tablist" aria-label="Income report sections">
+    <button role="tab" data-tab-btn="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab-btn="commission" aria-selected="false" class="commission-only">Doctor Commission</button>
+    <button role="tab" data-tab-btn="refunds" aria-selected="false">Refunds &amp; Reversals</button>
+    <button role="tab" data-tab-btn="daily" aria-selected="false">Daily Detail</button>
+    <button role="tab" data-tab-btn="cashup" aria-selected="false">Cash-up &amp; Day-close</button>
+  </nav>
 
-  <div class="section">
+  <div class="cards" id="summaryCards" data-income-tab="overview"></div>
+
+  <div data-income-tab="overview" class="section">
     <h2>Income by service (collected)</h2>
     <div id="serviceBars"></div>
   </div>
 
-  <div class="section">
+  <div data-income-tab="overview" class="section">
     <h2 id="weekTitle">Weekly breakdown</h2>
     <div class="week-chart" id="weekChart"></div>
     <div class="legend">
@@ -90,9 +107,9 @@
     </div>
   </div>
 
-  <div class="section commission-only">
+  <div data-income-tab="commission" class="section commission-only">
     <h2>Doctor commissions</h2>
-    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Accrues only on money collected; a completed refund/void reverses commission in the period it was handed back (already-paid commission then shows as overpaid). Partial payments are shared across the bill lines in proportion to each line's price, then each service earns its rate. Unpaid visits accrue nothing; walk-ins earn no commission. Due = accrued to date − payouts recorded.</div>
+    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Accrues only on money collected; a completed refund/void/reversal reverses commission in the period it was handed back (already-paid commission then shows as overpaid). Partial payments are shared across the bill lines in proportion to each line's price, then each service earns its rate. Unpaid visits accrue nothing; walk-ins earn no commission. Due = accrued to date − payouts recorded.</div>
     <table>
       <thead>
         <tr>
@@ -110,7 +127,7 @@
     </table>
   </div>
 
-  <div class="section commission-only">
+  <div data-income-tab="commission" class="section commission-only">
     <h2>Commission calculator</h2>
     <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Set a commission % for Laboratory, Radiography and Sonography. Rates are saved on the server and shared by every computer; changes are audit-logged.</div>
     <div class="cards" id="discountCards"></div>
@@ -121,19 +138,19 @@
     </div>
   </div>
 
-  <div class="section commission-only">
+  <div data-income-tab="commission" class="section commission-only">
     <h2>Doctor performance</h2>
     <div class="sub" style="margin-bottom:8px;color:#6b6864;font-size:12px">Collected amount brought in the selected period (walk-in has no referring doctor)</div>
     <div id="doctorChart"></div>
   </div>
 
-  <div class="section commission-only">
+  <div data-income-tab="commission" class="section commission-only">
     <h2>Doctors and tests brought</h2>
     <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Every referring doctor, the tests/exams they sent, prices, collected share and commission</div>
     <div id="doctorDetail"></div>
   </div>
 
-  <div class="section commission-only">
+  <div data-income-tab="commission" class="section commission-only">
     <h2>Mark commission paid</h2>
     <div class="sub" style="margin-bottom:8px;color:#6b6864;font-size:12px">Record when you pay a doctor. The due amount clears by the amount paid; overpayment is refused. History is kept on the server and audit-logged.</div>
     <div id="payoutBox"></div>
@@ -141,7 +158,7 @@
     <table><thead><tr><th>Date</th><th>Doctor</th><th class="num">Amount</th><th>Note</th><th>Paid by</th></tr></thead><tbody id="payoutHistory"></tbody></table>
   </div>
 
-  <div class="section">
+  <div data-income-tab="daily" class="section">
     <h2>Daily detail</h2>
     <table>
       <thead>
@@ -153,12 +170,24 @@
           <th class="num">X-ray collected</th>
           <th class="num">Sono count</th>
           <th class="num">Sono collected</th>
-          <th class="num">Refunds</th>
+          <th class="num">Refunds/reversals</th>
           <th class="num">Total collected (net)</th>
         </tr>
       </thead>
       <tbody id="dailyBody"></tbody>
     </table>
+  </div>
+  <div class="section" data-income-tab="refunds" hidden>
+    <h2>Refunds, voids &amp; reversals</h2>
+    <div class="sub" style="margin-bottom:10px;color:#6b6864;font-size:12px">Completed refunds, voids and payment reversals deduct from collected income, cash-up, day-close and doctor commission on the date they were completed. <a href="refunds.html">Open Refunds, Voids &amp; Reversals</a> to request or approve one.</div>
+    <div id="refundTabBody">Loading…</div>
+  </div>
+
+  <div class="section" data-income-tab="cashup" hidden>
+    <h2>Cash-up &amp; day-close</h2>
+    <p class="sub" style="color:#6b6864;font-size:12px">Expected cash/MoMo/card for the day is gross collections minus completed refunds, voids and reversals. A locked (closed) day blocks new payments and reversals unless an admin overrides with a reason.</p>
+    <p><a href="cash-up.html">Open Cash-up</a> · <a href="day-close.html">Open Day-close (Z-report)</a> · <a href="income-list.html">Open transaction list</a></p>
+    <div id="cashupTabBody"></div>
   </div>
 </div>
 
@@ -322,7 +351,7 @@ async function render() {
     card('Radiography', money(t.rad.collected), t.rad.count + ' cases · billed ' + money(t.rad.billed)) +
     card('Sonography', money(t.sono.collected), t.sono.count + ' cases · billed ' + money(t.sono.billed)) +
     card('Walk-in', money(data.walkIn.collected), data.walkIn.count + ' visits (no referring doctor)') +
-    card('Refunds/voids', money(-((data.refunds && data.refunds.total) || 0)),
+    card('Refunds/voids/reversals', money(-((data.refunds && data.refunds.total) || 0)),
       ((data.refunds && data.refunds.count) || 0) + ' completed in period · collected figures are net of refunds');
 
   var maxAmt = Math.max(t.lab.collected, t.rad.collected, t.sono.collected, 1);
@@ -350,6 +379,19 @@ async function render() {
       ? ('Showing ' + range.label.toLowerCase() + ' · ' + data.encounters + ' visit(s)')
       : 'No visits in this period. Register patients with tests/exams first.';
   }
+  // Refunds/reversals tab (all money roles): rows from the refunds summary.
+  try {
+    var rs = await window.lcApiFetch('/refunds/summary?from=' + range.from + '&to=' + range.to);
+    var rb = document.getElementById('refundTabBody');
+    if (rb) rb.innerHTML = (rs.rows && rs.rows.length)
+      ? '<table><thead><tr><th>Completed</th><th>Patient / visit</th><th>Type</th><th class="num">Amount</th><th>Method</th><th>Note no.</th><th>Reason</th></tr></thead><tbody>' +
+        rs.rows.map(function(r){return '<tr><td>'+esc(String(r.completedAt||'').slice(0,10))+'</td><td>'+esc(r.patientName)+'<div style="color:#888;font-size:11px">'+esc(r.visitId)+'</div></td><td>'+esc(r.kind)+'</td><td class="num">−'+money(r.amount)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.creditNoteNumber||'')+'</td><td>'+esc(r.reason)+'</td></tr>';}).join('') +
+        '</tbody></table><p><strong>Total deducted in period: −' + money(rs.total) + '</strong> (' + rs.count + ' completed)</p>'
+      : '<p>No completed refunds, voids or reversals in this period.</p>';
+    var cb = document.getElementById('cashupTabBody');
+    if (cb) cb.innerHTML = '<p>Refunds/voids/reversals completed in this period: <strong>−' + money(rs.total) + '</strong>. Net collected above already deducts them.</p>';
+  } catch(e) { var rb2=document.getElementById('refundTabBody'); if(rb2) rb2.textContent='Could not load refunds: '+e.message; }
+
   if (!isAdmin || !data.commission) return;
 
   var rates = data.rates || { lab: 0, rad: 0, sono: 0 };
@@ -505,5 +547,33 @@ async function exportCommission(kind) {
 var incomeRole = currentUser && (currentUser.role || currentUser.id);
 if (incomeRole === 'admin' || incomeRole === 'billing') importLocalOnce().then(render);
 </script>
+<script>
+/* v8.8 income tab navigation: one section at a time, hash deep-link,
+   arrow-key support, print shows everything (CSS). */
+(function(){
+  var btns=[].slice.call(document.querySelectorAll('[data-tab-btn]'));
+  function show(name,push){
+    if(!btns.some(function(b){return b.dataset.tabBtn===name;})) name='overview';
+    btns.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tabBtn===name));b.tabIndex=b.dataset.tabBtn===name?0:-1;});
+    document.querySelectorAll('[data-income-tab]').forEach(function(el){el.hidden=el.dataset.incomeTab!==name;});
+    if(push!==false){try{history.replaceState(null,'','#tab='+name);}catch(e){}}
+    window.__incomeTab=name;
+  }
+  btns.forEach(function(b,i){
+    b.addEventListener('click',function(){show(b.dataset.tabBtn);});
+    b.addEventListener('keydown',function(e){
+      if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+      var vis=btns.filter(function(x){return x.offsetParent!==null;});
+      var j=vis.indexOf(b); var n=vis[(j+(e.key==='ArrowRight'?1:-1)+vis.length)%vis.length];
+      if(n){show(n.dataset.tabBtn);n.focus();}
+    });
+  });
+  window.lcIncomeShowTab=show;
+  var m=/tab=([a-z]+)/.exec(location.hash||'');
+  show(m?m[1]:'overview',false);
+  window.addEventListener('hashchange',function(){var mm=/tab=([a-z]+)/.exec(location.hash||'');if(mm)show(mm[1],false);});
+})();
+</script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

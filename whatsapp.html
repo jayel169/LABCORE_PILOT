@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WhatsApp Messages | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -91,6 +92,20 @@ tr:hover { background: #F8F7FB; }
   </div>
 
   <div id="providerBanner" class="banner"></div>
+  <div class="card" id="waSetupChecklist" style="margin:14px 0;padding:16px 18px;">
+    <h3 style="margin:0 0 8px;">🚀 Go-live setup checklist — WhatsApp</h3>
+    <p style="margin:0 0 10px;" class="muted">Lab results <strong>and signed X-ray/scan reports</strong> already send the same way: secure link + PIN instructions only — never result values, findings, or the PIN itself. Until the token + phone-number-id are entered below, status shows <strong>Not connected</strong> and sends fail visibly — no simulation.</p>
+    <ol style="margin:0;padding-left:20px;line-height:1.9;">
+      <li>Create/verify a <strong>Meta Business</strong> account and a <strong>WhatsApp Business</strong> number for the facility (a number not already on personal WhatsApp).</li>
+      <li>In Meta for Developers, create an app with the <strong>WhatsApp Cloud API</strong>; note the <strong>Phone Number ID</strong> and generate a permanent <strong>access token</strong>.</li>
+      <li>Submit message templates named <code>results_ready</code> and <code>imaging_ready</code> (plus receipt/sample templates) for Meta approval — wording is on this page.</li>
+      <li>On Render → Environment, set <code>WHATSAPP_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_VERIFY_TOKEN</code>, <code>WHATSAPP_APP_SECRET</code> and <code>PUBLIC_APP_URL</code> (type secrets there yourself — never in chat).</li>
+      <li>Point Meta's webhook to <code>/api/whatsapp/webhook</code> on this site for delivery/read status and STOP opt-outs.</li>
+      <li>Use <strong>Send test</strong> below to your own phone, then send one real lab result and one signed X-ray/scan report and confirm both arrive.</li>
+    </ol>
+    <p style="margin:10px 0 0;" class="muted">Full guide: <code>WHATSAPP-SETUP.md</code> in the project. Patients must opt in first (registration tick-box or this page) — opted-out patients are never messaged.</p>
+  </div>
+
   <div id="forbidden" class="banner off" style="display:none">
     WhatsApp messages are available to administrators, reception and billing staff only.
   </div>
@@ -101,7 +116,7 @@ tr:hover { background: #F8F7FB; }
         <div class="number" id="statOptedIn">—</div><div class="sub" id="statPatients"></div></div>
       <div class="stat-card"><div class="label">Queued</div>
         <div class="number" id="statQueued">—</div><div class="sub">waiting to send</div></div>
-      <div class="stat-card"><div class="label">Sent / simulated</div>
+      <div class="stat-card"><div class="label">Sent</div>
         <div class="number" id="statSent">—</div><div class="sub" id="statSentSub"></div></div>
       <div class="stat-card"><div class="label">Failed</div>
         <div class="number" id="statFailed">—</div><div class="sub">can be retried below</div></div>
@@ -130,7 +145,6 @@ tr:hover { background: #F8F7FB; }
           <option value="">All statuses</option>
           <option value="queued">Queued</option>
           <option value="sending">Sending</option>
-          <option value="simulated">Simulated</option>
           <option value="sent">Sent</option>
           <option value="delivered">Delivered</option>
           <option value="read">Read</option>
@@ -177,19 +191,25 @@ tr:hover { background: #F8F7FB; }
     </div>
 
     <div class="card admin-only">
-      <div class="card-head">Settings <span class="hint">Administrators only. Provider secrets live in server environment variables — see WHATSAPP-SETUP.md.</span></div>
+      <div class="card-head">Settings <span class="hint">Administrators only. Sender number editable anytime; token/secrets stored encrypted, never shown again.</span></div>
       <div class="card-body">
         <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
         <label class="switch-row"><input type="checkbox" id="setEnabled"> WhatsApp notifications enabled</label>
         <div class="grid2">
           <div class="field"><label>Provider mode</label>
             <select id="setProviderMode">
-              <option value="auto">Auto — Meta when configured on the server, otherwise simulated</option>
-              <option value="simulated">Simulated — never send for real (demo / training)</option>
-              <option value="meta">Meta WhatsApp Cloud API (requires server env vars)</option>
+              <option value="meta">Meta WhatsApp Cloud API</option>
             </select></div>
-          <div class="field"><label>Sender number (display only)</label>
-            <input type="text" id="setSenderDisplay" placeholder="+233 …"></div>
+          <div class="field"><label>WhatsApp sender number</label>
+            <input type="text" id="setSenderNumber" value="+233577016784"></div>
+          <div class="field"><label>Cloud API token <span id="waTokenState" class="hint"></span></label>
+            <input type="password" id="setWaToken" autocomplete="new-password" placeholder="Permanent token — leave blank to keep saved one"></div>
+          <div class="field"><label>Phone-number-id <span id="waIdState" class="hint"></span></label>
+            <input type="password" id="setWaPhoneId" autocomplete="new-password" placeholder="From Meta API Setup — leave blank to keep saved one"></div>
+          <div class="field"><label>App secret (webhook)</label>
+            <input type="password" id="setWaAppSecret" autocomplete="new-password" placeholder="Leave blank to keep saved one"></div>
+          <div class="field"><label>Webhook verify token (you choose it)</label>
+            <input type="password" id="setWaVerify" autocomplete="new-password" placeholder="Leave blank to keep saved one"></div>
           <div class="field"><label>Max send attempts before failing</label>
             <input type="number" id="setMaxAttempts" min="1" max="10"></div>
           <div class="field"><label>Send a test message to</label>
@@ -254,11 +274,11 @@ tr:hover { background: #F8F7FB; }
       banner.className = 'banner show off';
       banner.innerHTML = '<strong>WhatsApp notifications are switched off.</strong> ' +
         (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
-    } else if (cfg.simulated) {
+    } else if (!cfg.connected) {
       banner.className = 'banner show simulated';
-      banner.innerHTML = '<strong>Simulated mode — no messages are actually sent.</strong> ' +
-        'Everything below shows exactly what would go out. ' +
-        (cfg.warning ? esc(cfg.warning) : 'Connect a WhatsApp Business number (WHATSAPP-SETUP.md) to go live.');
+      banner.innerHTML = '<strong>Not connected — enter the Cloud API token + phone-number-id below.</strong> ' +
+        'No simulation: sends fail visibly until connected. ' +
+        (cfg.warning ? esc(cfg.warning) : '');
     } else {
       banner.className = 'banner show live';
       banner.innerHTML = '<strong>Live via Meta WhatsApp Cloud API.</strong> Messages are sent for real to opted-in patients.';
@@ -270,18 +290,19 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('statQueued').textContent = stats.queued || 0;
     document.getElementById('statSent').textContent =
       (by.sent || 0) + (by.delivered || 0) + (by.read || 0) + (by.simulated || 0);
-    document.getElementById('statSentSub').textContent = cfg.simulated ? 'simulated sends' : 'sent / delivered / read';
+    document.getElementById('statSentSub').textContent = 'sent / delivered / read';
     document.getElementById('statFailed').textContent = stats.failed || 0;
-    document.getElementById('queueHint').textContent = cfg.simulated
-      ? 'Simulated sends are marked SIMULATED — nothing left the server.' : '';
+    document.getElementById('queueHint').textContent = cfg.connected ? '' : 'Not connected — queued messages fail visibly until token + phone-number-id are entered.';
     if (isAdmin()) {
       document.getElementById('setEnabled').checked = !!cfg.enabled;
-      document.getElementById('setProviderMode').value = cfg.providerMode || 'auto';
-      document.getElementById('setSenderDisplay').value = cfg.senderDisplay || '';
+      document.getElementById('setProviderMode').value = 'meta';
+      document.getElementById('setSenderNumber').value = cfg.senderNumber || '+233577016784';
+      document.getElementById('waTokenState').textContent = cfg.tokenConfigured ? '(saved — encrypted)' : '(not entered yet)';
+      document.getElementById('waIdState').textContent = cfg.phoneNumberIdConfigured ? '(saved — encrypted)' : '(not entered yet)';
       document.getElementById('setMaxAttempts').value = cfg.maxAttempts || 5;
       document.getElementById('configSummary').innerHTML =
         'Provider: <strong>' + esc(cfg.provider) + '</strong>' +
-        ' · Meta env vars configured: <strong>' + (cfg.metaConfigured ? 'yes' : 'no') + '</strong>' +
+        ' · Token + phone-number-id: <strong>' + (cfg.metaConfigured ? 'saved (encrypted)' : 'not entered') + '</strong>' +
         ' · Webhook verify token: <strong>' + (cfg.webhookVerifyConfigured ? 'set' : 'not set') + '</strong>' +
         ' · Webhook signature secret: <strong>' + (cfg.webhookSignatureConfigured ? 'set' : 'not set') + '</strong>' +
         ' · Template messages: <strong>' + (cfg.templateMessages ? 'on' : 'off (free-text)') + '</strong>';
@@ -437,7 +458,11 @@ tr:hover { background: #F8F7FB; }
         body: JSON.stringify({
           enabled: document.getElementById('setEnabled').checked,
           providerMode: document.getElementById('setProviderMode').value,
-          senderDisplay: document.getElementById('setSenderDisplay').value,
+          senderNumber: document.getElementById('setSenderNumber').value,
+          token: document.getElementById('setWaToken').value || undefined,
+          phoneNumberId: document.getElementById('setWaPhoneId').value || undefined,
+          appSecret: document.getElementById('setWaAppSecret').value || undefined,
+          verifyToken: document.getElementById('setWaVerify').value || undefined,
           maxAttempts: Number(document.getElementById('setMaxAttempts').value) || 5,
           templates: tpl
         })
@@ -454,9 +479,10 @@ tr:hover { background: #F8F7FB; }
       var r = await window.lcApiFetch('/whatsapp/test', {
         method: 'POST', body: JSON.stringify({ phone: phone })
       });
-      toast(r.simulated
-        ? 'Test message simulated (not actually sent) — see the queue log'
-        : 'Test message sent to ' + r.message.phoneDisplay, 'success');
+      toast(r.message && r.message.status === 'sent'
+        ? 'Test message sent to ' + r.message.phoneDisplay
+        : 'Test message NOT sent — ' + ((r.message && (r.message.lastError || r.message.status)) || 'check connection'),
+        r.message && r.message.status === 'sent' ? 'success' : 'error');
       refreshAll();
     } catch (e) {
       toast((e.data && e.data.message) || e.message || 'Test failed', 'error');
@@ -506,5 +532,6 @@ tr:hover { background: #F8F7FB; }
   }
 })();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

@@ -440,11 +440,14 @@ async function computeIncome({ from, to }) {
   });
   const refundsByDay = {};
   const refundsByMethod = {};
+  const refundsByKind = {};
   periodRefunds.forEach(r => {
     const day = String(r.completed_at || '').slice(0, 10);
     refundsByDay[day] = round2((refundsByDay[day] || 0) + (Number(r.amount) || 0));
     const m = r.method || 'Other';
     refundsByMethod[m] = round2((refundsByMethod[m] || 0) + (Number(r.amount) || 0));
+    const kd = r.kind || 'refund';
+    refundsByKind[kd] = round2((refundsByKind[kd] || 0) + (Number(r.amount) || 0));
   });
   dailyList.forEach(d => { d.refunds = refundsByDay[d.date] || 0; });
   Object.keys(refundsByDay).forEach(day => {
@@ -465,7 +468,8 @@ async function computeIncome({ from, to }) {
       total: round2(periodRefunds.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)),
       count: periodRefunds.length,
       byMethod: refundsByMethod,
-      byDay: refundsByDay
+      byDay: refundsByDay,
+      byKind: refundsByKind
     },
     rates,
     totals: svcOut,

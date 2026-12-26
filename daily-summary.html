@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Daily Summary — LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -87,5 +88,6 @@ var saved = localStorage.getItem('lc_daily_notes_' + new Date().toISOString().sl
 if (saved) document.getElementById('notes').value = saved;
 load();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

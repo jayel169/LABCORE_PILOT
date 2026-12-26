@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Daily Cash-up</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -25,7 +26,7 @@
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
   <h1>Daily cash-up</h1>
-  <p style="color:#666">Cash, MoMo and card collected, by staff — refunds/voids completed that day are shown as negative rows and deducted from the totals</p>
+  <p style="color:#666">Cash, MoMo and card collected, by staff — refunds/voids/reversals completed that day are shown as negative rows and deducted from the totals</p>
   <label for="day" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">Day</label> <input type="date" id="day" onchange="render()">
   <div class="cards" id="cards"></div>
   <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Reference</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
@@ -109,7 +110,7 @@ function render(){
   document.getElementById('cards').innerHTML =
     card('Cash', totals.Cash)+card('MoMo', totals.MoMo)+card('Card', totals.Card)+card('Bank', totals.Bank)+
     card('Insurance', totals.Insurance)+card('Other', totals.Other)+
-    card('Refunds/voids', -refundTotal)+card('Net total', grand);
+    card('Refunds/voids/reversals', -refundTotal)+card('Net total', grand);
   var staff = Object.keys(byStaff).map(function(k){ return '<div>'+window.lcEsc(k)+': GHS '+money(byStaff[k])+'</div>'; }).join('');
   document.getElementById('cards').innerHTML += '<div class="card"><div>By staff</div>'+(staff||'<div>—</div>')+'</div>';
   document.getElementById('rows').innerHTML = rows.map(function(r){
@@ -130,5 +131,6 @@ function exportCsv(){
 render();
 loadPatients();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

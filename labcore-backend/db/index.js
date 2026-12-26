@@ -145,6 +145,8 @@ async function initializePostgres() {
   for (const stmt of [
     'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS refunded_amount REAL DEFAULT 0',
     'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS voided_at TEXT',
+    'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS reversed_amount REAL DEFAULT 0',
+    'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS reversed_at TEXT',
     'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS escalation_level INTEGER DEFAULT 0',
     'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS next_escalation_at TEXT',
     'ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS escalated_to TEXT',
@@ -344,7 +346,7 @@ if (!postgres) {
 
   // v7 columns on existing tables.
   const v7Columns = {
-    billing_payments: [['refunded_amount','REAL DEFAULT 0'],['voided_at','TEXT']],
+    billing_payments: [['refunded_amount','REAL DEFAULT 0'],['voided_at','TEXT'],['reversed_amount','REAL DEFAULT 0'],['reversed_at','TEXT']],
     critical_alerts: [['escalation_level','INTEGER DEFAULT 0'],['next_escalation_at','TEXT'],['escalated_to','TEXT']],
     specimen_events: [['location','TEXT'],['from_location','TEXT']],
     imaging_studies: [['assigned_to_id','TEXT'],['assigned_to_name','TEXT'],['dicom_study_uid','TEXT']],

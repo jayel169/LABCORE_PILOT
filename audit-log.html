@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Audit Log | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -423,7 +424,7 @@
       var ws = XLSX.utils.aoa_to_sheet(rows);
       var wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Audit');
-      XLSX.writeFile(wb, 'LabCore_Audit_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+      XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Audit_' + new Date().toISOString().slice(0, 10) + '.xlsx');
       if (window.lcToast) window.lcToast('Exported ' + list.length + ' events', 'success');
     } catch (err) {
       if (window.lcToast) window.lcToast('Export failed: ' + err.message, 'error');
@@ -436,5 +437,6 @@
   console.log('📋 Audit log viewer ready —', ALL_ENTRIES.length, 'entries');
 })();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

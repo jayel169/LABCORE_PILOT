@@ -51,7 +51,8 @@ function incomeView(data, includeCommission) {
     grandCollected: data.grandCollected,
     encounters: data.encounters,
     daily: data.daily,
-    walkIn: data.walkIn
+    walkIn: data.walkIn,
+    refunds: data.refunds
   };
   ['lab', 'rad', 'sono', 'other'].forEach(k => {
     view.totals[k] = {

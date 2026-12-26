@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+<script src="shared/labcore-theme-boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quality Control | LabCore</title>
   <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -864,5 +865,6 @@
     var initial = (location.hash || '').slice(1); load().then(function () { if (['chart', 'record', 'controls', 'history'].indexOf(initial) >= 0) setTab(initial); });
   }());
   </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

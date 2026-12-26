@@ -1,5 +1,5 @@
 // utils/refunds.js
-// Refund / void lifecycle (v7). Money only ever moves on admin approval;
+// Refund / void / reversal lifecycle (v7, reversals v8.8). Money only ever moves on admin approval;
 // the request itself reserves the amount so two pending requests can
 // never over-refund a visit.
 //
@@ -18,6 +18,15 @@
 //           payment method. With no paymentId it allocates across the
 //           visit's settled payments oldest-first (legacy visits with
 //           amountPaid but no payment rows refund by encounter method).
+//   reversal a recorded payment was wrong (wrong amount/method/patient/
+//           duplicate entry): full or partial against a specific settled
+//           payment, original marked reversed (reversed_amount/reversed_at,
+//           status shown as reversed/partially_reversed, never deleted),
+//           balance reopens, and it deducts from income/cash-up/day-close/
+//           management/commission exactly like a completed refund (same
+//           negative-collection accounting), with an RV- reversal note.
+//           A reversal cannot itself be reversed, and a payment can never
+//           be reversed/refunded beyond its amount (shared reservation).
 //   void    - of a PENDING payment (e.g. unreconciled bank transfer):
 //             cancels it, no money moves.
 //           - of a SETTLED payment: full remaining amount back, the
@@ -98,7 +107,7 @@ function refundableState(encounter, payments, refunds, excludeRequestId) {
     const amt = Number(r.amount) || 0;
     const data = parseJson(r.data_json, {});
     if (data.voidUnpaidBill || data.voidPendingPayment) return; // no money moved
-    const allocs = Array.isArray(data.allocations) ? data.allocations
+    const allocs = (Array.isArray(data.allocations) && data.allocations.length) ? data.allocations
       : (r.payment_id ? [{ paymentId: r.payment_id, amount: amt }] : []);
     if (r.status === 'completed') {
       completed += amt;
@@ -120,13 +129,16 @@ function refundableState(encounter, payments, refunds, excludeRequestId) {
 
 function presentPayment(p, state) {
   const used = state ? (state.perPayment.get(p.id) || 0) : (Number(p.refunded_amount) || 0);
+  const reversedAmount = round2(p.reversed_amount);
+  const derivedStatus = reversedAmount >= (Number(p.amount) || 0) - EPS && reversedAmount > 0 ? 'reversed'
+    : reversedAmount > 0 ? 'partially_reversed' : p.status;
   return {
-    id: p.id, amount: round2(p.amount), method: p.method, status: p.status,
+    id: p.id, amount: round2(p.amount), method: p.method, status: derivedStatus, rawStatus: p.status,
     reference: p.reference || '', receivedAt: p.received_at || p.created_at,
     receivedBy: p.received_by || '',
     refundedAmount: round2(p.refunded_amount),
     refundable: round2(Math.max(0, (Number(p.amount) || 0) - used)),
-    voidedAt: p.voided_at || null
+    voidedAt: p.voided_at || null, reversedAmount, reversedAt: p.reversed_at || null
   };
 }
 
@@ -186,7 +198,7 @@ function presentRequest(r) {
     reviewedBy: r.reviewed_by_name || '', reviewNote: r.review_note || '',
     creditNoteNumber: r.credit_note_number || null,
     patientName: data.patientName || '', allocations: data.allocations || [],
-    voidUnpaidBill: Boolean(data.voidUnpaidBill),
+    voidUnpaidBill: Boolean(data.voidUnpaidBill), idempotencyKey: data.idempotencyKey || null,
     createdAt: r.created_at, reviewedAt: r.reviewed_at || null, completedAt: r.completed_at || null
   };
 }
@@ -210,15 +222,27 @@ async function getRequest(id) {
   return row ? presentRequest(row) : null;
 }
 
-async function createRequest({ patientId, visitId, paymentId, kind, amount, reason, actor }) {
+async function createRequest({ patientId, visitId, paymentId, kind, amount, reason, actor, idempotencyKey }) {
   const cleanReason = String(reason || '').trim();
   if (cleanReason.length < 5) {
     throw fail('Give a reason (at least 5 characters) for the refund/void', 400, 'reason_required');
   }
-  const cleanKind = kind === 'void' ? 'void' : 'refund';
+  const cleanKind = kind === 'void' ? 'void' : kind === 'reversal' ? 'reversal' : 'refund';
   const { encounter, patientName } = await loadVisit(patientId, visitId);
   const payments = await visitPayments(visitId);
   const refunds = await visitRefunds(visitId);
+  // Idempotency: a retried submit with the same key returns the original
+  // request instead of reserving the money twice.
+  const idem = String(idempotencyKey || '').trim().slice(0, 120);
+  if (idem) {
+    const prior = refunds.find(r => parseJson(r.data_json, {}).idempotencyKey === idem);
+    if (prior) return presentRequest(prior);
+  }
+  // A reversal is a correction entry, not a payment: it can never be
+  // reversed/refunded itself.
+  if (paymentId && refunds.some(r => r.id === paymentId)) {
+    throw fail('A reversal/refund entry cannot itself be reversed. Record a new payment if money is owed back.', 409, 'cannot_reverse_reversal');
+  }
   const state = refundableState(encounter, payments, refunds);
   const billed = billedTotal(encounter);
   const paid = Number(encounter.amountPaid) || 0;
@@ -234,7 +258,7 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
     method = payment.method;
     if (payment.status === 'pending') {
       if (cleanKind !== 'void') {
-        throw fail('That payment has not settled; void it instead of refunding', 409, 'payment_not_settled');
+        throw fail('That payment has not settled; void it instead of refunding/reversing', 409, 'payment_not_settled');
       }
       const clash = refunds.some(r => r.payment_id === paymentId &&
         (r.status === 'pending' || r.status === 'approved'));
@@ -249,9 +273,9 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
         value = perPaymentRefundable;
         if (value <= EPS) throw fail('Nothing left to void on that payment', 409, 'nothing_refundable');
       } else {
-        if (!Number.isFinite(value) || value <= 0) throw fail('Enter a refund amount above zero', 400, 'invalid_amount');
+        if (!Number.isFinite(value) || value <= 0) throw fail('Enter an amount above zero', 400, 'invalid_amount');
         if (value > perPaymentRefundable + EPS) {
-          throw fail('Refund exceeds what is refundable on that payment (GHS ' +
+          throw fail((cleanKind === 'reversal' ? 'Reversal' : 'Refund') + ' exceeds what remains on that payment (GHS ' +
             perPaymentRefundable.toFixed(2) + '), counting refunds already completed or pending',
             409, 'over_refund', { refundable: perPaymentRefundable });
         }
@@ -272,6 +296,9 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
     if (cleanKind === 'void') {
       throw fail('Choose the settled payment to void', 400, 'payment_required');
     }
+    if (cleanKind === 'reversal' && state.settled.length) {
+      throw fail('Choose the specific payment to reverse', 400, 'payment_required');
+    }
     if (!Number.isFinite(value) || value <= 0) throw fail('Enter a refund amount above zero', 400, 'invalid_amount');
     if (value > state.refundable + EPS) {
       throw fail('Refund exceeds the refundable amount (GHS ' + state.refundable.toFixed(2) +
@@ -284,30 +311,31 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
 
   const id = uuid();
   const now = new Date().toISOString();
-  const data = { patientName, voidUnpaidBill, voidPendingPayment, allocations: [] };
+  const data = { patientName, voidUnpaidBill, voidPendingPayment, allocations: [], idempotencyKey: idem || undefined };
   await db.prepare(
     'INSERT INTO refund_requests (id, patient_id, visit_id, payment_id, kind, amount, method, reason, status, ' +
     'requested_by_id, requested_by_name, requested_by_role, data_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
   ).run(id, patientId, visitId, paymentId || null, cleanKind, value, method, cleanReason, 'pending',
     actor.id || null, actor.name, actor.role, JSON.stringify(data), now);
-  await writeAudit({ user: actor }, cleanKind === 'void' ? 'refund.void_requested' : 'refund.requested', {
+  await writeAudit({ user: actor }, cleanKind === 'void' ? 'refund.void_requested' : cleanKind === 'reversal' ? 'payment.reversal_requested' : 'refund.requested', {
     entity: 'refund_request', entityId: id, patientId, patientName, visitId,
     after: { kind: cleanKind, amount: value, method, paymentId: paymentId || null },
-    note: (cleanKind === 'void' ? 'Void' : 'Refund') + ' requested: GHS ' + value.toFixed(2) +
+    note: (cleanKind === 'void' ? 'Void' : cleanKind === 'reversal' ? 'Reversal' : 'Refund') + ' requested: GHS ' + value.toFixed(2) +
       ' by ' + method + ' — ' + cleanReason
   });
   return getRequest(id);
 }
 
-async function nextCreditNoteNumber(now) {
+async function nextCreditNoteNumber(now, prefix) {
+  prefix = prefix || 'CN';
   const day = now.slice(0, 10).replace(/-/g, '');
   const row = await db.prepare(
     "SELECT COUNT(*) AS n FROM refund_requests WHERE credit_note_number LIKE ?"
-  ).get('CN-' + day + '-%');
+  ).get(prefix + '-' + day + '-%');
   let seq = Number(row.n) + 1;
   // Defensive uniqueness loop (concurrent completions).
   for (;;) {
-    const candidate = 'CN-' + day + '-' + String(seq).padStart(4, '0');
+    const candidate = prefix + '-' + day + '-' + String(seq).padStart(4, '0');
     const clash = await db.prepare(
       'SELECT id FROM refund_requests WHERE credit_note_number = ?'
     ).get(candidate);
@@ -426,11 +454,17 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
         const take = round2(Math.min(room, remaining));
         if (take <= EPS) continue;
         const newRefunded = round2((Number(payment.refunded_amount) || 0) + take);
+        const newReversed = round2((Number(payment.reversed_amount) || 0) + (row.kind === 'reversal' ? take : 0));
         const fullyVoided = row.kind === 'void' &&
           newRefunded >= (Number(payment.amount) || 0) - EPS;
+        // Original payment is marked, never deleted. Status stays
+        // successful/voided in the ledger so gross income still shows the
+        // original collection and this reversal deducts as a negative
+        // collection; presentPayment derives reversed/partially_reversed.
         await db.prepare(
-          'UPDATE billing_payments SET refunded_amount = ?, voided_at = ?, status = ? WHERE id = ?'
-        ).run(newRefunded, fullyVoided ? now : (payment.voided_at || null),
+          'UPDATE billing_payments SET refunded_amount = ?, reversed_amount = ?, reversed_at = ?, voided_at = ?, status = ? WHERE id = ?'
+        ).run(newRefunded, newReversed, row.kind === 'reversal' ? now : (payment.reversed_at || null),
+          fullyVoided ? now : (payment.voided_at || null),
           fullyVoided ? 'voided' : payment.status, payment.id);
         allocations.push({ paymentId: payment.id, amount: take, method: payment.method });
         remaining = round2(remaining - take);
@@ -447,13 +481,18 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
       if (enc.overpayment && enc.amountPaid <= billed + EPS) delete enc.overpayment;
     }
 
-    const creditNoteNumber = await nextCreditNoteNumber(now);
+    const creditNoteNumber = await nextCreditNoteNumber(now, row.kind === 'reversal' ? 'RV' : 'CN');
     enc.refunds = Array.isArray(enc.refunds) ? enc.refunds : [];
     enc.refunds.push({
       id, creditNoteNumber, kind: row.kind, amount, method: row.method,
       reason: row.reason, at: now, by: actor.name,
       requestedBy: row.requested_by_name || ''
     });
+    if (row.kind === 'reversal') {
+      enc.reversals = Array.isArray(enc.reversals) ? enc.reversals : [];
+      enc.reversals.push({ id, reversalNoteNumber: creditNoteNumber, amount, method: row.method,
+        reason: row.reason, at: now, by: actor.name, allocations });
+    }
     freshVisit.patient.encounters = freshVisit.patient.encounters.map(e =>
       e.visitId === row.visit_id ? enc : e);
     await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
@@ -475,12 +514,12 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
     if (!cas.changes) throw fail('This request has already been reviewed', 409, 'already_reviewed');
     await db.exec('COMMIT');
 
-    await writeAudit({ user: actor }, row.kind === 'void' ? 'refund.voided' : 'refund.completed', {
+    await writeAudit({ user: actor }, row.kind === 'void' ? 'refund.voided' : row.kind === 'reversal' ? 'payment.reversal_completed' : 'refund.completed', {
       entity: 'refund_request', entityId: id, patientId: row.patient_id,
       patientName, visitId: row.visit_id,
       after: { kind: row.kind, amount, method: row.method, creditNoteNumber, allocations },
-      note: (row.kind === 'void' ? 'Void' : 'Refund') + ' completed: GHS ' + amount.toFixed(2) +
-        ' by ' + row.method + ' · credit note ' + creditNoteNumber + ' — ' + row.reason +
+      note: (row.kind === 'void' ? 'Void' : row.kind === 'reversal' ? 'Reversal' : 'Refund') + ' completed: GHS ' + amount.toFixed(2) +
+        ' by ' + row.method + ' · ' + (row.kind === 'reversal' ? 'reversal note ' : 'credit note ') + creditNoteNumber + ' — ' + row.reason +
         (override ? ' · day-lock override: ' + override.reason : '')
     });
     const result = await getRequest(id);
@@ -515,15 +554,17 @@ async function summaryForPeriod(from, to) {
   rows = rows.filter(r => { const d = parseJson(r.data_json, {}); return !d.voidUnpaidBill && !d.voidPendingPayment; });
   const byMethod = {};
   const byDay = {};
+  const byKind = {};
   let total = 0;
   rows.forEach(r => {
     const amt = Number(r.amount) || 0;
     total += amt;
     byMethod[r.method || 'Other'] = round2((byMethod[r.method || 'Other'] || 0) + amt);
+    byKind[r.kind || 'refund'] = round2((byKind[r.kind || 'refund'] || 0) + amt);
     const day = String(r.completed_at || '').slice(0, 10);
     byDay[day] = round2((byDay[day] || 0) + amt);
   });
-  return { total: round2(total), count: rows.length, byMethod, byDay, rows: rows.map(presentRequest) };
+  return { total: round2(total), count: rows.length, byMethod, byDay, byKind, rows: rows.map(presentRequest) };
 }
 
 module.exports = {

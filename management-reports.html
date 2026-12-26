@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Management Reports — LabCore Diagnostic</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -44,8 +45,14 @@
   .ok { color:var(--accent); font-weight:700; } .bad { color:var(--bad); font-weight:700; }
   .notes { font-size:12px; color:var(--muted); }
   #status { font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .mgmt-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;margin-bottom:6px;scrollbar-width:thin}
+  .mgmt-tabs button{flex:0 0 auto;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:#fff;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap}
+  .mgmt-tabs button[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .mgmt-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  [data-mgmt-tab][hidden]{display:none!important}
   @media print {
-    .sidebar, .lc-sidebar-overlay, .toolbar, #status { display:none !important; }
+    .sidebar, .lc-sidebar-overlay, .toolbar, #status, .mgmt-tabs { display:none !important; }
+    [data-mgmt-tab][hidden]{display:block!important}
     .main { margin-left:0; padding:0; }
     .section, .card { break-inside:avoid; }
   }
@@ -94,7 +101,15 @@
     <button onclick="window.print()">Print page</button>
   </div>
 
-  <div class="cards" id="cards"></div>
+  <div class="mgmt-tabs" role="tablist" aria-label="Management report sections">
+    <button role="tab" data-mgmt-btn="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-mgmt-btn="revenue" aria-selected="false">Revenue</button>
+    <button role="tab" data-mgmt-btn="balances" aria-selected="false">Balances &amp; Refunds</button>
+    <button role="tab" data-mgmt-btn="commission" aria-selected="false" class="admin-only">Commission</button>
+    <button role="tab" data-mgmt-btn="operations" aria-selected="false" class="admin-only">Operations</button>
+    <button role="tab" data-mgmt-btn="reconciliation" aria-selected="false">Reconciliation</button>
+  </div>
+  <div class="cards" id="cards" data-mgmt-tab="overview"></div>
   <div id="report"></div>
   <div class="notes" id="notes"></div>
 </div>
@@ -183,8 +198,18 @@ function table(head, rows) {
     }).join('') + '</tr>';
   }).join('') + '</tbody></table>';
 }
-function section(title, hint, body) {
-  return '<div class="section"><h2>' + esc(title) + '</h2>' +
+var SECTION_TABS = {
+  'Net collected by service':'overview','Net collected by day':'overview',
+  'Revenue by requesting doctor':'revenue','Revenue by department':'revenue',
+  'Revenue by payment method':'revenue','Revenue by service item':'revenue',
+  'Unpaid balances ageing':'balances','Refunds':'balances',
+  'Reconciliation':'reconciliation','Commission liability':'commission',
+  'Staff productivity':'operations','Test volume and turnaround':'operations',
+  'Stock value and expiry risk':'operations'
+};
+function section(title, hint, body, tab) {
+  tab = tab || SECTION_TABS[title] || 'overview';
+  return '<div class="section" data-mgmt-tab="' + esc(tab || 'overview') + '"><h2>' + esc(title) + '</h2>' +
     (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + body + '</div>';
 }
 function bars(rows, cls) {
@@ -361,6 +386,7 @@ function draw(d) {
   }
 
   document.getElementById('report').innerHTML = html;
+  if (window.lcMgmtApplyTab) window.lcMgmtApplyTab();
   document.getElementById('notes').innerHTML =
     d.notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
 }
@@ -412,6 +438,38 @@ async function loadFilters() {
   } catch (e) { /* filters stay at "all" */ }
 }
 loadFilters().then(render);
+</script>
+<script src="shared/labcore-animations.js"></script>
+
+<script>
+/* v8.8 management tab navigation: one section at a time, hash deep-link,
+   arrow keys, print shows everything (CSS). Exports unaffected. */
+(function(){
+  var btns=[].slice.call(document.querySelectorAll('[data-mgmt-btn]'));
+  var current='overview';
+  function show(name,push){
+    if(!btns.some(function(b){return b.dataset.mgmtBtn===name;})) name='overview';
+    current=name;
+    btns.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.mgmtBtn===name));b.tabIndex=b.dataset.mgmtBtn===name?0:-1;});
+    document.querySelectorAll('[data-mgmt-tab]').forEach(function(el){el.hidden=el.dataset.mgmtTab!==name;});
+    if(push!==false){try{history.replaceState(null,'','#tab='+name);}catch(e){}}
+    window.__mgmtTab=name;
+  }
+  btns.forEach(function(b){
+    b.addEventListener('click',function(){show(b.dataset.mgmtBtn);});
+    b.addEventListener('keydown',function(e){
+      if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+      var vis=btns.filter(function(x){return x.offsetParent!==null;});
+      var j=vis.indexOf(b);var n=vis[(j+(e.key==='ArrowRight'?1:-1)+vis.length)%vis.length];
+      if(n){show(n.dataset.mgmtBtn);n.focus();}
+    });
+  });
+  window.lcMgmtShowTab=show;
+  window.lcMgmtApplyTab=function(){show(current,false);};
+  var m=/tab=([a-z]+)/.exec(location.hash||'');
+  show(m?m[1]:'overview',false);
+  window.addEventListener('hashchange',function(){var mm=/tab=([a-z]+)/.exec(location.hash||'');if(mm)show(mm[1],false);});
+})();
 </script>
 </body>
 </html>

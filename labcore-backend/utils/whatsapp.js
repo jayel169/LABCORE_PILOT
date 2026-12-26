@@ -46,6 +46,7 @@
 const crypto = require('crypto');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
+const secretStore = require('./secret-store');
 
 /* ---------------- phone numbers (Ghana) ---------------- */
 
@@ -104,6 +105,16 @@ const TEMPLATES = {
       'View them securely here: {{link}} ' +
       'You will be asked for the 8-digit PIN given to you separately by the facility. ' +
       'The link expires {{expiresAt}} and can be opened once. Your results are not included in this message.'
+  },
+  imaging_ready: {
+    label: 'X-ray / scan report ready (secure link)',
+    audience: 'patient',
+    description: 'Sent when a signed X-ray or ultrasound report delivery link is created. Link + PIN instructions only — never findings, never the PIN.',
+    variables: ['patientFirstName', 'facilityName', 'link', 'expiresAt'],
+    defaultText: 'Hello {{patientFirstName}}, your X-ray/scan report from {{facilityName}} is ready. ' +
+      'View it securely here: {{link}} ' +
+      'You will be asked for the 8-digit PIN given to you separately by the facility. ' +
+      'The link expires {{expiresAt}} and can be opened once. Your report is not included in this message.'
   },
   critical_alert_staff: {
     label: 'Critical alert (staff)',
@@ -183,8 +194,9 @@ function renderTemplate(templateKey, vars, overrides) {
 
 const DEFAULT_SETTINGS = {
   enabled: true,
-  providerMode: 'auto', // auto | simulated | meta
-  senderDisplay: '',    // display-only label, e.g. the business number
+  providerMode: 'meta', // meta only — v8.8: no simulated mode
+  senderDisplay: '+233 57 701 6784', // Jacob's WhatsApp sender (editable)
+  senderNumber: '+233577016784',
   maxAttempts: 5
 };
 
@@ -222,8 +234,12 @@ async function saveSettings(partial, templateOverrides) {
   const next = Object.assign({}, current);
   if (partial) {
     if (partial.enabled != null) next.enabled = !!partial.enabled;
-    if (['auto', 'simulated', 'meta'].includes(partial.providerMode)) next.providerMode = partial.providerMode;
+    if (partial.providerMode === 'meta') next.providerMode = 'meta';
     if (partial.senderDisplay != null) next.senderDisplay = String(partial.senderDisplay).slice(0, 40);
+    if (partial.senderNumber != null) {
+      const norm = normalizeGhanaPhone(partial.senderNumber);
+      if (norm) { next.senderNumber = '+' + norm; next.senderDisplay = formatPhoneDisplay(norm); }
+    }
     if (partial.maxAttempts != null) {
       next.maxAttempts = Math.min(10, Math.max(1, Number(partial.maxAttempts) || DEFAULT_SETTINGS.maxAttempts));
     }
@@ -248,16 +264,18 @@ async function facilityName() {
   return facility.facilityName || facility.facilityShort || 'your diagnostic centre';
 }
 
-function metaConfigured() {
-  return !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+async function metaConfigured() { const c = await metaCredentials(); return !!(c.token && c.phoneNumberId); }
+async function metaCredentials() {
+  return {
+    token: await secretStore.getSecret('whatsappToken', 'WHATSAPP_TOKEN'),
+    phoneNumberId: await secretStore.getSecret('whatsappPhoneNumberId', 'WHATSAPP_PHONE_NUMBER_ID')
+  };
 }
-
 async function resolveProvider() {
   const settings = await getSettings();
-  const configured = metaConfigured();
-  let provider = 'simulated';
-  if (configured && settings.providerMode !== 'simulated') provider = 'meta';
-  return { provider, configured, settings };
+  const creds = await metaCredentials();
+  const configured = !!(creds.token && creds.phoneNumberId);
+  return { provider: configured ? 'meta' : 'not_connected', configured, settings };
 }
 
 // Safe-to-show configuration. Contains no secrets, ever.
@@ -266,20 +284,24 @@ async function publicConfig(forAdmin) {
   const out = {
     enabled: settings.enabled,
     provider,
-    simulated: provider === 'simulated',
+    simulated: false,
+    connected: configured,
     metaConfigured: configured
   };
   if (forAdmin) {
     out.providerMode = settings.providerMode;
-    out.senderDisplay = settings.senderDisplay ||
-      (process.env.WHATSAPP_SENDER_NUMBER ? formatPhoneDisplay(normalizeGhanaPhone(process.env.WHATSAPP_SENDER_NUMBER)) : '');
+    out.senderDisplay = settings.senderDisplay || '+233 57 701 6784';
+    out.senderNumber = settings.senderNumber || '+233577016784';
+    const sec = await secretStore.secretStatus({ whatsappToken: 'WHATSAPP_TOKEN', whatsappPhoneNumberId: 'WHATSAPP_PHONE_NUMBER_ID', whatsappAppSecret: 'WHATSAPP_APP_SECRET', whatsappVerifyToken: 'WHATSAPP_WEBHOOK_VERIFY_TOKEN' });
+    out.tokenConfigured = sec.whatsappToken; out.tokenSource = sec.whatsappTokenSource;
+    out.phoneNumberIdConfigured = sec.whatsappPhoneNumberId; out.phoneNumberIdSource = sec.whatsappPhoneNumberIdSource;
     out.maxAttempts = settings.maxAttempts;
     out.apiVersion = process.env.WHATSAPP_API_VERSION || 'v21.0';
-    out.webhookVerifyConfigured = !!process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
-    out.webhookSignatureConfigured = !!process.env.WHATSAPP_APP_SECRET;
+    out.webhookVerifyConfigured = sec.whatsappVerifyToken;
+    out.webhookSignatureConfigured = sec.whatsappAppSecret;
     out.templateMessages = process.env.WHATSAPP_USE_TEMPLATE_MESSAGES === 'true';
-    if (settings.providerMode === 'meta' && !configured) {
-      out.warning = 'Provider mode is "meta" but WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID are not set on the server, so messages are being simulated.';
+    if (!configured) {
+      out.warning = 'Not connected — enter the WhatsApp Cloud API token and phone-number-id in WhatsApp settings. Messages will fail visibly, never simulate.';
     }
   }
   return out;
@@ -407,17 +429,16 @@ async function enqueueTemplate(opts) {
 
 /* ---------------- providers ---------------- */
 
-async function sendSimulated(message) {
-  // Nothing leaves the server. The id makes the simulated send traceable
-  // in the outbox log exactly like a real provider id would be.
-  return { providerMessageId: 'sim-' + message.id };
+async function sendSimulated() {
+  throw new Error('Not connected — enter the WhatsApp Cloud API token and phone-number-id in WhatsApp settings, then retry.');
 }
 
 // Meta WhatsApp Cloud API adapter. fetchImpl is injectable for tests.
 // The token is read from the environment at call time and never logged.
 async function sendViaMeta(message, fetchImpl) {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const creds = await metaCredentials();
+  const token = creds.token;
+  const phoneNumberId = creds.phoneNumberId;
   if (!token || !phoneNumberId) throw new Error('WhatsApp Meta provider is not configured on the server');
   const version = /^v\d+\.\d+$/.test(process.env.WHATSAPP_API_VERSION || '')
     ? process.env.WHATSAPP_API_VERSION : 'v21.0';
@@ -515,12 +536,12 @@ async function processOutbox(opts) {
         const send = opts.sendImpl ||
           (provider === 'meta' ? (m) => sendViaMeta(m) : sendSimulated);
         const result = await send(Object.assign({}, row, { attempts: attempt }), provider);
-        const status = provider === 'meta' ? 'sent' : 'simulated';
+        const status = 'sent';
         await db.prepare(
           'UPDATE whatsapp_outbox SET status = ?, provider_message_id = ?, sent_at = ?, ' +
           'last_error = NULL, updated_at = ? WHERE id = ?'
         ).run(status, result.providerMessageId || null, nowIso, nowIso, row.id);
-        if (status === 'simulated') summary.simulated += 1; else summary.sent += 1;
+        summary.sent += 1;
       } catch (error) {
         const message = String(error && error.message || error).slice(0, 500);
         if (attempt >= settings.maxAttempts) {
@@ -622,7 +643,7 @@ async function scanEvents(opts) {
       ? new Date(d.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
       : 'soon';
     await consider(await enqueueTemplate({
-      template: 'results_ready',
+      template: (function(){ try { return JSON.parse(d.meta_json || '{}').reportType === 'imaging' ? 'imaging_ready' : 'results_ready'; } catch (e) { return 'results_ready'; } })(),
       patientId: d.patient_id,
       visitId: d.visit_id,
       vars: {

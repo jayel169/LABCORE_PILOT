@@ -2226,7 +2226,7 @@ function saveCategory() {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `LabCore_Config_${new Date().toISOString().slice(0, 10)}.json`;
+                a.download = `${window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre'}_Config_${new Date().toISOString().slice(0, 10)}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
                 showToast('Configuration exported successfully', 'success');
@@ -2426,7 +2426,7 @@ function saveCategory() {
                 const blob = new Blob([data], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
-                a.href = url; a.download = `LabCore_Prices_${new Date().toISOString().slice(0,10)}.json`;
+                a.href = url; a.download = `${window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre'}_Prices_${new Date().toISOString().slice(0,10)}.json`;
                 a.click(); URL.revokeObjectURL(url);
                 showToast('Prices exported', 'success');
             }

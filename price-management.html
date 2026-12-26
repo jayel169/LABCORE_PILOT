@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Price Management | LabCore</title>
     <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -266,6 +267,7 @@
                 <button class="btn btn-sm" onclick="importPrices()">📥 Import</button>
                 <button class="btn btn-sm btn-danger" onclick="resetAllPrices()">↺ Reset</button>
                 <button class="btn btn-sm btn-primary" onclick="openAddModal()">+ Add New</button>
+                <button class="btn btn-sm btn-danger" onclick="clearAllPrices()" title="Admin only: remove/archive every price so you can enter your own">🧹 Clear all prices</button>
             </div>
         </div>
 
@@ -1214,7 +1216,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                 '</table></body></html>';
               var a = document.createElement('a');
               a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
-              a.download = 'LabCore_Prices_' + date + '.doc';
+              a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Prices_' + date + '.doc';
               a.click();
               return;
             }
@@ -1229,7 +1231,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             if (window.XLSX) {
               var wb = XLSX.utils.book_new();
               XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prices');
-              XLSX.writeFile(wb, 'LabCore_Prices_' + date + '.xlsx');
+              XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Prices_' + date + '.xlsx');
               if (window.lcToast) window.lcToast('Price list exported', 'success');
             }
         }
@@ -1549,5 +1551,18 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         console.log('💰 Price Management loaded — auth-gated, audit-logged');
     </script>
     <script src="shared/labcore-connectivity.js"></script>
+<script src="shared/labcore-animations.js"></script>
+<script>
+window.clearAllPrices = async function(){
+  var typed = prompt('Clear ALL prices so you can enter your own?\n\nPrices used on existing bills are archived (hidden, history kept); unused prices are removed. Starter prices will NOT come back on restart.\n\nType CLEAR PRICES to confirm:');
+  if (typed !== 'CLEAR PRICES') { if (typed !== null && window.lcToast) window.lcToast('Cancelled — nothing was cleared.', 'warning'); return; }
+  try {
+    var r = await window.lcApiFetch('/prices/clear-all', { method:'POST', body: JSON.stringify({ confirm:'CLEAR PRICES' }) });
+    try { localStorage.removeItem('labcore_prices_v2'); } catch(e){}
+    if (window.lcToast) window.lcToast('Prices cleared: ' + r.removed + ' removed, ' + r.archived + ' archived. Now enter your own prices.', 'success');
+    setTimeout(function(){ location.reload(); }, 900);
+  } catch(e){ if (window.lcToast) window.lcToast(e.message, 'error'); else alert(e.message); }
+};
+</script>
 </body>
 </html>

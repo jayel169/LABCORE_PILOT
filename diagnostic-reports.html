@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Diagnostic Reports | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -401,7 +402,7 @@
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Filtered Results');
-      XLSX.writeFile(wb, 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.xlsx');
+      XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.xlsx');
     } else if (format === 'csv') {
       const ws = XLSX.utils.json_to_sheet(rows);
       const csv = XLSX.utils.sheet_to_csv(ws);
@@ -409,7 +410,7 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.csv';
+      link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.csv';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -436,7 +437,7 @@
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'LabCore_Filtered_Diagnostic_Results_' + stamp + '.doc';
+        link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.doc';
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -662,5 +663,6 @@
 })();
 </script>
 <script src="shared/labcore-lively.js"></script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

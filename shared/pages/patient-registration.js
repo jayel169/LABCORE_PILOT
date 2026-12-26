@@ -352,7 +352,7 @@ function ageFromDob(dob) {
 
 function generatePatientId() {
   // Facility short code from Settings, fallback to LC
-  var shortCode = "LC";
+  var shortCode = "DC";
   try {
     if (window.lcSettings && typeof window.lcSettings.facilityShort === "function") {
       var s = window.lcSettings.facilityShort();
@@ -360,7 +360,7 @@ function generatePatientId() {
     }
   } catch (e) {}
   // Sanitise: uppercase letters/digits only, max 8 chars
-  shortCode = shortCode.replace(/[^A-Z0-9]/g, "").slice(0, 8) || "LC";
+  shortCode = shortCode.replace(/[^A-Z0-9]/g, "").slice(0, 8) || "DC";
 
   // Date stamp: YYMMDD
   var d = new Date();
@@ -2072,7 +2072,8 @@ function printPatientReport() {
 
   var body = doc.createElement('body');
   var h1 = doc.createElement('h1');
-  h1.textContent = 'LabCore Patient Report';
+  body.appendChild(lcFacilityLetterhead(doc));
+  h1.textContent = 'Patient Report';
   body.appendChild(h1);
   var gen = doc.createElement('div');
   gen.setAttribute('style', 'font-size:12px;color:#888;');
@@ -2116,13 +2117,44 @@ function printPatientReport() {
 
   var foot = doc.createElement('div');
   foot.setAttribute('style', 'margin-top:20px;font-size:10px;color:#888;border-top:1px solid #ddd;padding-top:10px;');
-  foot.textContent = 'LabCore Diagnostic Laboratory - Accra, Ghana';
+  foot.textContent = (window.lcFacilityName ? window.lcFacilityName() : 'Diagnostic Centre') + ((window.lcSettings && window.lcSettings.locationLine && window.lcSettings.locationLine()) ? ' — ' + window.lcSettings.locationLine() : '');
   body.appendChild(foot);
 
   htmlEl.appendChild(head);
   htmlEl.appendChild(body);
   doc.appendChild(htmlEl);
   setTimeout(function() { printWindow.print(); }, 400);
+}
+
+
+// v8.8 white-label letterhead from facility settings (name/short/logo/
+// address/contact); neutral fallback when unset.
+function lcFacilityLetterhead(doc) {
+  var wrap = doc.createElement('div');
+  wrap.setAttribute('style', 'display:flex;gap:12px;align-items:center;margin-bottom:6px;');
+  var st = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+  if (st.logoDataUrl) {
+    var img = doc.createElement('img');
+    img.src = st.logoDataUrl; img.alt = '';
+    img.setAttribute('style', 'height:52px;width:auto;object-fit:contain;');
+    wrap.appendChild(img);
+  }
+  var lines = doc.createElement('div');
+  var name = doc.createElement('div');
+  name.setAttribute('style', 'font-size:18px;font-weight:800;');
+  name.textContent = (window.lcFacilityName ? window.lcFacilityName() : 'Diagnostic Centre') +
+    (st.facilityShort ? ' (' + st.facilityShort + ')' : '');
+  lines.appendChild(name);
+  var addr = [st.addressLine1, st.addressLine2, st.city, st.region, st.country].filter(Boolean).join(', ');
+  var contact = [st.phonePrimary, st.phoneSecondary, st.email, st.website].filter(Boolean).join(' · ');
+  [addr, contact].forEach(function (t) {
+    if (!t) return;
+    var d = doc.createElement('div');
+    d.setAttribute('style', 'font-size:11px;color:#555;');
+    d.textContent = t; lines.appendChild(d);
+  });
+  wrap.appendChild(lines);
+  return wrap;
 }
 
 function openEncounterDetail(patientId, visitId) {
@@ -2219,7 +2251,8 @@ function printEncounterReport() {
   head.appendChild(style);
   var body = doc.createElement('body');
   var h1 = doc.createElement('h1');
-  h1.textContent = 'LabCore Encounter Report';
+  body.appendChild(lcFacilityLetterhead(doc));
+  h1.textContent = 'Encounter Report';
   body.appendChild(h1);
   var meta = doc.createElement('div');
   meta.setAttribute('style', 'font-size:12px;color:#888;');
@@ -2229,7 +2262,7 @@ function printEncounterReport() {
   body.appendChild(content.cloneNode(true));
   var foot = doc.createElement('div');
   foot.setAttribute('style', 'margin-top:20px;font-size:10px;color:#888;border-top:1px solid #ddd;padding-top:10px;');
-  foot.textContent = 'LabCore Diagnostic Laboratory - Accra, Ghana';
+  foot.textContent = (window.lcFacilityName ? window.lcFacilityName() : 'Diagnostic Centre') + ((window.lcSettings && window.lcSettings.locationLine && window.lcSettings.locationLine()) ? ' — ' + window.lcSettings.locationLine() : '');
   body.appendChild(foot);
   htmlEl.appendChild(head);
   htmlEl.appendChild(body);

@@ -59,6 +59,7 @@ const net = require('net');
 const tls = require('tls');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
+const secretStore = require('./secret-store');
 
 /* ---------------- email addresses ---------------- */
 
@@ -131,6 +132,19 @@ const TEMPLATES = {
       'The link expires {{expiresAt}} and can be opened once. ' +
       'Your results are not included in this email.'
   },
+  imaging_ready: {
+    label: 'X-ray / scan report ready (secure link)',
+    audience: 'patient',
+    description: 'Sent when a signed X-ray or ultrasound report delivery link is created. Link + PIN instructions only — never findings, never the PIN.',
+    variables: ['patientFirstName', 'facilityName', 'link', 'expiresAt'],
+    defaultSubject: 'Your X-ray/scan report is ready — {{facilityName}}',
+    defaultBody: 'Hello {{patientFirstName}},\n\n' +
+      'Your X-ray/scan report from {{facilityName}} is ready.\n\n' +
+      'View it securely here: {{link}}\n\n' +
+      'You will be asked for the 8-digit PIN given to you separately by the facility. ' +
+      'The link expires {{expiresAt}} and can be opened once. ' +
+      'Your report is not included in this email.'
+  },
   test_message: {
     label: 'Test message',
     audience: 'any',
@@ -197,13 +211,16 @@ function renderTemplate(templateKey, vars, overrides) {
 
 const DEFAULT_SETTINGS = {
   enabled: true,
-  providerMode: 'auto', // auto | simulated | smtp | api
-  fromName: '',         // display name; falls back to EMAIL_FROM name / facility
-  replyTo: '',          // optional Reply-To address
+  providerMode: 'smtp', // smtp (Gmail) | api — v8.8: no simulated mode
+  fromName: '',         // display name; falls back to facility name
+  fromAddress: 'jantwi508@gmail.com', // Jacob's sender (editable in Settings)
+  replyTo: 'jantwi508@gmail.com',
+  smtpHost: 'smtp.gmail.com',
+  smtpPort: 587,
   maxAttempts: 5,
   attachPdfReport: false
 };
-const PROVIDER_MODES = ['auto', 'simulated', 'smtp', 'api'];
+const PROVIDER_MODES = ['smtp', 'api'];
 
 async function readSetting(key) {
   const row = await db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
@@ -221,11 +238,14 @@ async function writeSetting(key, value) {
 async function getSettings() {
   const stored = (await readSetting('email')) || {};
   const settings = Object.assign({}, DEFAULT_SETTINGS, stored);
-  if (!PROVIDER_MODES.includes(settings.providerMode)) settings.providerMode = 'auto';
+  if (!PROVIDER_MODES.includes(settings.providerMode)) settings.providerMode = 'smtp';
   settings.enabled = !!settings.enabled;
   settings.attachPdfReport = !!settings.attachPdfReport;
   settings.fromName = String(settings.fromName || '').replace(/[\r\n]/g, ' ').slice(0, 80);
-  settings.replyTo = validateEmail(settings.replyTo) || '';
+  settings.replyTo = validateEmail(settings.replyTo) || DEFAULT_SETTINGS.replyTo;
+  settings.fromAddress = validateEmail(settings.fromAddress) || DEFAULT_SETTINGS.fromAddress;
+  settings.smtpHost = String(settings.smtpHost || DEFAULT_SETTINGS.smtpHost).trim().slice(0, 120);
+  settings.smtpPort = Math.min(65535, Math.max(1, Number(settings.smtpPort) || 587));
   settings.maxAttempts = Math.min(10, Math.max(1, Number(settings.maxAttempts) || DEFAULT_SETTINGS.maxAttempts));
   return settings;
 }
@@ -265,6 +285,9 @@ async function saveSettings(partial, templateOverrides) {
       next.maxAttempts = Math.min(10, Math.max(1, Number(partial.maxAttempts) || DEFAULT_SETTINGS.maxAttempts));
     }
     if (partial.attachPdfReport != null) next.attachPdfReport = !!partial.attachPdfReport;
+    if (partial.fromAddress != null && validateEmail(partial.fromAddress)) next.fromAddress = validateEmail(partial.fromAddress);
+    if (partial.smtpHost != null) next.smtpHost = String(partial.smtpHost).trim().slice(0, 120) || DEFAULT_SETTINGS.smtpHost;
+    if (partial.smtpPort != null) next.smtpPort = Math.min(65535, Math.max(1, Number(partial.smtpPort) || 587));
   }
   await writeSetting('email', next);
   if (templateOverrides) {
@@ -294,6 +317,20 @@ async function facilityName() {
 
 /* ---------------- provider configuration (env only) ---------------- */
 
+async function smtpConfigEffective() {
+  const settings = await getSettings();
+  const pass = await secretStore.getSecret('gmailAppPassword', 'SMTP_PASS');
+  const port = Number(process.env.SMTP_PORT) || settings.smtpPort || 587;
+  const secureEnv = String(process.env.SMTP_SECURE || '').trim().toLowerCase();
+  return {
+    host: String(process.env.SMTP_HOST || settings.smtpHost || 'smtp.gmail.com').trim(),
+    port,
+    secure: secureEnv === 'true' || secureEnv === '1' || (secureEnv === '' && port === 465),
+    user: process.env.SMTP_USER || settings.fromAddress,
+    pass,
+    from: parseFromAddress(process.env.EMAIL_FROM) || { address: settings.fromAddress, name: settings.fromName || '' }
+  };
+}
 function smtpConfig() {
   const port = Number(process.env.SMTP_PORT) || 587;
   const secureEnv = String(process.env.SMTP_SECURE || '').trim().toLowerCase();
@@ -333,30 +370,24 @@ function apiConfigured() { return apiMissing().length === 0; }
 // never to a half-configured real send.
 async function resolveProvider() {
   const settings = await getSettings();
-  const envProvider = String(process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
   const warnings = [];
-  let wanted = settings.providerMode;
-  if (wanted === 'auto') {
-    if (['simulated', 'smtp', 'api'].includes(envProvider)) wanted = envProvider;
-    else if (apiConfigured()) wanted = 'api';
-    else if (smtpConfigured()) wanted = 'smtp';
-    else wanted = 'simulated';
-  }
-  let provider = 'simulated';
-  if (wanted === 'smtp') {
-    if (smtpConfigured()) provider = 'smtp';
-    else warnings.push('Email provider mode is "smtp" but ' + smtpMissing().join(', ') +
-      ' not set (or EMAIL_FROM is not a valid address) on the server, so email is being simulated.');
-  } else if (wanted === 'api') {
-    if (apiConfigured()) provider = 'api';
-    else warnings.push('Email provider mode is "api" but ' + apiMissing().join(', ') +
-      ' not set (or EMAIL_FROM is not a valid address) on the server, so email is being simulated.');
+  const cfg = await smtpConfigEffective();
+  const apiKey = await secretStore.getSecret('emailApiKey', 'EMAIL_API_KEY');
+  let provider = 'not_connected';
+  const envMode = String(process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+  const mode = ['smtp', 'api'].includes(envMode) ? envMode : settings.providerMode;
+  if (mode === 'api') {
+    if (apiKey && cfg.from) provider = 'api';
+    else warnings.push('Not connected — enter the email API key in Email settings (or switch to Gmail SMTP). Messages will fail visibly, never simulate.');
+  } else {
+    if (cfg.host && cfg.from && cfg.user && cfg.pass) provider = 'smtp';
+    else warnings.push('Not connected — enter the Gmail App Password for ' + settings.fromAddress + ' in Email settings. Messages will fail visibly, never simulate.');
   }
   if (settings.attachPdfReport) {
     warnings.push('PDF report attachment is switched on but no server-side report renderer is integrated yet, ' +
       'so results-ready email is sent with the secure link only (attachment_status: not_available).');
   }
-  return { provider, wanted, settings, warnings };
+  return { provider, wanted: mode, settings, warnings, smtpCfg: cfg, apiKeyConfigured: !!apiKey };
 }
 
 // Safe-to-show configuration. Contains no secrets, ever — only whether
@@ -366,9 +397,10 @@ async function publicConfig(forAdmin) {
   const out = {
     enabled: settings.enabled,
     provider,
-    simulated: provider === 'simulated',
-    smtpConfigured: smtpConfigured(),
-    apiConfigured: apiConfigured(),
+    simulated: false,
+    connected: provider !== 'not_connected',
+    smtpConfigured: provider === 'smtp',
+    apiConfigured: provider === 'api',
     attachPdfReport: settings.attachPdfReport
   };
   if (warnings.length) {
@@ -378,19 +410,21 @@ async function publicConfig(forAdmin) {
   if (forAdmin) {
     const from = parseFromAddress(process.env.EMAIL_FROM);
     out.providerMode = settings.providerMode;
-    out.envProvider = ['simulated', 'smtp', 'api'].includes(String(process.env.EMAIL_PROVIDER || '').toLowerCase())
+    out.envProvider = ['smtp', 'api'].includes(String(process.env.EMAIL_PROVIDER || '').toLowerCase())
       ? String(process.env.EMAIL_PROVIDER).toLowerCase() : null;
     out.wantedProvider = wanted;
     out.fromName = settings.fromName;
     out.replyTo = settings.replyTo;
     out.maxAttempts = settings.maxAttempts;
-    out.fromAddress = from ? from.address : null;
-    out.smtpHost = smtpConfig().host || null;
-    out.smtpPort = smtpConfig().port;
-    out.smtpSecure = smtpConfig().secure;
-    out.smtpAuthConfigured = !!smtpConfig().user;
-    out.missingEnv = provider === 'simulated' && wanted !== 'simulated'
-      ? (wanted === 'smtp' ? smtpMissing() : apiMissing()) : [];
+    out.fromAddress = settings.fromAddress;
+    out.smtpHost = settings.smtpHost;
+    out.smtpPort = settings.smtpPort;
+    out.smtpSecure = settings.smtpPort === 465;
+    const sec = await secretStore.secretStatus({ gmailAppPassword: 'SMTP_PASS', emailApiKey: 'EMAIL_API_KEY' });
+    out.appPasswordConfigured = sec.gmailAppPassword;
+    out.appPasswordSource = sec.gmailAppPasswordSource;
+    out.smtpAuthConfigured = sec.gmailAppPassword;
+    out.missingEnv = [];
   }
   return out;
 }
@@ -501,7 +535,7 @@ async function enqueueTemplate(opts) {
   const dedupeKey = opts.dedupeKey ? String(opts.dedupeKey).slice(0, 200) : null;
   // No server-side report renderer exists yet (see header): record the
   // attachment as not_available rather than pretending one was sent.
-  const wantsAttachment = settings.attachPdfReport && opts.template === 'results_ready';
+  const wantsAttachment = settings.attachPdfReport && (opts.template === 'results_ready' || opts.template === 'imaging_ready');
   const attachmentStatus = wantsAttachment ? 'not_available' : 'none';
   const result = await db.prepare(
     'INSERT INTO email_outbox (id, patient_id, visit_id, template, email, subject, body, status, provider, ' +
@@ -588,18 +622,18 @@ async function envelopeFor(message) {
   const settings = await getSettings();
   const from = parseFromAddress(process.env.EMAIL_FROM);
   return Object.assign({}, message, {
-    fromAddress: from ? from.address : null,
+    fromAddress: from ? from.address : settings.fromAddress,
     fromName: settings.fromName || (from && from.name) || await facilityName(),
-    replyTo: settings.replyTo || ''
+    replyTo: settings.replyTo || settings.fromAddress
   });
 }
 
 /* ---------------- providers ---------------- */
 
-async function sendSimulated(message) {
-  // Nothing leaves the server. The id makes the simulated send traceable
-  // in the outbox log exactly like a real provider id would be.
-  return { providerMessageId: 'sim-' + message.id };
+async function sendSimulated() {
+  // v8.8: no simulation. Until Jacob enters the Gmail App Password,
+  // sends fail visibly with this reason and can be retried after setup.
+  throw new Error('Not connected — enter the Gmail App Password in Email settings, then retry.');
 }
 
 // Test hooks: replace the whole transport, or just fetch for the API
@@ -631,9 +665,9 @@ function redactSecrets(text) {
 // connection and auth is configured, sending fails closed.
 // opts: { timeoutMs, connectImpl } — connectImpl(cfg) may return a
 // socket-like stream for tests; default opens net/tls to cfg.host:port.
-function sendViaSmtp(message, opts) {
+async function sendViaSmtp(message, opts) {
   opts = opts || {};
-  const cfg = smtpConfig();
+  const cfg = opts.cfg || await smtpConfigEffective();
   if (!cfg.host || !cfg.from) {
     return Promise.reject(new Error('SMTP provider is not configured on the server'));
   }
@@ -881,12 +915,12 @@ async function processOutbox(opts) {
             : provider === 'api' ? (m) => sendViaApi(m, opts.fetchImpl)
             : sendSimulated);
         const result = await send(message, provider);
-        const status = provider === 'simulated' ? 'simulated' : 'sent';
+        const status = 'sent';
         await db.prepare(
           'UPDATE email_outbox SET status = ?, provider_message_id = ?, sent_at = ?, ' +
           'last_error = NULL, updated_at = ? WHERE id = ?'
         ).run(status, result.providerMessageId || null, nowIso, nowIso, row.id);
-        if (status === 'simulated') summary.simulated += 1; else summary.sent += 1;
+        summary.sent += 1;
       } catch (error) {
         const message = redactSecrets(error && error.message || error);
         if (attempt >= settings.maxAttempts) {
@@ -988,7 +1022,7 @@ async function scanEvents(opts) {
       ? new Date(d.expires_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
       : 'soon';
     await consider(await enqueueTemplate({
-      template: 'results_ready',
+      template: (function(){ try { return JSON.parse(d.meta_json || '{}').reportType === 'imaging' ? 'imaging_ready' : 'results_ready'; } catch (e) { return 'results_ready'; } })(),
       patientId: d.patient_id,
       visitId: d.visit_id,
       deliveryId: d.id,

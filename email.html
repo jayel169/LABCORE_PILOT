@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Email Messages | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -107,7 +108,7 @@ tr:hover { background: #F8F7FB; }
         <div class="number" id="statOptedIn">—</div><div class="sub" id="statPatients"></div></div>
       <div class="stat-card"><div class="label">Queued</div>
         <div class="number" id="statQueued">—</div><div class="sub">waiting to send</div></div>
-      <div class="stat-card"><div class="label">Sent / simulated</div>
+      <div class="stat-card"><div class="label">Sent</div>
         <div class="number" id="statSent">—</div><div class="sub" id="statSentSub"></div></div>
       <div class="stat-card"><div class="label">Failed</div>
         <div class="number" id="statFailed">—</div><div class="sub">can be retried below</div></div>
@@ -136,7 +137,6 @@ tr:hover { background: #F8F7FB; }
           <option value="">All statuses</option>
           <option value="queued">Queued</option>
           <option value="sending">Sending</option>
-          <option value="simulated">Simulated</option>
           <option value="sent">Sent</option>
           <option value="delivered">Delivered</option>
           <option value="read">Read</option>
@@ -182,8 +182,21 @@ tr:hover { background: #F8F7FB; }
       </div>
     </div>
 
+
+    <div class="card admin-only" id="gmailWizard">
+      <div class="card-head">📧 Connect Gmail — setup wizard</div>
+      <div class="card-body">
+        <ol style="margin:0;padding-left:20px;line-height:1.9">
+          <li>Sign in to <strong>jantwi508@gmail.com</strong> (or your facility Gmail) → Google Account → Security → turn on <strong>2-Step Verification</strong>.</li>
+          <li>Google Account → Security → <strong>App passwords</strong> → create one named “LabCore” → copy the 16-character password.</li>
+          <li>Paste it into <strong>Gmail App Password</strong> in Settings below and Save (you will confirm your LabCore password). It is stored encrypted and never displayed.</li>
+          <li>Use <strong>Send test</strong> — a real email must arrive. Until then status shows <strong>Not connected</strong> and sends fail visibly (no simulation).</li>
+          <li>Change sender/reply-to/App Password anytime here — no server or code edits needed.</li>
+        </ol>
+      </div>
+    </div>
     <div class="card admin-only">
-      <div class="card-head">Settings <span class="hint">Administrators only. Provider secrets live in server environment variables — never type them here.</span></div>
+      <div class="card-head">Settings <span class="hint">Administrators only. Sender details are editable anytime; the App Password is stored encrypted on the server and never shown again.</span></div>
       <div class="card-body">
         <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
         <label class="switch-row"><input type="checkbox" id="setEnabled">
@@ -191,15 +204,19 @@ tr:hover { background: #F8F7FB; }
         <div class="grid2">
           <div class="field"><label>Provider mode</label>
             <select id="setProviderMode">
-              <option value="auto">Auto — use the provider configured on the server, otherwise simulated</option>
-              <option value="simulated">Simulated — never send for real (demo / training)</option>
-              <option value="smtp">SMTP (requires server env vars)</option>
-              <option value="api">Email API (requires server env vars)</option>
+              <option value="smtp">Gmail SMTP (App Password)</option>
+              <option value="api">Email API (Resend-style key)</option>
             </select></div>
+          <div class="field"><label>Sender email (From)</label>
+            <input type="email" id="setFromAddress" value="jantwi508@gmail.com"></div>
+          <div class="field"><label>Gmail App Password <span id="appPwState" class="hint"></span></label>
+            <input type="password" id="setAppPassword" autocomplete="new-password" placeholder="16-character App Password — leave blank to keep saved one"></div>
+          <div class="field"><label>SMTP host</label>
+            <input type="text" id="setSmtpHost" value="smtp.gmail.com"></div>
           <div class="field"><label>From name (shown to patients)</label>
-            <input type="text" id="setFromName" placeholder="e.g. LabCore Diagnostic Centre"></div>
+            <input type="text" id="setFromName" placeholder="Facility name (from Settings)"></div>
           <div class="field"><label>Reply-to address</label>
-            <input type="email" id="setReplyTo" placeholder="reception@example.com"></div>
+            <input type="email" id="setReplyTo" value="jantwi508@gmail.com"></div>
           <div class="field"><label>Max send attempts before failing</label>
             <input type="number" id="setMaxAttempts" min="1" max="10"></div>
           <div class="field"><label>Send a test email to</label>
@@ -281,11 +298,11 @@ tr:hover { background: #F8F7FB; }
       banner.className = 'banner show off';
       banner.innerHTML = '<strong>Email notifications are switched off.</strong> ' +
         (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
-    } else if (cfg.simulated) {
+    } else if (!cfg.connected) {
       banner.className = 'banner show simulated';
-      banner.innerHTML = '<strong>Simulated mode — no emails are actually sent.</strong> ' +
-        'Everything below shows exactly what would go out. ' +
-        (cfg.warning ? esc(cfg.warning) : 'Configure SMTP or an email API on the server to go live.');
+      banner.innerHTML = '<strong>Not connected — enter the Gmail App Password below.</strong> ' +
+        'No simulation: sends fail visibly until connected. ' +
+        (cfg.warning ? esc(cfg.warning) : '');
     } else {
       banner.className = 'banner show live';
       banner.innerHTML = '<strong>Live via ' + esc(cfg.provider || 'email provider') + '.</strong> ' +
@@ -302,11 +319,10 @@ tr:hover { background: #F8F7FB; }
       stats.queued != null ? stats.queued : (by.queued || 0);
     document.getElementById('statSent').textContent =
       (by.sent || 0) + (by.delivered || 0) + (by.read || 0) + (by.simulated || 0);
-    document.getElementById('statSentSub').textContent = cfg.simulated ? 'simulated sends' : 'sent / delivered / read';
+    document.getElementById('statSentSub').textContent = 'sent / delivered / read';
     document.getElementById('statFailed').textContent =
       stats.failed != null ? stats.failed : (by.failed || 0);
-    document.getElementById('queueHint').textContent = cfg.simulated
-      ? 'Simulated sends are marked SIMULATED — nothing left the server.' : '';
+    document.getElementById('queueHint').textContent = cfg.connected ? '' : 'Not connected — queued mail fails visibly until the App Password is entered.';
     if (isAdmin() && !settingsDirty) {
       document.getElementById('setEnabled').checked = !!cfg.enabled;
       var mode = document.getElementById('setProviderMode');
@@ -321,6 +337,9 @@ tr:hover { background: #F8F7FB; }
         mode.value = cfg.providerMode;
       }
       document.getElementById('setFromName').value = cfg.fromName || '';
+      document.getElementById('setFromAddress').value = cfg.fromAddress || 'jantwi508@gmail.com';
+      document.getElementById('setSmtpHost').value = cfg.smtpHost || 'smtp.gmail.com';
+      document.getElementById('appPwState').textContent = cfg.appPasswordConfigured ? '(saved — encrypted)' : '(not entered yet)';
       document.getElementById('setReplyTo').value = cfg.replyTo || '';
       document.getElementById('setMaxAttempts').value = cfg.maxAttempts || 5;
       attachPdfWasOn = !!cfg.attachPdfReport;
@@ -329,7 +348,7 @@ tr:hover { background: #F8F7FB; }
     if (isAdmin()) {
       document.getElementById('configSummary').innerHTML =
         'Provider: <strong>' + esc(cfg.provider || '—') + '</strong>' +
-        ' · SMTP configured on server: <strong>' + (cfg.smtpConfigured ? 'yes' : 'no') + '</strong>' +
+        ' · App Password: <strong>' + (cfg.appPasswordConfigured ? 'saved (encrypted)' : 'not entered') + '</strong>' +
         ' · Email API configured on server: <strong>' + (cfg.apiConfigured ? 'yes' : 'no') + '</strong>' +
         ' · PDF attachment: <strong>' + (cfg.attachPdfReport ? 'ON' : 'off') + '</strong>';
     }
@@ -548,7 +567,10 @@ tr:hover { background: #F8F7FB; }
           replyTo: replyTo,
           maxAttempts: Math.min(10, Math.max(1,
             Number(document.getElementById('setMaxAttempts').value) || 5)),
-          attachPdfReport: attachPdf
+          attachPdfReport: attachPdf,
+          fromAddress: document.getElementById('setFromAddress').value.trim(),
+          smtpHost: document.getElementById('setSmtpHost').value.trim(),
+          appPassword: document.getElementById('setAppPassword').value || undefined
         })
       });
       toast('Email settings saved', 'success');
@@ -565,9 +587,9 @@ tr:hover { background: #F8F7FB; }
         method: 'POST', body: JSON.stringify({ email: email })
       });
       var msg = r.message || r.email || {};
-      toast(r.simulated || msg.status === 'simulated'
-        ? 'Test email simulated (not actually sent) — see the queue log'
-        : 'Test email sent to ' + (msg.recipient || msg.email || email), 'success');
+      toast(msg.status === 'sent'
+        ? 'Test email sent to ' + (msg.recipient || msg.email || email)
+        : 'Test email NOT sent — ' + (msg.lastError || msg.status || 'check connection'), msg.status === 'sent' ? 'success' : 'error');
       refreshAll();
     } catch (e) {
       toast(errMsg(e, 'Test failed'), 'error');
@@ -637,5 +659,6 @@ tr:hover { background: #F8F7FB; }
   }
 })();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

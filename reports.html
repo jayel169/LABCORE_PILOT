@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Analytics | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -936,7 +937,7 @@ tr:hover{background:#F8F7FB}
 
     var stamp = new Date().toISOString().slice(0, 10);
     if (format === 'csv') {
-      downloadBlob('LabCore_' + currentTab + '_' + stamp + '.csv', 'text/csv;charset=utf-8', paneTableCsv());
+      downloadBlob((window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + stamp + '.csv', 'text/csv;charset=utf-8', paneTableCsv());
       if (window.lcToast) window.lcToast('CSV export downloaded.', 'success');
       return;
     }
@@ -944,9 +945,9 @@ tr:hover{background:#F8F7FB}
       var docHtml = '<html><head><meta charset="utf-8"><title>LabCore ' + currentTab + '</title>' +
         '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%}' +
         'th,td{border:1px solid #777;padding:5px}th{background:#eee}</style></head><body>' +
-        '<h1>LabCore — ' + currentTab + '</h1>' +
+        '<h1>' + (window.lcFacilityName?window.lcFacilityName():'Diagnostic Centre') + ' — ' + currentTab + '</h1>' +
         (activePane ? activePane.innerHTML : '') + '</body></html>';
-      downloadBlob('LabCore_' + currentTab + '_' + stamp + '.doc', 'application/msword;charset=utf-8', docHtml);
+      downloadBlob((window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + stamp + '.doc', 'application/msword;charset=utf-8', docHtml);
       if (window.lcToast) window.lcToast('Word-compatible document downloaded.', 'success');
       return;
     }
@@ -991,7 +992,7 @@ tr:hover{background:#F8F7FB}
     } else if (currentTab === 'logistics') {
       if (typeof window.lgExport === 'function') { window.lgExport(); return; }
     }
-    var name = 'LabCore_' + currentTab + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+    var name = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
     XLSX.writeFile(wb, name);
     if (window.lcToast) window.lcToast('Exported ' + name, 'success');
   }
@@ -1811,7 +1812,7 @@ tr:hover{background:#F8F7FB}
     addSheet('ByPaymentMethod', d.byPaymentMethod);
     addSheet('ByService', d.byService);
 
-    var name = 'LabCore_Logistics_' + d.period.from + '_to_' + d.period.to + '.xlsx';
+    var name = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Logistics_' + d.period.from + '_to_' + d.period.to + '.xlsx';
     XLSX.writeFile(wb, name);
     if (window.lcToast) window.lcToast('Exported ' + name, 'success');
   };
@@ -1825,5 +1826,6 @@ tr:hover{background:#F8F7FB}
 })();
 </script>
 <script src="shared/labcore-lively.js"></script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

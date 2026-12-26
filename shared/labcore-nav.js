@@ -29,7 +29,7 @@
   function readRail() { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch (e) { return false; } }
   function railCapable() {
     var st = document.documentElement.getAttribute('data-sidebar') || '';
-    return st === 'glassy-dark' || st === 'emerald' || st === 'workspace' || st === 'glassy-light';
+    return ['glassy-dark','emerald','workspace','glassy-light','midnight','teal-glass','sunset','mono','royal','ocean','forest'].indexOf(st) >= 0;
   }
   function applyRail(on, remember) {
     document.documentElement.classList.toggle('lc-nav-rail', !!on && window.innerWidth > 960);

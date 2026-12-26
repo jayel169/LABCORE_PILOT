@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Refunds &amp; Voids</title>
+<title>Refunds, Voids &amp; Reversals</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
 <link rel="stylesheet" href="shared/labcore-responsive.css">
 <style>
@@ -38,11 +39,14 @@
 <button class="lc-mobile-toggle">☰</button>
 <div class="lc-sidebar-overlay"></div>
 <div class="main">
-  <h1>Refunds &amp; voids</h1>
-  <p class="muted">Request a refund or void here; an administrator approves it and the money is
-  returned by the original payment method. A credit note is issued on approval, the visit balance
-  and doctor commission are adjusted automatically, and every step is audit-logged.
-  Pending requests reserve their amount, so a visit can never be over-refunded.</p>
+  <h1>Refunds, voids &amp; reversals</h1>
+  <p class="muted">Request a refund, void or <strong>payment reversal</strong> here; an administrator approves it.
+  A refund returns money to the patient by the original method. A <strong>reversal</strong> corrects a payment that was
+  recorded wrongly (wrong amount, method, patient, or a duplicate entry) — full or partial, against the specific
+  payment. On approval the original payment is marked reversed (never deleted), the visit balance reopens, and
+  income, cash-up, day-close and doctor commission are reduced automatically. A reversal note (RV-…) is issued
+  and every step is audit-logged. Pending requests reserve their amount, so a payment can never be
+  over-refunded or over-reversed, and a reversal cannot itself be reversed.</p>
   <div id="msg"></div>
 
   <div class="card">
@@ -95,7 +99,7 @@ function showMsg(text, ok){
 }
 if (!['admin','billing','receptionist'].includes(role)) {
   document.querySelector('.main').innerHTML =
-    '<h1>Refunds &amp; voids</h1><p class="err">Refunds are not available to your role.</p>';
+    '<h1>Refunds, voids &amp; reversals</h1><p class="err">Refunds are not available to your role.</p>';
 }
 
 async function searchVisits(){
@@ -138,13 +142,15 @@ async function selectVisit(patientId, visitId){
       '<h3>New request</h3><div class="row">' +
       '<div><label for="kind">Type</label><select id="kind" onchange="kindChanged()">' +
       '<option value="refund">Refund (money back, partial or full)</option>' +
+       '<option value="reversal">Reversal (payment recorded wrongly — full or partial)</option>' +
       '<option value="void">Void (settled payment in full / pending payment / unpaid bill)</option></select></div>' +
       '<div><label for="paymentId">Payment</label><select id="paymentId">'+payOptions+'</select></div>' +
       '<div id="amountWrap"><label for="amount">Amount (GHS)</label><input id="amount" type="number" min="0" step="0.01"></div>' +
       '<div style="flex:1;min-width:220px"><label for="reason">Reason (required)</label>' +
-      '<input id="reason" style="width:100%" placeholder="Why is money being returned / voided?"></div>' +
+      '<input id="reason" style="width:100%" placeholder="Why is money being returned / reversed / voided?"></div>' +
       '<button class="primary" onclick="createRequest()">Submit request</button></div>' +
-      '<p class="muted">A void of a settled payment always returns its full remaining amount. ' +
+      '<p class="muted">A reversal must choose the specific payment and may be partial. ' +
+      'A void of a settled payment always returns its full remaining amount. ' +
       'Choose no payment to void an unpaid bill. Approval is by an administrator' +
       (isAdmin ? '' : ' — your request will wait in the list below') + '.</p>';
   } catch(e){ showMsg(e.message); }
@@ -161,7 +167,8 @@ async function createRequest(){
     paymentId: document.getElementById('paymentId').value || null,
     kind: document.getElementById('kind').value,
     amount: Number(document.getElementById('amount').value) || undefined,
-    reason: document.getElementById('reason').value.trim()
+    reason: document.getElementById('reason').value.trim(),
+    idempotencyKey: 'ui-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
   };
   try {
     await window.lcApiFetch('/refunds', { method:'POST', body: JSON.stringify(body) });
@@ -184,7 +191,7 @@ async function loadRequests(){
               '<button class="danger" onclick="review(\''+r.id+'\',\'reject\')">Reject</button>';
           }
           if (r.status === 'completed' && r.creditNoteNumber) {
-            actions = '<button onclick="printCreditNote(\''+r.id+'\')">Credit note</button>';
+            actions = '<button onclick="printCreditNote(\''+r.id+'\')">' + (r.kind==='reversal'?'Reversal note':'Credit note') + '</button>';
           }
           return '<tr><td>'+esc(String(r.createdAt||'').slice(0,16).replace('T',' '))+
             '<div class="muted">by '+esc(r.requestedBy)+'</div></td>' +
@@ -203,7 +210,7 @@ async function review(id, action){
   var note = '';
   if (action === 'reject') {
     note = prompt('Reason for rejecting (optional):') || '';
-  } else if (!confirm('Approve and complete this refund/void now? Money is returned by the original method and a credit note is issued.')) {
+  } else if (!confirm('Approve and complete this now? The original payment is marked, the balance reopens, and income/commission are adjusted. A note is issued.')) {
     return;
   }
   try {
@@ -218,7 +225,7 @@ async function review(id, action){
           ? ' (overpaid ' + money(result.commissionEffect.overpaidAfter) + ' to recover/offset)' : '') + '.';
     }
     showMsg(action === 'approve'
-      ? 'Completed. Credit note ' + (result.creditNoteNumber || '') + '.' + extra
+      ? 'Completed. Note ' + (result.creditNoteNumber || '') + '.' + extra
       : 'Request rejected; the reserved amount is released.', true);
     loadRequests();
     if (selectedVisit) selectVisit(selectedVisit.patientId, selectedVisit.visitId);
@@ -230,7 +237,7 @@ async function review(id, action){
           var retried = await window.lcApiFetch('/refunds/' + id + '/approve', {
             method:'POST', body: JSON.stringify({ overrideReason: override.trim() })
           });
-          showMsg('Completed with day-lock override. Credit note ' + (retried.creditNoteNumber || '') + '.', true);
+          showMsg('Completed with day-lock override. Note ' + (retried.creditNoteNumber || '') + '.', true);
           loadRequests();
           return;
         } catch(e2){ showMsg(e2.message); return; }
@@ -244,22 +251,23 @@ function printCreditNote(id){
   var r = lastRequests.find(function(x){ return x.id === id; });
   if (!r) return;
   document.getElementById('creditNote').innerHTML =
-    '<h1>Credit Note</h1>' +
+    '<h1>' + (r.kind==='reversal'?'Reversal Note':'Credit Note') + '</h1>' +
     '<p><strong>' + esc(r.creditNoteNumber) + '</strong> · ' + esc(String(r.completedAt||'').slice(0,10)) + '</p>' +
     '<table>' +
     '<tr><td>Patient</td><td>' + esc(r.patientName) + '</td></tr>' +
     '<tr><td>Visit</td><td>' + esc(r.visitId) + '</td></tr>' +
     '<tr><td>Type</td><td>' + esc(r.kind) + '</td></tr>' +
-    '<tr><td>Amount credited</td><td><strong>' + money(r.amount) + '</strong></td></tr>' +
-    '<tr><td>Returned by</td><td>' + esc(r.method) + '</td></tr>' +
+    '<tr><td>Amount ' + (r.kind==='reversal'?'reversed':'credited') + '</td><td><strong>' + money(r.amount) + '</strong></td></tr>' +
+    '<tr><td>Original method</td><td>' + esc(r.method) + '</td></tr>' +
     '<tr><td>Reason</td><td>' + esc(r.reason) + '</td></tr>' +
     '<tr><td>Requested by</td><td>' + esc(r.requestedBy) + '</td></tr>' +
     '<tr><td>Approved by</td><td>' + esc(r.reviewedBy) + '</td></tr>' +
-    '</table><p>Please keep this credit note for your records.</p>';
+    '</table><p>Please keep this note for your records.</p>';
   window.print();
 }
 
 loadRequests();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

@@ -52,7 +52,8 @@ router.post('/', async (req, res) => {
   const body = req.body || {};
   const created = await refunds.createRequest({
     patientId: body.patientId, visitId: body.visitId, paymentId: body.paymentId || null,
-    kind: body.kind, amount: body.amount, reason: body.reason, actor: req.user
+    kind: body.kind, amount: body.amount, reason: body.reason, actor: req.user,
+    idempotencyKey: body.idempotencyKey || req.headers['idempotency-key']
   });
   res.status(201).json(created);
 });

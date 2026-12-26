@@ -432,7 +432,11 @@ CREATE TABLE IF NOT EXISTS billing_payments (
   received_at        TEXT,
   received_by        TEXT,
   created_at         TEXT NOT NULL,
-  data_json          TEXT NOT NULL
+  data_json          TEXT NOT NULL,
+  refunded_amount    REAL DEFAULT 0,
+  voided_at          TEXT,
+  reversed_amount    REAL DEFAULT 0,
+  reversed_at        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_billing_payments_status ON billing_payments(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_billing_payments_visit ON billing_payments(visit_id, created_at);

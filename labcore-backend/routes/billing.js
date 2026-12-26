@@ -36,6 +36,16 @@ async function checkDayLock(req) {
 }
 
 const router = express.Router();
+// v8.8 white-label: new receipt numbers carry the facility short code
+// (existing receipt numbers unchanged). Neutral fallback, never software name.
+async function facilityReceiptPrefix() {
+  try {
+    const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+    const settings = row ? JSON.parse(row.value || '{}') : {};
+    const base = settings.facilityShort || settings.facilityName || '';
+    return base.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'DC';
+  } catch (e) { return 'DC'; }
+}
 const PAYSTACK_URL = 'https://api.paystack.co';
 function validAmount(v) {
   return Number.isFinite(v) && v > 0 && v <= 10000000 &&
@@ -179,9 +189,10 @@ async function settlePayment(payment, actor) {
     );
     const dateKey = now.slice(0, 10).replace(/-/g, '');
     const visitCode = payment.visit_id.split('-').pop().replace(/\D/g, '').slice(-4).padStart(4, '0');
+    const receiptPrefix = await facilityReceiptPrefix();
     const receipt = {
-      id: `LABCORE-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
-      receiptNumber: `LABCORE-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
+      id: `${receiptPrefix}-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
+      receiptNumber: `${receiptPrefix}-${dateKey}-${visitCode}-${payment.id.slice(0, 8).toUpperCase()}`,
       dateKey,
       printedAt: now,
       printedBy: actor,

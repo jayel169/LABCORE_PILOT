@@ -34,7 +34,21 @@ function downloadLimitReached(delivery) {
 
 /* ---------- ADMIN/STAFF SIDE ---------- */
 
-router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+
+// v8.8: imaging (X-ray/scan) reports deliver like lab results — a study
+// counts when its current report is signed and the study is reported/
+// verified/released/amended. Snapshot study+report ids at creation.
+async function signedImagingStudies(patientId, visitId, studyId) {
+  let sql = "SELECT s.*, r.id AS report_id FROM imaging_studies s " +
+    "JOIN imaging_reports r ON r.study_id = s.id AND r.is_current = 1 AND r.signed_at IS NOT NULL " +
+    "WHERE s.patient_id = ? AND s.visit_id = ? " +
+    "AND s.status IN ('Reported','Verified','Released','Amended')";
+  const params = [patientId, visitId];
+  if (studyId) { sql += ' AND s.id = ?'; params.push(studyId); }
+  return db.prepare(sql).all(...params);
+}
+
+router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptionist','radiologist','sonographer','radiographer'), async (req, res) => {
   const p = req.body || {};
   const isPrintedQr = p.channel === 'print';
   const recipient = String(p.recipient || '').trim();
@@ -50,8 +64,17 @@ router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptio
     "SELECT COUNT(*) AS count FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
     "AND (result_status='Validated' OR status='Validated')"
   ).get(p.patientId, p.visitId)).count);
-  if (!patient || !encounter || !validatedCount) {
-    return res.status(400).json({ error: 'report_must_have_validated_results' });
+  const reportType = p.reportType === 'imaging' ? 'imaging' : (p.reportType === 'combined' ? 'combined' : 'lab');
+  const imagingStudies = reportType === 'lab' ? [] :
+    await signedImagingStudies(p.patientId, p.visitId, p.studyId || null);
+  const eligible = reportType === 'imaging' ? imagingStudies.length > 0
+    : reportType === 'combined' ? (validatedCount > 0 || imagingStudies.length > 0)
+    : validatedCount > 0;
+  if (!patient || !encounter || !eligible) {
+    return res.status(400).json({ error: 'report_must_have_validated_results',
+      message: reportType === 'imaging'
+        ? 'This X-ray/scan report must be signed and released before it can be sent.'
+        : 'This visit has no validated results to send yet.' });
   }
   const ttl = isPrintedQr ? 168 : (Number(p.ttlHours) || 24);
   if (!Number.isFinite(ttl) || ttl < 1 || ttl > 168) {
@@ -109,7 +132,7 @@ router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptio
     id, p.reportRef, p.patientId, p.visitId, p.channel, isPrintedQr ? 'Printed report QR' : recipient,
     p.recipientName || '', ttl, hashPin(pin), isPrintedQr ? 10 : 1,  // QR: max 10 opens; messaging: single open
     now.toISOString(), expires.toISOString(), req.user.name,
-    JSON.stringify([]), JSON.stringify({ note: p.note || '', orderIds: snapshotOrders.map(o => o.id), recipientOverrideReason: String(p.recipientOverrideReason || '').slice(0, 300) })
+    JSON.stringify([]), JSON.stringify({ note: p.note || '', reportType, orderIds: reportType === 'imaging' ? [] : snapshotOrders.map(o => o.id), studyIds: imagingStudies.map(x => x.id), reportIds: imagingStudies.map(x => x.report_id), recipientOverrideReason: String(p.recipientOverrideReason || '').slice(0, 300) })
   );
 
   await writeAudit(req, isPrintedQr ? 'report.qr_link_created' : 'report.delivery_link_created', {
@@ -133,11 +156,12 @@ router.post('/', requireAuth, requireRole('admin','scientist','doctor','receptio
     reportRef: p.reportRef,
     patientId: p.patientId,
     visitId: p.visitId,
-    downloadLimit: isPrintedQr ? 10 : 1
+    downloadLimit: isPrintedQr ? 10 : 1,
+    reportType
   });
 });
 
-router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','doctor','receptionist','radiologist','sonographer','radiographer'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM deliveries WHERE patient_id = ? ORDER BY created_at DESC')
     .all(req.params.patientId);
   res.json(rows.map(r => ({
@@ -163,7 +187,7 @@ router.get('/patient/:patientId', requireAuth, requireRole('admin','scientist','
 // Reissue: lost PIN / expired link. Revokes the old link, creates a fresh
 // link + PIN for the SAME recipient/channel (shown once), audit-logged.
 // The PIN itself is never stored in plaintext and never retrievable later.
-router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor','receptionist','radiologist','sonographer','radiographer'), async (req, res) => {
   const reason = String((req.body || {}).reason || '').trim();
   if (reason.length < 10) {
     return res.status(400).json({
@@ -177,8 +201,14 @@ router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor
     "SELECT COUNT(*) AS count FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
     "AND (result_status='Validated' OR status='Validated')"
   ).get(old.patient_id, old.visit_id)).count);
-  if (!validatedCount) {
-    return res.status(400).json({ error: 'report_must_have_validated_results', message: 'This visit no longer has validated results to send.' });
+  let oldMeta = {}; try { oldMeta = JSON.parse(old.meta_json || '{}'); } catch (e) {}
+  const oldImaging = oldMeta.reportType === 'lab' || !oldMeta.reportType ? [] :
+    await signedImagingStudies(old.patient_id, old.visit_id, null);
+  const stillEligible = oldMeta.reportType === 'imaging' ? oldImaging.length > 0
+    : oldMeta.reportType === 'combined' ? (validatedCount > 0 || oldImaging.length > 0)
+    : validatedCount > 0;
+  if (!stillEligible) {
+    return res.status(400).json({ error: 'report_must_have_validated_results', message: 'This visit no longer has a signed/validated report to send.' });
   }
   const snapshotOrders = await db.prepare(
     "SELECT id FROM orders WHERE patient_id=? AND encounter_id=? AND type='Laboratory' " +
@@ -200,7 +230,7 @@ router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor
     ttl, hashPin(pin), old.download_limit,
     now.toISOString(), expires.toISOString(), req.user.name,
     JSON.stringify([]),
-    JSON.stringify({ note: 'Reissued: ' + reason.slice(0, 300), reissuedFrom: old.id, orderIds: snapshotOrders.map(o => o.id) })
+    JSON.stringify({ note: 'Reissued: ' + reason.slice(0, 300), reissuedFrom: old.id, reportType: oldMeta.reportType || 'lab', orderIds: oldMeta.reportType === 'imaging' ? [] : snapshotOrders.map(o => o.id), studyIds: oldImaging.map(x => x.id), reportIds: oldImaging.map(x => x.report_id) })
   );
   await writeAudit(req, 'report.link_reissued', {
     entity: 'delivery', entityId: id, patientId: old.patient_id, visitId: old.visit_id,
@@ -216,7 +246,7 @@ router.post('/:id/reissue', requireAuth, requireRole('admin','scientist','doctor
   });
 });
 
-router.post('/:id/revoke' , requireAuth, requireRole('admin','scientist','doctor','receptionist'), async (req, res) => {
+router.post('/:id/revoke' , requireAuth, requireRole('admin','scientist','doctor','receptionist','radiologist','sonographer','radiographer'), async (req, res) => {
   await db.prepare('UPDATE deliveries SET revoked=1 WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'report.link_revoked', { entity: 'delivery', entityId: req.params.id, note: req.body.reason || 'Revoked' });
   res.json({ ok: true });
@@ -304,6 +334,29 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
         orders = orders.filter(o => meta.orderIds.includes(o.id));
       }
     } catch (e) {}
+    let imaging = [];
+    try {
+      const meta2 = d.meta_json ? JSON.parse(d.meta_json) : {};
+      if (meta2.reportType === 'imaging' || meta2.reportType === 'combined') {
+        const studies = await signedImagingStudies(d.patient_id, d.visit_id, null);
+        const wanted = Array.isArray(meta2.studyIds) && meta2.studyIds.length ? meta2.studyIds : null;
+        for (const st of studies) {
+          if (wanted && !wanted.includes(st.id)) continue;
+          const rep = await db.prepare(
+            'SELECT * FROM imaging_reports WHERE study_id = ? AND is_current = 1').get(st.id);
+          if (!rep || !rep.signed_at) continue;
+          imaging.push({
+            studyDescription: st.study_description, modality: st.modality,
+            bodyPart: st.body_part || '', accessionNumber: st.accession_number || '',
+            status: st.status, clinicalHistory: rep.clinical_history || '',
+            technique: rep.technique || '', findings: rep.findings || '',
+            impression: rep.impression || '', recommendation: rep.recommendation || '',
+            signedBy: rep.signed_by_name || rep.written_by_name || '', signedAt: rep.signed_at
+          });
+        }
+        if (meta2.reportType === 'imaging') orders = [];
+      }
+    } catch (e) { imaging = []; }
     const openLog = d.open_log_json ? JSON.parse(d.open_log_json) : [];
     openLog.push({ at: new Date().toISOString(), ua: (req.headers['user-agent'] || '').slice(0, 140) });
     await db.prepare('UPDATE deliveries SET opened=1, downloads=downloads+1, failed_attempts=0, locked_until=NULL, open_log_json=? WHERE id = ?')
@@ -343,7 +396,8 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
             panelComment: data.panelComment || '',
             results: data.results || {}
           };
-        })
+        }),
+        imaging
       }
     });
   } catch (error) {

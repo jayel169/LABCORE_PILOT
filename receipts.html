@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Receipts | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -461,7 +462,7 @@ tr:hover { background: #F8F7FB; }
     var blob = new Blob([csv], { type: 'text/csv' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'LabCore_Receipts_' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Receipts_' + new Date().toISOString().slice(0, 10) + '.csv';
     a.click();
     window.lcToast('Exported ' + list.length + ' receipt(s)', 'success');
   };
@@ -472,5 +473,6 @@ tr:hover { background: #F8F7FB; }
 })();
 </script>
 
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

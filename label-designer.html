@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Label Designer | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -140,7 +141,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
         <div class="card-head">Fields to show</div>
         <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
           <div class="field check"><input type="checkbox" id="tplLogo" onchange="onFieldChange()"><label for="tplLogo">Show logo (recommend only for ≥ 60×40 mm)</label></div>
-          <div class="field check"><input type="checkbox" id="tplHeader" onchange="onFieldChange()"><label for="tplHeader">Header text (LABCORE)</label></div>
+          <div class="field check"><input type="checkbox" id="tplHeader" onchange="onFieldChange()"><label for="tplHeader">Header text (facility short code)</label></div>
           <div class="field check"><input type="checkbox" id="tplName" onchange="onFieldChange()"><label for="tplName">Patient name</label></div>
           <div class="field check"><input type="checkbox" id="tplPid" onchange="onFieldChange()"><label for="tplPid">Patient ID</label></div>
           <div class="field check"><input type="checkbox" id="tplVid" onchange="onFieldChange()"><label for="tplVid">Visit ID</label></div>
@@ -321,7 +322,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     // Prefer the LIVE facility short name from Settings.
     // Only fall back to the saved template's headerText if settings are empty.
     var settingsShort = (window.lcSettings && window.lcSettings.facilityShort && window.lcSettings.facilityShort()) || '';
-    var effectiveHeaderText = settingsShort || tpl.headerText || 'LABCORE';
+    var effectiveHeaderText = settingsShort || (tpl.headerText && tpl.headerText !== 'LABCORE' ? tpl.headerText : '') || 'DIAGNOSTIC CENTRE';
 
     // Keep the in-memory template in sync so the preview and
     // next save both reflect the current facility name.
@@ -860,7 +861,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     if (!selected.size) { if (window.lcToast) window.lcToast('Select at least one specimen', 'warning'); return; }
     var items = queueCache.filter(s => selected.has(s.specimenId));
     var zpl = window.lcBuildZPL(items, tpl);
-    window.lcDownloadText('LabCore_labels_' + new Date().toISOString().slice(0, 10) + '.zpl', zpl, 'text/plain');
+    window.lcDownloadText((window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_labels_' + new Date().toISOString().slice(0, 10) + '.zpl', zpl, 'text/plain');
     if (window.lcToast) window.lcToast('ZPL downloaded (' + items.length + ' label(s))', 'success');
   }
 
@@ -899,7 +900,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     setTimeout(function () {
       html2pdf().set({
         margin: 5,
-        filename: 'LabCore_labels_' + new Date().toISOString().slice(0, 10) + '.pdf',
+        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_labels_' + new Date().toISOString().slice(0, 10) + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 3, useCORS: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
@@ -999,5 +1000,6 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 })();
 </script>
 <script src="shared/labcore-scan.js"></script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

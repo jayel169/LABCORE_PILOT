@@ -51,12 +51,13 @@ async function placeholderPrices() {
   let zeroOrMissing = 0;
   rows.forEach(r => {
     const data = parseJson(r.data_json, {});
+    if (data.archived) return;
     if (data.placeholder === true) {
       placeholders.push({ category: r.category, key: r.key, price: Number(data.price) || 0 });
     }
     if (!Number.isFinite(Number(data.price))) zeroOrMissing++;
   });
-  return { total: rows.length, placeholders, zeroOrMissing };
+  return { total: rows.filter(r => !parseJson(r.data_json, {}).archived).length, placeholders, zeroOrMissing };
 }
 
 // Which quantitative analytes have no reference range in any age/sex group.

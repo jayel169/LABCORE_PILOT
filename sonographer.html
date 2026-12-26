@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="shared/labcore-theme-boot.js"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sonographer Workbench · LabCore</title>
@@ -1842,11 +1843,14 @@
       '</div>';
 
     var isFinal = ['Reported', 'Verified', 'Released'].indexOf(s.status) >= 0;
+    window.__lcSonoCurrentStudy = s;
     $('reportActions').innerHTML =
       '<button class="btn" id="saveDraftBtn">💾 Save Draft</button>' +
       '<button class="btn" id="previewReportBtn">👁 Preview</button>' +
       '<button class="btn btn-primary" id="submitReportBtn">' +
-      (isFinal ? '✏️ Amend & Re-release →' : '✓ Sign & Submit Report →') + '</button>';
+      (isFinal ? '✏️ Amend & Re-release →' : '✓ Sign & Submit Report →') + '</button>' +
+      (isFinal ? '<button class="btn" id="sendWhatsAppBtn">💬 Send via WhatsApp</button>' +
+                 '<button class="btn" id="sendEmailBtn">✉️ Send via Email</button>' : '');
 
     // Wire autosave
     ['rptIndication', 'rptTechnique', 'rptFindings', 'rptImpression', 'rptRecommendation', 'rptCriticalNote'].forEach(function (id) {
@@ -2252,5 +2256,15 @@
 <link rel="stylesheet" href="shared/labcore-report.css">
 <script src="shared/labcore-lively.js"></script>
 <script src="shared/labcore-critical-poller.js"></script>
+<script src="shared/labcore-imaging-send.js"></script>
+<script>
+document.addEventListener('click', function (e) {
+  if (!window.lcSendImagingReport) return;
+  var study = (window.state && state.activeStudy) || window.__lcSonoCurrentStudy || null;
+  if (e.target && e.target.id === 'sendWhatsAppBtn') lcSendImagingReport(study, 'whatsapp');
+  if (e.target && e.target.id === 'sendEmailBtn') lcSendImagingReport(study, 'email');
+});
+</script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

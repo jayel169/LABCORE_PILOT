@@ -17,7 +17,8 @@
 
 const express = require('express');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
+const secretStore = require('../utils/secret-store');
 const { writeAudit } = require('../utils/audit');
 const wa = require('../utils/whatsapp');
 
@@ -26,11 +27,11 @@ const QUEUE_ROLES = ['admin', 'receptionist', 'billing'];
 
 /* ---------------- Meta webhook (public) ---------------- */
 
-router.get('/webhook', (req, res) => {
+router.get('/webhook', async (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
-  const expected = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+  const expected = await secretStore.getSecret('whatsappVerifyToken', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN');
   const { timingSafeEqualStr } = require('../utils/security');
   if (mode === 'subscribe' && expected && timingSafeEqualStr(String(token || ''), expected)) {
     return res.status(200).type('text/plain').send(String(challenge || ''));
@@ -39,7 +40,7 @@ router.get('/webhook', (req, res) => {
 });
 
 router.post('/webhook', async (req, res) => {
-  const secret = process.env.WHATSAPP_APP_SECRET;
+  const secret = await secretStore.getSecret('whatsappAppSecret', 'WHATSAPP_APP_SECRET');
   if (!secret) {
     // Fail closed: without the app secret anyone could forge STOP
     // opt-outs and delivery statuses.
@@ -93,7 +94,7 @@ router.get('/templates', requireRole('admin'), async (req, res) => {
   res.json({ templates });
 });
 
-router.put('/settings', requireRole('admin'), async (req, res) => {
+router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) => {
   const body = req.body || {};
   const before = await wa.publicConfig(true);
   const { settings, templates } = await wa.saveSettings(
@@ -101,20 +102,28 @@ router.put('/settings', requireRole('admin'), async (req, res) => {
       enabled: body.enabled,
       providerMode: body.providerMode,
       senderDisplay: body.senderDisplay,
+      senderNumber: body.senderNumber,
       maxAttempts: body.maxAttempts
     },
     body.templates
   );
+  let secretChanged = [];
+  if (body.token !== undefined || body.phoneNumberId !== undefined ||
+      body.appSecret !== undefined || body.verifyToken !== undefined) {
+    secretChanged = await secretStore.setSecrets({
+      whatsappToken: body.token, whatsappPhoneNumberId: body.phoneNumberId,
+      whatsappAppSecret: body.appSecret, whatsappVerifyToken: body.verifyToken });
+  }
   const config = await wa.publicConfig(true);
   await writeAudit(req, 'whatsapp.settings.updated', {
     entity: 'whatsapp-settings',
     before: { enabled: before.enabled, providerMode: before.providerMode, maxAttempts: before.maxAttempts },
     after: {
       enabled: settings.enabled, providerMode: settings.providerMode,
-      senderDisplay: settings.senderDisplay, maxAttempts: settings.maxAttempts,
+      senderDisplay: settings.senderDisplay, senderNumber: settings.senderNumber, maxAttempts: settings.maxAttempts,
       customisedTemplates: Object.keys(templates)
     },
-    note: 'WhatsApp settings saved (provider: ' + config.provider + (config.simulated ? ', simulated' : '') + ')'
+    note: 'WhatsApp settings saved (provider: ' + config.provider + ')' + (secretChanged.length ? '; secret updated: ' + secretChanged.join(', ') : '')
   });
   res.json({ ok: true, config });
 });

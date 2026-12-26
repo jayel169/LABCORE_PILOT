@@ -2,16 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Secure Report Viewer</title>
-<meta name="description" content="LabCore Pilot — diagnostic centre software for laboratory, radiography, radiologist reporting and sonography.">
+<meta name="description" content="Diagnostic centre — laboratory, radiography and ultrasound reports.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="LabCore Pilot">
-<meta property="og:title" content="LabCore Pilot — Diagnostic Centre Software">
+<meta property="og:site_name" content="Diagnostic Centre">
+<meta property="og:title" content="Diagnostic Centre">
 <meta property="og:description" content="Laboratory, X-ray, radiologist reporting, ultrasound, billing and secure result delivery in one system.">
 <meta property="og:image" content="/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="LabCore Pilot — Diagnostic Centre Software">
+<meta name="twitter:title" content="Diagnostic Centre">
 <meta name="twitter:description" content="Laboratory, imaging, billing and secure result delivery in one system.">
 <meta name="twitter:image" content="/og-image.png">
 
@@ -580,7 +581,24 @@ body {
 
     var orders = report.orders || [];
 
-    if (!orders.length) {
+    var imaging = report.imaging || [];
+    imaging.forEach(function (im) {
+      html += '<div style="background:#1a3a5c;color:#fff;padding:6px 12px;font-size:11px;font-weight:700;' +
+        'text-transform:uppercase;letter-spacing:0.6px;border-radius:3px 3px 0 0;margin-top:14px;">' +
+        escapeHtml(im.studyDescription || 'Imaging report') +
+        (im.accessionNumber ? ' · ' + escapeHtml(im.accessionNumber) : '') + '</div>';
+      html += '<div style="border:1px solid #e2e8f0;border-top:none;padding:12px;font-size:12px;line-height:1.55;margin-bottom:8px;">';
+      [['Clinical history', im.clinicalHistory], ['Technique', im.technique],
+       ['Findings', im.findings], ['Impression', im.impression], ['Recommendation', im.recommendation]
+      ].forEach(function (pair) {
+        if (pair[1]) html += '<p style="margin:0 0 8px;"><strong>' + pair[0] + ':</strong><br>' +
+          escapeHtml(pair[1]).replace(/\n/g, '<br>') + '</p>';
+      });
+      html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#6b7a8a;">' +
+        '<span>Signed by: ' + escapeHtml(im.signedBy || '—') + '</span>' +
+        '<span>' + (im.signedAt ? new Date(im.signedAt).toLocaleString() : '—') + '</span></div></div>';
+    });
+    if (!orders.length && !imaging.length) {
       html += '<p style="font-size:12px;color:#6b7a8a;padding:20px;text-align:center;">No validated results on this encounter.</p>';
     } else {
       orders.forEach(function (o) {
@@ -709,5 +727,6 @@ body {
 
 })();
 </script>
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>

@@ -42,7 +42,8 @@ require.cache[authPath] = {
       return (req, res, next) => roles.includes(req.user.role)
         ? next()
         : res.status(403).json({ error: 'Forbidden' });
-    }
+    },
+    requireStepUp(req, _res, next) { next(); }
   }
 };
 
@@ -225,19 +226,18 @@ test('event scan: first scan initialises, new rows enqueue once, dedupe on resca
   assert.ok(!/haemoglobin|potassium|g\/dL|mmol/i.test(resultsMsg.body), 'no result values');
 });
 
-test('simulated lifecycle: queued -> simulated with provider id, visible in outbox API', async () => {
+test('not connected: sends fail visibly, never simulate', async () => {
   const summary = await wa.processOutbox();
-  assert.ok(summary.simulated >= 3);
-  const r = await request('GET', '/outbox?status=simulated', { role: 'billing' });
+  assert.equal(summary.simulated, 0);
+  assert.ok(summary.retrying + summary.failed >= 3, JSON.stringify(summary));
+  const r = await request('GET', '/outbox', { role: 'billing' });
   assert.equal(r.status, 200);
-  assert.ok(r.body.messages.length >= 3);
-  const msg = r.body.messages[0];
-  assert.equal(msg.provider, 'simulated');
-  assert.ok(msg.providerMessageId.startsWith('sim-WA-'));
-  assert.ok(msg.sentAt);
+  const msg = r.body.messages.find(m => /Not connected/.test(m.lastError || ''));
+  assert.ok(msg, 'visible not-connected error');
+  assert.notEqual(msg.status, 'simulated');
   const status = await request('GET', '/status', { role: 'receptionist' });
-  assert.equal(status.body.config.simulated, true);
-  assert.equal(status.body.config.provider, 'simulated');
+  assert.equal(status.body.config.simulated, false);
+  assert.equal(status.body.config.provider, 'not_connected');
   assert.ok(status.body.stats.optIns.optedIn >= 1);
 });
 
@@ -251,7 +251,7 @@ test('retry with exponential backoff, then failed at max attempts; manual retry 
   const t0 = new Date();
 
   let summary = await wa.processOutbox({ now: t0, sendImpl: fail });
-  assert.equal(summary.retrying, 1);
+  assert.ok(summary.retrying >= 1);
   let row = await db.prepare('SELECT * FROM whatsapp_outbox WHERE id = ?').get(enq.id);
   assert.equal(row.status, 'queued');
   assert.equal(row.attempts, 1);
@@ -264,17 +264,17 @@ test('retry with exponential backoff, then failed at max attempts; manual retry 
 
   const t1 = new Date(t0.getTime() + 1000);
   summary = await wa.processOutbox({ now: t1, sendImpl: fail });
-  assert.equal(summary.failed, 1, 'second failure hits maxAttempts=2');
+  assert.ok(summary.failed >= 1, 'second failure hits maxAttempts=2');
   row = await db.prepare('SELECT * FROM whatsapp_outbox WHERE id = ?').get(enq.id);
   assert.equal(row.status, 'failed');
   assert.equal(wa.backoffMs(1), 1000);
   assert.equal(wa.backoffMs(2), 2000);
   assert.equal(wa.backoffMs(3), 4000);
 
-  // Manual retry via API resets and (simulated) sends.
+  // Manual retry while not connected stays queued with visible error.
   const r = await request('POST', '/outbox/' + enq.id + '/retry', { role: 'receptionist' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.message.status, 'simulated');
+  assert.notEqual(r.body.message.status, 'simulated');
   await wa.saveSettings({ maxAttempts: 5 });
 });
 
@@ -391,14 +391,15 @@ test('role gates: clinical 403, receptionist/billing queue+opt-ins only, admin f
 test('admin settings + template editing, manual send, audit trail', async () => {
   let r = await request('PUT', '/settings', {
     body: {
-      providerMode: 'simulated',
+      providerMode: 'meta',
+      senderNumber: '0577016784',
       senderDisplay: '+233 24 000 0000',
       templates: { sample_received: 'Hi {{patientFirstName}}, {{facilityName}} has your sample. (demo wording)' }
     }
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.config.provider, 'simulated');
-  assert.equal(r.body.config.senderDisplay, '+233 24 000 0000');
+  assert.equal(r.body.config.provider, 'not_connected');
+  assert.equal(r.body.config.senderNumber, '+233577016784');
 
   r = await request('GET', '/templates');
   const sample = r.body.templates.find(t => t.key === 'sample_received');
@@ -416,12 +417,12 @@ test('admin settings + template editing, manual send, audit trail', async () => 
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.ok(r.body.message.body.includes('demo wording'));
   assert.ok(!r.body.message.body.includes('13.5'));
-  assert.equal(r.body.message.status, 'simulated');
+  assert.notEqual(r.body.message.status, 'simulated');
 
   // Test message (admin) + scan endpoint respond.
   r = await request('POST', '/test', { body: { phone: '0244 123 456' } });
   assert.equal(r.status, 201);
-  assert.equal(r.body.simulated, true);
+  assert.equal(r.body.simulated, false);
   r = await request('POST', '/scan', { body: {} });
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, true);

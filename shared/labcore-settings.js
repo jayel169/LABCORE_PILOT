@@ -223,7 +223,18 @@
     return (v != null && String(v).trim() !== '') ? String(v) : (fallback || '');
   }
 
-  function facilityName()  { return valOr('facilityName',  '⚠ Facility name not configured'); }
+  // v8.8 white-label: patient/client-facing outputs use facility settings;
+  // neutral fallback, never the software name.
+  function facilityName()  { return valOr('facilityName',  'Diagnostic Centre'); }
+  function facilitySlug() {
+    var base = valOr('facilityShort', '') || valOr('facilityName', '') || 'Diagnostic Centre';
+    return base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'diagnostic-centre';
+  }
+  function facilityPrefix() {
+    var base = valOr('facilityShort', '') || valOr('facilityName', '');
+    var clean = base.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    return clean || 'DC';
+  }
   function facilityShort() { return valOr('facilityShort', ''); }
 
   function phoneLine() {
@@ -329,6 +340,8 @@
     // Convenience string helpers for print modules
     facilityName: facilityName,
     facilityShort: facilityShort,
+    facilitySlug: facilitySlug,
+    facilityPrefix: facilityPrefix,
     phoneLine: phoneLine,
     locationLine: locationLine,
     addressBlock: addressBlock,
@@ -431,3 +444,6 @@
     // (We don't re-dispatch here — that would loop.)
   })();
 })();
+window.lcFacilityName = function(){ return window.lcSettings ? window.lcSettings.facilityName() : 'Diagnostic Centre'; };
+window.lcFacilitySlug = function(){ return window.lcSettings && window.lcSettings.facilitySlug ? window.lcSettings.facilitySlug() : 'diagnostic-centre'; };
+window.lcFacilityPrefix = function(){ return window.lcSettings && window.lcSettings.facilityPrefix ? window.lcSettings.facilityPrefix() : 'DC'; };

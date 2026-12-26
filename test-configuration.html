@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LabCore — Test Panel Configuration</title>
     <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -100,6 +101,7 @@
                             <span style="font-size:11px;color:var(--lc-muted);" id="panelCount"></span>
                         </div>
                         <button class="btn btn-primary btn-sm" onclick="showCreatePanel()">+ New Panel</button>
+                        <button class="btn btn-danger btn-sm" onclick="clearAllPanels()" title="Admin only: remove/archive every panel so you can enter your own">🧹 Clear all panels</button>
                     </div>
                     <div style="font-size:11px;color:var(--lc-muted);margin:-6px 0 10px;">
                         Test Catalogue is organized as <strong>Department → Panel → Parameters</strong>.
@@ -729,6 +731,18 @@
 
     <script src="shared/pages/test-configuration.js"></script>
 <script src="shared/labcore-connectivity.js"></script>
+<script src="shared/labcore-animations.js"></script>
+<script>
+window.clearAllPanels = async function(){
+  var typed = prompt('Clear ALL test panels so you can enter your own?\n\nPanels used by existing orders/results are archived (hidden, history kept); unused panels are removed. Starter panels will NOT come back on restart.\n\nType CLEAR PANELS to confirm:');
+  if (typed !== 'CLEAR PANELS') { if (typed !== null && window.lcToast) window.lcToast('Cancelled — nothing was cleared.', 'warning'); return; }
+  try {
+    var r = await window.lcApiFetch('/config/panels/clear-all', { method:'POST', body: JSON.stringify({ confirm:'CLEAR PANELS' }) });
+    if (window.lcToast) window.lcToast('Panels cleared: ' + r.removed + ' removed, ' + r.archived + ' archived. Now add your own panels.', 'success');
+    setTimeout(function(){ location.reload(); }, 900);
+  } catch(e){ if (window.lcToast) window.lcToast(e.message, 'error'); else alert(e.message); }
+};
+</script>
 </body>
 
 </html>

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="shared/labcore-theme-boot.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Backup | LabCore</title>
 <link rel="stylesheet" href="shared/labcore-nav.css">
@@ -93,11 +94,11 @@ document.getElementById('dl').onclick=async function(){
   if(r.status===403){var eb=await r.clone().json().catch(function(){return{}});if(eb.error==='step_up_required'){await window.lcStepUp(eb.message);r=await fetch(window.LABCORE_API_BASE+'/backup/download',{headers:{}});}}
   if(!r.ok)throw new Error('Server said '+r.status);
   var blob=await r.blob();var cd=r.headers.get('Content-Disposition')||'';var m=/filename="([^"]+)"/.exec(cd);
-  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=m?m[1]:'labcore-backup.db';a.click();toast('Backup downloaded ('+Math.round(blob.size/1024)+' KB)','success');
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=m?m[1]:(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-backup.db';a.click();toast('Backup downloaded ('+Math.round(blob.size/1024)+' KB)','success');
  }catch(e){toast('Backup failed: '+e.message,'error');}
  b.disabled=false;b.textContent='Download full backup';};
 function downloadBackup(){var data={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('labcore')===0||k==='hms_patients_v3')data[k]=localStorage.getItem(k);}
- var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='labcore-browser-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();}
+ var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-browser-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();}
 function restoreBackup(){var f=document.getElementById('file').files[0];if(!f){toast('Choose a backup file','warning');return;}
  var reader=new FileReader();reader.onload=function(){try{var data=JSON.parse(reader.result);Object.keys(data).forEach(function(k){localStorage.setItem(k,data[k]);});toast('Restored. Refresh the page.','success');}catch(e){toast('That file is not a valid backup.','error');}};reader.readAsText(f);}
 async function factoryReset(){
@@ -112,5 +113,6 @@ async function factoryReset(){
 
 </script>
 <link rel="stylesheet" href="shared/labcore-polish.css">
+<script src="shared/labcore-animations.js"></script>
 </body>
 </html>
