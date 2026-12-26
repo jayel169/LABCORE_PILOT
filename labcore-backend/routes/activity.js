@@ -271,7 +271,7 @@ router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse
       reportedByName: s.reported_by_name, reportedAt: s.reported_at, verifiedByName: s.verified_by_name, verifiedAt: s.verified_at, createdAt: s.created_at,
       lifecycleStatus: sync.lifecycleStatus, lifecycleLabel: sync.lifecycleLabel,
       counts: sync.counts, imageCount: sync.imageCount, reportState: sync.reportState,
-      assignedToName: s.assigned_to_name || null, claimedAt: s.claimed_at || null,
+      ...imagingSync.assignmentFields(s),
       submittedByName: s.submitted_by_name || null, submittedAt: s.submitted_at || null },
     report: { id: r.id, version: r.version, clinicalHistory: r.clinical_history, technique: r.technique, findings: r.findings, impression: r.impression,
       recommendation: r.recommendation, criticalFlag: !!r.critical_flag, writtenByName: r.written_by_name, writtenAt: r.written_at,

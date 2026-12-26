@@ -680,6 +680,13 @@ async function radiologistQueue() {
       patientName: s.patient_name, visitId: s.visit_id, modality: s.modality,
       studyDescription: s.study_description, priority: s.priority, status: s.status,
       assignedToId: s.assigned_to_id || null, assignedToName: s.assigned_to_name || null,
+      assignedById: s.assigned_by_id || null, assignedByName: s.assigned_by_name || null,
+      assignedAt: s.assigned_at || null,
+      claimed: !!(s.claimed_at && (s.claimed_by_id || s.assigned_to_id)),
+      assignmentLocked: !!(s.claimed_at && (s.claimed_by_id || s.assigned_to_id)),
+      claimedById: (s.claimed_at && (s.claimed_by_id || s.assigned_to_id)) || null,
+      claimedByName: (s.claimed_at && (s.claimed_by_name || s.assigned_to_name)) || null,
+      claimedAt: s.claimed_at || null,
       dicomStudyUid: s.dicom_study_uid || null, createdAt: s.created_at,
       ageHours: Number(Math.max(0, (Date.now() - Date.parse(s.created_at)) / 3600000).toFixed(2))
     })),
@@ -690,17 +697,16 @@ async function radiologistQueue() {
 }
 
 async function assignStudy(req, studyId, assignee) {
-  const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(studyId);
+  // v8.9.2: delegate to the shared assignment core so the claim lock,
+  // admin override, notifications and audit events match every surface.
+  const imagingSync = require('./imaging-sync');
+  const study = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(studyId);
   if (!study) throw Object.assign(new Error('study_not_found'), { status: 404 });
-  await db.prepare('UPDATE imaging_studies SET assigned_to_id = ?, assigned_to_name = ?, updated_at = ? WHERE id = ?')
-    .run(assignee ? assignee.id : null, assignee ? assignee.name : null, nowIso(), studyId);
-  await writeAudit(req, 'imaging.study.assigned', {
-    entity: 'imaging_study', entityId: studyId, patientId: study.patient_id, visitId: study.visit_id,
-    before: { assignedToId: study.assigned_to_id || null },
-    after: { assignedToId: assignee ? assignee.id : null },
-    note: assignee ? 'Assigned to ' + assignee.name : 'Assignment cleared'
-  });
-  return { studyId, assignedToId: assignee ? assignee.id : null, assignedToName: assignee ? assignee.name : null };
+  const result = await imagingSync.assignRadiologist(req, study, assignee || null);
+  return Object.assign({ studyId, assignmentChange: result.kind },
+    imagingSync.assignmentFields(result.study));
 }
 
 // ---------- TAT maths ----------

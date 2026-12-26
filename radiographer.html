@@ -195,38 +195,8 @@
   .viewer-btn:hover { background:#1e293b; }
   .viewer-zoom { font-size:11px; color:#cbd5e1; padding:0 8px; }
 
-  /* --- report editor --- */
-  .auto-save-pill { font-size:11px; color:var(--ok); display:flex; align-items:center;
-                    gap:5px; font-weight:600; }
-  .auto-save-pill::before { content:'✓'; }
-  .auto-save-pill.saving { color:var(--warn); }
-  .auto-save-pill.saving::before { content:'⟳'; }
-  .form-row { margin-bottom:12px; }
-  .form-row label { display:block; font-size:11px; font-weight:700; color:var(--ink);
-                    margin-bottom:4px; }
-  .form-row input, .form-row textarea, .form-row select {
-    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px;
-    font-size:12px; font-family:inherit; background:#fff; color:var(--ink);
-    transition:border-color .15s, box-shadow .15s;
-  }
-  .form-row input:focus, .form-row textarea:focus, .form-row select:focus {
-    outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(13,110,253,.12);
-  }
-  .form-row textarea { min-height:72px; resize:vertical; }
-  .form-row.rich textarea { min-height:90px; }
-  .rich-toolbar { display:flex; gap:2px; padding:4px 0 6px; border-bottom:1px solid var(--line);
-                  margin-bottom:6px; }
-  .rich-btn { border:1px solid var(--line); background:#fff; padding:3px 8px;
-              font-size:11px; cursor:pointer; border-radius:4px; color:var(--ink);
-              font-family:inherit; }
-  .rich-btn:hover { background:#f1f5f9; }
-  .critical-row { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600;
-                  margin:8px 0 12px; }
-  .critical-row input[type=checkbox] { width:16px; height:16px; accent-color:var(--danger); }
-
+  /* Report tab is read-only: no editor styles on this page. */
   /* --- footer buttons --- */
-  .report-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px;
-                    padding-top:14px; border-top:1px solid var(--line); flex-wrap:wrap; }
   .btn { display:inline-flex; align-items:center; gap:6px; padding:9px 14px;
          border:1px solid var(--line); background:#fff; border-radius:8px;
          font-size:12px; font-weight:600; cursor:pointer; color:var(--ink);
@@ -293,11 +263,9 @@
     /* shared css bumps every .btn to 16px/40px; keep small buttons small */
     button.btn.btn-sm { font-size:12px; min-height:32px; }
     /* shared css forces input width:100% !important, which blows up checkboxes */
-    .critical-row input[type=checkbox] { width:16px !important; flex:none; }
     .attach-list li { flex-wrap:wrap; }
     .attach-list .afname { flex:1 1 140px; min-width:0; word-break:normal; overflow-wrap:anywhere; }
     .panel-head .h-actions { flex-wrap:wrap; }
-    .report-actions .btn { flex:1 1 auto; justify-content:center; }
     #examModal .modal { max-height:92vh; overflow-y:auto; }
   }
 
@@ -354,6 +322,64 @@
   button.gal-card { font:inherit; text-align:left; padding:0; }
   .gal-thumb, .gal-meta, .gal-meta .gname, .gal-meta .gcat { display:block; }
   .gal-thumb { display:flex; }
+
+  /* ===== Top-level tab navigation: one section at a time =====
+     Same pattern as income-report.html (.income-tabs). */
+  .app { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .rad-tabs{align-self:start;align-items:center;display:flex;gap:6px;overflow-x:auto;padding:6px;margin:0;background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+  .rad-tabs button{flex:0 0 auto;border:0;background:transparent;padding:10px 16px;border-radius:10px;font:inherit;font-weight:700;font-size:13.5px;color:var(--muted,#64748b);cursor:pointer;white-space:nowrap;min-height:44px}
+  .rad-tabs button[aria-selected="true"]{background:var(--lc-brand-primary,#0E6B61);color:#fff;box-shadow:0 8px 18px rgba(14,107,97,.25)}
+  .rad-tabs button:focus-visible{outline:3px solid rgba(14,107,97,.45);outline-offset:2px}
+  .rad-tabs .c{font-weight:600;opacity:.75;margin-left:4px}
+  [data-rad-tab][hidden],.workspace[hidden]{display:none!important}
+  .rad-panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .rad-stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+  /* Worklist tab: full width, page scrolls (no sticky side column) */
+  .worklist{position:static;max-height:none;width:100%}
+  .queue-list{overflow:visible}
+  .worklist-filters{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}
+  @media (min-width:1100px){
+    .queue-list{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+    .queue-list>.lc-empty,.queue-list>.lc-error,.queue-list>.lc-skeleton{grid-column:1/-1}
+  }
+  /* Compact patient banner + collapsible study details */
+  .rad-exam-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:13.5px;font-weight:650}
+  .rad-exam-line .acc{color:var(--muted);font-weight:600;font-size:12.5px}
+  .rad-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  .rad-details>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--lc-brand-primary,#0E6B61);min-height:32px;display:flex;align-items:center}
+  .rad-details .lc-pb-facts{border-top:0;margin-top:4px;padding-top:4px}
+  .lc-patient-banner .lc-pb-indication{margin-top:10px}
+  .rad-context{font-size:13px;color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+  .rad-context strong{color:var(--ink);font-size:15px}
+  /* Radiologist assignment */
+  .rad-assign{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .rad-assign-main{flex:1 1 240px;min-width:0}
+  .rad-assign-main h3{margin:0;font-size:14.5px;font-weight:800}
+  .rad-assign-main p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .rad-assign-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .rad-assign-controls select{min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;max-width:100%}
+  .rad-assign-locked{font-weight:700;font-size:13.5px}
+  .rad-assign-msg{flex-basis:100%;font-size:12.5px;color:var(--danger);font-weight:600}
+  .rad-assign-msg:empty{display:none}
+  /* History tab */
+  .rad-history-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:16px;align-items:start}
+  @media (max-width:900px){.rad-history-grid{grid-template-columns:1fr}}
+  .rad-timeline{list-style:none;margin:14px 0 0;padding:0}
+  .rad-timeline li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .rad-timeline li:last-child{border-bottom:0}
+  .rad-timeline .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--lc-brand-primary,#0E6B61);margin-top:4px}
+  .rad-timeline .when{color:var(--muted);font-size:12px}
+  @media (max-width:600px){.rad-tabs button{padding:10px 13px}.rad-assign-controls{flex:1 1 100%}.rad-assign-controls select{flex:1}}
+  @media print{
+    .rad-tabs{display:none!important}
+    [data-rad-tab][hidden],.workspace[hidden]{display:block!important}
+    .rad-panel{display:block!important}
+    .rad-panel>*{margin-bottom:14px}
+    .rad-history-grid{display:block}
+    .rad-stack>*{margin-bottom:14px}
+    .worklist{max-height:none}
+    .queue-list{overflow:visible}
+  }
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 <link rel="stylesheet" href="shared/labcore-imaging.css">
@@ -363,8 +389,15 @@
 <aside class="sidebar"></aside>
 
 <div id="root" class="app">
+  <nav class="rad-tabs" role="tablist" aria-label="Radiographer sections">
+    <button type="button" role="tab" id="radTab-worklist" data-rad-tab-btn="worklist" aria-controls="radPanel-worklist" aria-selected="true">Worklist<span class="c" id="radWorklistCount"></span></button>
+    <button type="button" role="tab" id="radTab-study" data-rad-tab-btn="study" aria-controls="radPanel-study" aria-selected="false" tabindex="-1">Study &amp; Images<span class="c" id="radStudyCount"></span></button>
+    <button type="button" role="tab" id="radTab-report" data-rad-tab-btn="report" aria-controls="radPanel-report" aria-selected="false" tabindex="-1">Report</button>
+    <button type="button" role="tab" id="radTab-history" data-rad-tab-btn="history" aria-controls="radPanel-history" aria-selected="false" tabindex="-1">History</button>
+  </nav>
+
   <!-- ============ PENDING WORKLIST ============ -->
-  <section class="worklist">
+  <section class="worklist" id="radPanel-worklist" data-rad-tab="worklist" role="tabpanel" aria-labelledby="radTab-worklist">
     <div class="worklist-head">
       <div class="wl-title-row">
         <h2>Radiographer Worklist <span class="badge-count" id="worklistCount">0</span></h2>
@@ -403,13 +436,32 @@
     </div>
   </section>
 
-  <!-- ============ WORKSPACE ============ -->
-  <main class="workspace" id="workspace">
-    <div class="ws-empty lc-empty">
-      <span class="lc-empty-icon">🩻</span>
-      <strong>No study selected</strong>
-      Select a request from the worklist to claim it, check safety, acquire images and send them to the radiologist.
-    </div>
+  <!-- ============ WORKSPACE (Study / Report / History panels) ============ -->
+  <main class="workspace" id="workspace" hidden>
+    <section class="rad-panel" id="radPanel-study" data-rad-tab="study" role="tabpanel" aria-labelledby="radTab-study" hidden>
+      <div class="ws-empty lc-empty">
+        <span class="lc-empty-icon">🩻</span>
+        <strong>No study selected</strong>
+        Select a request from the worklist to claim it, assign a radiologist, check safety, acquire images and send them for reporting.
+        <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
+      </div>
+    </section>
+    <section class="rad-panel" id="radPanel-report" data-rad-tab="report" role="tabpanel" aria-labelledby="radTab-report" hidden>
+      <div class="ws-empty lc-empty">
+        <span class="lc-empty-icon">📝</span>
+        <strong>No study selected</strong>
+        Select a study from the worklist to see its report status. Reports are written and signed by the radiologist; this tab is read-only.
+        <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
+      </div>
+    </section>
+    <section class="rad-panel" id="radPanel-history" data-rad-tab="history" role="tabpanel" aria-labelledby="radTab-history" hidden>
+      <div class="ws-empty lc-empty">
+        <span class="lc-empty-icon">🕘</span>
+        <strong>No study selected</strong>
+        Select a study from the worklist to see its facts, timeline and prior studies.
+        <div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -497,6 +549,13 @@
     selected: null,
     activeStudy: null,
     activeTab: 'images',
+    pageTab: 'worklist',
+    radiologists: null,
+    radiologistsLoading: false,
+    radiologistsError: '',
+    assigning: false,
+    assignNotice: '',
+    loadingStudyId: null,
     files: [],
     gallery: [],
     priors: [],
@@ -590,6 +649,93 @@
     return 'status-' + String(s || '').toLowerCase().replace(/\s+/g, '');
   }
 
+
+  // ---------- top-level tabs: Worklist / Study & Images / Report / History ----------
+  var PAGE_TABS = ['worklist', 'study', 'report', 'history'];
+  function pageTabFromHash() {
+    var m = /(?:^#|&)tab=(worklist|study|report|history)(?:&|$)/.exec(window.location.hash || '');
+    return m ? m[1] : null;
+  }
+  function applyPageTab() {
+    document.querySelectorAll('[data-rad-tab-btn]').forEach(function (b) {
+      var on = b.getAttribute('data-rad-tab-btn') === state.pageTab;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('[data-rad-tab]').forEach(function (el) {
+      el.hidden = el.getAttribute('data-rad-tab') !== state.pageTab;
+    });
+    var ws = $('workspace');
+    if (ws) ws.hidden = state.pageTab === 'worklist';
+  }
+  function showPageTab(name, push, scroll) {
+    if (PAGE_TABS.indexOf(name) < 0) name = 'worklist';
+    state.pageTab = name;
+    state.activeTab = name === 'report' ? 'report' : 'images';
+    applyPageTab();
+    if (push !== false) {
+      try { history.replaceState(null, '', '#tab=' + name); } catch (e) {}
+    }
+    if (scroll) {
+      var bar = document.querySelector('.rad-tabs');
+      if (bar) bar.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, 0);
+    }
+  }
+  function emptyPanel(tab, icon, title, msg) {
+    return '<section class="rad-panel" id="radPanel-' + tab + '" data-rad-tab="' + tab +
+      '" role="tabpanel" aria-labelledby="radTab-' + tab + '" hidden>' +
+      '<div class="ws-empty lc-empty"><span class="lc-empty-icon">' + icon + '</span>' +
+      '<strong>' + esc(title) + '</strong>' + esc(msg) +
+      '<div style="margin-top:14px;"><button type="button" class="btn btn-primary" data-goto-tab="worklist">Go to Worklist</button></div>' +
+      '</div></section>';
+  }
+  // Shown while a different study loads, so the previous patient is never
+  // left on screen under the newly selected row.
+  function renderWorkspacePlaceholder(title, msg) {
+    $('workspace').innerHTML =
+      emptyPanel('study', '🩻', title, msg) +
+      emptyPanel('report', '📝', 'No study loaded yet', 'The report status will appear here once the study loads.') +
+      emptyPanel('history', '🕘', 'No study loaded yet', 'Study facts, timeline and priors will appear here once the study loads.');
+    applyPageTab();
+  }
+
+  // ---------- radiologist assignment ----------
+  // Radiographer assigns / reassigns / unassigns until the radiologist
+  // claims the study; after a claim the assignment is locked (admin may
+  // override). API: GET /api/imaging/radiologists,
+  // POST /api/imaging/studies/:id/assign { radiologistId|null } -> study.
+  // (lcApiFetch paths omit the /api prefix: LABCORE_API_BASE adds it.)
+  // Notification of the radiologist is handled by the server.
+  function assignedRadiologistId(s) {
+    if (!s) return null;
+    var v = s.assignedRadiologistId || s.radiologistId || s.assignedToId || s.assignedId || null;
+    return v == null || v === '' ? null : String(v);
+  }
+  function assignedRadiologistName(s) {
+    if (!s) return '';
+    return s.assignedRadiologistName || s.radiologistName || s.assignedToName || s.assignedName || '';
+  }
+  function claimedByName(s) {
+    if (!s) return '';
+    return s.claimedByName || s.reportClaimedByName || s.claimedBy ||
+      ((s.claimedAt || s.reportClaimedAt) ? assignedRadiologistName(s) : '') || '';
+  }
+  function assignmentLocked(s) {
+    if (!s) return false;
+    if (s.assignmentLocked === true || s.claimed === true || s.isClaimed === true) return true;
+    if (s.claimedById || s.claimedByName || s.claimedAt || s.reportClaimedAt) return true;
+    var l = lc(s);
+    if (l === 'signed' || l === 'amended' || l === 'cancelled') return true;
+    // A draft report exists: a radiologist has started reporting.
+    var cur = currentReport();
+    if (cur && !cur.signedAt && (cur.findings || cur.impression || cur.technique)) return true;
+    return false;
+  }
+  function currentReport() {
+    return (state.reports.find(function (r) { return r.isCurrent; })) || state.reports[0] || null;
+  }
+
   // ---------- worklist ----------
   function loadWorklist() {
     var url = window.lcApiGetImagingStudies
@@ -668,7 +814,11 @@
     var params = new URLSearchParams(window.location.search);
     var pendingId = params.get('pending');
     var studyId = params.get('study');
-    if (studyId) { loadStudy(studyId); return; }
+    if (studyId) {
+      if (!pageTabFromHash()) showPageTab('study', false);
+      loadStudy(studyId);
+      return;
+    }
     if (!pendingId) return;
     var item = state.studies.find(function (s) { return s.kind === 'pending' && s.pendingId === pendingId; });
     if (!item) { toast('That request is no longer waiting — it may already have been started.', 'err'); return; }
@@ -680,6 +830,8 @@
   function renderCounts() {
     var n = function (g) { return state.studies.filter(function (s) { return statusGroup(s.status, s) === g; }).length; };
     $('worklistCount').textContent = state.studies.length;
+    var radCount = $('radWorklistCount');
+    if (radCount) radCount.textContent = state.studies.length ? '(' + state.studies.length + ')' : '';
     $('cAll').textContent = state.studies.length;
     $('cRequested').textContent = n('Requested');
     $('cInProgress').textContent = n('In Progress');
@@ -767,7 +919,8 @@
         (ind ? '<span class="lc-row-indication">' + esc(ind) + '</span>' : '') +
         '<span class="lc-row-badges">' + L.priorityBadge(s) + L.paymentBadge(s) + L.safetyBadge(s) +
         (window.LcImagingSync ? window.LcImagingSync.countsBadge(s) : '') +
-        (s.assignedToName ? '<span class="lc-badge lc-badge--routine">Claimed: ' + esc(s.assignedToName) + '</span>' : '') +
+        (claimedByName(s) ? '<span class="lc-badge lc-badge--routine">Claimed: ' + esc(claimedByName(s)) + '</span>'
+          : assignedRadiologistName(s) ? '<span class="lc-badge lc-badge--routine">Assigned: ' + esc(assignedRadiologistName(s)) + '</span>' : '') +
         (s.createdAt ? '<span class="lc-badge lc-badge--routine">' + esc(fmtTime(s.createdAt)) +
         (L.waitLabel(s.createdAt) && !isFinal(s.status) ? ' · ' + esc(L.waitLabel(s.createdAt)) : '') + '</span>' : '') + '</span>' +
         '</button>';
@@ -786,7 +939,14 @@
 
   function selectStudy(study) {
     state.selected = study;
+    state.assignNotice = '';
     renderWorklist();
+    // Selecting a study jumps straight to Study & Images.
+    showPageTab('study', true, true);
+    if (study.kind === 'pending' || !study.id) {
+      renderWorkspacePlaceholder('Claiming study…',
+        (study.patientName || 'Patient') + ' — ' + (study.studyDescription || 'Imaging study'));
+    }
 
     if (study.kind === 'pending' || !study.id) {
       // Claim study: create it from the pending item
@@ -827,10 +987,20 @@
     }).catch(function (err) {
       claiming = false;
       toast('Could not create study: ' + (err.message || err), 'err');
+      if (state.activeStudy) renderWorkspace();
+      else renderWorkspacePlaceholder('Could not claim that request',
+        'It is still on the worklist — select it again to retry.');
     });
   }
 
   function loadStudy(studyId) {
+    if (!state.activeStudy || String(state.activeStudy.id) !== String(studyId)) {
+      var row0 = state.studies.find(function (x) { return String(x.id) === String(studyId); });
+      renderWorkspacePlaceholder('Loading study…',
+        row0 ? (row0.patientName || 'Patient') + ' — ' + (row0.studyDescription || 'Imaging study')
+             : 'Fetching the study from the server.');
+    }
+    state.loadingStudyId = studyId;
     var call = window.lcApiGetImagingStudy
       ? window.lcApiGetImagingStudy(studyId)
       : Promise.reject(new Error('lcApiGetImagingStudy not available'));
@@ -860,13 +1030,20 @@
         modality: study.modality,
         status: study.status
       };
-      state.activeTab = 'images';
+      state.activeTab = state.pageTab === 'report' ? 'report' : 'images';
+      state.loadingStudyId = null;
       var row = state.studies.find(function (x) { return x.id === study.id; });
       if (row) { Object.assign(row, study, { kind: 'study' }); renderCounts(); }
       renderWorklist();
       renderWorkspace();
     }).catch(function (err) {
+      var wasLoading = String(state.loadingStudyId) === String(studyId);
+      state.loadingStudyId = null;
       toast('Could not load study: ' + (err.message || err), 'err');
+      if (wasLoading && (!state.activeStudy || String(state.activeStudy.id) !== String(studyId))) {
+        renderWorkspacePlaceholder('Could not load that study',
+          'Check the connection, then select the study again from the worklist.');
+      }
     });
   }
 
@@ -887,12 +1064,13 @@
     if (!s) return;
     var L = window.LcImaging;
     var ws = $('workspace');
-    var wf = workflowSteps(s.status);
     var imageFiles = galleryItems();
-    var reportFiles = state.files.filter(function (f) { return f.category === 'report'; });
     var acc = L.accession(s);
     var doctor = L.requestingDoctor(s);
     var ind = L.indication(s);
+    var assignedName = assignedRadiologistName(s);
+    var claimedName = claimedByName(s);
+    var cur = currentReport() || {};
     var facts = [
       ['Exam', L.modalityChip(s) + ' ' + esc(s.studyDescription || '—')],
       ['Accession', acc ? '<span class="mono">' + esc(acc) + '</span>' : '<span style="color:var(--lc-img-muted)">Not assigned yet</span>'],
@@ -904,12 +1082,22 @@
       ['Requested', esc(fmtTime(s.createdAt))],
       ['Acquired by', s.performedByName ? esc(s.performedByName) : '—'],
       ['Submitted', s.submittedAt ? esc(fmtTime(s.submittedAt)) + (s.submittedByName ? ' by ' + esc(s.submittedByName) : '') : '—'],
-      ['Claimed by', s.assignedToName ? esc(s.assignedToName) : 'Unclaimed'],
+      ['Assigned radiologist', assignedName ? esc(assignedName) : 'Unassigned'],
+      ['Claimed by', claimedName ? esc(claimedName) : 'Not claimed yet'],
       ['Report', s.reportState && s.reportState.state
         ? esc(s.reportState.state + (s.reportState.version ? ' v' + s.reportState.version : '')) : 'none']
     ];
+    var factsHtml = '<div class="lc-pb-facts">' +
+      facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
+      '</div>';
+    var contextHtml = '<div class="rad-context"><strong>' + esc(s.patientName || 'Patient') + '</strong> · ' +
+      esc(s.studyDescription || 'Imaging study') +
+      (acc ? ' · Acc ' + esc(acc) : '') +
+      (s.patientId ? ' · ' + esc(s.patientId) : '') + '</div>';
 
     ws.innerHTML =
+      // ----- Study & Images: compact banner, assignment, safety, submit, images -----
+      '<section class="rad-panel" id="radPanel-study" data-rad-tab="study" role="tabpanel" aria-labelledby="radTab-study" hidden>' +
       '<section class="lc-patient-banner" aria-label="Patient and study">' +
       '  <div class="lc-pb-top">' +
       '    <div class="lc-avatar" aria-hidden="true">' + esc(L.initials(s.patientName)) + '</div>' +
@@ -919,39 +1107,270 @@
       (s.dob ? ' · DOB ' + esc(L.fmtDate(s.dob)) : '') + '</div></div>' +
       '    ' + (window.LcImagingSync ? window.LcImagingSync.badgeHtml(s, state.reports) : L.statusBadge(s.status, statusLabel(s.status))) +
       '  </div>' +
-      '  <div class="lc-pb-facts">' +
-      facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
-      '  </div>' +
+      '  <div class="rad-exam-line">' + L.modalityChip(s) + '<span>' + esc(s.studyDescription || 'Imaging study') + '</span>' +
+      (acc ? '<span class="acc">Accession ' + esc(acc) + '</span>' : '<span class="acc">Accession not assigned yet</span>') +
+      L.priorityBadge(s) + '</div>' +
       (ind ? '<div class="lc-pb-indication"><b>Clinical indication:</b> ' + esc(ind) + '</div>' : '') +
-      '  <div class="lc-steps" aria-label="Study progress">' +
+      '  <details class="rad-details"><summary>Study details</summary>' + factsHtml + '</details>' +
+      '</section>' +
+      '<div id="assignPanel"></div>' +
+      '<div id="safetyPanel"></div>' +
+      '<div id="submitBar"></div>' +
+      '<div id="studyImages"></div>' +
+      '</section>' +
+
+      // ----- Report: read-only status / signed report only -----
+      '<section class="rad-panel" id="radPanel-report" data-rad-tab="report" role="tabpanel" aria-labelledby="radTab-report" hidden>' +
+      contextHtml +
+      '<div id="reportBody"></div>' +
+      '</section>' +
+
+      // ----- History: facts, timeline, priors, report state -----
+      '<section class="rad-panel" id="radPanel-history" data-rad-tab="history" role="tabpanel" aria-labelledby="radTab-history" hidden>' +
+      contextHtml +
+      '<div class="rad-history-grid">' +
+      '  <div class="rad-stack">' +
+      '    <div class="lc-panel"><div class="lc-panel-head"><h3>Study facts</h3></div>' + factsHtml +
+      (ind ? '<div class="lc-pb-indication"><b>Clinical indication:</b> ' + esc(ind) + '</div>' : '') +
+      '    </div>' +
+      '    <div class="lc-panel"><div class="lc-panel-head"><h3>Timeline</h3></div>' +
+      timelineHtml(s, cur) +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="rad-stack">' +
+      '    <div class="lc-panel"><div class="lc-panel-head"><h3>Report state</h3></div>' +
+      reportStateHtml(s, cur, imageFiles.length) +
+      '    </div>' +
+      '    <div class="lc-panel"><div id="priorsHost"></div></div>' +
+      '  </div>' +
+      '</div>' +
+      '</section>';
+
+    var studyCount = $('radStudyCount');
+    if (studyCount) studyCount.textContent = imageFiles.length ? '(' + imageFiles.length + ')' : '';
+
+    renderImagesTab(imageFiles);
+    renderReportTab();
+    renderPriors();
+    renderAssignPanel();
+    renderSafetyPanel();
+    renderSubmitBar(imageFiles);
+    var printHist = $('btnPrintHistory');
+    if (printHist) printHist.addEventListener('click', function () { printImagingReport(s); });
+    applyPageTab();
+  }
+
+  function timelineHtml(s, cur) {
+    var wf = workflowSteps(s.status);
+    var events = [];
+    function add(label, when, by) {
+      events.push({ label: label, when: when || '', by: by || '' });
+    }
+    add('Requested', s.createdAt, s.requestingDoctor || s.consultant);
+    if (assignedRadiologistName(s)) {
+      add('Assigned to ' + assignedRadiologistName(s),
+        s.assignedAt || s.assignedRadiologistAt || '', s.assignedByName || '');
+    }
+    if (s.safetyCheckedAt || s.safetyOverrideReason) {
+      add(s.safetyOverrideReason ? 'Safety emergency override recorded' : 'Safety checklist recorded',
+        s.safetyCheckedAt, s.safetyCheckedByName);
+    }
+    if (s.acquiredAt || s.performedByName) add('Images acquired', s.acquiredAt, s.performedByName);
+    if (s.submittedAt) add('Submitted to radiologist', s.submittedAt, s.submittedByName);
+    if (claimedByName(s)) add('Claimed by ' + claimedByName(s), s.claimedAt || s.reportClaimedAt, '');
+    if (cur && cur.signedAt) {
+      add('Report signed' + (cur.version ? ' (version ' + cur.version + ')' : ''), cur.signedAt, cur.signedByName);
+    }
+    if (s.status === 'Cancelled') add('Study cancelled', s.cancelledAt || '', s.cancelledReason || '');
+    return '<div class="lc-steps" aria-label="Study progress">' +
       wf.map(function (st) {
         return '<div class="lc-step ' + st.cls + '"><div class="lc-step-dot">' + (st.done ? '✓' : st.num) + '</div>' +
           '<div class="lc-step-label">' + st.label + '</div></div>';
-      }).join('') +
-      '  </div>' +
-      '</section>' +
+      }).join('') + '</div>' +
+      '<ul class="rad-timeline">' +
+      events.map(function (e) {
+        return '<li><span class="dot" aria-hidden="true"></span><span><strong>' + esc(e.label) + '</strong>' +
+          ((e.when || e.by)
+            ? '<br><span class="when">' + esc([e.when ? fmtTime(e.when) : '', e.by ? 'by ' + e.by : ''].filter(Boolean).join(' · ')) + '</span>'
+            : '') +
+          '</span></li>';
+      }).join('') + '</ul>';
+  }
 
-      '<div id="safetyPanel"></div>' +
-      '<div id="submitBar"></div>' +
+  function reportStateHtml(s, cur, imageCount) {
+    var finalised = ['signed', 'amended'].indexOf(lc(s)) >= 0 && !!(cur && cur.signedAt);
+    var rows = [
+      ['Status', statusLabel(s.status) + ' (' + lc(s) + ')'],
+      ['Assigned radiologist', assignedRadiologistName(s) || 'Unassigned'],
+      ['Claimed by', claimedByName(s) || 'Not claimed yet'],
+      ['Images saved', String(imageCount)],
+      ['Report', s.reportState && s.reportState.state
+        ? s.reportState.state + (s.reportState.version ? ' v' + s.reportState.version : '')
+        : (finalised ? 'signed' : 'none')],
+      ['Signed', cur && cur.signedAt
+        ? fmtTime(cur.signedAt) + (cur.signedByName ? ' by ' + cur.signedByName : '') : '—']
+    ];
+    return '<div class="lc-pb-facts" style="border-top:0;margin-top:0;padding-top:0;">' +
+      rows.map(function (r) {
+        return '<div class="lc-fact"><div class="k">' + r[0] + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+      }).join('') + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">' +
+      '<button type="button" class="lc-btn lc-btn--sm" data-goto-tab="report">View report</button>' +
+      (finalised ? '<button type="button" class="lc-btn lc-btn--sm lc-btn--primary" id="btnPrintHistory">Print Report</button>' : '') +
+      '</div>';
+  }
 
-      '<div class="tabs" role="tablist">' +
-      '  <button type="button" role="tab" class="tab ' + (state.activeTab === 'images' ? 'active' : '') + '" data-tab="images">Images <span class="c">(' + imageFiles.length + ')</span></button>' +
-      '  <button type="button" role="tab" class="tab ' + (state.activeTab === 'report' ? 'active' : '') + '" data-tab="report">Report</button>' +
-      '</div>' +
-      '<div id="tabBody"></div>';
+  // ----- assignment panel (Study tab) -----
+  function renderAssignPanel() {
+    var host = $('assignPanel'), s = state.activeStudy;
+    if (!host || !s) return;
+    var role = currentRole();
+    var locked = assignmentLocked(s);
+    var finished = ['signed', 'amended', 'cancelled'].indexOf(lc(s)) >= 0;
+    var canEdit = (role === 'radiographer' || role === 'admin') && !finished && (!locked || role === 'admin');
+    var assignedId = assignedRadiologistId(s);
+    var assignedName = assignedRadiologistName(s);
+    var claimedName = claimedByName(s);
+    var notice = state.assignNotice
+      ? '<div class="rad-assign-msg" role="alert">' + esc(state.assignNotice) + '</div>' : '';
 
-    if (state.activeTab === 'actions') state.activeTab = 'images';
-    ws.querySelectorAll('.tab').forEach(function (t) {
-      t.addEventListener('click', function () {
-        state.activeTab = t.getAttribute('data-tab');
-        renderWorkspace();
-      });
+    if (!canEdit) {
+      var text;
+      if (locked && claimedName) text = 'Claimed by ' + claimedName + ' — assignment locked';
+      else if (finished) text = assignedName
+        ? 'Assigned to ' + assignedName + ' — assignment locked'
+        : 'Assignment locked';
+      else if (assignedName) text = 'Assigned to ' + assignedName;
+      else text = 'Not assigned yet — any radiologist can claim this study after submission.';
+      host.innerHTML = '<section class="lc-panel rad-assign" aria-label="Radiologist assignment">' +
+        '<div class="rad-assign-main"><h3>Radiologist</h3>' +
+        '<p class="rad-assign-locked">' + esc(text) + '</p></div>' + notice + '</section>';
+      return;
+    }
+
+    var opts;
+    if (state.radiologistsError) {
+      opts = '<option value="">Could not load radiologists</option>';
+    } else if (!state.radiologists) {
+      opts = '<option value="">Loading radiologists…</option>';
+    } else {
+      opts = '<option value="">Unassigned — any radiologist</option>' +
+        state.radiologists.map(function (r) {
+          return '<option value="' + esc(r.id) + '"' +
+            (assignedId && String(r.id) === assignedId ? ' selected' : '') + '>' + esc(r.name) + '</option>';
+        }).join('');
+      if (assignedId && !state.radiologists.some(function (r) { return String(r.id) === assignedId; })) {
+        opts += '<option value="' + esc(assignedId) + '" selected>' +
+          esc(assignedName || 'Current radiologist') + ' (current)</option>';
+      }
+    }
+    host.innerHTML = '<section class="lc-panel rad-assign" aria-label="Radiologist assignment">' +
+      '<div class="rad-assign-main"><h3>Assign radiologist</h3><p>' +
+      (locked && claimedName
+        ? 'Claimed by ' + esc(claimedName) + ' — assignment locked. As admin you can override it here.'
+        : assignedName
+          ? 'Assigned to ' + esc(assignedName) + '. You can reassign or unassign until they claim the study.'
+          : 'Not assigned yet. Choose a radiologist, or leave unassigned for any radiologist to claim.') +
+      '</p></div>' +
+      '<div class="rad-assign-controls">' +
+      '<label class="sr-only" for="assignSelect" style="position:absolute;left:-9999px;">Radiologist</label>' +
+      '<select id="assignSelect"' + (!state.radiologists || state.assigning ? ' disabled' : '') + '>' + opts + '</select>' +
+      (state.radiologistsError
+        ? '<button type="button" class="lc-btn" id="btnAssignRetry">Retry</button>'
+        : '<button type="button" class="lc-btn lc-btn--primary" id="btnAssign" disabled>' +
+          (assignedId ? 'Reassign' : 'Assign') + '</button>') +
+      '</div>' + notice + '</section>';
+
+    var retry = $('btnAssignRetry');
+    if (retry) retry.addEventListener('click', function () {
+      state.radiologistsError = '';
+      loadRadiologists();
     });
+    var sel = $('assignSelect'), btn = $('btnAssign');
+    if (sel && btn) {
+      var syncBtn = function () {
+        var val = sel.value || null;
+        btn.disabled = state.assigning || val === assignedId;
+        btn.textContent = state.assigning ? 'Saving…'
+          : !val ? 'Clear assignment' : assignedId ? 'Reassign' : 'Assign';
+      };
+      sel.addEventListener('change', function () { state.assignNotice = ''; syncBtn(); });
+      btn.addEventListener('click', function () { assignRadiologist(sel.value || null, btn); });
+      syncBtn();
+    }
+    if (!state.radiologists && !state.radiologistsError) loadRadiologists();
+  }
 
-    if (state.activeTab === 'images')   renderImagesTab(imageFiles, reportFiles);
-    if (state.activeTab === 'report')   renderReportTab();
-    renderSafetyPanel();
-    renderSubmitBar(imageFiles);
+  function loadRadiologists() {
+    if (state.radiologistsLoading || state.radiologists) return;
+    if (!window.lcApiFetch) { state.radiologistsError = 'API unavailable'; renderAssignPanel(); return; }
+    state.radiologistsLoading = true;
+    window.lcApiFetch('/imaging/radiologists').then(function (res) {
+      var list = Array.isArray(res) ? res
+        : (res && (res.radiologists || res.staff || res.users || res.items)) || [];
+      state.radiologists = list.map(function (r) {
+        return {
+          id: String(r.id != null ? r.id : (r.userId != null ? r.userId : r.staffId)),
+          name: r.name || r.fullName || r.displayName || r.username || 'Radiologist'
+        };
+      }).filter(function (r) { return r.id && r.id !== 'undefined' && r.id !== 'null'; });
+      state.radiologistsError = '';
+    }).catch(function (err) {
+      state.radiologistsError = (err && err.message) || 'Could not load radiologists';
+    }).then(function () {
+      state.radiologistsLoading = false;
+      renderAssignPanel();
+    });
+  }
+
+  function assignRadiologist(radiologistId, btn) {
+    var s = state.activeStudy;
+    if (!s || state.assigning) return;
+    state.assigning = true;
+    state.assignNotice = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    var sel = $('assignSelect');
+    if (sel) sel.disabled = true;
+    window.lcApiFetch('/imaging/studies/' + encodeURIComponent(s.id) + '/assign', {
+      method: 'POST',
+      body: JSON.stringify({ radiologistId: radiologistId || null })
+    }).then(function (res) {
+      var study = (res && (res.study || res)) || null;
+      if (study && typeof study === 'object' && (study.id || study.assignedRadiologistId !== undefined ||
+          study.assignedToId !== undefined || study.radiologistId !== undefined)) {
+        Object.assign(state.activeStudy, study);
+      }
+      state.assigning = false;
+      toast(radiologistId
+        ? 'Assigned to ' + (assignedRadiologistName(state.activeStudy) || 'the radiologist') + '.'
+        : 'Assignment cleared — any radiologist can claim this study.', 'ok');
+      loadStudy(s.id);
+      loadWorklist();
+    }).catch(function (err) {
+      state.assigning = false;
+      if (err && err.status === 409) {
+        // Claimed in the meantime: plain message, then reload so the
+        // panel shows the locked "Claimed by …" state.
+        state.assignNotice = 'This study has already been claimed by a radiologist, ' +
+          'so the assignment can no longer be changed.';
+        toast(state.assignNotice, 'err');
+        loadStudy(s.id);
+        loadWorklist();
+        return;
+      }
+      var msg = 'Could not change the assignment: ' + ((err && err.message) || err);
+      toast(msg, 'err');
+      renderAssignPanel();
+      var host = $('assignPanel');
+      if (host) {
+        var note = document.createElement('div');
+        note.className = 'rad-assign-msg';
+        note.setAttribute('role', 'alert');
+        note.textContent = msg;
+        var panel = host.querySelector('.rad-assign');
+        if (panel) panel.appendChild(note);
+      }
+    });
   }
 
   function workflowSteps(currentStatus) {
@@ -966,8 +1385,9 @@
   }
 
   // ---------- images tab ----------
-  function renderImagesTab(imageFiles, reportFiles) {
-    var body = $('tabBody');
+  function renderImagesTab(imageFiles) {
+    var body = $('studyImages');
+    if (!body) return;
     var canAdd = canSubmit(state.activeStudy.status);
     body.innerHTML =
       '<div class="tab-body">' +
@@ -989,16 +1409,6 @@
         : '') +
       '    <div class="gallery-grid" id="galleryGrid" style="margin-top:14px;"></div>' +
       (canAdd ? '' : '    <div style="margin-top:8px;"><button class="lc-btn lc-btn--sm" id="btnOpenDicom" type="button">🩻 Open DICOM</button></div>') +
-      '    <div id="priorsHost" style="margin-top:16px;"></div>' +
-      '    <div style="margin-top:18px;">' +
-      '      <div class="lc-panel-head"><h3>Report documents</h3><span class="gallery-count-pill">' +
-      reportFiles.length + ' doc' + (reportFiles.length === 1 ? '' : 's') + '</span></div>' +
-      '      <div class="lc-dropzone" id="dropzoneDocs" role="button" tabindex="0" style="padding:14px;">' +
-      '        <strong style="font-size:12.5px;">Attach a Word (DOCX) or PDF report</strong>A DOCX is printed in the lab report template' +
-      '        <input type="file" id="inputDocs" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple></div>' +
-      '      <div class="lc-upload-list" id="uploadListDocs" aria-live="polite"></div>' +
-      '      <ul class="attach-list" id="attachList"></ul>' +
-      '    </div>' +
       '  </div>' +
       '  <div class="lc-panel">' +
       '    <div class="lc-panel-head"><div><h3 id="viewerTitle">Image viewer</h3>' +
@@ -1047,22 +1457,6 @@
       });
     }
 
-    var list = $('attachList');
-    if (!reportFiles.length) {
-      list.innerHTML = '<li style="color:var(--muted);justify-content:center;">No report documents attached.</li>';
-    } else {
-      list.innerHTML = reportFiles.map(function (f) {
-        var ext = (f.filename.match(/\.([a-z0-9]+)$/i) || [,'doc'])[1].toUpperCase();
-        return '<li><span class="attach-type">' + esc(ext) + '</span>' +
-          '  <span class="afname">' + esc(f.filename) + '</span>' +
-          '  <span class="ameta">' + fmtBytes(f.sizeBytes) + '</span>' +
-          '  <button class="btn btn-sm" data-dl="' + esc(f.id) + '">Download</button></li>';
-      }).join('');
-      list.querySelectorAll('[data-dl]').forEach(function (b) {
-        b.addEventListener('click', function () { downloadBlob(state.activeStudy.id, b.getAttribute('data-dl')); });
-      });
-    }
-
     if (canAdd) {
       wireDrop($('dropzoneImages'), $('inputImages'), 'image');
       $('btnAddMore').addEventListener('click', function () { $('inputImages').click(); });
@@ -1071,7 +1465,6 @@
         if (window.openMachineRetrieveModal) window.openMachineRetrieveModal();
       });
     }
-    wireDrop($('dropzoneDocs'), $('inputDocs'), 'report');
     var od = $('btnOpenDicom');
     if (od) od.addEventListener('click', function () {
       var cur = imageFiles[state.viewer.index];
@@ -1081,7 +1474,6 @@
         ? window.LcImagingSync.dicomLink(state.activeStudy.id, inst)
         : 'dicom-viewer.html?studyId=' + encodeURIComponent(state.activeStudy.id);
     });
-    renderPriors();
     renderViewer(imageFiles);
   }
 
@@ -1344,21 +1736,12 @@
     return String(s || '').replace(/["\\]/g, '\\$&');
   }
 
-  // ---------- report tab ----------
-  function draftKey(studyId) { return 'labcore_rad_draft:' + studyId; }
-  function readDraft(id) {
-    try { var r = localStorage.getItem(draftKey(id)); return r ? JSON.parse(r) : null; } catch (e) { return null; }
-  }
-  function writeDraft(id, d) {
-    try { d.savedAt = new Date().toISOString(); localStorage.setItem(draftKey(id), JSON.stringify(d)); return true; }
-    catch (e) { return false; }
-  }
-  function clearDraft(id) { try { localStorage.removeItem(draftKey(id)); } catch (e) {} }
-
+  // ---------- report tab (read-only: status + signed report) ----------
   function renderReportTab() {
     var s = state.activeStudy;
-    var current = (state.reports.find(function (r) { return r.isCurrent; })) || state.reports[0] || {};
-    var body = $('tabBody');
+    var current = currentReport() || {};
+    var body = $('reportBody');
+    if (!body) return;
     var finalised = ['signed', 'amended'].indexOf(lc(s)) >= 0 && !!(current && current.signedAt);
     function section(label, value, strong) {
       return '<div class="lc-field"><label>' + label + '</label>' +
@@ -1384,10 +1767,13 @@
           (current.criticalFlag ? '<div class="lc-critical open"><strong style="color:var(--lc-img-danger)">⚠ Critical finding</strong>' +
             '<div style="margin-top:6px;font-size:13px;">' + esc(current.criticalNote || '') + '</div></div>' : '')
         : '<div class="lc-empty"><span class="lc-empty-icon">📝</span><strong>Not reported yet</strong>' +
-          (lc(s) === 'reporting'
-            ? 'The radiologist is reporting this study' + (s.assignedToName ? ' (' + esc(s.assignedToName) + ')' : '') + '. The signed report will appear here.'
+          (claimedByName(s)
+            ? esc(claimedByName(s)) + ' has claimed this study and is reporting it. The signed report will appear here.'
             : lc(s) === 'submitted'
-            ? 'Submitted to the radiologist. You will be able to print the report here once it is signed.'
+            ? 'Submitted' + (assignedRadiologistName(s) ? ' to ' + esc(assignedRadiologistName(s)) : ' to the radiologist') +
+              '. You will be able to view and print the report here once it is signed.'
+            : assignedRadiologistName(s)
+            ? 'Assigned to ' + esc(assignedRadiologistName(s)) + '. Submit the images to start reporting.'
             : 'Submit the images to the radiologist to start reporting.') + '</div>') +
       '</div></div>';
     var printBtn = $('btnPrintReport');
@@ -1521,7 +1907,7 @@
           : sf.complete ? ' · safety checklist complete' : ' · safety checklist not recorded') + '</strong>' +
         '<span>' + (sf.required && !sf.complete
                       ? 'Complete the pregnancy/safety checklist above before submitting — the server blocks acquisition without it.'
-                      : n ? 'Happy with the images? Send them to the radiologist — you cannot add more afterwards.'
+                      : n ? 'Happy with the images? Send them to ' + (assignedRadiologistName(s) || 'the radiologist') + ' — you cannot add more afterwards.'
                       : 'Upload at least one image below, then submit.') + '</span></div>' +
         '<button class="lc-btn lc-btn--primary" id="btnSubmitRad"' +
         ((n && (!sf.required || sf.complete)) ? '' : ' disabled') +
@@ -1582,7 +1968,8 @@
   function renderActionsTab() {
     var s = state.activeStudy;
     var status = s.status;
-    var body = $('tabBody');
+    var body = $('historyActions');
+    if (!body) return;
     var buttons = [];
 
     if (status === 'Requested') buttons.push({ label: 'Start Exam', next: 'In Progress', cls: 'btn-primary' });
@@ -1655,6 +2042,41 @@
       return;
     }
 
+    // Top-level tabs (Worklist / Study & Images / Report / History)
+    state.pageTab = pageTabFromHash() || 'worklist';
+    applyPageTab();
+    var tabBtns = [].slice.call(document.querySelectorAll('[data-rad-tab-btn]'));
+    tabBtns.forEach(function (b, i) {
+      b.addEventListener('click', function () { showPageTab(b.getAttribute('data-rad-tab-btn')); });
+      b.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        var n = tabBtns[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabBtns.length) % tabBtns.length];
+        showPageTab(n.getAttribute('data-rad-tab-btn'));
+        n.focus();
+      });
+    });
+    window.addEventListener('hashchange', function () {
+      var t = pageTabFromHash();
+      if (t && t !== state.pageTab) showPageTab(t, false);
+    });
+    document.addEventListener('click', function (e) {
+      var go = e.target && e.target.closest ? e.target.closest('[data-goto-tab]') : null;
+      if (go) showPageTab(go.getAttribute('data-goto-tab'), true, true);
+    });
+    // Print shows every section; open collapsible details for the printout.
+    var detailsWereOpen = [];
+    window.addEventListener('beforeprint', function () {
+      detailsWereOpen = [].slice.call(document.querySelectorAll('details.rad-details')).map(function (d) {
+        var was = d.open; d.open = true; return was;
+      });
+    });
+    window.addEventListener('afterprint', function () {
+      document.querySelectorAll('details.rad-details').forEach(function (d, i) {
+        d.open = !!detailsWereOpen[i];
+      });
+    });
+
     // Filter tabs
     document.querySelectorAll('.worklist-tab').forEach(function (tab) {
       tab.addEventListener('click', function () {
@@ -1681,11 +2103,12 @@
       var typing = /INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable);
       if (e.key === '/' && !typing) {
         e.preventDefault();
+        if (state.pageTab !== 'worklist') showPageTab('worklist', true, true);
         var search = $('worklistSearch');
         if (search) search.focus();
         return;
       }
-      if (typing || !state.activeStudy) return;
+      if (typing || !state.activeStudy || state.pageTab !== 'study') return;
       if (e.key === 'ArrowLeft' && state.viewerStep) { e.preventDefault(); state.viewerStep(-1); }
       else if (e.key === 'ArrowRight' && state.viewerStep) { e.preventDefault(); state.viewerStep(1); }
       else if (e.key === '+' || e.key === '=') { state.viewer.zoom = Math.min(6, state.viewer.zoom + 0.25); updateViewerTransform(); }

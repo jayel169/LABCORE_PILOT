@@ -110,10 +110,254 @@ function lifecycleFor(study, currentReport, hasImages) {
   else if (['Verified', 'Released'].includes(status) || report.state === 'signed') lifecycle = 'signed';
   else if (status === 'Reported') lifecycle = 'reporting'; // unsigned draft saved pre-submit
   else if (status === 'With Radiologist') {
-    lifecycle = (study.assigned_to_id || report.state === 'draft') ? 'reporting' : 'submitted';
+    // v8.9.2: assignment alone is still 'submitted' (the radiographer can
+    // change it); only the radiologist claiming it (or drafting) starts
+    // 'reporting' and locks the assignment.
+    lifecycle = (isClaimed(study) || report.state === 'draft') ? 'reporting' : 'submitted';
   } else if (status === 'Acquired') lifecycle = report.state === 'draft' ? 'reporting' : 'acquired';
   else lifecycle = 'requested'; // Requested / In Progress (performer acquiring)
   return { lifecycleStatus: lifecycle, lifecycleLabel: LIFECYCLE_LABELS[lifecycle] };
+}
+
+
+// ---- v8.9.2 radiologist assignment vs claim ---------------------------
+// assigned_to_*  = the radiologist the radiographer (or admin) chose.
+//                  Changeable / clearable until the radiologist claims.
+// claimed_by_* + claimed_at = the radiologist took the study. From then
+//                  the assignment is locked for the radiographer; only an
+//                  admin override (audited) can move or clear it.
+// Legacy rows (pre-v8.9.2) stamped claimed_at on assignment; the db
+// migration backfills claimed_by_id/name from assigned_to_* for those rows,
+// and isClaimed() also accepts the legacy claimed_at + assigned_to pair.
+function isClaimed(study) {
+  return !!(study && study.claimed_at && (study.claimed_by_id || study.assigned_to_id));
+}
+function claimedByIdOf(study) {
+  if (!isClaimed(study)) return null;
+  return study.claimed_by_id || study.assigned_to_id || null;
+}
+function claimedByNameOf(study) {
+  if (!isClaimed(study)) return null;
+  return study.claimed_by_name || study.assigned_to_name || null;
+}
+function assignmentFields(study) {
+  const claimed = isClaimed(study);
+  return {
+    assignedToId: (study && study.assigned_to_id) || null,
+    assignedToName: (study && study.assigned_to_name) || null,
+    assignedById: (study && study.assigned_by_id) || null,
+    assignedByName: (study && study.assigned_by_name) || null,
+    assignedAt: (study && study.assigned_at) || null,
+    claimed,
+    assignmentLocked: claimed,
+    claimedById: claimedByIdOf(study),
+    claimedByName: claimedByNameOf(study),
+    claimedAt: claimed ? (study.claimed_at || null) : null
+  };
+}
+function assignmentLockedError(study) {
+  const who = claimedByNameOf(study) || 'the radiologist';
+  return Object.assign(new Error(
+    'This study has already been claimed by ' + who +
+    ', so the assignment is locked. Ask an admin if it must be moved.'),
+    { status: 409, code: 'assignment_locked' });
+}
+
+// Notify the new assignee and (on a change) the previous radiologist.
+// Titles for the previous radiologist deliberately avoid the word
+// "assigned" so assignment notifications stay unambiguous.
+async function notifyAssignmentChange(req, study, previous, next, kind) {
+  const link = '/radiologist-console.html?study=' + encodeURIComponent(study.id);
+  if (next && next.id && (!previous || previous.id !== next.id)) {
+    await notifyRoles(req, ['radiologist'], {
+      kind: 'imaging', type: 'info', icon: '🩻',
+      title: 'Imaging study assigned to you',
+      body: studyLabel(study), link, onlyStaffIds: [next.id],
+      meta: { studyId: study.id, event: 'imaging.assigned', assigneeId: next.id,
+        previousAssigneeId: previous ? previous.id : null, change: kind }
+    });
+  }
+  if (previous && previous.id && (!next || next.id !== previous.id)) {
+    await notifyRoles(req, ['radiologist'], {
+      kind: 'imaging', type: 'warning', icon: '🩻',
+      title: next ? 'Imaging study moved to another radiologist'
+        : 'Imaging study removed from your worklist',
+      body: studyLabel(study) + (next
+        ? ' It is now with ' + next.name + '.'
+        : ' It is no longer with you.'),
+      link, onlyStaffIds: [previous.id],
+      meta: { studyId: study.id, event: 'imaging.assignment_moved',
+        previousAssigneeId: previous.id, assigneeId: next ? next.id : null,
+        change: kind }
+    });
+  }
+}
+
+/**
+ * Assign / reassign / unassign a study to a radiologist (target null =
+ * unassign). Caller has already role-gated the actor (radiographer or
+ * admin) and validated the target is an active radiologist.
+ *  - Before claim: free to change; the claim fields untouched.
+ *  - After claim: radiographer gets 409 assignment_locked; an admin
+ *    override transfers (or clears) the claim as well, audited as
+ *    imaging.study.assignment_override.
+ * Returns { study (fresh row), kind, changed } where kind is
+ * 'assigned' | 'changed' | 'unassigned' | 'override' | 'unchanged'.
+ */
+async function assignRadiologist(req, study, target) {
+  if (['Cancelled', 'Verified', 'Released'].includes(study.status)) {
+    throw Object.assign(new Error(
+      'This study is ' + String(study.status).toLowerCase() +
+      ', so its radiologist cannot be changed.'),
+      { status: 409, code: 'study_locked' });
+  }
+  if (String(study.modality || '').toUpperCase() === 'US') {
+    throw Object.assign(new Error(
+      'Ultrasound studies are reported by the sonographer, so they are not assigned to a radiologist.'),
+      { status: 400, code: 'ultrasound_not_assigned' });
+  }
+  const claimed = isClaimed(study);
+  const previous = study.assigned_to_id
+    ? { id: study.assigned_to_id, name: study.assigned_to_name || null } : null;
+  const next = target ? { id: target.id, name: target.name } : null;
+  if ((previous && previous.id) === (next && next.id) && !claimed) {
+    return { study, kind: 'unchanged', changed: false };
+  }
+  if (claimed && req.user.role !== 'admin') throw assignmentLockedError(study);
+  const override = claimed; // only an admin reaches here with a claim
+  const kind = override ? 'override'
+    : !next ? 'unassigned' : !previous ? 'assigned' : 'changed';
+  const at = nowIso();
+  // Compare-and-swap on the previous assignee (and, for non-admins, on
+  // still being unclaimed) so a claim landing mid-request wins the race
+  // instead of being silently overwritten.
+  let guard = previous ? 'assigned_to_id = ?' : 'assigned_to_id IS NULL';
+  const guardArgs = previous ? [previous.id] : [];
+  if (!override) guard += ' AND claimed_at IS NULL AND claimed_by_id IS NULL';
+  const updated = await db.prepare(
+    'UPDATE imaging_studies SET assigned_to_id = ?, assigned_to_name = ?, ' +
+    'assigned_by_id = ?, assigned_by_name = ?, assigned_at = ?, ' +
+    (override
+      ? 'claimed_by_id = ?, claimed_by_name = ?, claimed_at = ?, '
+      : '') +
+    'updated_at = ? WHERE id = ? AND ' + guard
+  ).run(...[
+    next ? next.id : null, next ? next.name : null,
+    next ? req.user.id : null, next ? req.user.name : null,
+    next ? at : null,
+    ...(override ? [next ? next.id : null, next ? next.name : null, next ? at : null] : []),
+    at, study.id, ...guardArgs
+  ]);
+  if (!updated.changes) {
+    const fresh = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
+    if (fresh && isClaimed(fresh) && req.user.role !== 'admin') {
+      throw assignmentLockedError(fresh);
+    }
+    throw Object.assign(new Error(
+      'The assignment changed just now. Refresh and try again.'),
+      { status: 409, code: 'assignment_changed' });
+  }
+  const event = {
+    assigned: 'imaging.study.assigned',
+    changed: 'imaging.study.assignment_changed',
+    unassigned: 'imaging.study.unassigned',
+    override: 'imaging.study.assignment_override'
+  }[kind];
+  await writeAudit(req, event, {
+    entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id,
+    before: { assignedToId: previous ? previous.id : null,
+      assignedToName: previous ? previous.name : null,
+      claimedById: claimedByIdOf(study), claimedAt: study.claimed_at || null },
+    after: { assignedToId: next ? next.id : null,
+      assignedToName: next ? next.name : null,
+      claimedById: override ? (next ? next.id : null) : claimedByIdOf(study),
+      claimedAt: override ? (next ? at : null) : (study.claimed_at || null),
+      override },
+    note: override
+      ? 'Admin override: ' + (previous ? previous.name : 'nobody') + ' -> ' +
+        (next ? next.name : 'unassigned') + ' after claim'
+      : next ? (previous ? 'Reassigned to ' : 'Assigned to ') + next.name +
+          ' by ' + req.user.name
+        : 'Assignment cleared by ' + req.user.name +
+          (previous ? ' (was ' + previous.name + ')' : '')
+  });
+  await notifyAssignmentChange(req, study, previous, next, kind);
+  const fresh = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(study.id);
+  return { study: fresh || study, kind, changed: true };
+}
+
+/**
+ * A radiologist claims a study: claimed_by_id/name + claimed_at are stamped and
+ * the assignment locks. Claiming a study assigned to (or already claimed
+ * by) another radiologist conflicts; claiming your own assigned study,
+ * or an unassigned one, succeeds. Admins may claim on the same terms
+ * (existing behaviour) and are exempt from the assigned-to-other check.
+ * Idempotent when the claimer already holds the claim.
+ */
+async function claimStudy(req, study, claimer) {
+  if (['Cancelled', 'Verified', 'Released'].includes(study.status)) {
+    throw Object.assign(new Error(
+      'This study is ' + String(study.status).toLowerCase() + ', so it cannot be claimed.'),
+      { status: 409, code: 'study_locked' });
+  }
+  if (String(study.modality || '').toUpperCase() === 'US') {
+    throw Object.assign(new Error(
+      'Ultrasound studies are reported by the sonographer, so they are not claimed by a radiologist.'),
+      { status: 400, code: 'ultrasound_not_assigned' });
+  }
+  const claimedBy = claimedByIdOf(study);
+  if (claimedBy === claimer.id) return { study, kind: 'unchanged', changed: false };
+  if (claimedBy) {
+    throw Object.assign(new Error(
+      'Already claimed by ' + (claimedByNameOf(study) || 'another radiologist') + '.'),
+      { status: 409, code: 'already_claimed' });
+  }
+  if (study.assigned_to_id && study.assigned_to_id !== claimer.id &&
+      req.user.role !== 'admin') {
+    throw Object.assign(new Error(
+      'This study is assigned to ' + (study.assigned_to_name || 'another radiologist') +
+      '. The radiographer can change the assignment until it is claimed.'),
+      { status: 409, code: 'assigned_to_other' });
+  }
+  const at = nowIso();
+  const wasUnassigned = !study.assigned_to_id;
+  const updated = await db.prepare(
+    'UPDATE imaging_studies SET claimed_by_id = ?, claimed_by_name = ?, ' +
+    'claimed_at = ?, assigned_to_id = COALESCE(assigned_to_id, ?), ' +
+    'assigned_to_name = COALESCE(assigned_to_name, ?), ' +
+    'assigned_by_id = COALESCE(assigned_by_id, ?), ' +
+    'assigned_by_name = COALESCE(assigned_by_name, ?), ' +
+    'assigned_at = COALESCE(assigned_at, ?), updated_at = ? ' +
+    'WHERE id = ? AND claimed_at IS NULL AND claimed_by_id IS NULL'
+  ).run(claimer.id, claimer.name, at, claimer.id, claimer.name,
+    claimer.id, claimer.name, at, at, study.id);
+  if (!updated.changes) {
+    const fresh = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
+    if (fresh && claimedByIdOf(fresh) === claimer.id) {
+      return { study: fresh, kind: 'unchanged', changed: false };
+    }
+    throw Object.assign(new Error(
+      'Already claimed by ' + (claimedByNameOf(fresh) || 'another radiologist') + '.'),
+      { status: 409, code: 'already_claimed' });
+  }
+  await writeAudit(req, 'imaging.study.claimed', {
+    entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id,
+    before: { assignedToId: study.assigned_to_id || null, claimedById: null },
+    after: { assignedToId: study.assigned_to_id || claimer.id,
+      claimedById: claimer.id, claimedAt: at },
+    note: 'Claimed by ' + claimer.name +
+      (wasUnassigned ? ' (was unassigned)' : ' (assigned by ' +
+        (study.assigned_by_name || 'the radiographer') + ')') +
+      '; assignment locked'
+  });
+  const fresh = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(study.id);
+  return { study: fresh || study, kind: 'claimed', changed: true };
 }
 
 function fileGalleryItem(row) {
@@ -265,6 +509,7 @@ async function priorsFor(study, opts) {
       priority: row.priority, status: row.status,
       performedById: row.performed_by_id || null,
       performedByName: row.performed_by_name || null,
+      ...assignmentFields(row),
       lifecycleStatus: s.lifecycleStatus, lifecycleLabel: s.lifecycleLabel,
       counts: s.counts, imageCount: s.imageCount,
       gallery: options.includeGallery === false ? [] : s.gallery,
@@ -465,6 +710,8 @@ function studyLabel(study) {
 
 module.exports = {
   COMPRESSED_TS, metadataOnlyInfo, reportStateOf, lifecycleFor, LIFECYCLE_LABELS,
+  isClaimed, claimedByIdOf, claimedByNameOf, assignmentFields,
+  assignmentLockedError, notifyAssignmentChange, assignRadiologist, claimStudy,
   fileGalleryItem, dicomGalleryItem, countsOf, syncForStudies, priorsFor,
   markAcquiredOnUpload, storeDicomInstance, notifyRoles, studyLabel, parseJson
 };

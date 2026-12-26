@@ -211,6 +211,32 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (7, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.2: radiologist assignment (by the radiographer, changeable) is
+  // separate from the radiologist's claim (which locks it). Legacy rows
+  // stamped claimed_at when assigned, so backfill claimed_by_id/name from
+  // assigned_to_id/name wherever claimed_at is set.
+  for (const stmt of [
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS assigned_by_id TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS assigned_by_name TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS assigned_at TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS claimed_by_id TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS claimed_by_name TEXT'
+  ]) await pool.query(stmt);
+  await pool.query(
+    'UPDATE imaging_studies SET claimed_by_id = assigned_to_id, ' +
+    'claimed_by_name = assigned_to_name ' +
+    'WHERE claimed_at IS NOT NULL AND claimed_by_id IS NULL AND assigned_to_id IS NOT NULL');
+  await pool.query(
+    'UPDATE imaging_studies SET assigned_at = claimed_at ' +
+    'WHERE assigned_at IS NULL AND assigned_to_id IS NOT NULL AND claimed_at IS NOT NULL');
+  await pool.query(
+    'CREATE INDEX IF NOT EXISTS idx_imaging_assigned ON imaging_studies(assigned_to_id, status)');
+  await pool.query(
+    'CREATE INDEX IF NOT EXISTS idx_imaging_claimed ON imaging_studies(claimed_by_id)');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (8, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -413,6 +439,25 @@ if (!postgres) {
   }
   sqlite.exec('UPDATE dicom_instances SET metadata_only = 1 WHERE supported = 0 AND COALESCE(metadata_only, 0) = 0');
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (7, ?)')
+    .run(new Date().toISOString());
+  // v8.9.2: assignment vs claim columns (see the PostgreSQL block above).
+  const v892Columns = {
+    imaging_studies: [['assigned_by_id','TEXT'],['assigned_by_name','TEXT'],['assigned_at','TEXT'],['claimed_by_id','TEXT'],['claimed_by_name','TEXT']]
+  };
+  for (const [table, cols] of Object.entries(v892Columns)) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+  sqlite.exec(
+    'UPDATE imaging_studies SET claimed_by_id = assigned_to_id, ' +
+    'claimed_by_name = assigned_to_name ' +
+    'WHERE claimed_at IS NOT NULL AND claimed_by_id IS NULL AND assigned_to_id IS NOT NULL');
+  sqlite.exec(
+    'UPDATE imaging_studies SET assigned_at = claimed_at ' +
+    'WHERE assigned_at IS NULL AND assigned_to_id IS NOT NULL AND claimed_at IS NOT NULL');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_imaging_assigned ON imaging_studies(assigned_to_id, status)');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_imaging_claimed ON imaging_studies(claimed_by_id)');
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (8, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

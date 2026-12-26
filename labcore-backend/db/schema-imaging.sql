@@ -45,11 +45,23 @@ CREATE TABLE IF NOT EXISTS imaging_studies (
   safety_checked_at      TEXT,
   safety_override_reason TEXT,
   -- v8.9 imaging sync: who submitted the study to the radiologist and
-  -- when the radiologist claimed it (assigned_to_* added in v7).
+  -- when the radiologist claimed it (assigned_to_id/name added in v7).
   submitted_by_id    TEXT,
   submitted_by_name  TEXT,
   submitted_at       TEXT,
   claimed_at         TEXT,
+  -- v8.9.2: assignment (radiographer chooses the radiologist, changeable
+  -- until claim) is separate from claim (radiologist takes the study,
+  -- which locks the assignment; only an admin override can move it).
+  -- Existing databases gain these via ALTER TABLE migrations in
+  -- db/index.js for both SQLite and PostgreSQL.
+  assigned_to_id     TEXT,
+  assigned_to_name   TEXT,
+  assigned_by_id     TEXT,
+  assigned_by_name   TEXT,
+  assigned_at        TEXT,
+  claimed_by_id      TEXT,
+  claimed_by_name    TEXT,
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL,
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,

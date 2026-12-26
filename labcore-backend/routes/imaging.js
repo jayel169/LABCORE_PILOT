@@ -48,7 +48,45 @@ const router = express.Router();
 
 const IMAGING_ROLES = ['radiographer', 'sonographer', 'radiologist', 'doctor', 'admin', 'receptionist']; // v8: scientist/billing removed
 const PERFORMER_ROLES = ['radiographer', 'sonographer', 'admin'];
-const REPORT_ROLES = PERFORMER_ROLES.concat('radiologist');
+// v8.9.2 (Jacob): radiographers acquire and assign; they do not type
+// reports. Report draft/save/sign/amend is radiologist (non-US),
+// sonographer (US) or admin only — radiographer gets a plain 403.
+const REPORT_ROLES = ['sonographer', 'radiologist', 'admin'];
+function requireReportRole(req, res, next) {
+  if (req.user.role === 'radiographer') {
+    return res.status(403).json({
+      error: 'radiographer_cannot_report',
+      message: 'Radiographers do not type reports. Assign the study to a radiologist instead.'
+    });
+  }
+  if (!REPORT_ROLES.includes(req.user.role)) {
+    return res.status(403).json({ error: 'forbidden', message: 'You cannot write imaging reports.' });
+  }
+  return next();
+}
+// A radiologist may only draft/sign a study that is unassigned, assigned
+// to them, or already claimed by them. Returns true when blocked (the
+// 409 has been sent). Amending a signed report is exempt (existing
+// behaviour: any radiologist/admin may amend with a reason).
+function radiologistReportBlocked(req, study, res) {
+  if (req.user.role !== 'radiologist') return false;
+  if (String(study.modality || '').toUpperCase() === 'US') return false;
+  const claimedBy = imagingSync.claimedByIdOf(study);
+  if (claimedBy && claimedBy !== req.user.id) {
+    res.status(409).json({ error: 'already_claimed',
+      message: 'This study has already been claimed by ' +
+        (imagingSync.claimedByNameOf(study) || 'another radiologist') + '.' });
+    return true;
+  }
+  if (!claimedBy && study.assigned_to_id && study.assigned_to_id !== req.user.id) {
+    res.status(409).json({ error: 'assigned_to_other',
+      message: 'This study is assigned to ' +
+        (study.assigned_to_name || 'another radiologist') +
+        '. The radiographer can change the assignment until it is claimed.' });
+    return true;
+  }
+  return false;
+}
 const FILE_UPLOAD_ROLES = PERFORMER_ROLES.concat('radiologist');
 const RADIOGRAPHER_MODALITIES = ['XR', 'CT', 'MRI', 'MG', 'FL'];
 const IMAGING_MODALITIES = RADIOGRAPHER_MODALITIES.concat('US');
@@ -198,13 +236,9 @@ function studyDto(row) {
     verifiedByName: row.verified_by_name,
     verifiedAt: row.verified_at,
     cancelledReason: row.cancelled_reason,
-    assignedToId: row.assigned_to_id || null,
-    assignedToName: row.assigned_to_name || null,
-    // v8.9 sync: claimed = radiologist assignment; submitted stamp set
-    // when the radiographer hands the study over.
-    claimedById: row.assigned_to_id || null,
-    claimedByName: row.assigned_to_name || null,
-    claimedAt: row.claimed_at || null,
+    // v8.9.2: assignedTo* = radiographer's choice (changeable until
+    // claim); claimedBy*/claimedAt = radiologist claimed it (locked).
+    ...imagingSync.assignmentFields(row),
     submittedById: row.submitted_by_id || null,
     submittedByName: row.submitted_by_name || null,
     submittedAt: row.submitted_at || null,
@@ -524,6 +558,87 @@ router.get('/pending', async (req, res) => {
 
   res.json(filtered);
 });
+
+// ============================================================
+// RADIOLOGIST ASSIGNMENT (v8.9.2)
+// The radiographer assigns the study to a radiologist and can change
+// or clear that assignment until the radiologist claims the study.
+// Claiming locks it: the radiographer then gets a plain 409 and only
+// an admin override (audited) can move or clear it.
+// ============================================================
+
+// GET /api/imaging/radiologists
+// Active radiologists the radiographer can assign to: [{ id, name }].
+router.get('/radiologists',
+  requireRole('radiographer', 'radiologist', 'admin'), async (req, res) => {
+    const rows = await db.prepare(
+      "SELECT id, name FROM staff WHERE role = 'radiologist' AND status = 'active' ORDER BY name ASC"
+    ).all();
+    res.json(rows.map(r => ({ id: r.id, name: r.name })));
+  });
+
+// POST /api/imaging/studies/:id/assign  { radiologistId: string | null }
+// Radiographer/admin assign, reassign or unassign (null) before claim.
+// After claim: radiographer 409 assignment_locked, admin override ok.
+// Notifies the new radiologist and, on a change, the previous one.
+// Returns the full study DTO (assignedTo*, assignedBy*, assignedAt,
+// claimed, assignmentLocked, claimedBy*, claimedAt, lifecycle...).
+router.post('/studies/:id/assign',
+  requireRole('radiographer', 'admin'), async (req, res) => {
+    const study = await loadStudyForUser(req.params.id, req.user);
+    if (!study) return res.status(404).json({ error: 'not_found' });
+    const body = req.body || {};
+    const has = k => Object.prototype.hasOwnProperty.call(body, k);
+    if (!has('radiologistId') && !has('staffId') && !has('assignedToId')) {
+      return res.status(400).json({ error: 'radiologist_id_required',
+        message: 'Send radiologistId (or null to unassign).' });
+    }
+    const radiologistId = has('radiologistId') ? body.radiologistId
+      : has('staffId') ? body.staffId : body.assignedToId;
+    let target = null;
+    if (radiologistId !== null && radiologistId !== '') {
+      target = await db.prepare(
+        "SELECT id, name FROM staff WHERE id = ? AND role = 'radiologist' AND status = 'active'"
+      ).get(String(radiologistId));
+      if (!target) {
+        return res.status(400).json({ error: 'active_radiologist_required',
+          message: 'Choose an active radiologist, or send radiologistId: null to unassign.' });
+      }
+    }
+    try {
+      const result = await imagingSync.assignRadiologist(req, study, target);
+      const row = await loadStudyForUser(study.id, req.user) || result.study;
+      const dto = await studyDtoWithPayment(row, req.user);
+      return res.json(Object.assign({}, dto, { assignmentChange: result.kind }));
+    } catch (e) {
+      return res.status(e.status || 500).json({
+        error: e.code || 'assign_failed', message: e.message,
+        ...imagingSync.assignmentFields(study)
+      });
+    }
+  });
+
+// POST /api/imaging/studies/:id/claim
+// The radiologist claims the study (same claim as
+// POST /api/dicom/studies/:id/claim): claimedBy*/claimedAt are stamped
+// and the assignment locks. Returns the full study DTO.
+router.post('/studies/:id/claim',
+  requireRole('radiologist', 'admin'), async (req, res) => {
+    const study = await loadStudyForUser(req.params.id, req.user);
+    if (!study) return res.status(404).json({ error: 'not_found' });
+    try {
+      const result = await imagingSync.claimStudy(req, study,
+        { id: req.user.id, name: req.user.name });
+      const row = await loadStudyForUser(study.id, req.user) || result.study;
+      const dto = await studyDtoWithPayment(row, req.user);
+      return res.json(Object.assign({}, dto, { assignmentChange: result.kind }));
+    } catch (e) {
+      return res.status(e.status || 500).json({
+        error: e.code || 'claim_failed', message: e.message,
+        ...imagingSync.assignmentFields(study)
+      });
+    }
+  });
 
 // GET /api/imaging/studies?modality=XR&status=Requested&from=...&to=...
 // The queue page uses this. Default: everything not cancelled, newest first.
@@ -957,6 +1072,7 @@ router.patch('/studies/:id/status', async (req, res) => {
     if (!canReport) {
       return res.status(403).json({ error: 'forbidden', message: 'You cannot finalize this report.' });
     }
+    if (radiologistReportBlocked(req, study, res)) return;
   }
   if (next === 'Acquired' && study.status === 'With Radiologist') {
     if (role !== 'radiologist' && role !== 'admin') {
@@ -1005,6 +1121,9 @@ router.patch('/studies/:id/status', async (req, res) => {
     patch.submitted_by_id = null; patch.submitted_by_name = null;
     patch.submitted_at = null;
     patch.assigned_to_id = null; patch.assigned_to_name = null;
+    patch.assigned_by_id = null; patch.assigned_by_name = null;
+    patch.assigned_at = null;
+    patch.claimed_by_id = null; patch.claimed_by_name = null;
     patch.claimed_at = null;
   }
 
@@ -1058,12 +1177,17 @@ router.patch('/studies/:id/status', async (req, res) => {
 
   // Notifications: radiologists on submit, receptionists on sign.
   if (next === 'With Radiologist') {
+    // Assigned study: only that radiologist is pinged (they were already
+    // notified on assignment; this is the "images are ready" nudge).
+    // Unassigned: every radiologist, first claim wins.
     await imagingSync.notifyRoles(req, ['radiologist'], {
       kind: 'imaging', type: 'info', icon: '🩻',
       title: 'Imaging study submitted for reporting',
       body: imagingSync.studyLabel(study),
       link: '/radiologist-console.html?study=' + encodeURIComponent(study.id),
-      meta: { studyId: study.id, event: 'imaging.submitted' }
+      onlyStaffIds: study.assigned_to_id ? [study.assigned_to_id] : undefined,
+      meta: { studyId: study.id, event: 'imaging.submitted',
+        assigneeId: study.assigned_to_id || null }
     });
   }
   if (next === 'Reported' || next === 'Released' || next === 'Verified') {
@@ -1348,7 +1472,7 @@ router.delete('/studies/:id/files/:fileId', async (req, res) => {
 // version in place (never version spam, never touches a signed report).
 // Partial fields merge over the existing draft. Saving a draft as the
 // radiologist claims an unassigned study (lifecycle -> reporting).
-router.put('/studies/:id/report-draft', requireRole(...REPORT_ROLES), async (req, res) => {
+router.put('/studies/:id/report-draft', requireReportRole, async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
   if (study.status === 'Cancelled') return res.status(409).json({ error: 'study_cancelled' });
@@ -1356,6 +1480,7 @@ router.put('/studies/:id/report-draft', requireRole(...REPORT_ROLES), async (req
     return res.status(409).json({ error: 'invalid_transition',
       message: 'A report draft can only be saved after acquisition.' });
   }
+  if (radiologistReportBlocked(req, study, res)) return;
   const p = req.body || {};
   const prev = await db.prepare(
     'SELECT * FROM imaging_reports WHERE study_id = ? AND is_current = 1 ORDER BY version DESC LIMIT 1'
@@ -1413,12 +1538,12 @@ router.put('/studies/:id/report-draft', requireRole(...REPORT_ROLES), async (req
         fields.recommendation, fields.critical_flag, fields.critical_note,
         req.user.id, req.user.name, now);
   }
-  // Drafting = reporting: claim if unassigned (radiologist, non-US).
-  if (req.user.role === 'radiologist' && !study.assigned_to_id &&
+  // Drafting = reporting: a radiologist saving a draft claims the study
+  // (assigned to them, or unassigned — the guard above refused the rest),
+  // which locks the assignment. Audited as a claim, once.
+  if (req.user.role === 'radiologist' && !imagingSync.isClaimed(study) &&
       String(study.modality || '').toUpperCase() !== 'US') {
-    await db.prepare(`UPDATE imaging_studies SET assigned_to_id = ?, assigned_to_name = ?,
-      claimed_at = COALESCE(claimed_at, ?), updated_at = ? WHERE id = ?`)
-      .run(req.user.id, req.user.name, now, now, study.id);
+    await imagingSync.claimStudy(req, study, { id: req.user.id, name: req.user.name });
   } else {
     await db.prepare('UPDATE imaging_studies SET updated_at = ? WHERE id = ?')
       .run(now, study.id);
@@ -1440,7 +1565,7 @@ router.put('/studies/:id/report-draft', requireRole(...REPORT_ROLES), async (req
   }));
 });
 
-router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, res) => {
+router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
   if (study.status === 'Cancelled') {
@@ -1502,6 +1627,7 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
     : (prev ? Number(prev.version) + 1 : 1);
   const finalStatus = ['Verified', 'Released'].includes(study.status);
   const amending = !!(prev && (prev.signed_at || finalStatus));
+  if (!amending && radiologistReportBlocked(req, study, res)) return;
   if (amending) {
     if (!canSign) {
       return res.status(403).json({
@@ -1575,6 +1701,11 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
         verified_by_id = ?, verified_by_name = ?, verified_at = ?,
         assigned_to_id = COALESCE(assigned_to_id, ?),
         assigned_to_name = COALESCE(assigned_to_name, ?),
+        assigned_by_id = COALESCE(assigned_by_id, ?),
+        assigned_by_name = COALESCE(assigned_by_name, ?),
+        assigned_at = COALESCE(assigned_at, ?),
+        claimed_by_id = COALESCE(claimed_by_id, ?),
+        claimed_by_name = COALESCE(claimed_by_name, ?),
         claimed_at = COALESCE(claimed_at, ?),
         updated_at = ?
       WHERE id = ? AND status = ?
@@ -1587,9 +1718,10 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       release ? req.user.id : study.verified_by_id,
       release ? req.user.name : study.verified_by_name,
       release ? now : study.verified_at,
-      (!isUS && req.user.role === 'radiologist') ? req.user.id : null,
-      (!isUS && req.user.role === 'radiologist') ? req.user.name : null,
-      (!isUS && req.user.role === 'radiologist') ? now : null,
+      ...((!isUS && req.user.role === 'radiologist' && !amending)
+        ? [req.user.id, req.user.name, req.user.id, req.user.name, now,
+           req.user.id, req.user.name, now]
+        : [null, null, null, null, null, null, null, null]),
       now, study.id, study.status);
     if (!updated.changes) {
       throw Object.assign(new Error('invalid_transition'), { status: 409 });
@@ -1649,6 +1781,18 @@ router.post('/studies/:id/reports', requireRole(...REPORT_ROLES), async (req, re
       : (release ? 'Signed and released by ' + req.user.name : 'Version ' + version)
   });
 
+  if (!isUS && req.user.role === 'radiologist' && !amending &&
+      !imagingSync.isClaimed(study)) {
+    await writeAudit(req, 'imaging.study.claimed', {
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
+      before: { assignedToId: study.assigned_to_id || null, claimedById: null },
+      after: { assignedToId: study.assigned_to_id || req.user.id,
+        claimedById: req.user.id, claimedAt: now },
+      note: 'Claimed by ' + req.user.name + ' on report ' +
+        (release ? 'signing' : 'save') + '; assignment locked'
+    });
+  }
   if (release) {
     await imagingSync.notifyRoles(req, ['receptionist'], {
       kind: 'imaging', type: 'success', icon: '🩻',

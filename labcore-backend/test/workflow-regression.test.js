@@ -955,10 +955,18 @@ test('pharmacy and imaging workflow regressions', async (t) => {
       role: 'radiographer', user: 'rad-1', body: { status: 'Acquired' }
     });
     assert.equal(acquired.status, 200);
-    const report = await request('POST', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/reports', {
+    // v8.9.2 (Jacob): radiographers assign, they do not type reports.
+    const radiographerReport = await request('POST', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/reports', {
       role: 'radiographer',
       user: 'rad-1',
       body: { findings: 'No acute findings.', impression: 'Normal study.' }
+    });
+    assert.equal(radiographerReport.status, 403);
+    const report = await request('POST', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/reports', {
+      role: 'radiologist',
+      user: 'radiologist-1',
+      body: { clinicalHistory: 'Demo history.', technique: 'PA chest radiograph.',
+        findings: 'No acute findings.', impression: 'Normal study.' }
     });
     assert.equal(report.status, 201);
     assert.equal((await db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId)).status, 'Completed');

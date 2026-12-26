@@ -504,7 +504,8 @@ test('audit trail covers the lifecycle; pages wire the sync surfaces', async () 
   const events = (await db.prepare('SELECT event FROM audit_log').all()).map(r => r.event);
   for (const ev of ['imaging.study.created', 'imaging.file.uploaded',
     'dicom.instance.imported', 'imaging.study.status_changed',
-    'imaging.study.claimed', 'imaging.study.assigned',
+    // v8.9.2: admin assign after claim is an audited override, not a plain assign.
+    'imaging.study.claimed', 'imaging.study.assignment_override',
     'imaging.report.draft_created', 'imaging.report.released',
     'imaging.report.amended', 'dicom.measurement.created']) {
     assert.ok(events.includes(ev), 'audit event ' + ev);
