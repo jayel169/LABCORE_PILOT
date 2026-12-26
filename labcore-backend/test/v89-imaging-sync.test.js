@@ -3,7 +3,7 @@
 // requested -> acquired (JPEG + DICOM uploads, either page) -> submitted
 // (radiologist notified) -> reporting (claim/assign + server draft) ->
 // signed (receptionist notified, Report Centre) -> amended.
-// Plus compressed-DICOM metadata-only, measurements/annotations per
+// Plus compressed-DICOM decoding (v8.9.1), measurements/annotations per
 // instance, priors, role gates and audit. Fictional demo data only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -178,25 +178,35 @@ test('acquired: JPEG on radiographer page + DICOM via imaging route + compressed
   assert.equal(r.body.duplicate, true);
   assert.equal(r.body.id, dicomId);
 
-  // Compressed DICOM imports metadata-only with an explicit reason.
-  const compressed = dicomUtil.buildSyntheticDicom({
+  // Compressed DICOM (real JPEG Baseline bitstream, encapsulated) decodes
+  // in the viewer since v8.9.1 — not metadata-only.
+  const jpeg = require('jpeg-js');
+  const rgba = Buffer.alloc(128 * 128 * 4);
+  for (let i = 0; i < 128 * 128; i++) {
+    const v = (i % 128) * 2;
+    rgba[i * 4] = v; rgba[i * 4 + 1] = v; rgba[i * 4 + 2] = v; rgba[i * 4 + 3] = 255;
+  }
+  const jpegBytes = jpeg.encode({ width: 128, height: 128, data: rgba }, 90).data;
+  const compressed = dicomUtil.buildEncapsulatedDicom({
     patientId: PATIENT, modality: 'XR', studyDescription: 'X-Ray Chest PA',
     transferSyntax: '1.2.840.10008.1.2.4.50', // JPEG baseline
+    bitsAllocated: 8,
     studyInstanceUID: '1.2.3.v89.study.1', seriesInstanceUID: '1.2.3.v89.series.2',
     sopInstanceUID: '1.2.3.v89.sop.2'
-  });
+  }, [jpegBytes]);
   r = await request('POST', '/dicom/upload', {
     ...RAD, form: uploadForm({ studyId }, 'chest-compressed.dcm', compressed, 'application/dicom')
   });
   assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
-  assert.equal(r.body.metadataOnly, true);
+  assert.equal(r.body.metadataOnly, false);
   assert.equal(r.body.compressed, true);
-  assert.match(r.body.metadataOnlyReason, /metadata|uncompressed/i);
+  assert.equal(r.body.supported, true);
   compressedId = r.body.id;
 
   r = await request('GET', '/dicom/instances/' + compressedId + '/pixels', { ...DOC1 });
-  assert.equal(r.status, 422);
-  assert.equal(r.body.metadataOnly, true);
+  assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
+  assert.equal(r.body.rows, 128);
+  assert.ok(r.body.max > 100, 'JPEG pixels decoded, max=' + r.body.max);
 
   // Every surface sees the same gallery: JPEG + 2 DICOM (1 metadata-only).
   for (const who of [RAD, DOC1]) {
@@ -206,11 +216,11 @@ test('acquired: JPEG on radiographer page + DICOM via imaging route + compressed
     assert.equal(r.body.counts.images, 3, JSON.stringify(r.body.counts));
     assert.equal(r.body.counts.imageFiles, 1);
     assert.equal(r.body.counts.dicomInstances, 2);
-    assert.equal(r.body.counts.metadataOnly, 1);
+    assert.equal(r.body.counts.metadataOnly, 0);
     assert.equal(r.body.gallery.length, 3);
     assert.ok(r.body.gallery.some(g => g.kind === 'image'));
     assert.ok(r.body.gallery.some(g => g.kind === 'dicom' && g.id === dicomId));
-    assert.ok(r.body.gallery.some(g => g.metadataOnly));
+    assert.ok(r.body.gallery.some(g => g.kind === 'dicom' && g.compressed && !g.metadataOnly));
   }
   r = await request('GET', '/dicom/instances?studyId=' + studyId, { ...DOC1 });
   assert.equal(r.body.length, 2);

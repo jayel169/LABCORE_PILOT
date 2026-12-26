@@ -50,7 +50,7 @@
   <main class="main">
     <h1>DICOM Viewer</h1>
     <p style="margin-bottom:14px">View uncompressed DICOM (Explicit VR Little Endian) imported from
-    modalities/PACS. Compressed files import metadata only — re-export uncompressed to view pixels.
+    modalities/PACS. JPEG, JPEG-LS, JPEG 2000 and RLE compressed files open in the viewer too.
     Drag on the image to adjust window/level; use Measure for a distance line.</p>
     <div class="notice" id="notice" role="status"></div>
 
@@ -266,7 +266,7 @@
             esc(instance.rows || '—') + '×' + esc(instance.columns || '—') + '</span>' +
             '<span class="sub">Transfer syntax ' + esc(instance.transferSyntax || '—') + '</span></p>' +
             '<div class="lc-gal-meta-only" style="margin-top:8px">' +
-            esc(instance.metadataOnlyReason || 'Compressed DICOM — metadata imported, pixels cannot be viewed. Re-export uncompressed (Explicit VR Little Endian).') + '</div>';
+            esc(instance.metadataOnlyReason || 'This DICOM syntax cannot be viewed here yet — metadata imported.') + '</div>';
           document.querySelectorAll('.thumb').forEach(function (t) {
             t.classList.toggle('selected', t.getAttribute('data-id') === instance.id);
           });
@@ -505,7 +505,7 @@
         } catch (e) { notice('Upload failed for ' + files[i].name + ': ' + e.message, true); return; }
       }
       notice(done + ' DICOM instance(s) imported' +
-        (metaOnly ? ' — ' + metaOnly + ' metadata only (compressed/unsupported, re-export uncompressed to view)' : '') +
+        (metaOnly ? ' — ' + metaOnly + ' metadata only (unsupported syntax)' : '') +
         (last && last.lifecycleStatus ? ' · study now ' + last.lifecycleStatus : '') + '.');
       if (last && last.id) {
         var url = new URL(window.location.href);

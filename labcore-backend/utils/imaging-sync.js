@@ -35,9 +35,9 @@ function parseJson(text, fallback) {
   try { return text ? JSON.parse(text) : fallback; } catch (e) { return fallback; }
 }
 
-// Transfer syntaxes whose pixel data is compressed/encapsulated. This
-// parser only renders uncompressed Explicit VR Little Endian, so these
-// import as metadata-only until re-exported uncompressed.
+// Transfer syntaxes whose pixel data is compressed/encapsulated.
+// v8.9.1: the common ones (JPEG, JPEG Lossless, JPEG-LS, JPEG 2000, RLE)
+// decode in the viewer; only genuinely undecodable files are metadata-only.
 const COMPRESSED_TS = new Set([
   '1.2.840.10008.1.2.4.50', '1.2.840.10008.1.2.4.51', // JPEG baseline/extended
   '1.2.840.10008.1.2.4.57', '1.2.840.10008.1.2.4.70', // JPEG lossless
@@ -59,14 +59,18 @@ function metadataOnlyInfo(row) {
   const reason = (row && row.metadata_only_reason) || meta.unsupportedReason || null;
   const compressed = !!(row && COMPRESSED_TS.has(String(row.transfer_syntax || ''))) ||
     /compress|encapsulat/i.test(String(reason || ''));
-  const metadataOnly = !!row && (
+  // A decodable syntax is viewable even if an older version stored the row
+  // as unsupported/metadata-only (Jacob's v8.9 NLST upload heals on deploy).
+  const codec = row ? dicomUtil.codecFor(row.transfer_syntax) : null;
+  const decodable = !!codec && dicomUtil.decoderAvailable(codec);
+  const metadataOnly = !!row && !decodable && (
     row.metadata_only === 1 || row.metadata_only === true ||
     row.supported === 0 || row.supported === false || compressed);
   return {
     metadataOnly,
     compressed,
     metadataOnlyReason: metadataOnly
-      ? (reason || 'Compressed/unsupported DICOM: metadata imported, pixels cannot be viewed here. Re-export uncompressed (Explicit VR Little Endian) to view.')
+      ? (reason || 'Unsupported DICOM: metadata imported, pixels cannot be viewed here. Re-export as uncompressed, JPEG, JPEG-LS, JPEG 2000 or RLE to view.')
       : null
   };
 }

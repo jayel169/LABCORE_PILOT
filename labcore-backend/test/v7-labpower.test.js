@@ -375,7 +375,7 @@ test('rejection creates linked recollection; custody timeline', async () => {
 });
 
 // ---------- DICOM ----------
-test('DICOM synthetic generate -> parse -> metadata/pixels; unsupported syntax', () => {
+test('DICOM synthetic generate -> parse -> metadata/pixels; compressed syntax', async () => {
   const buf = dicomUtil.buildSyntheticDicom({ patientId: PATIENT, rows: 32, columns: 32 });
   const parsed = dicomUtil.parseDicom(buf);
   assert.equal(parsed.ok, true);
@@ -389,10 +389,13 @@ test('DICOM synthetic generate -> parse -> metadata/pixels; unsupported syntax',
 
   const jpeg = dicomUtil.buildSyntheticDicom({
     patientId: PATIENT, transferSyntax: '1.2.840.10008.1.2.4.50' }); // JPEG baseline
+  // v8.9.1: JPEG syntax is decodable; this fixture's native (non-encapsulated)
+  // pixel data is not a real JPEG bitstream, so decode fails honestly.
   const parsedJpeg = dicomUtil.parseDicom(jpeg);
   assert.equal(parsedJpeg.ok, true);
-  assert.equal(parsedJpeg.supported, false);
-  assert.match(parsedJpeg.reason, /not supported/);
+  assert.equal(parsedJpeg.supported, true);
+  assert.equal(parsedJpeg.transferSyntaxName, 'JPEG Baseline (Process 1)');
+  await assert.rejects(() => dicomUtil.decodePixels(jpeg, parsedJpeg));
 
   assert.equal(dicomUtil.parseDicom(Buffer.from('hello')).ok, false);
 });

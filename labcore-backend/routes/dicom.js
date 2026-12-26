@@ -50,6 +50,7 @@ function instanceDto(r) {
     // on every surface, never a broken image.
     metadataOnly: item.metadataOnly, compressed: item.compressed,
     metadataOnlyReason: item.metadataOnlyReason,
+    transferSyntaxName: dicomUtil.transferSyntaxName(r.transfer_syntax),
     kind: 'dicom', source: 'dicom_instance',
     filename: item.filename, originalFilename: r.original_filename || null,
     mimeType: 'application/dicom', category: 'image',
@@ -242,7 +243,29 @@ router.get('/instances/:id/pixels', async (req, res) => {
       metadataOnlyReason: info.metadataOnlyReason,
       message: info.metadataOnlyReason || parsed.reason, metadata: parsed.meta });
   }
-  const pixels = dicomUtil.extractPixels(buffer, parsed);
+  let pixels;
+  try {
+    pixels = await dicomUtil.decodePixels(buffer, parsed);
+  } catch (e) {
+    return res.status(422).json({ error: 'dicom_decode_failed', metadataOnly: true,
+      compressed: parsed.codec !== 'native', transferSyntax: parsed.transferSyntax,
+      transferSyntaxName: parsed.transferSyntaxName,
+      message: 'Could not decode ' + parsed.transferSyntaxName + ' pixels: ' + e.message,
+      metadata: parsed.meta });
+  }
+  // Backfill rows stored by older versions that could not read compressed
+  // datasets (dims/supported were null/0) so every surface heals itself.
+  if (!row.rows_count || !row.supported) {
+    try {
+      await db.prepare(`UPDATE dicom_instances SET rows_count = ?, columns_count = ?,
+        bits_allocated = ?, pixel_representation = ?, window_center = ?,
+        window_width = ?, supported = 1, metadata_only = 0,
+        metadata_only_reason = NULL WHERE id = ?`)
+        .run(parsed.meta.rows, parsed.meta.columns, parsed.meta.bitsAllocated,
+          parsed.meta.pixelRepresentation || 0, parsed.meta.windowCenter,
+          parsed.meta.windowWidth, row.id);
+    } catch (e) { /* heal is best-effort */ }
+  }
   const bytesPer = parsed.meta.bitsAllocated === 8 ? 1 : 2;
   const raw = Buffer.alloc(pixels.length * bytesPer);
   pixels.forEach((v, i) => {

@@ -83,11 +83,13 @@ custody, DICOM viewing, radiologist worklist balancing, TAT dashboard.
 - Upload `.dcm` files (radiographer/sonographer/radiologist/admin),
   optionally linked to a patient and imaging study; files are stored through
   the existing imaging storage (disk or S3) and indexed in `dicom_instances`.
-- **Supported for viewing**: uncompressed **Explicit VR Little Endian**
-  (`1.2.840.10008.1.2.1`), MONOCHROME1/2, 8/16-bit, single frame.
-  Compressed transfer syntaxes (JPEG, JPEG-LS, JPEG 2000, RLE), Implicit VR
-  and colour images import **metadata only** with a plain-language reason —
-  re-export from the modality/PACS as uncompressed to view pixels.
+- **Supported for viewing** (v8.9.1): uncompressed Explicit/Implicit VR
+  Little Endian, Explicit VR Big Endian, Deflated, plus compressed
+  **JPEG Baseline/Extended, JPEG Lossless, JPEG-LS, JPEG 2000 and RLE
+  Lossless** (encapsulated fragments decoded server-side; 12-bit JPEG via
+  libjpeg-turbo). MONOCHROME1/2 and colour (shown grayscale), 8/16-bit,
+  first frame of multi-frame. Other syntaxes import metadata only with the
+  real syntax named in the reason.
 - Viewer: canvas rendering, window/level sliders + drag, zoom, pan
   (shift/right-drag), invert, series/instance thumbnails, prior-study
   side-by-side comparison (same patient, earlier study), distance
