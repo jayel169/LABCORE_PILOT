@@ -124,7 +124,7 @@ test('radiologists list: id+name, active only, role-gated', async () => {
     { id: DOC2.user, name: DOC2.name }
   ]);
   r = await request('GET', '/imaging/radiologists', { ...DOC1 });
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 403, 'v8.9.5 radiologist does not assign');
   r = await request('GET', '/imaging/radiologists', { ...ADMIN });
   assert.equal(r.status, 200);
   r = await request('GET', '/imaging/radiologists', { ...RECEP });

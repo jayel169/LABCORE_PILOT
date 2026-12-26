@@ -152,7 +152,7 @@ test('acquired: JPEG on radiographer page + DICOM via imaging route + compressed
   assert.equal(r.body.studyStatus, 'Acquired');
   assert.equal(r.body.lifecycleStatus, 'acquired');
 
-  // DICOM sent to the imaging files route (radiologist page path) becomes
+  // DICOM sent to the imaging files route (radiographer; v8.9.5 radiologist view-only) becomes
   // a dicom_instance in the same gallery.
   const dicomBytes = dicomUtil.buildSyntheticDicom({
     patientId: PATIENT, modality: 'XR', studyDescription: 'X-Ray Chest PA',
@@ -161,7 +161,7 @@ test('acquired: JPEG on radiographer page + DICOM via imaging route + compressed
     sopInstanceUID: '1.2.3.v89.sop.1'
   });
   r = await request('POST', '/imaging/studies/' + studyId + '/files', {
-    ...DOC1, form: uploadForm({ category: 'image' }, 'chest-pa.dcm', dicomBytes, 'application/dicom')
+    ...RAD, form: uploadForm({ category: 'image' }, 'chest-pa.dcm', dicomBytes, 'application/dicom')
   });
   assert.equal(r.status, 201, JSON.stringify(r.body).slice(0, 300));
   assert.equal(r.body.kind, 'dicom');

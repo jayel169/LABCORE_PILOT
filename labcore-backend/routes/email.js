@@ -14,6 +14,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
+const customRoles = require('../utils/custom-roles');
 const secretStore = require('../utils/secret-store');
 const { writeAudit } = require('../utils/audit');
 const email = require('../utils/email');
@@ -22,6 +23,18 @@ const router = express.Router();
 const QUEUE_ROLES = ['admin', 'receptionist', 'billing'];
 
 router.use(requireAuth, requireRole(...QUEUE_ROLES));
+// v8.9.5: custom roles need the ticked messaging permission (their
+// receptionist/billing mapping alone must not open the message queues).
+router.use((req, res, next) => {
+  if (customRoles.isCustomRole(req.user.role) && !req.user.hasAdminPower &&
+      !customRoles.hasPermission(req.user, 'patients.messaging')) {
+    return res.status(403).json({
+      error: 'forbidden',
+      message: 'Your custom role does not include email/WhatsApp messages.'
+    });
+  }
+  return next();
+});
 
 function isAdmin(req) { return req.user.role === 'admin'; }
 

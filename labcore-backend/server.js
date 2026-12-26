@@ -207,6 +207,7 @@ app.use('/api/referrals',    require('./routes/referrals'));
 app.use('/api/activity',     require('./routes/activity'));
 app.use('/api/audit',        require('./routes/audit'));
 app.use('/api/staff',        require('./routes/staff'));
+app.use('/api/custom-roles', require('./routes/custom-roles'));
 app.use('/api/settings',     require('./routes/settings'));
 app.use('/api/backup',       require('./routes/backup'));
 app.use('/api/deletion-requests', require('./routes/deletion-requests'));

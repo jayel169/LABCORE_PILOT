@@ -249,12 +249,19 @@
   /* =========================================================
      SESSION
   ========================================================= */
+  // v8.9.5 custom roles: role = 'custom:<slug>', label/permissions/
+  // effectiveRoles come from the server login DTO (never invented here).
+  function isCustomRoleId(role) {
+    return typeof role === 'string' && role.indexOf('custom:') === 0 && role.length > 7;
+  }
+  window.lcIsCustomRole = isCustomRoleId;
+
   window.lcGetUser = function () {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       const u = JSON.parse(raw);
-      if (!u || !u.role || !ROLES[u.role]) return null;
+      if (!u || !u.role || (!ROLES[u.role] && !isCustomRoleId(u.role))) return null;
 
       // Idle timeout check
       const lastActivity = u.lastActivityAt ? new Date(u.lastActivityAt).getTime() : 0;
@@ -270,6 +277,27 @@
         return null;
       }
 
+      if (isCustomRoleId(u.role)) {
+        var eff = Array.isArray(u.effectiveRoles) ? u.effectiveRoles : [];
+        return {
+          id: u.role,
+          role: u.role,
+          label: u.roleLabel || u.customRoleName || u.role.slice(7),
+          customRoleName: u.customRoleName || null,
+          permissions: Array.isArray(u.permissions) ? u.permissions : [],
+          effectiveRoles: eff,
+          hasAdminPower: eff.indexOf('admin') !== -1,
+          short: 'CR',
+          pages: ['dashboard.html', 'my-account.html'],
+          name: u.name || u.roleLabel || 'Staff',
+          staffId: u.staffId || u.id,
+          employeeId: u.employeeId,
+          department: u.department,
+          wardIds: u.wardIds || [],
+          loggedInAt: u.loggedInAt,
+          lastActivityAt: u.lastActivityAt
+        };
+      }
       return Object.assign({}, ROLES[u.role], {
         role: u.role,
         name: u.name || ROLES[u.role].label,
@@ -287,12 +315,16 @@
      it calls lcSetStaffUser() instead of lcSetUser().
   ========================================================= */
   window.lcSetStaffUser = function (staff) {
-    if (!staff || !staff.role || !ROLES[staff.role]) return false;
+    if (!staff || !staff.role || (!ROLES[staff.role] && !isCustomRoleId(staff.role))) return false;
     var now = new Date().toISOString();
     var payload = {
-      role: staff.role,                 // still a valid role id for page gating
+      role: staff.role,
+      roleLabel: staff.roleLabel || null,
+      customRoleName: staff.customRoleName || null,
+      permissions: staff.permissions || [],
+      effectiveRoles: staff.effectiveRoles || [],
       name: staff.name,
-      staffId: staff.id,                // <<< NEW — identifies the custom record
+      staffId: staff.id,
       employeeId: staff.employeeId,
       department: staff.department,
       wardIds: staff.wardIds || [],
@@ -473,7 +505,18 @@
       var receptionHidden = role === 'receptionist' &&
         window.lcSettings && window.lcSettings.get &&
         window.lcSettings.get('receptionSeesMoney') === false;
-      if (PAGE_ROLES[page].indexOf(role) === -1 || receptionHidden) {
+      // Custom role: money pages need a ticked billing/financial
+      // permission (or admin powers), not just the base-role mapping.
+      var customMoneyOk = !isCustomRoleId(role) || user.hasAdminPower ||
+        (user.permissions || []).some(function (p) {
+          return ['billing.view', 'billing.payments', 'billing.refunds',
+            'reports.financial'].indexOf(p) !== -1;
+        });
+      var roleOk = PAGE_ROLES[page].indexOf(role) !== -1 ||
+        (isCustomRoleId(role) && (user.effectiveRoles || []).some(function (r) {
+          return PAGE_ROLES[page].indexOf(r) !== -1;
+        }));
+      if (!roleOk || receptionHidden || !customMoneyOk) {
         if (typeof window.lcToast === 'function') window.lcToast('Billing and amounts are not available to your role', 'warning');
         window.location.href = 'dashboard.html';
         return user;
@@ -491,7 +534,21 @@
       // enforce those roles. If it's not in the nav (e.g. a sub-page),
       // allow it — the sidebar simply won't show a link for it.
       if (pageLink && Array.isArray(pageLink[4])) {
-        if (pageLink[4].indexOf(user.role || user.id) === -1) {
+        var pageRoleOk = pageLink[4].indexOf(user.role || user.id) !== -1 ||
+          (isCustomRoleId(user.role) && (
+            // Settings page: settings.view / edit_limited custom roles
+            // may open it (read-only / contact-details only there).
+            (page === 'settings.html' && (user.hasAdminPower ||
+              (user.permissions || []).some(function (p) {
+                return p === 'settings.view' || p === 'settings.edit_limited';
+              }))) ||
+            // Admin-only pages never open for custom roles unless they
+            // hold admin powers (effective 'admin').
+            (user.effectiveRoles || []).some(function (r) {
+              return pageLink[4].indexOf(r) !== -1 &&
+                !(pageLink[4].length === 1 && pageLink[4][0] === 'admin' && r !== 'admin');
+            })));
+        if (!pageRoleOk) {
           if (typeof window.lcToast === 'function') {
             window.lcToast('Your role cannot access this page', 'warning');
           }
@@ -523,6 +580,13 @@
   window.lcCanSeeMoney = function () {
     var u = window.lcGetUser && window.lcGetUser();
     var role = u && (u.role || u.id);
+    if (isCustomRoleId(role)) {
+      if (u.hasAdminPower) return true;
+      return (u.permissions || []).some(function (p) {
+        return ['billing.view', 'billing.payments', 'billing.refunds',
+          'reports.financial'].indexOf(p) !== -1;
+      });
+    }
     if (['scientist', 'radiographer', 'radiologist', 'sonographer'].indexOf(role) !== -1) return false;
     if (role !== 'receptionist') return true;
     try { return !(window.lcSettings && window.lcSettings.get && window.lcSettings.get('receptionSeesMoney') === false); }
@@ -538,6 +602,10 @@
   window.lcCan = function (permission) {
     const user = window.lcGetUser();
     if (!user) return false;
+    // Custom-role catalogue permission, e.g. lcCan('billing.payments').
+    if (isCustomRoleId(user.role) && String(permission).indexOf('.') !== -1) {
+      return user.hasAdminPower || (user.permissions || []).indexOf(permission) !== -1;
+    }
     return !!user[permission];
   };
 

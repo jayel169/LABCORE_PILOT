@@ -288,6 +288,17 @@
     var roleId = user ? (user.role || user.id) : null;
     if (roleId === 'accountant') roleId = 'receptionist';
     if (roleId === 'radiology') roleId = 'radiographer';
+    // v8.9.5 custom roles: pages show when the page's role list
+    // intersects the role's effective base roles. Admin-only pages show
+    // only with admin powers (effective 'admin'); Settings also shows
+    // for settings.view / settings.edit_limited.
+    var isCustom = typeof roleId === 'string' && roleId.indexOf('custom:') === 0;
+    var effectiveRoles = isCustom && user && Array.isArray(user.effectiveRoles)
+      ? user.effectiveRoles : [];
+    var customPerms = isCustom && user && Array.isArray(user.permissions)
+      ? user.permissions : [];
+    var customLabel = isCustom && user
+      ? (user.roleLabel || user.customRoleName || user.label || roleId.slice(7)) : '';
 
     aside.innerHTML = '';
     aside.className = 'sidebar';
@@ -384,7 +395,7 @@
     var acct = document.createElement('div');
     acct.className = 'lc-account-head';
     var acctName = (user && user.name) || 'Not signed in';
-    var acctRole = (user && user.label) || '';
+    var acctRole = customLabel || (user && user.label) || '';
     var acctInit = acctName.split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
     acct.innerHTML = '<div class="lc-avatar">' + (window.lcEsc ? window.lcEsc(acctInit) : acctInit) + '</div>' +
       '<div class="lc-user-meta"><strong>' + (window.lcEsc ? window.lcEsc(acctName) : acctName) + '</strong>' +
@@ -412,12 +423,47 @@
       seen[href] = true;
       var overrides = null;
       try { overrides = JSON.parse(localStorage.getItem('lc_role_pages') || 'null'); } catch (e) {}
-      if (overrides && roleId && overrides[roleId] && overrides[roleId][href] === false) return;
-      if (overrides && roleId && overrides[roleId] && overrides[roleId][href] === true) {
-        // explicitly allowed — skip default role gate
+      if (isCustom) {
+        // Page-visibility overrides are for standard roles; custom roles
+        // follow their ticked permissions / effective roles only.
+        if (roles) {
+          var adminOnlyPage = roles.length === 1 && roles[0] === 'admin';
+          var settingsPage = href === 'settings.html' &&
+            (customPerms.indexOf('settings.view') !== -1 ||
+             customPerms.indexOf('settings.edit_limited') !== -1);
+          var intersects = effectiveRoles.some(function (r) {
+            return roles.indexOf(r) !== -1;
+          });
+          if (adminOnlyPage && effectiveRoles.indexOf('admin') === -1 && !settingsPage) return;
+          if (!adminOnlyPage && !intersects && !settingsPage) return;
+          // Money pages need a ticked billing/financial permission.
+          var moneyPage = ['billing.html', 'income-list.html', 'income-report.html',
+            'refunds.html', 'day-close.html', 'management-reports.html'].indexOf(href) !== -1;
+          var moneyOk = effectiveRoles.indexOf('admin') !== -1 ||
+            customPerms.some(function (p) {
+              return ['billing.view', 'billing.payments', 'billing.refunds',
+                'reports.financial'].indexOf(p) !== -1;
+            });
+          if (moneyPage && !moneyOk) return;
+          var messagingPage = href === 'whatsapp.html' || href === 'email.html';
+          if (messagingPage && effectiveRoles.indexOf('admin') === -1 &&
+              customPerms.indexOf('patients.messaging') === -1) return;
+          var imagingPage = ['dicom-viewer.html', 'radiographer.html',
+            'sonographer.html', 'radiologist-console.html'].indexOf(href) !== -1;
+          var imagingOk = effectiveRoles.indexOf('admin') !== -1 ||
+            customPerms.some(function (p) {
+              return ['imaging.view', 'imaging.upload', 'imaging.report'].indexOf(p) !== -1;
+            });
+          if (imagingPage && !imagingOk) return;
+        }
       } else {
-        if (roles && roleId && roles.indexOf(roleId) === -1) return;
-        if (roles && !roleId) return;
+        if (overrides && roleId && overrides[roleId] && overrides[roleId][href] === false) return;
+        if (overrides && roleId && overrides[roleId] && overrides[roleId][href] === true) {
+          // explicitly allowed — skip default role gate
+        } else {
+          if (roles && roleId && roles.indexOf(roleId) === -1) return;
+          if (roles && !roleId) return;
+        }
       }
 
       // Section header
@@ -489,7 +535,7 @@
       '<div class="lc-avatar">' + (window.lcEsc ? window.lcEsc(initials) : initials) + '</div>' +
       '<div class="lc-user-meta">' +
         '<strong>' + (window.lcEsc ? window.lcEsc((user && user.name) || 'Not signed in') : 'Not signed in') + '</strong>' +
-        '<span>' + (window.lcEsc ? window.lcEsc((user && user.label) || '') : '') + '</span>' +
+        '<span>' + (window.lcEsc ? window.lcEsc(customLabel || (user && user.label) || '') : '') + '</span>' +
       '</div>';
     wrap.appendChild(userBox);
 

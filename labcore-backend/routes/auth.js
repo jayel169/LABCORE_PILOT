@@ -14,6 +14,7 @@ const {
 const { writeAudit } = require('../utils/audit');
 const totp = require('../utils/totp');
 const { passwordProblem, clientIp } = require('../utils/security');
+const customRoles = require('../utils/custom-roles');
 
 const router = express.Router();
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -26,7 +27,10 @@ const DUMMY_HASH = bcrypt.hashSync('labcore-dummy-credential-for-timing', 12);
 
 function sessionExpiry() { return new Date(Date.now() + SESSION_MS).toISOString(); }
 function adminMfaRequired(staff) {
-  if (staff.role !== 'admin' || staff.mfa_enabled) return false;
+  // A custom role with admin powers (toggle Yes) is a full administrator,
+  // so the same authenticator policy applies to it.
+  const isAdmin = staff.role === 'admin' || staff.hasAdminPower === true;
+  if (!isAdmin || staff.mfa_enabled) return false;
   if (process.env.REQUIRE_ADMIN_MFA === 'true') return true;
   if (process.env.REQUIRE_ADMIN_MFA === 'false') return false;
   return IS_PROD;
@@ -36,7 +40,8 @@ function adminMfaRequired(staff) {
 // at sign-in, even if the admin enrolled previously. The admin can
 // still disable/re-enable MFA voluntarily in Account Security.
 function adminAuthenticatorOptional(staff) {
-  return staff.role === 'admin' && process.env.REQUIRE_ADMIN_MFA === 'false';
+  return (staff.role === 'admin' || staff.hasAdminPower === true) &&
+    process.env.REQUIRE_ADMIN_MFA === 'false';
 }
 
 async function createSession(req, staff, token) {
@@ -51,9 +56,21 @@ async function createSession(req, staff, token) {
   return tokenHash;
 }
 
-function userDto(staff) {
+async function userDto(staff) {
+  // v8.9.5 custom roles: permissions/effectiveRoles/customRoleName/
+  // roleLabel ride along on login + /me so the sidebar and page gates
+  // can show exactly what this person may open.
+  if (!Array.isArray(staff.permissions)) {
+    await customRoles.attachCustomRole(db, staff);
+  }
   return {
     id: staff.id, name: staff.name, role: staff.role, email: staff.email,
+    roleLabel: staff.roleLabel || customRoles.roleLabelFor(staff.role, staff.customRoleName),
+    customRoleName: staff.customRoleName || null,
+    permissions: staff.permissions || [],
+    effectiveRoles: staff.effectiveRoles || [],
+    adminPowersEnabled: Boolean(staff.adminPowersEnabled),
+    hasAdminPower: Boolean(staff.hasAdminPower),
     department: staff.department, employeeId: staff.employee_id,
     wardIds: staff.ward_ids ? JSON.parse(staff.ward_ids) : [],
     mfaEnabled: Boolean(staff.mfa_enabled),
@@ -74,7 +91,7 @@ async function finishLogin(req, res, staff, note) {
   setSessionCookies(req, res, token, SESSION_MS);
   // Token is also returned for API clients; the web UI must not store it
   // (cookie session). See shared/labcore-api.js.
-  return res.json({ ok: true, token, expiresAt: sessionExpiry(), user: userDto(staff) });
+  return res.json({ ok: true, token, expiresAt: sessionExpiry(), user: await userDto(staff) });
 }
 
 /* ---------- throttling ---------- */
@@ -209,6 +226,8 @@ router.post('/login', async (req, res) => {
     return genericFail(res);
   }
 
+  await customRoles.attachCustomRole(db, staff);
+
   // First sign-in with temporary PIN: force strong-password setup.
   if (!staff.password_hash) {
     if (staff.pin_expires_at && Date.parse(staff.pin_expires_at) <= Date.now()) {
@@ -223,7 +242,7 @@ router.post('/login', async (req, res) => {
     const token = await issueChallenge(req, res, staff, 'setup');
     await writeAudit({ user: staff, ip }, 'session.security_setup_required',
       { entity: 'staff', entityId: staff.id, note: 'Initial one-time credential used' });
-    return res.json({ ok: true, setupRequired: true, token, user: userDto(staff) });
+    return res.json({ ok: true, setupRequired: true, token, user: await userDto(staff) });
   }
 
   // MFA step-up (skipped for admins when the authenticator is optional).
@@ -237,7 +256,7 @@ router.post('/login', async (req, res) => {
     await writeAudit({ user: staff, ip }, 'security.mfa_enrolment_required',
       { entity: 'staff', entityId: staff.id, note: 'Admin MFA required in production' });
     return res.json({
-      ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: userDto(staff)
+      ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: await userDto(staff)
     });
   }
   return finishLogin(req, res, staff, 'Password login');
@@ -296,7 +315,7 @@ router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), as
   const staff = req.user;
   // Admin MFA enrolment path: password already set, only MFA missing.
   if (staff.password_hash && adminMfaRequired(staff) && !password) {
-    return res.json({ ok: true, mfaEnrolmentRequired: true, user: userDto(staff) });
+    return res.json({ ok: true, mfaEnrolmentRequired: true, user: await userDto(staff) });
   }
   const problem = passwordProblem(password, staff);
   if (problem) return res.status(400).json({ error: 'weak_password', message: problem });
@@ -317,7 +336,7 @@ router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), as
   const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(staff.id);
   if (adminMfaRequired(fresh)) {
     const token = await issueChallenge(req, res, fresh, 'setup');
-    return res.json({ ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: userDto(fresh) });
+    return res.json({ ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: await userDto(fresh) });
   }
   return finishLogin(req, res, fresh, 'Login after security setup');
 });
@@ -374,7 +393,7 @@ router.post('/mfa/enroll/confirm', requireAuthOrSetup, async (req, res) => {
     setSessionCookies(req, res, token, SESSION_MS);
     await writeAudit({ user: fresh, ip: clientIp(req) }, 'session.login',
       { entity: 'staff', entityId: fresh.id, note: 'Login after MFA enrolment' });
-    return res.json({ ok: true, mfaEnabled: true, recoveryCodes, token, user: userDto(fresh) });
+    return res.json({ ok: true, mfaEnabled: true, recoveryCodes, token, user: await userDto(fresh) });
   }
   return res.json({ ok: true, mfaEnabled: true, recoveryCodes });
 });
@@ -410,7 +429,7 @@ router.post('/mfa/disable', requireAuth, async (req, res) => {
 });
 
 /* ---------- session management ---------- */
-router.get('/me', requireAuth, async (req, res) => { res.json(userDto(req.user)); });
+router.get('/me', requireAuth, async (req, res) => { res.json(await userDto(req.user)); });
 
 router.get('/sessions', requireAuth, async (req, res) => {
   const rows = await db.prepare(

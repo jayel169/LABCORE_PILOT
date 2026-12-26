@@ -43,6 +43,7 @@ const { sniffFile } = require('../utils/security');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { allocateAccession } = require('../utils/accession');
 const imagingSync = require('../utils/imaging-sync');
+const customRoles = require('../utils/custom-roles');
 const { buildLink } = require('../utils/notify');
 
 const router = express.Router();
@@ -53,12 +54,47 @@ const PERFORMER_ROLES = ['radiographer', 'sonographer', 'admin'];
 // reports. Report draft/save/sign/amend is radiologist (non-US),
 // sonographer (US) or admin only — radiographer gets a plain 403.
 const REPORT_ROLES = ['sonographer', 'radiologist', 'admin'];
+// v8.9.5 custom roles: imaging permissions are checked directly, so
+// view-only cannot upload/report and upload-only cannot report, even
+// though their effective base roles overlap.
+function customHas(req, permission) {
+  return customRoles.isCustomRole(req.user.role) &&
+    (req.user.hasAdminPower || customRoles.hasPermission(req.user, permission));
+}
+function isCustomUser(req) { return customRoles.isCustomRole(req.user.role); }
+// Status-only imaging access: literal receptionist, or a custom role
+// with no imaging permission (e.g. front desk) that reached this router
+// through its receptionist mapping.
+function imagingStatusOnly(user) {
+  if (!user) return false;
+  if (user.role === 'receptionist') return true;
+  return customRoles.isCustomRole(user.role) && !user.hasAdminPower &&
+    !customRoles.hasAnyPermission(user,
+      ['imaging.view', 'imaging.upload', 'imaging.report']);
+}
+function requireCustomImaging(permission, message) {
+  return (req, res, next) => {
+    if (isCustomUser(req) && !customHas(req, permission)) {
+      return res.status(403).json({ error: 'forbidden', message });
+    }
+    return next();
+  };
+}
 function requireReportRole(req, res, next) {
   if (req.user.role === 'radiographer') {
     return res.status(403).json({
       error: 'radiographer_cannot_report',
       message: 'Radiographers do not type reports. Assign the study to a radiologist instead.'
     });
+  }
+  if (isCustomUser(req)) {
+    if (!customHas(req, 'imaging.report')) {
+      return res.status(403).json({
+        error: 'forbidden',
+        message: 'Your custom role does not include writing imaging reports.'
+      });
+    }
+    return next();
   }
   if (!REPORT_ROLES.includes(req.user.role)) {
     return res.status(403).json({ error: 'forbidden', message: 'You cannot write imaging reports.' });
@@ -70,7 +106,10 @@ function requireReportRole(req, res, next) {
 // 409 has been sent). Amending a signed report is exempt (existing
 // behaviour: any radiologist/admin may amend with a reason).
 function radiologistReportBlocked(req, study, res) {
-  if (req.user.role !== 'radiologist') return false;
+  const isReporter = req.user.role === 'radiologist' ||
+    (isCustomUser(req) && customHas(req, 'imaging.report') &&
+     customRoles.hasEffectiveRole(req.user, 'radiologist'));
+  if (!isReporter) return false;
   if (String(study.modality || '').toUpperCase() === 'US') return false;
   const claimedBy = imagingSync.claimedByIdOf(study);
   if (claimedBy && claimedBy !== req.user.id) {
@@ -88,6 +127,8 @@ function radiologistReportBlocked(req, study, res) {
   }
   return false;
 }
+// v8.9.5: radiologist view-only for images/DICOM; may upload report
+// documents only (category=report, checked in handler).
 const FILE_UPLOAD_ROLES = PERFORMER_ROLES.concat('radiologist');
 const RADIOGRAPHER_MODALITIES = ['XR', 'CT', 'MRI', 'MG', 'FL'];
 const IMAGING_MODALITIES = RADIOGRAPHER_MODALITIES.concat('US');
@@ -260,7 +301,7 @@ function studyDto(row) {
 // status only: counts + report state, no gallery items or file URLs.
 async function attachSync(dtos, rows, user) {
   if (!rows.length) return dtos;
-  const includeGallery = !user || user.role !== 'receptionist';
+  const includeGallery = !user || !imagingStatusOnly(user);
   const sync = await imagingSync.syncForStudies(rows, { includeGallery });
   dtos.forEach((dto, i) => {
     const entry = sync.get(rows[i].id);
@@ -274,7 +315,9 @@ async function attachSync(dtos, rows, user) {
     dto.reportState = entry.reportState;
     // Unsigned drafts are visible only to reporting roles; everyone else
     // sees the report once signed (radiographer/receptionist/patient views).
-    const canSeeDraft = !user || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(user.role);
+    const canSeeDraft = !user || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(user.role) ||
+      (customRoles.isCustomRole(user.role) &&
+       (user.hasAdminPower || customRoles.hasPermission(user, 'imaging.report')));
     dto.currentReport = entry.currentReport &&
       (entry.currentReport.signed_at || canSeeDraft)
       ? reportDto(entry.currentReport) : null;
@@ -571,7 +614,9 @@ router.get('/pending', async (req, res) => {
 // GET /api/imaging/radiologists
 // Active radiologists the radiographer can assign to: [{ id, name }].
 router.get('/radiologists',
-  requireRole('radiographer', 'radiologist', 'admin'), async (req, res) => {
+  requireRole('radiographer', 'admin'),
+  requireCustomImaging('imaging.upload', 'Your custom role does not include acquiring/uploading imaging.'),
+  async (req, res) => {
     const rows = await db.prepare(
       "SELECT id, name FROM staff WHERE role = 'radiologist' AND status = 'active' ORDER BY name ASC"
     ).all();
@@ -585,7 +630,9 @@ router.get('/radiologists',
 // Returns the full study DTO (assignedTo*, assignedBy*, assignedAt,
 // claimed, assignmentLocked, claimedBy*, claimedAt, lifecycle...).
 router.post('/studies/:id/assign',
-  requireRole('radiographer', 'admin'), async (req, res) => {
+  requireRole('radiographer', 'admin'),
+  requireCustomImaging('imaging.upload', 'Your custom role does not include acquiring/uploading imaging.'),
+  async (req, res) => {
     const study = await loadStudyForUser(req.params.id, req.user);
     if (!study) return res.status(404).json({ error: 'not_found' });
     const body = req.body || {};
@@ -624,7 +671,9 @@ router.post('/studies/:id/assign',
 // POST /api/dicom/studies/:id/claim): claimedBy*/claimedAt are stamped
 // and the assignment locks. Returns the full study DTO.
 router.post('/studies/:id/claim',
-  requireRole('radiologist', 'admin'), async (req, res) => {
+  requireRole('radiologist', 'admin'),
+  requireCustomImaging('imaging.report', 'Your custom role does not include writing imaging reports.'),
+  async (req, res) => {
     const study = await loadStudyForUser(req.params.id, req.user);
     if (!study) return res.status(404).json({ error: 'not_found' });
     try {
@@ -636,6 +685,27 @@ router.post('/studies/:id/claim',
     } catch (e) {
       return res.status(e.status || 500).json({
         error: e.code || 'claim_failed', message: e.message,
+        ...imagingSync.assignmentFields(study)
+      });
+    }
+  });
+
+// POST /api/imaging/studies/:id/release-claim — radiologist releases
+// own claim (admin any); assignment then changeable by radiographer.
+router.post('/studies/:id/release-claim',
+  requireRole('radiologist', 'admin'),
+  requireCustomImaging('imaging.report', 'Your custom role does not include writing imaging reports.'),
+  async (req, res) => {
+    const study = await loadStudyForUser(req.params.id, req.user);
+    if (!study) return res.status(404).json({ error: 'not_found' });
+    try {
+      const result = await imagingSync.releaseClaim(req, study);
+      const row = await loadStudyForUser(study.id, req.user) || result.study;
+      const dto = await studyDtoWithPayment(row, req.user);
+      return res.json(Object.assign({}, dto, { assignmentChange: result.kind }));
+    } catch (e) {
+      return res.status(e.status || 500).json({
+        error: e.code || 'release_failed', message: e.message,
         ...imagingSync.assignmentFields(study)
       });
     }
@@ -744,7 +814,7 @@ router.get('/studies/:id', async (req, res) => {
   const dto = await studyDtoWithPayment(study, req.user);
   // Receptionists track status/report readiness only — no gallery, file
   // URLs or report text (the signed report reaches them via Report Centre).
-  if (req.user.role === 'receptionist') {
+  if (imagingStatusOnly(req.user)) {
     return res.json({
       study: dto, files: [], reports: [], gallery: [], dicomInstances: [],
       priors: [], currentReport: null,
@@ -774,7 +844,8 @@ router.get('/studies/:id', async (req, res) => {
     study: dto,
     files: files.map(fileDto),
     reports: reports
-      .filter(r => r.signed_at || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(req.user.role))
+      .filter(r => r.signed_at || ['radiologist', 'sonographer', 'admin', 'doctor'].includes(req.user.role) ||
+        customHas(req, 'imaging.report'))
       .map(reportDto),
     gallery: dto.gallery || [],
     dicomInstances,
@@ -788,7 +859,9 @@ router.get('/studies/:id', async (req, res) => {
 // POST /api/imaging/studies  — create a study row (no files yet)
 // Called by the imaging worklist when a radiographer claims a request,
 // or by the frontend when a doctor orders imaging directly.
-router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
+router.post('/studies', requireRole(...PERFORMER_ROLES),
+  requireCustomImaging('imaging.upload', 'Your custom role does not include acquiring/uploading imaging.'),
+  async (req, res) => {
   const p = req.body || {};
   if (!p.patientId || !p.visitId || !p.modality || !p.studyDescription) {
     return res.status(400).json({
@@ -948,7 +1021,9 @@ router.post('/studies', requireRole(...PERFORMER_ROLES), async (req, res) => {
 // Stored on the study, shown to the radiologist, audited. An emergency
 // override (overrideReason) documents why the checklist could not be
 // completed and lets acquisition proceed — it never silently skips.
-router.put('/studies/:id/safety-checklist', requireRole(...PERFORMER_ROLES), async (req, res) => {
+router.put('/studies/:id/safety-checklist', requireRole(...PERFORMER_ROLES),
+  requireCustomImaging('imaging.upload', 'Your custom role does not include acquiring/uploading imaging.'),
+  async (req, res) => {
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
   if (['Verified', 'Released', 'Cancelled'].includes(study.status)) {
@@ -1056,10 +1131,13 @@ router.patch('/studies/:id/status', async (req, res) => {
   const role = req.user.role;
   const modality = String(study.modality || '').toUpperCase();
   const isUS = modality === 'US';
+  // v8.9.5 custom roles act through their ticked imaging permission.
+  const canUpload = PERFORMER_ROLES.includes(role) || customHas(req, 'imaging.upload');
+  const canReportCustom = customHas(req, 'imaging.report');
 
   const sendingBack = next === 'Acquired' && study.status === 'With Radiologist';
   if (next === 'In Progress' || (next === 'Acquired' && !sendingBack)) {
-    if (!PERFORMER_ROLES.includes(role)) {
+    if (!canUpload || (isCustomUser(req) && !customHas(req, 'imaging.upload'))) {
       return res.status(403).json({ error: 'forbidden', message: 'Only a radiographer or sonographer can start or acquire a study.' });
     }
   }
@@ -1073,11 +1151,11 @@ router.patch('/studies/:id/status', async (req, res) => {
       });
     }
   }
-  if (next === 'Verified' && !['doctor', 'radiologist', 'admin'].includes(role)) {
+  if (next === 'Verified' && !['doctor', 'radiologist', 'admin'].includes(role) && !canReportCustom) {
     return res.status(403).json({ error: 'forbidden', message: 'Only a doctor, radiologist or admin can verify a report.' });
   }
   if (next === 'With Radiologist') {
-    if (role !== 'radiographer' && role !== 'admin') {
+    if (role !== 'radiographer' && role !== 'admin' && !customHas(req, 'imaging.upload')) {
       return res.status(403).json({ error: 'forbidden', message: 'Only a radiographer can send a study to the radiologist.' });
     }
     if (isUS) {
@@ -1086,18 +1164,19 @@ router.patch('/studies/:id/status', async (req, res) => {
   }
   if (next === 'Reported' || next === 'Released') {
     const canReport = (isUS && (role === 'sonographer' || role === 'admin')) ||
-                      (!isUS && (role === 'radiologist' || role === 'admin'));
+                      (!isUS && (role === 'radiologist' || role === 'admin')) ||
+                      canReportCustom;
     if (!canReport) {
       return res.status(403).json({ error: 'forbidden', message: 'You cannot finalize this report.' });
     }
     if (radiologistReportBlocked(req, study, res)) return;
   }
   if (next === 'Acquired' && study.status === 'With Radiologist') {
-    if (role !== 'radiologist' && role !== 'admin') {
+    if (role !== 'radiologist' && role !== 'admin' && !canReportCustom) {
       return res.status(403).json({ error: 'forbidden', message: 'Only a radiologist can send a study back for more images.' });
     }
   }
-  if (next === 'Cancelled' && role !== 'admin' && role !== 'doctor') {
+  if (next === 'Cancelled' && role !== 'admin' && role !== 'doctor' && !req.user.hasAdminPower) {
     return res.status(403).json({ error: 'forbidden', message: 'Only a doctor or admin can cancel a study.' });
   }
 
@@ -1277,6 +1356,25 @@ router.post(
     // v2.0: resolve the file category from the form field.
     const category = (String(req.body.category || 'image').toLowerCase() === 'report')
       ? 'report' : 'image';
+    if (req.user.role === 'radiologist' && category !== 'report') {
+      if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
+      return res.status(403).json({ error: 'radiologist_view_only',
+        message: 'Radiologists view images — uploading images/DICOM is done by the radiographer. Use Request More Images if you need more.' });
+    }
+    // v8.9.5 custom roles: image/DICOM upload needs imaging.upload;
+    // report-document upload needs imaging.report. View-only uploads nothing.
+    if (isCustomUser(req) && !req.user.hasAdminPower) {
+      const allowed = category === 'report'
+        ? customHas(req, 'imaging.report') || customHas(req, 'imaging.upload')
+        : customHas(req, 'imaging.upload');
+      if (!allowed) {
+        if (req.file) { try { fs.unlinkSync(req.file.path); } catch (e) {} }
+        return res.status(403).json({ error: 'forbidden',
+          message: category === 'report'
+            ? 'Your custom role does not include uploading report documents.'
+            : 'Your custom role is view-only for imaging — uploading images/DICOM is not included.' });
+      }
+    }
 
     // v8: sniff magic bytes — client MIME/extension are never trusted.
     const sniffed = await sniffFile(req.file.path).catch(() => null);
@@ -1385,7 +1483,7 @@ router.post(
 // GET /api/imaging/studies/:id/files/:fileId
 // Streams the file to the browser. Supports Range so video seeking works.
 router.get('/studies/:id/files/:fileId', async (req, res) => {
-  if (req.user.role === 'receptionist') return res.status(403).json({ error: 'forbidden' });
+  if (imagingStatusOnly(req.user)) return res.status(403).json({ error: 'forbidden' });
   const study = await loadStudyForUser(req.params.id, req.user);
   if (!study) return res.status(404).json({ error: 'not_found' });
 
@@ -1455,7 +1553,14 @@ router.delete('/studies/:id/files/:fileId', async (req, res) => {
   if (!file) return res.status(404).json({ error: 'file_not_found' });
 
   // Admin can delete any file. The uploader can delete their own files.
-  const isAdmin = req.user && req.user.role === 'admin';
+  // Custom roles (without admin powers) never delete files.
+  if (isCustomUser(req) && !req.user.hasAdminPower) {
+    return res.status(403).json({
+      error: 'custom_role_cannot_delete',
+      message: 'Custom roles cannot delete imaging files. Ask an administrator.'
+    });
+  }
+  const isAdmin = req.user && (req.user.role === 'admin' || req.user.hasAdminPower);
   const isUploader = file.uploaded_by_id && req.user && file.uploaded_by_id === req.user.id;
   if (!isAdmin && !isUploader) {
     return res.status(403).json({
@@ -1576,7 +1681,8 @@ router.put('/studies/:id/report-draft', requireReportRole, async (req, res) => {
   // Drafting = reporting: a radiologist saving a draft claims the study
   // (assigned to them, or unassigned — the guard above refused the rest),
   // which locks the assignment. Audited as a claim, once.
-  if (req.user.role === 'radiologist' && !imagingSync.isClaimed(study) &&
+  if ((req.user.role === 'radiologist' || customHas(req, 'imaging.report')) &&
+      !imagingSync.isClaimed(study) &&
       String(study.modality || '').toUpperCase() !== 'US') {
     await imagingSync.claimStudy(req, study, { id: req.user.id, name: req.user.name });
   } else {
@@ -1617,8 +1723,8 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
   const release = p.release === true;
   const isUS = String(study.modality || '').toUpperCase() === 'US';
   const canSign = isUS
-    ? ['sonographer', 'admin'].includes(req.user.role)
-    : ['radiologist', 'admin'].includes(req.user.role);
+    ? ['sonographer', 'admin'].includes(req.user.role) || customHas(req, 'imaging.report')
+    : ['radiologist', 'admin'].includes(req.user.role) || customHas(req, 'imaging.report');
   if (release && !canSign) {
     return res.status(403).json({
       error: 'forbidden',
@@ -1639,7 +1745,7 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       message: 'A critical finding requires a note.'
     });
   }
-  if (req.user.role === 'radiologist' && (!p.clinicalHistory || !p.technique)) {
+  if ((req.user.role === 'radiologist' || customHas(req, 'imaging.report')) && !isUS && (!p.clinicalHistory || !p.technique)) {
     return res.status(400).json({
       error: 'report_sections_required',
       message: 'Radiologist reports require clinical history and technique.'
@@ -2141,7 +2247,9 @@ router.post('/retrieve', requireRole(...PERFORMER_ROLES.concat('radiologist', 'a
   });
 });
 
-router.post('/retrieve/import', requireRole(...PERFORMER_ROLES.concat('admin')), async (req, res) => {
+router.post('/retrieve/import', requireRole(...PERFORMER_ROLES.concat('admin')),
+  requireCustomImaging('imaging.upload', 'Your custom role does not include acquiring/uploading imaging.'),
+  async (req, res) => {
   const body = req.body || {};
   const studyId = String(body.studyId || '').trim();
   const seriesIds = Array.isArray(body.seriesIds) ? body.seriesIds.filter(s => typeof s === 'string') : [];

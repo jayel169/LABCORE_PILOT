@@ -32,6 +32,7 @@ const extractToken = authModule.extractToken || (req => {
 });
 
 const CLINICAL_ROLES = ['scientist', 'radiographer', 'radiologist', 'sonographer'];
+const customRoles = require('../utils/custom-roles');
 
 // Endpoints a money-hidden user must never reach. Payment-status checks
 // are exempt (status-only after stripping) so work-blocking still works.
@@ -101,20 +102,42 @@ async function moneyPolicy(req, res, next) {
     // money visibility immediately, not at token expiry.
     let role = payload && payload.role;
     knownRole = role;
+    let staffRow = null;
     try {
-      const staff = await db.prepare('SELECT role, status FROM staff WHERE id = ?').get(payload.sub);
-      if (staff && staff.status === 'active') { role = staff.role; knownRole = role; }
+      staffRow = await db.prepare('SELECT * FROM staff WHERE id = ?').get(payload.sub);
+      if (staffRow && staffRow.status === 'active') { role = staffRow.role; knownRole = role; }
     } catch (e) { /* fall back to token role */ }
     if (!role || role === 'admin') return next();
 
-    const path = req.path || '';
-    const moneyHidden = CLINICAL_ROLES.includes(role) ||
-      (role === 'receptionist' && !(await receptionSeesMoney()));
+    // v8.9.5 custom roles: money visibility follows the TICKED billing /
+    // financial-report permissions, not the base-role mapping (a
+    // patients-only custom role maps to receptionist for gates but must
+    // not see amounts). Commission is blocked unless the role is an
+    // effective administrator (admin-powers toggle Yes + admin power).
+    let customMoneyVisible = null;
+    let customIncomeVisible = null;
+    if (customRoles.isCustomRole(role) && staffRow) {
+      await customRoles.attachCustomRole(db, staffRow);
+      if (staffRow.hasAdminPower) return next();
+      customMoneyVisible = customRoles.hasAnyPermission(staffRow,
+        ['billing.view', 'billing.payments', 'billing.refunds', 'reports.financial']);
+      customIncomeVisible = customRoles.hasAnyPermission(staffRow,
+        ['reports.financial', 'billing.view', 'billing.payments']);
+    }
 
-    if (blocked(path, ['/commission']) && COMMISSION_BLOCKED_ROLES.includes(role)) {
+    const path = req.path || '';
+    const moneyHidden = customMoneyVisible != null
+      ? !customMoneyVisible
+      : (CLINICAL_ROLES.includes(role) ||
+        (role === 'receptionist' && !(await receptionSeesMoney())));
+
+    if (blocked(path, ['/commission']) &&
+        (COMMISSION_BLOCKED_ROLES.includes(role) || customMoneyVisible != null)) {
       return res.status(403).json({ error: 'financial_access_restricted', message: 'Doctor commission is available to administrators only.' });
     }
-    if (blocked(path, ['/income']) && INCOME_BLOCKED_ROLES.includes(role)) {
+    if (blocked(path, ['/income']) &&
+        (INCOME_BLOCKED_ROLES.includes(role) ||
+         (customIncomeVisible != null && !customIncomeVisible))) {
       return res.status(403).json({ error: 'financial_access_restricted', message: 'Income reports are not available to your role.' });
     }
 
@@ -144,7 +167,8 @@ async function moneyPolicy(req, res, next) {
     }
   } catch (e) {
     // Fail closed for money-hidden roles on money surfaces.
-    if (knownRole && CLINICAL_ROLES.includes(knownRole) &&
+    if (knownRole && (CLINICAL_ROLES.includes(knownRole) ||
+        customRoles.isCustomRole(knownRole)) &&
         blocked(req.path || '', MONEY_HIDDEN_BLOCKED)) {
       return res.status(403).json({ error: 'financial_access_restricted' });
     }

@@ -17,13 +17,29 @@ const dicomUtil = require('../utils/dicom');
 const lab = require('../utils/labpower');
 const imagingStorage = require('../storage/imaging');
 const imagingSync = require('../utils/imaging-sync');
+const customRoles = require('../utils/custom-roles');
 const { sniffBuffer } = require('../utils/security');
 const { allocateAccession } = require('../utils/accession');
 
 const router = express.Router();
 const VIEWERS = ['radiographer', 'sonographer', 'radiologist', 'admin', 'doctor'];
-const UPLOADERS = ['radiographer', 'sonographer', 'radiologist', 'admin'];
+// v8.9.5 (Jacob): radiologist DICOM is view-only — upload is
+// radiographer/sonographer/admin. Server 403s radiologist upload.
+const UPLOADERS = ['radiographer', 'sonographer', 'admin'];
 router.use(requireAuth, requireRole(...VIEWERS));
+// v8.9.5 custom roles: DICOM needs a ticked imaging permission (a
+// stock-only role mapping to radiologist must not open the viewer),
+// upload needs imaging.upload, claim needs imaging.report.
+function requireCustomImaging(permissions, message) {
+  return (req, res, next) => {
+    if (!customRoles.isCustomRole(req.user.role) || req.user.hasAdminPower) return next();
+    if (customRoles.hasAnyPermission(req.user, permissions)) return next();
+    return res.status(403).json({ error: 'forbidden', message });
+  };
+}
+router.use(requireCustomImaging(
+  ['imaging.view', 'imaging.upload', 'imaging.report'],
+  'Your custom role does not include viewing imaging/DICOM.'));
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -177,7 +193,9 @@ router.get('/patient/:patientId/context', async (req,res)=>{
   }
   res.json({ patient:{id:patient.id,name:patient.full_name,dob:patient.dob,sex:patient.sex},
     studies:studies.map(plainStudy), gallery,
-    canUpload: UPLOADERS.includes(req.user.role) });
+    canUpload: UPLOADERS.includes(req.user.role) &&
+      (!customRoles.isCustomRole(req.user.role) || req.user.hasAdminPower ||
+       customRoles.hasPermission(req.user, 'imaging.upload')) });
 });
 async function createStudyForPatient(req, patient, opts) {
   const enc = await db.prepare(
@@ -200,7 +218,9 @@ async function createStudyForPatient(req, patient, opts) {
     patientId:patient.id,visitId:enc.visit_id,note:modality+' · '+description+' · created from DICOM patient upload'});
   return db.prepare('SELECT * FROM imaging_studies WHERE id=?').get(id);
 }
-router.post('/patient/:patientId/upload', requireRole(...UPLOADERS), (req,res)=>{
+router.post('/patient/:patientId/upload', requireRole(...UPLOADERS),
+  requireCustomImaging(['imaging.upload'], 'Your custom role is view-only for imaging — DICOM upload is not included.'),
+  (req,res)=>{
   upload.single('file')(req,res,async err=>{
     if (err) return res.status(400).json({error:'upload_failed',message:err.message});
     try {
@@ -296,7 +316,9 @@ router.get('/instances', async (req, res) => {
   res.json(visible.map(instanceDto));
 });
 
-router.post('/upload', requireRole(...UPLOADERS), (req, res) => {
+router.post('/upload', requireRole(...UPLOADERS),
+  requireCustomImaging(['imaging.upload'], 'Your custom role is view-only for imaging — DICOM upload is not included.'),
+  (req, res) => {
   upload.single('file')(req, res, async err => {
     if (err) return res.status(400).json({ error: 'upload_failed', message: err.message });
     try {
@@ -617,11 +639,25 @@ async function claimResponse(studyId, kind) {
   return Object.assign({ studyId, assignmentChange: kind }, fields);
 }
 
-router.post('/studies/:id/claim', requireRole('radiologist', 'admin'), async (req, res) => {
+router.post('/studies/:id/claim', requireRole('radiologist', 'admin'),
+  requireCustomImaging(['imaging.report'], 'Your custom role does not include writing imaging reports.'),
+  async (req, res) => {
   try {
     const study = await loadStudyRow(req.params.id);
     const result = await imagingSync.claimStudy(req, study,
       { id: req.user.id, name: req.user.name });
+    res.json(await claimResponse(req.params.id, result.kind));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.code || e.message, message: e.message });
+  }
+});
+
+router.post('/studies/:id/release-claim', requireRole('radiologist', 'admin'),
+  requireCustomImaging(['imaging.report'], 'Your custom role does not include writing imaging reports.'),
+  async (req, res) => {
+  try {
+    const study = await loadStudyRow(req.params.id);
+    const result = await imagingSync.releaseClaim(req, study);
     res.json(await claimResponse(req.params.id, result.kind));
   } catch (e) {
     res.status(e.status || 500).json({ error: e.code || e.message, message: e.message });
@@ -633,18 +669,12 @@ router.post('/studies/:id/assign', requireRole('radiologist', 'admin'), async (r
     const body = req.body || {};
     const staffId = body.staffId || body.radiologistId || body.assignedToId || null;
     const study = await loadStudyRow(req.params.id);
-    if (req.user.role === 'radiologist') {
-      if (staffId && staffId !== req.user.id) {
-        return res.status(403).json({ error: 'assignment_is_radiographers',
-          message: 'Assignment is done by the radiographer (an admin can override). Claim the study yourself, or ask them to change it.' });
-      }
-      if (!staffId) {
-        return res.status(403).json({ error: 'assignment_is_radiographers',
-          message: 'Only the radiographer (before claim) or an admin can clear the assignment.' });
-      }
-      const claimed = await imagingSync.claimStudy(req, study,
-        { id: req.user.id, name: req.user.name });
-      return res.json(await claimResponse(req.params.id, claimed.kind));
+    if (req.user.role === 'radiologist' ||
+        (customRoles.isCustomRole(req.user.role) && !req.user.hasAdminPower)) {
+      // v8.9.5: radiologist claims/releases own claim only; assignment
+      // (including to self) is radiographer/admin. Use /claim instead.
+      return res.status(403).json({ error: 'assignment_is_radiographers',
+        message: 'Assignment is done by the radiographer (an admin can override). Claim the study yourself, or ask them to change it.' });
     }
     let target = null;
     if (staffId) {

@@ -519,7 +519,8 @@
       <button id="btnCancel" class="danger">🗑 Cancel Study</button>
       <button id="btnOpenDicom">🩻 Open DICOM</button>
       <button id="btnClaimStudy">✋ Claim study</button>
-      <select id="assignSelect" aria-label="Assign to radiologist" style="border:1px solid var(--lc-img-line);border-radius:8px;padding:6px;font-size:12px;"><option value="">Assign to…</option></select>
+      <button id="btnReleaseClaim" hidden>↩ Release my claim</button>
+      <select id="assignSelect" aria-label="Assign to radiologist" style="display:none;border:1px solid var(--lc-img-line);border-radius:8px;padding:6px;font-size:12px;"><option value="">Assign to…</option></select>
       <span class="assign-note" id="assignLockNote" hidden></span>
       <button id="btnPrint">🖨 Print Report</button>
       <button id="btnSendWhatsApp">💬 Send via WhatsApp</button>
@@ -1259,6 +1260,11 @@
     if (!claimBtn || !sel || !note || !state.detail) return;
     var a = assignmentState(state.detail.study);
     var isAdmin = role === 'admin';
+    // v8.9.5 (Jacob): radiologist only claims/releases — assignment is
+    // the radiographer's (admin override keeps the select).
+    sel.style.display = isAdmin ? '' : 'none';
+    var relBtn = $('btnReleaseClaim');
+    if (relBtn) relBtn.hidden = !(a.locked && (a.mine || isAdmin));
     note.className = 'assign-note' + (a.locked ? ' locked' : '');
     if (a.locked) {
       claimBtn.disabled = true;
@@ -1269,9 +1275,11 @@
       sel.title = isAdmin ? 'Admin override: reassign this claimed study'
                           : 'Assignment locked — claimed';
       note.hidden = false;
-      note.textContent = 'Assignment locked — claimed by ' +
-        (a.claimedByName || a.assignedName || 'another radiologist') +
-        (isAdmin ? ' · Admin override: use Assign to…' : '');
+      note.textContent = a.mine
+        ? '✓ Claimed by you — assignment locked' + (isAdmin ? ' · Admin override: use Assign to…' : '')
+        : 'Assignment locked — claimed by ' +
+          (a.claimedByName || a.assignedName || 'another radiologist') +
+          (isAdmin ? ' · Admin override: use Assign to…' : '');
     } else if (a.assignedName && !a.mine && !isAdmin) {
       claimBtn.disabled = true;
       claimBtn.textContent = '✋ Claim study';
@@ -1299,7 +1307,8 @@
 
   function renderImagesTab(host, imageFiles) {
     var signed = ['signed', 'amended'].indexOf(lc(state.detail.study)) >= 0;
-    var uploadBar = signed ? '' :
+    // v8.9.5: radiologist view-only — no image upload bar (admin keeps it)
+    var uploadBar = (signed || role !== 'admin') ? '' :
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--lc-img-line)">' +
       '<strong style="font-size:12.5px">Add image / DICOM to this study</strong>' +
       '<input type="file" id="radImageFile" accept="image/*,.dcm,application/dicom" multiple style="font-size:12px">' +
@@ -1334,7 +1343,7 @@
     }
     if (!imageFiles.length) {
       host.innerHTML = uploadBar + '<div class="lc-empty"><span class="lc-empty-icon">🖼</span>' +
-        '<strong>No images uploaded</strong>Ask the radiographer to upload images, upload one above, or use “Request More Images” below.</div>';
+        '<strong>No images uploaded</strong>Ask the radiographer to upload images, or use “Request More Images” below.</div>';
       wireUpload();
       return;
     }
@@ -2136,6 +2145,19 @@
         updateAssignmentControls();
       });
   });
+  $('btnReleaseClaim').addEventListener('click', function () {
+    if (!state.selected) return;
+    var btn = $('btnReleaseClaim'); btn.disabled = true;
+    window.lcApiFetch('/imaging/studies/' + encodeURIComponent(state.selected.id) + '/release-claim',
+      { method: 'POST', body: '{}' })
+      .then(function () {
+        toast('Claim released — the radiographer can change the assignment again', 'success');
+        selectStudy(state.selected.id, { preserveTab: true });
+        loadStudies(true);
+      })
+      .catch(function (err) { toast('Release failed: ' + err.message, 'error'); })
+      .finally(function () { btn.disabled = false; });
+  });
   $('btnExport').addEventListener('click', previewReport);
   $('btnLoadTemplate').addEventListener('click', function () {
     if (!state.detail) { toast('Select a study first', 'error'); return; }
@@ -2148,7 +2170,7 @@
 
   function loadAssignOptions() {
     var sel = $('assignSelect');
-    if (!sel || !window.lcApiFetch) return;
+    if (!sel || !window.lcApiFetch || role !== 'admin') return;
     var fill = function (data) {
       var list = Array.isArray(data) ? data
         : (data && (data.radiologists || data.items || data.data)) || [];

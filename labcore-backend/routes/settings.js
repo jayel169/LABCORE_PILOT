@@ -4,6 +4,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { validateDataUrlsDeep } = require('../utils/security');
+const customRoles = require('../utils/custom-roles');
 
 const router = express.Router();
 
@@ -66,7 +67,26 @@ router.get('/', async (req, res) => {
   res.json(settings);
 });
 
-router.put('/', requireRole('admin'), async (req, res) => {
+// v8.9.5 settings-limited custom roles may update ONLY these contact /
+// footer keys. Everything else (workflow, payment, deletion, security,
+// theme, the admin-powers toggle itself) stays admin-only.
+const LIMITED_SETTINGS_KEYS = [
+  'phonePrimary', 'phoneSecondary', 'email', 'website',
+  'addressLine1', 'addressLine2', 'city', 'region', 'country',
+  'openingHours', 'receiptFooter', 'reportFooter',
+  'reportValidityNote', 'confidentialityNote'
+];
+
+router.put('/', async (req, res, next) => {
+  // Admin (incl. custom role with admin powers while toggle is Yes) gets
+  // the full save below; a settings.edit_limited custom role gets the
+  // allowlisted subset; everyone else is refused.
+  const isAdmin = req.user.role === 'admin' || req.user.hasAdminPower === true;
+  const isLimited = customRoles.isCustomRole(req.user.role) &&
+    customRoles.hasPermission(req.user, 'settings.edit_limited');
+  if (!isAdmin && !isLimited) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
   const existing = await db.prepare(
     "SELECT value FROM settings WHERE key = 'facility'"
   ).get();
@@ -74,9 +94,40 @@ router.put('/', requireRole('admin'), async (req, res) => {
   if (existing && existing.value) {
     try { current = JSON.parse(existing.value) || {}; } catch (e) {}
   }
+  if (!isAdmin) {
+    const body = req.body || {};
+    const applied = {};
+    for (const key of LIMITED_SETTINGS_KEYS) {
+      if (body[key] != null) applied[key] = String(body[key]).slice(0, 1000);
+    }
+    if (!Object.keys(applied).length) {
+      return res.status(400).json({
+        error: 'nothing_to_update',
+        message: 'Your role can only update contact details, opening hours and footers.'
+      });
+    }
+    const mergedLimited = Object.assign({}, current, applied);
+    await db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('facility', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run(JSON.stringify(mergedLimited));
+    await writeAudit(req, 'settings.updated_limited', {
+      entity: 'facility-settings',
+      before: Object.fromEntries(Object.keys(applied).map(k => [k, current[k]])),
+      after: applied,
+      note: 'Limited settings saved by custom role "' +
+        (req.user.customRoleName || req.user.role) + '": ' +
+        Object.keys(applied).join(', ')
+    });
+    return res.json({ ok: true, limited: true, appliedKeys: Object.keys(applied) });
+  }
   const dataUrlError = validateDataUrlsDeep(req.body || {});
   if (dataUrlError) return res.status(400).json({ error: dataUrlError, message: 'Logo/signature must be a PNG/JPEG/WebP image within size limits.' });
   const merged = normaliseVisitIdFormat(Object.assign({}, current, req.body || {}));
+  // The admin-powers toggle changes ONLY via PUT /custom-roles/admin-powers
+  // (step-up + audit + warning), never as a side effect of a settings save.
+  if (current.customRolesAdminPowers == null) delete merged.customRolesAdminPowers;
+  else merged.customRolesAdminPowers = current.customRolesAdminPowers;
   const SIDEBAR_STYLES = ['glassy-light','glassy-dark','emerald','workspace','midnight','teal-glass','sunset','mono','royal','ocean','forest','dark','glass','solid','light','custom'];
   if (merged.sidebarStyle && !SIDEBAR_STYLES.includes(merged.sidebarStyle)) {
     return res.status(400).json({ error: 'invalid_sidebar_style', message: 'Choose a sidebar style from the list.' });

@@ -237,6 +237,27 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (8, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.5 custom roles: admin-defined roles (staff.role='custom:<slug>').
+  // permissions_json holds catalogue permission ids only (validated in
+  // utils/custom-roles.js); effective base roles are derived, never stored.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS custom_roles (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      permissions_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      created_by TEXT,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_custom_roles_slug ON custom_roles(slug)');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (9, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -458,6 +479,23 @@ if (!postgres) {
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_imaging_assigned ON imaging_studies(assigned_to_id, status)');
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_imaging_claimed ON imaging_studies(claimed_by_id)');
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (8, ?)')
+    .run(new Date().toISOString());
+  // v8.9.5 custom roles (see the PostgreSQL block above).
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS custom_roles (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      permissions_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      created_by TEXT,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    )
+  `);
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_custom_roles_slug ON custom_roles(slug)');
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (9, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

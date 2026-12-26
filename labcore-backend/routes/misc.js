@@ -4,6 +4,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
+const customRoles = require('../utils/custom-roles');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
 
@@ -48,6 +49,18 @@ router.get('/prices/history', requireAuth, async (req, res) => {
   }));
 });
 
+// v8.9.5: a custom role with prices.edit may change department prices
+// (Laboratory/Radiography/Sonography). Service/pharmacy prices stay
+// admin-only, and custom roles never delete prices.
+function canEditPriceForUser(user, category, key, entry) {
+  if (pricePolicy.canEditPrice(user.role, category, key, entry)) return true;
+  if (user.hasAdminPower) return true;
+  if (!customRoles.isCustomRole(user.role)) return false;
+  if (!customRoles.hasPermission(user, 'prices.edit')) return false;
+  const dept = pricePolicy.priceDepartment(category, key, entry);
+  return ['Laboratory', 'Radiography', 'Sonography'].includes(dept);
+}
+
 function priceDenied(res, role, category, key, entry) {
   return res.status(403).json({
     error: 'price_edit_not_allowed',
@@ -74,11 +87,12 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   // Scope is judged on the EXISTING entry first, so re-labelling an
   // ultrasound as X-Ray (or vice versa) cannot steal edit rights.
   const scopeEntry = before || clean;
-  if (!pricePolicy.canEditPrice(req.user.role, category, key, scopeEntry)) {
+  if (!canEditPriceForUser(req.user, category, key, scopeEntry)) {
     return priceDenied(res, req.user.role, category, key, scopeEntry);
   }
   if (before && pricePolicy.priceDepartment(category, key, before) !==
-      pricePolicy.priceDepartment(category, key, clean) && req.user.role !== 'admin') {
+      pricePolicy.priceDepartment(category, key, clean) &&
+      req.user.role !== 'admin' && !req.user.hasAdminPower) {
     return priceDenied(res, req.user.role, category, key, before);
   }
   const department = pricePolicy.priceDepartment(category, key, scopeEntry);
@@ -96,13 +110,19 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
 });
 
 router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
+  if (customRoles.isCustomRole(req.user.role) && !req.user.hasAdminPower) {
+    return res.status(403).json({
+      error: 'custom_role_cannot_delete',
+      message: 'Custom roles cannot delete prices. Ask an administrator.'
+    });
+  }
   const { category, key } = req.params;
   if (!pricePolicy.CATEGORIES.includes(category) || !key) {
     return res.status(400).json({ error: 'invalid_price_key', message: 'That price category or item is not valid.' });
   }
   const beforeRow = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
-  if (!pricePolicy.canEditPrice(req.user.role, category, key, before || {})) {
+  if (!canEditPriceForUser(req.user, category, key, before || {})) {
     return priceDenied(res, req.user.role, category, key, before || {});
   }
   const department = pricePolicy.priceDepartment(category, key, before || {});
@@ -131,7 +151,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   const inserted = [];
   for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
-      if (!pricePolicy.canEditPrice(req.user.role, category, key, value)) { skippedCount++; continue; }
+      if (!canEditPriceForUser(req.user, category, key, value)) { skippedCount++; continue; }
       const result = await db.prepare(`
         INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
         ON CONFLICT(category,key) DO NOTHING

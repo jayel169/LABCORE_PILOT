@@ -7,12 +7,16 @@ const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { receptionSeesMoney } = require('../middleware/money-policy');
 const refunds = require('../utils/refunds');
+const customRoles = require('../utils/custom-roles');
 
 const router = express.Router();
 router.use(requireAuth);
 
 async function moneyRole(req, res, next) {
-  if (!['admin', 'billing', 'receptionist'].includes(req.user.role)) {
+  const customOk = customRoles.isCustomRole(req.user.role) &&
+    (req.user.hasAdminPower ||
+     customRoles.hasAnyPermission(req.user, ['billing.refunds', 'billing.view', 'billing.payments']));
+  if (!customOk && !['admin', 'billing', 'receptionist'].includes(req.user.role)) {
     return res.status(403).json({
       error: 'financial_access_restricted',
       message: 'Refunds are not available to your role.'

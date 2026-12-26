@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const customRoles = require('../utils/custom-roles');
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 if (IS_PROD && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
@@ -163,6 +164,11 @@ async function requireAuth(req, res, next) {
       .run(new Date().toISOString(), tokenHash).catch(() => {});
   }
 
+  // v8.9.5 custom roles: load ticked permissions + effective base roles
+  // fresh from the DB on every request, so editing a role (or removing a
+  // permission) applies immediately, not at next login.
+  await customRoles.attachCustomRole(db, staff);
+
   req.user = staff;
   req.token = token;
   req.tokenHash = tokenHash;
@@ -171,14 +177,40 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-/** Role gate. Usage: requireRole('admin') or requireRole('admin','scientist'). */
+/** Role gate. Usage: requireRole('admin') or requireRole('admin','scientist').
+ *  v8.9.5 custom roles: a 'custom:<slug>' user passes when one of their
+ *  effective base roles (from ticked permissions) is in the gate list.
+ *  Admin-only gates pass a custom role ONLY when the facility toggle
+ *  "Custom roles can get admin powers" is Yes AND the role holds an
+ *  admin-power permission (that is the only way 'admin' enters
+ *  effectiveRoles — see utils/custom-roles.js). DELETE requests cannot
+ *  be used by a non-admin custom role to remove records (a few workflow
+ *  un-do endpoints are exempt: releasing an order lock, removing own
+ *  DICOM measurement, removing a billing override). */
+const CUSTOM_DELETE_EXEMPT = [/\/lock\/?$/, /\/measurements\//, /\/override\/?$/];
 function requireRole(...roles) {
   return async (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-    if (roles.length && !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Forbidden' });
+    if (!roles.length || roles.includes(req.user.role)) return next();
+    if (customRoles.isCustomRole(req.user.role)) {
+      const eff = Array.isArray(req.user.effectiveRoles) ? req.user.effectiveRoles : [];
+      const isAdminEffective = eff.includes('admin');
+      if (roles.every(r => r === 'admin') && !isAdminEffective) {
+        return res.status(403).json({
+          error: 'Forbidden',
+          message: 'This is administrator-only.'
+        });
+      }
+      if (!isAdminEffective && req.method === 'DELETE' &&
+          !CUSTOM_DELETE_EXEMPT.some(re => re.test(req.path || ''))) {
+        return res.status(403).json({
+          error: 'custom_role_cannot_delete',
+          message: 'Custom roles cannot delete records. Ask an administrator.'
+        });
+      }
+      if (roles.some(r => eff.includes(r))) return next();
     }
-    next();
+    return res.status(403).json({ error: 'Forbidden' });
   };
 }
 

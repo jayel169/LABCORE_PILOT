@@ -217,8 +217,10 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   function roleLabel(id) {
+    if (staff && staff.roleLabel && staff.role === id) return staff.roleLabel;
+    if (user && user.role === id && user.label) return user.label;
     var r = window.lcRoles && window.lcRoles[id];
-    return r ? r.label : id;
+    return r ? r.label : (String(id || '').indexOf('custom:') === 0 ? String(id).slice(7) : id);
   }
 
   function renderProfile() {

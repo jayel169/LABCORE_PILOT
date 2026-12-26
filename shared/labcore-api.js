@@ -63,6 +63,10 @@
   window.lcStoreUserFromLogin = function (apiUser) {
     var payload = {
       role: apiUser.role,
+      roleLabel: apiUser.roleLabel || null,
+      customRoleName: apiUser.customRoleName || null,
+      permissions: apiUser.permissions || [],
+      effectiveRoles: apiUser.effectiveRoles || [],
       name: apiUser.name,
       id: apiUser.id,
       staffId: apiUser.id,

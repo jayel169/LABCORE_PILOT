@@ -1057,7 +1057,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     `).run(studyId, visit.patientId, visit.visitId, now, now);
 
     const upload = await uploadRequest('/api/imaging/studies/' + encodeURIComponent(studyId) + '/files', {
-      user: 'radiologist-1',
+      role: 'radiographer', user: 'radiographer-1',
       filename: 'chest.png',
       content: Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.from('image test bytes')]),
       mimeType: 'image/png'

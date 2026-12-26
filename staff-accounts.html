@@ -113,6 +113,7 @@
 .sa-role--sonographer { background: #E4EFF7; color: #1F5F8B; }
 .sa-role--radiographer{ background: #FBF0DA; color: #B45309; }
 .sa-role--admin       { background: #FBEAEA; color: #B32424; }
+.sa-role--custom      { background: #E7F2EC; color: #0E6B61; }
 
 /* Ward chips */
 .sa-ward-chips {
@@ -841,9 +842,32 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function roleLabel(roleId) {
+  var customRolesList = [];
+  var customRolesAdminPowers = false;
+  async function loadCustomRolesForStaff() {
+    try {
+      var data = await window.lcApiFetch('/custom-roles');
+      customRolesList = (data && data.roles) || [];
+      customRolesAdminPowers = !!(data && data.adminPowersEnabled);
+    } catch (e) {
+      customRolesList = [];
+    }
+    return customRolesList;
+  }
+  function isCustomRoleId(roleId) {
+    return typeof roleId === 'string' && roleId.indexOf('custom:') === 0;
+  }
+  function roleLabel(roleId, staffRec) {
+    if (staffRec && staffRec.roleLabel) return staffRec.roleLabel;
+    if (isCustomRoleId(roleId)) {
+      var found = customRolesList.filter(function (r) { return r.role === roleId; })[0];
+      return found ? found.name : roleId.slice(7);
+    }
     var r = window.lcRoles && window.lcRoles[roleId];
     return r ? r.label : roleId;
+  }
+  function roleBadgeClass(roleId) {
+    return isCustomRoleId(roleId) ? 'custom' : roleId;
   }
   function roleShort(roleId) {
     var r = window.lcRoles && window.lcRoles[roleId];
@@ -923,6 +947,9 @@
     roleSel.innerHTML = '<option value="">All roles</option>' +
       (window.lcMainRoleIds || Object.keys(window.lcRoles)).map(function (r) {
         return '<option value="' + esc(r) + '">' + esc(roleLabel(r)) + '</option>';
+      }).join('') +
+      customRolesList.map(function (r) {
+        return '<option value="' + esc(r.role) + '">' + esc(r.name) + ' (custom)</option>';
       }).join('');
     if ([...roleSel.options].some(function (o) { return o.value === currentRole; })) {
       roleSel.value = currentRole;
@@ -1007,8 +1034,8 @@
           '</div>' +
         '</td>' +
         '<td><span style="font-family:monospace;font-size:12px">' + esc(s.employeeId || '—') + '</span></td>' +
-        '<td><span class="sa-role sa-role--' + esc(s.role) + '">' + esc(roleLabel(s.role)) + '</span>' +
-          (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0)
+        '<td><span class="sa-role sa-role--' + esc(roleBadgeClass(s.role)) + '">' + esc(roleLabel(s.role, s)) + '</span>' +
+          (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0 && !isCustomRoleId(s.role))
             ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') + '</td>' +
         '<td>' + (s.department ? esc(s.department) : '<span style="color:var(--lc-text-subtle)">—</span>') + '</td>' +
         '<td>' +
@@ -1056,10 +1083,24 @@
      ============================================================ */
   function populateRoleSelect() {
     var sel = $('f_role');
+    var current = sel.value;
+    var standard = (window.lcMainRoleIds || Object.keys(window.lcRoles)).map(function (r) {
+      return '<option value="' + esc(r) + '">' + esc(roleLabel(r)) + '</option>';
+    }).join('');
+    var custom = customRolesList.map(function (r) {
+      var suffix = r.hasAdminPower && customRolesAdminPowers
+        ? ' — FULL ADMIN POWERS'
+        : (r.adminPowersDormant ? ' — admin powers dormant (off)' : '');
+      return '<option value="' + esc(r.role) + '">' + esc(r.name) + esc(suffix) + '</option>';
+    }).join('');
     sel.innerHTML = '<option value="">Select role…</option>' +
-      (window.lcMainRoleIds || Object.keys(window.lcRoles)).map(function (r) {
-        return '<option value="' + esc(r) + '">' + esc(roleLabel(r)) + '</option>';
-      }).join('');
+      '<optgroup label="Standard roles">' + standard + '</optgroup>' +
+      (custom
+        ? '<optgroup label="Custom roles (Settings > Roles)">' + custom + '</optgroup>'
+        : '<optgroup label="Custom roles"><option value="" disabled>None yet — create one in Settings > Roles</option></optgroup>');
+    if (current && Array.prototype.some.call(sel.options, function (o) { return o.value === current; })) {
+      sel.value = current;
+    }
   }
 
   function populateDeptDatalist() {
@@ -1123,6 +1164,7 @@
     $('f_showWards').checked = false;
 
     populateRoleSelect();
+    loadCustomRolesForStaff().then(populateRoleSelect);
     populateDeptDatalist();
     populateWardPicker([]);
     toggleWardPicker();
@@ -1146,6 +1188,11 @@
     $('pinSectionLabel').textContent = 'PIN';
     $('pinFields').style.display = 'none';
 
+    populateRoleSelect();
+    loadCustomRolesForStaff().then(function () {
+      populateRoleSelect();
+      $('f_role').value = s.role || '';
+    });
     $('f_name').value = s.name || '';
     $('f_employeeId').value = s.employeeId || '';
     $('f_role').value = s.role || '';
@@ -1155,7 +1202,6 @@
     $('f_notes').value = s.notes || '';
     $('f_showWards').checked = (s.wardIds || []).length > 0;
 
-    populateRoleSelect();
     populateDeptDatalist();
     populateWardPicker(s.wardIds || []);
     toggleWardPicker();
@@ -1302,7 +1348,7 @@
         '<div style="font-weight:700;margin-bottom:6px">' + esc(rec.name) + '</div>' +
         '<div style="font-size:12px;color:var(--lc-text-muted);line-height:1.6">' +
           'Employee ID: <strong>' + esc(rec.employeeId) + '</strong><br>' +
-          'Role: <strong>' + esc(roleLabel(rec.role)) + '</strong>' +
+          'Role: <strong>' + esc(roleLabel(rec.role, rec)) + '</strong>' +
           (rec.department ? '<br>Department: <strong>' + esc(rec.department) + '</strong>' : '') +
           (rec.wardIds && rec.wardIds.length
             ? '<br>Wards: <strong>' + esc(rec.wardIds.map(wardName).join(', ')) + '</strong>'
@@ -1447,7 +1493,7 @@
     currentDrawerId = id;
 
     $('drawerName').textContent = s.name;
-    $('drawerEmp').textContent = (s.employeeId || '—') + ' · ' + roleLabel(s.role);
+    $('drawerEmp').textContent = (s.employeeId || '—') + ' · ' + roleLabel(s.role, s);
 
     var prod = window.lcStaffProductivity(s.name, 7);
     var timeline = window.lcStaffAuditTimeline(s.name, 30);
@@ -1469,7 +1515,7 @@
       '<div class="sa-section-grid">' +
         field('Full Name', s.name) +
         field('Employee ID', s.employeeId || '—', 'mono') +
-        field('Role', roleLabel(s.role)) +
+        field('Role', roleLabel(s.role, s)) +
         field('Status', statusLabel) +
       '</div>' +
     '</div>';
@@ -1665,7 +1711,7 @@
       rows.push([
         s.name,
         s.employeeId || '',
-        roleLabel(s.role),
+        roleLabel(s.role, s),
         s.department || '',
         (s.wardIds || []).map(wardName).join('; '),
         s.email || '',
@@ -1803,6 +1849,7 @@
      ============================================================ */
   (async function initializeStaffPage() {
     try {
+      await loadCustomRolesForStaff();
       await refreshStaffCache();
       populateFilterOptions();
       renderKPIs();

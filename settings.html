@@ -602,10 +602,54 @@
           </div>
 
           <div class="st-card" data-sec="roles">
+            <h2>Custom roles</h2>
+            <div class="sub">Create your own role, tick what the person may do, then assign it in <strong>Staff Accounts</strong>. Example: “Front Desk Assistant” with Patients + Billing ticked.</div>
+            <div id="customRolesAdminOnly">
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;padding:12px;border:1px solid #e6e4e0;border-radius:10px">
+                <label for="customRolesAdminPowers" style="font-weight:700">Custom roles can get admin powers:</label>
+                <select id="customRolesAdminPowers" onchange="onAdminPowersToggle(this.value)" style="min-width:90px">
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+                <span id="adminPowersStatus" class="st-hint" role="status"></span>
+              </div>
+              <div id="adminPowersWarning" style="display:none;margin:0 0 12px;padding:12px;border-radius:10px;background:#FBEAEA;border:1px solid #E5A3A3;color:#7A1616;font-size:13px;line-height:1.5">
+                <strong>Warning — admin powers are ON.</strong> Ticking <strong>any</strong> “Admin powers” permission makes that custom role a <strong>full administrator</strong> at every admin gate (staff, security, backup, approvals, settings), not just the one ticked. Only give this to someone you trust as an administrator. Switching back to <strong>No</strong> immediately switches those powers off and signs out custom-role staff.
+              </div>
+              <div id="customRolesList" style="margin:10px 0"></div>
+              <div style="border-top:1px solid #eee;padding-top:14px;margin-top:14px">
+                <h3 id="customRoleFormTitle" style="margin:0 0 10px">New custom role</h3>
+                <div class="st-grid">
+                  <div class="st-field">
+                    <label>Role name</label>
+                    <input type="text" id="cr_name" maxlength="60" placeholder="e.g. Front Desk Assistant">
+                  </div>
+                  <div class="st-field">
+                    <label>Description (optional)</label>
+                    <input type="text" id="cr_description" maxlength="300" placeholder="What is this role for?">
+                  </div>
+                </div>
+                <div id="customRolePerms" style="margin-top:12px"></div>
+                <div id="customRoleAdminWarn" style="display:none;margin:10px 0;padding:12px;border-radius:10px;background:#FBEAEA;border:1px solid #E5A3A3;color:#7A1616;font-size:13px;line-height:1.5">
+                  <strong>This role will be a full administrator.</strong> Any ticked admin power opens every admin area. The person will also be asked to confirm with password step-up when you save, and when the role is assigned to staff.
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                  <button type="button" class="btn lc-btn-primary" id="customRoleSaveBtn" onclick="saveCustomRole()">Create role</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="customRoleCancelBtn" style="display:none" onclick="cancelCustomRoleEdit()">Cancel edit</button>
+                </div>
+                <div class="st-hint" style="margin-top:10px;line-height:1.6">
+                  How permissions work: each tick opens the nearest standard role’s areas (for example, any Laboratory tick opens Lab Scientist areas, Patients/Billing open Receptionist/Billing areas). Money amounts stay hidden unless a Billing or Financial reports permission is ticked. Imaging view-only cannot upload or report; upload-only cannot report. Custom roles cannot delete records, and admin areas stay closed unless admin powers above are set to Yes <em>and</em> an admin power is ticked. Changes apply to assigned staff immediately. For stock, set the person’s department in Staff Accounts to Laboratory, Radiography or Sonography.
+                </div>
+              </div>
+            </div>
+            <div id="customRolesNoAccess" class="st-hint" style="display:none">Custom roles are managed by an administrator.</div>
+          </div>
+
+          <div class="st-card" data-sec="roles">
             <h2>Role permissions</h2>
-            <div class="sub">Choose which pages each role can see. Tick to show, untick to hide. Changes apply after Save and a refresh.</div>
+            <div class="sub">Choose which pages each standard role can see. Tick to show, untick to hide. Changes apply after Save and a refresh.</div>
             <div id="rolePerms"></div>
-            <div class="st-hint" style="margin-top:8px">Standard roles stay. You can hide or show pages for any of them. New roles can be added later the same way.</div>
+            <div class="st-hint" style="margin-top:8px">Standard roles stay. You can hide or show pages for any of them. Custom roles follow their ticked permissions above.</div>
           </div>
 
           <div class="st-card" data-sec="theme">
@@ -752,7 +796,14 @@
 
   var user = window.lcRequireAuth ? window.lcRequireAuth() : null;
   if (!user) return;
-  if (user.id !== 'admin') {
+  var isSettingsAdmin = user.id === 'admin' || user.hasAdminPower === true;
+  var isSettingsLimited = !isSettingsAdmin &&
+    window.lcIsCustomRole && window.lcIsCustomRole(user.role) &&
+    (user.permissions || []).indexOf('settings.edit_limited') !== -1;
+  var isSettingsViewOnly = !isSettingsAdmin && !isSettingsLimited &&
+    window.lcIsCustomRole && window.lcIsCustomRole(user.role) &&
+    (user.permissions || []).indexOf('settings.view') !== -1;
+  if (!isSettingsAdmin && !isSettingsLimited && !isSettingsViewOnly) {
     if (window.lcToast) window.lcToast('Only administrators can change facility settings', 'warning');
     window.location.href = 'dashboard.html';
     return;
@@ -987,6 +1038,40 @@
      SAVE — backend first, then local mirror
      ========================================================= */
   window.saveSettings = async function () {
+    if (isSettingsViewOnly) {
+      showAlert('Your role can view facility settings only. Changes need an administrator.', 'warning');
+      return;
+    }
+    if (isSettingsLimited) {
+      // Server enforces the same allowlist; send only contact/footer keys.
+      var limitedPatch = {
+        phonePrimary: $('f_phonePrimary').value.trim(),
+        phoneSecondary: $('f_phoneSecondary').value.trim(),
+        email: $('f_email').value.trim(),
+        website: $('f_website').value.trim(),
+        addressLine1: $('f_addressLine1').value.trim(),
+        addressLine2: $('f_addressLine2').value.trim(),
+        city: $('f_city').value.trim(),
+        region: $('f_region').value.trim(),
+        country: $('f_country').value.trim(),
+        openingHours: ($('f_openingHours') && $('f_openingHours').value.trim()) || '',
+        receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
+        reportFooter: $('f_reportFooter').value.trim(),
+        reportValidityNote: $('f_reportValidityNote').value.trim(),
+        confidentialityNote: $('f_confidentialityNote').value.trim()
+      };
+      try {
+        await window.lcApiFetch('/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(limitedPatch)
+        });
+        showAlert('Contact details saved. Other settings are administrator-only.', 'success');
+      } catch (err) {
+        showAlert('Could not save contact details: ' + (err.message || err), 'error');
+      }
+      return;
+    }
     if (typeof collectRolePerms === 'function') collectRolePerms();
     var sync = await window.lcSettings.ready;
     var serverReady = sync && sync.source === 'server';
@@ -1141,6 +1226,12 @@
   (async function init() {
     try { await loadForm(); }
     catch (e) { console.warn('[settings] load failed:', e); }
+    if (isSettingsLimited || isSettingsViewOnly) {
+      showAlert(isSettingsLimited
+        ? 'Your role can update contact details, opening hours and footers only. Other settings are administrator-only and will not be saved.'
+        : 'Your role can view facility settings only. Changes need an administrator.', 'warning');
+    }
+    loadCustomRoles(false);
     console.log('⚙️  Settings page ready');
   })();
   /* =========================================================
@@ -1305,6 +1396,250 @@ var ROLE_PAGES = [
   ['settings.html', 'Settings']
 ];
 var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer']; // v8.5 main roles only
+
+  /* =========================================================
+     CUSTOM ROLES (v8.9.5)
+     Admin creates a role + ticks permissions here; assignment happens
+     in Staff Accounts. Saving/deleting and the admin-powers toggle are
+     step-up protected server-side — lcApiFetch shows the existing
+     "Confirm it's you" password modal and retries once.
+     ========================================================= */
+  var crCatalogue = [];
+  var crRoles = [];
+  var crAdminPowersEnabled = false;
+  var crEditingId = null;
+
+  function crPermLabel(id) {
+    for (var i = 0; i < crCatalogue.length; i++) {
+      var perms = crCatalogue[i].permissions || [];
+      for (var j = 0; j < perms.length; j++) {
+        if (perms[j].id === id) return perms[j].label;
+      }
+    }
+    return id;
+  }
+
+  function renderCustomRolePerms(selected) {
+    var host = $('customRolePerms');
+    if (!host) return;
+    var chosen = {};
+    (selected || []).forEach(function (id) { chosen[id] = true; });
+    host.innerHTML = crCatalogue.map(function (group) {
+      var boxes = (group.permissions || []).map(function (p) {
+        return '<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:13px;line-height:1.45">' +
+          '<input type="checkbox" data-cr-perm="' + esc(p.id) + '"' +
+          (p.adminPower ? ' data-cr-admin="1"' : '') +
+          (chosen[p.id] ? ' checked' : '') + ' onchange="onCustomRolePermChange()" style="margin-top:2px">' +
+          '<span><strong>' + esc(p.label) + '</strong>' +
+          (p.description ? '<br><span style="color:var(--lc-text-muted)">' + esc(p.description) + '</span>' : '') +
+          '</span></label>';
+      }).join('');
+      var isAdminGroup = group.group === 'Admin powers';
+      return '<div style="margin:12px 0;padding:10px 12px;border:1px solid ' +
+        (isAdminGroup ? '#E5A3A3;background:#FFF5F5' : '#eee') + ';border-radius:10px">' +
+        '<strong' + (isAdminGroup ? ' style="color:#7A1616"' : '') + '>' + esc(group.group) + '</strong>' +
+        boxes + '</div>';
+    }).join('');
+    onCustomRolePermChange();
+  }
+
+  window.onCustomRolePermChange = function () {
+    var anyAdmin = !!document.querySelector('#customRolePerms input[data-cr-admin]:checked');
+    var warn = $('customRoleAdminWarn');
+    if (warn) warn.style.display = anyAdmin ? 'block' : 'none';
+  };
+
+  function renderCustomRolesList() {
+    var host = $('customRolesList');
+    if (!host) return;
+    if (!crRoles.length) {
+      host.innerHTML = '<div class="st-hint">No custom roles yet. Create the first one below, then assign it in Staff Accounts.</div>';
+      return;
+    }
+    host.innerHTML = crRoles.map(function (r) {
+      var labels = (r.permissions || []).map(crPermLabel).join(', ') || 'No permissions ticked';
+      var badges = '';
+      if (r.hasAdminPower && crAdminPowersEnabled) {
+        badges += ' <span style="background:#FBEAEA;color:#B32424;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700">FULL ADMIN POWERS</span>';
+      } else if (r.adminPowersDormant) {
+        badges += ' <span style="background:#FBF1E0;color:#B8791E;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700" title="Admin powers are switched off, so these grants do nothing until an admin switches them to Yes">Admin powers dormant (off)</span>';
+      }
+      return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;padding:12px;border:1px solid #e6e4e0;border-radius:10px;margin:8px 0">' +
+        '<div style="min-width:220px;flex:1">' +
+          '<strong>' + esc(r.name) + '</strong>' + badges +
+          (r.description ? '<div style="font-size:12px;color:var(--lc-text-muted);margin-top:2px">' + esc(r.description) + '</div>' : '') +
+          '<div style="font-size:12px;margin-top:6px;line-height:1.5">' + esc(labels) + '</div>' +
+          '<div class="st-hint" style="margin-top:4px">Assigned to ' + Number(r.assignedCount || 0) + ' staff account(s)</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px">' +
+          '<button type="button" class="btn btn-sm btn-outline" onclick="editCustomRole(\'' + esc(r.id) + '\')">Edit</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" style="color:#B32424" onclick="deleteCustomRole(\'' + esc(r.id) + '\')">Delete</button>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function applyAdminPowersToggleUi() {
+    var sel = $('customRolesAdminPowers');
+    if (sel) sel.value = crAdminPowersEnabled ? 'yes' : 'no';
+    var warn = $('adminPowersWarning');
+    if (warn) warn.style.display = crAdminPowersEnabled ? 'block' : 'none';
+    var status = $('adminPowersStatus');
+    if (status) {
+      status.textContent = crAdminPowersEnabled
+        ? 'Yes — admin-power permissions are shown below and can be granted.'
+        : 'No — admin powers are hidden and cannot be granted.';
+    }
+  }
+
+  async function loadCustomRoles(keepSelection) {
+    if (!isSettingsAdmin) {
+      var box = $('customRolesAdminOnly');
+      if (box) box.style.display = 'none';
+      var no = $('customRolesNoAccess');
+      if (no) no.style.display = 'block';
+      return;
+    }
+    try {
+      var cat = await window.lcApiFetch('/custom-roles/catalogue');
+      crAdminPowersEnabled = !!(cat && cat.adminPowersEnabled);
+      crCatalogue = (cat && cat.groups) || [];
+      var list = await window.lcApiFetch('/custom-roles');
+      crRoles = (list && list.roles) || [];
+      if (list && typeof list.adminPowersEnabled === 'boolean') {
+        crAdminPowersEnabled = list.adminPowersEnabled;
+      }
+      applyAdminPowersToggleUi();
+      renderCustomRolesList();
+      var selected = keepSelection
+        ? Array.prototype.map.call(
+            document.querySelectorAll('#customRolePerms input[data-cr-perm]:checked'),
+            function (el) { return el.getAttribute('data-cr-perm'); })
+        : [];
+      renderCustomRolePerms(selected);
+    } catch (err) {
+      showAlert('Could not load custom roles: ' + (err.message || err), 'error');
+    }
+  }
+
+  window.onAdminPowersToggle = function (value) {
+    var enable = value === 'yes';
+    if (enable === crAdminPowersEnabled) return;
+    var message = enable
+      ? 'Switch ON admin powers for custom roles?\n\n' +
+        'After this, ticking ANY "Admin powers" permission makes that custom role a FULL administrator at every admin gate — staff, security, backup, approvals and settings — not just the one ticked.\n\n' +
+        'You will be asked to confirm with your password. This change is audited.'
+      : 'Switch OFF admin powers for custom roles?\n\n' +
+        'Admin-power permissions will be hidden and cannot be granted. Roles that already have them keep the grant dormant (it does nothing), and custom-role staff will be signed out immediately.\n\n' +
+        'You will be asked to confirm with your password. This change is audited.';
+    var proceed = async function () {
+      try {
+        var res = await window.lcApiFetch('/custom-roles/admin-powers', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: enable })
+        });
+        crAdminPowersEnabled = !!(res && res.adminPowersEnabled);
+        showAlert((res && res.warning) ||
+          ('Custom roles can get admin powers: ' + (crAdminPowersEnabled ? 'Yes' : 'No')),
+          crAdminPowersEnabled ? 'warning' : 'success');
+        cancelCustomRoleEdit();
+        await loadCustomRoles(false);
+      } catch (err) {
+        applyAdminPowersToggleUi();
+        showAlert('Could not change the admin-powers setting: ' + (err.message || err), 'error');
+      }
+    };
+    if (window.lcConfirm) {
+      window.lcConfirm(message, proceed, function () { applyAdminPowersToggleUi(); });
+    } else if (window.confirm(message)) {
+      proceed();
+    } else {
+      applyAdminPowersToggleUi();
+    }
+  };
+
+  window.editCustomRole = function (id) {
+    var role = crRoles.filter(function (r) { return r.id === id; })[0];
+    if (!role) return;
+    crEditingId = id;
+    $('customRoleFormTitle').textContent = 'Edit custom role';
+    $('customRoleSaveBtn').textContent = 'Save role';
+    $('customRoleCancelBtn').style.display = '';
+    $('cr_name').value = role.name || '';
+    $('cr_description').value = role.description || '';
+    renderCustomRolePerms(role.permissions || []);
+    if (role.adminPowersDormant) {
+      showAlert('"' + role.name + '" has admin powers granted, but they are switched OFF (dormant). They stay dormant through this edit; switch admin powers to Yes above to change them.', 'warning');
+    }
+    $('cr_name').focus();
+  };
+
+  window.cancelCustomRoleEdit = function () {
+    crEditingId = null;
+    var title = $('customRoleFormTitle');
+    if (title) title.textContent = 'New custom role';
+    var save = $('customRoleSaveBtn');
+    if (save) save.textContent = 'Create role';
+    var cancel = $('customRoleCancelBtn');
+    if (cancel) cancel.style.display = 'none';
+    if ($('cr_name')) $('cr_name').value = '';
+    if ($('cr_description')) $('cr_description').value = '';
+    renderCustomRolePerms([]);
+  };
+
+  window.saveCustomRole = async function () {
+    var name = $('cr_name').value.trim();
+    var description = $('cr_description').value.trim();
+    var permissions = Array.prototype.map.call(
+      document.querySelectorAll('#customRolePerms input[data-cr-perm]:checked'),
+      function (el) { return el.getAttribute('data-cr-perm'); });
+    if (name.length < 2) {
+      showAlert('Give the role a name, e.g. Front Desk Assistant.', 'error');
+      $('cr_name').focus();
+      return;
+    }
+    var btn = $('customRoleSaveBtn');
+    btn.disabled = true;
+    try {
+      var saved = await window.lcApiFetch(
+        crEditingId ? '/custom-roles/' + encodeURIComponent(crEditingId) : '/custom-roles',
+        {
+          method: crEditingId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name, description: description, permissions: permissions })
+        });
+      showAlert('Custom role "' + (saved.name || name) + '" saved. Assign it in Staff Accounts' +
+        (saved.hasAdminPower && crAdminPowersEnabled
+          ? ' — note: this role has FULL admin powers.' : '.'), 'success');
+      cancelCustomRoleEdit();
+      await loadCustomRoles(false);
+    } catch (err) {
+      showAlert('Could not save the role: ' + (err.message || err), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  window.deleteCustomRole = function (id) {
+    var role = crRoles.filter(function (r) { return r.id === id; })[0];
+    if (!role) return;
+    var proceed = async function () {
+      try {
+        await window.lcApiFetch('/custom-roles/' + encodeURIComponent(id), { method: 'DELETE' });
+        showAlert('Custom role "' + role.name + '" deleted.', 'success');
+        if (crEditingId === id) cancelCustomRoleEdit();
+        await loadCustomRoles(false);
+      } catch (err) {
+        showAlert(err.message || 'Could not delete the role.', 'error');
+      }
+    };
+    var message = 'Delete custom role "' + role.name + '"?\n\n' +
+      (Number(role.assignedCount || 0) > 0
+        ? 'It is assigned to ' + role.assignedCount + ' staff account(s), so deletion will be blocked until they are reassigned in Staff Accounts.'
+        : 'Nobody is assigned to it. You will confirm with your password.');
+    if (window.lcConfirm) window.lcConfirm(message, proceed);
+    else if (window.confirm(message)) proceed();
+  };
 
 function renderRolePerms() {
   var host = document.getElementById('rolePerms');

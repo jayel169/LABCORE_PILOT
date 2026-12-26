@@ -59,11 +59,11 @@
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
   <main class="main">
     <h1>DICOM Viewer</h1>
-    <p style="margin-bottom:14px">Pick a patient, upload the DICOM / X-ray image, then click a picture below to view it. Drag on the image to adjust brightness/contrast; use Measure for a distance line.</p>
+    <p style="margin-bottom:14px" id="pageIntro">Pick a patient, upload the DICOM / X-ray image, then click a picture below to view it. Drag on the image to adjust brightness/contrast; use Measure for a distance line.</p>
     <div class="notice" id="notice" role="status"></div>
     <section class="patient-banner" id="patientBanner"></section>
 
-    <section class="panel">
+    <section class="panel" id="uploadPanel">
       <h2 id="uploadTitle">Upload image / DICOM file</h2>
       <div id="studyPickWrap" style="display:none;margin-bottom:10px">
         <label for="studyPick">Which study does this image belong to?</label>
@@ -169,6 +169,27 @@
     var patientCtx = null; // v8.9.4 simple patient-first flow
     var params0 = new URLSearchParams(window.location.search);
     if (params0.get('studyId')) $('upStudy').value = params0.get('studyId');
+    // v8.9.5 (Jacob): radiologist DICOM is view-only — no upload UI.
+    var _user0 = window.lcGetUser && window.lcGetUser();
+    var _role0 = _user0 && (_user0.role || '');
+    var canUploadDicom = ['radiographer', 'sonographer', 'admin'].includes(_role0);
+    if (!canUploadDicom) {
+      var up = $('uploadPanel');
+      // Keep patient gallery visible, hide every upload control.
+      ['uploadTitle','studyPickWrap','dropZone','doDemo'].forEach(function (id) {
+        var el = $(id); if (el) el.style.display = 'none';
+      });
+      var adv = up && up.querySelector('details.advanced');
+      if (adv) adv.style.display = 'none';
+      var demoWrap = $('doDemo') && $('doDemo').parentElement;
+      if (demoWrap) demoWrap.style.display = 'none';
+      var intro = $('pageIntro');
+      if (intro) intro.textContent = 'View-only: click a picture below to view it. Drag on the image to adjust brightness/contrast; use Measure for a distance line. Uploading is done by the radiographer.';
+      var h = document.createElement('h2');
+      h.textContent = '👁 View only — radiologist';
+      h.id = 'viewOnlyTitle';
+      if (up) up.insertBefore(h, up.firstChild);
+    }
 
     function decodePixels(data) {
       var raw = atob(data.pixelsBase64);
@@ -401,7 +422,7 @@
             ? '<p><b>Study gallery (' + gallery.length + '):</b> ' + gallery.map(function (g) {
                 return esc(g.filename) + ' (' + g.kind + (g.metadataOnly ? ', metadata only' : '') + ')';
               }).join(' · ') + '</p>'
-            : '<p>No images on this study yet — upload DICOM here or JPEG/PNG on the radiographer page; both appear in the same gallery.</p>') +
+            : (canUploadDicom ? '<p>No images on this study yet — upload DICOM here or JPEG/PNG on the radiographer page; both appear in the same gallery.</p>' : '<p>No images on this study yet — ask the radiographer to upload.</p>')) +
           (priors.length
             ? '<p style="margin-top:8px"><b>Priors:</b> ' + priors.map(function (pr) {
                 var inst = (pr.gallery || []).find(function (g) { return g.source === 'dicom_instance'; });
@@ -457,16 +478,18 @@
       var b = $('patientBanner');
       b.style.display = 'block';
       b.innerHTML = '<h2>' + esc(patientCtx.patient.name) + '</h2>' +
-        '<p>Upload this patient\u2019s DICOM / X-ray / scan image below, then click a picture to view it. ' +
-        'It also appears on the radiographer and radiologist pages automatically.</p>';
-      $('uploadTitle').textContent = 'Upload image for ' + patientCtx.patient.name;
+        (canUploadDicom
+          ? '<p>Upload this patient\u2019s DICOM / X-ray / scan image below, then click a picture to view it. ' +
+            'It also appears on the radiographer and radiologist pages automatically.</p>'
+          : '<p>View-only: click a picture below to view it. Uploading is done by the radiographer.</p>');
+      if (canUploadDicom) $('uploadTitle').textContent = 'Upload image for ' + patientCtx.patient.name;
       $('upPatient').value = patientCtx.patient.id;
       var pick = $('studyPick');
       pick.innerHTML = patientCtx.studies.map(function (st) {
         return '<option value="' + esc(st.id) + '">' + esc(st.label) + '</option>';
       }).join('') + '<option value="__new">+ New study\u2026</option>';
       if (!patientCtx.studies.length) pick.value = '__new';
-      $('studyPickWrap').style.display = 'block';
+      if (canUploadDicom) $('studyPickWrap').style.display = 'block';
       toggleNewStudy();
       renderPatientGallery();
     }
@@ -487,7 +510,7 @@
           return '<figure data-gal="' + i + '" title="' + esc(g.filename || '') + '">' + thumb +
             '<figcaption>' + esc(g.filename || g.kind) + '</figcaption></figure>';
         }).join('') + '</div>'
-        : '<p>No pictures yet — upload the first one above.</p>');
+        : (canUploadDicom ? '<p>No pictures yet — upload the first one above.</p>' : '<p>No pictures yet — the radiographer has not uploaded any.</p>'));
       host.querySelectorAll('[data-gal]').forEach(function (fig) {
         fig.addEventListener('click', function () {
           var g = items[Number(fig.getAttribute('data-gal'))];
@@ -596,7 +619,9 @@
             }).join('')
           : '<p class="sub">No active radiologist accounts.</p>';
         var user = window.lcGetUser && window.lcGetUser();
-        var canAssign = user && ['radiologist', 'admin'].includes(user.role || user.id);
+        var _r = user && (user.role || '');
+        var canClaim = ['radiologist', 'admin'].includes(_r);
+        var canAssign = _r === 'admin'; // v8.9.5 assignment = radiographer/admin, not radiologist
         $('queueRows').innerHTML = data.queue.length ? data.queue.map(function (s) {
           return '<tr><td><span class="badge' + (s.priority === 'STAT' ? ' stat' : '') + '">' +
             esc(s.priority) + '</span></td><td>' + esc(s.studyDescription) +
@@ -605,9 +630,10 @@
             '<td>' + (window.LcImagingSync ? window.LcImagingSync.badgeHtml(s) + ' ' + window.LcImagingSync.countsBadge(s) : esc(s.status)) +
             '</td><td>' + esc(s.assignedToName || '—') +
             (s.claimedAt ? '<span class="sub">claimed ' + esc(new Date(s.claimedAt).toLocaleString()) + '</span>' : '') + '</td>' +
-            '<td>' + (canAssign
-              ? '<button class="btn" data-claim="' + esc(s.id) + '">Claim</button>' +
-                '<select data-assign="' + esc(s.id) + '"><option value="">Assign to…</option>' +
+            '<td>' + (canClaim
+              ? '<button class="btn" data-claim="' + esc(s.id) + '">Claim</button>' : '') +
+            (canAssign
+              ? '<select data-assign="' + esc(s.id) + '"><option value="">Assign to…</option>' +
                 data.radiologists.map(function (r) {
                   return '<option value="' + esc(r.id) + '">' + esc(r.name) + '</option>';
                 }).join('') + '<option value="__none">Unassign</option></select>'

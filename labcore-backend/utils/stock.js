@@ -30,7 +30,18 @@ const MANAGE_ROLES = ['admin', 'scientist', 'radiographer', 'sonographer'];
 /** Department a user is scoped to: null = admin (all), undefined = none. */
 function scopeDepartment(user) {
   if (!user) return undefined;
-  if (user.role === 'admin') return null;
+  if (user.role === 'admin' || user.hasAdminPower) return null;
+  if (typeof user.role === 'string' && user.role.startsWith('custom:')) {
+    // v8.9.5 custom roles: the staff account's department decides the
+    // stock scope; fall back to the first effective base role's
+    // department so a stock-ticked role is never unscoped (which the
+    // list handlers would read as "all departments").
+    const dept = String(user.department || '').trim();
+    if (DEPARTMENTS.includes(dept)) return dept;
+    const eff = Array.isArray(user.effectiveRoles) ? user.effectiveRoles : [];
+    for (const role of eff) if (DEPT_BY_ROLE[role]) return DEPT_BY_ROLE[role];
+    return undefined;
+  }
   return DEPT_BY_ROLE[user.role];
 }
 

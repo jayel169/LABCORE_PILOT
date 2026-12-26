@@ -5,6 +5,7 @@ const { v4: uuid } = require('uuid');
 const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const customRoles = require('../utils/custom-roles');
 
 const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
@@ -13,13 +14,16 @@ const ALLOWED_ROLES = new Set([
   'admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'
 ]);
 
-function rowToStaff(r) {
+function rowToStaff(r, customRoleName) {
   return {
     id: r.id,
     employeeId: r.employee_id,
     name: r.name,
     role: r.role,
-    legacyRole: !ALLOWED_ROLES.has(r.role),
+    // v8.9.5: custom roles are first-class, never "legacy".
+    roleLabel: customRoles.roleLabelFor(r.role, customRoleName),
+    customRoleName: customRoles.isCustomRole(r.role) ? (customRoleName || null) : null,
+    legacyRole: !ALLOWED_ROLES.has(r.role) && !customRoles.isCustomRole(r.role),
     department: r.department,
     wardIds: r.ward_ids ? JSON.parse(r.ward_ids) : [],
     email: r.email,
@@ -46,9 +50,38 @@ async function nextEmployeeId() {
   return 'EMP-' + String(candidate).padStart(5, '0');
 }
 
+async function customRoleNames() {
+  const map = new Map();
+  try {
+    const rows = await db.prepare('SELECT slug, name FROM custom_roles').all();
+    rows.forEach(r => map.set(customRoles.CUSTOM_PREFIX + r.slug, r.name));
+  } catch (e) { /* table not migrated yet */ }
+  return map;
+}
+async function staffDto(row) {
+  const names = await customRoleNames();
+  return rowToStaff(row, names.get(row.role));
+}
+/** True when assigning `role` needs step-up: real admin, or a custom role
+ *  holding admin powers while the admin-powers toggle is Yes. */
+async function roleNeedsStepUp(role) {
+  if (role === 'admin') return true;
+  if (!customRoles.isCustomRole(role)) return false;
+  if (!(await customRoles.getAdminPowersEnabled(db))) return false;
+  const row = await customRoles.loadCustomRole(db, customRoles.customSlug(role));
+  return Boolean(row && customRoles.hasAdminPowerPermission(
+    customRoles.parsePermissions(row.permissions_json)));
+}
+async function isAssignableRole(role) {
+  if (ALLOWED_ROLES.has(role)) return true;
+  if (!customRoles.isCustomRole(role)) return false;
+  return Boolean(await customRoles.loadCustomRole(db, customRoles.customSlug(role)));
+}
+
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM staff ORDER BY name').all();
-  res.json(rows.map(rowToStaff));
+  const names = await customRoleNames();
+  res.json(rows.map(r => rowToStaff(r, names.get(r.role))));
 });
 
 router.get('/directory', requireAuth, async (req, res) => {
@@ -58,15 +91,28 @@ router.get('/directory', requireAuth, async (req, res) => {
   const rows = await db.prepare(`
     SELECT id, name, role, department
     FROM staff
-    WHERE status = 'active' AND role IN ('sonographer', 'radiographer', 'radiologist')
+    WHERE status = 'active' AND (role IN ('sonographer', 'radiographer', 'radiologist')
+      OR role LIKE 'custom:%')
     ORDER BY name
   `).all();
-  res.json(rows.map(row => ({
-    id: row.id,
-    name: row.name,
-    role: row.role,
-    department: row.department || ''
-  })));
+  const names = await customRoleNames();
+  const out = [];
+  for (const row of rows) {
+    if (customRoles.isCustomRole(row.role)) {
+      // Only custom staff who can actually do imaging work are providers.
+      const cr = await customRoles.loadCustomRole(db, customRoles.customSlug(row.role));
+      const perms = cr ? customRoles.parsePermissions(cr.permissions_json) : [];
+      if (!perms.some(p => ['imaging.upload', 'imaging.report'].includes(p))) continue;
+    }
+    out.push({
+      id: row.id,
+      name: row.name,
+      role: row.role,
+      roleLabel: customRoles.roleLabelFor(row.role, names.get(row.role)),
+      department: row.department || ''
+    });
+  }
+  res.json(out);
 });
 
 router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
@@ -74,9 +120,17 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   if (!p.name || !p.role || !p.pin || !p.email) {
     return res.status(400).json({ error: 'name, role, pin, email required' });
   }
-  if (!ALLOWED_ROLES.has(p.role)) return res.status(400).json({ error: 'invalid_role' });
-  if (p.role === 'admin') {
-    // Creating another administrator requires fresh re-authentication.
+  if (!(await isAssignableRole(p.role))) {
+    return res.status(400).json({
+      error: 'invalid_role',
+      message: customRoles.isCustomRole(p.role)
+        ? 'That custom role does not exist. Create it in Settings > Roles first.'
+        : 'Choose a main role or a custom role created in Settings > Roles.'
+    });
+  }
+  if (await roleNeedsStepUp(p.role)) {
+    // Creating another administrator (or a custom role with admin powers
+    // while that toggle is Yes) requires fresh re-authentication.
     let stepped = false;
     await requireStepUp(req, res, () => { stepped = true; });
     if (!stepped) return;
@@ -106,7 +160,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
 
   await writeAudit(req, 'staff.created', { entity: 'staff', entityId: id, note: `Created ${p.name} (${employeeId})` });
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
-  res.json(rowToStaff(row));
+  res.json(await staffDto(row));
 });
 
 router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
@@ -116,12 +170,13 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   // Keeping an existing legacy role unchanged is allowed (so other fields can
   // be edited); assigning a legacy role is not.
-  if (p.role && p.role !== row.role && !ALLOWED_ROLES.has(p.role)) {
-    return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role: Admin, Receptionist, Lab Scientist, Radiographer, Radiologist or Sonographer.' });
+  if (p.role && p.role !== row.role && !(await isAssignableRole(p.role))) {
+    return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role (Admin, Receptionist, Lab Scientist, Radiographer, Radiologist, Sonographer) or a custom role created in Settings > Roles.' });
   }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
-  if (p.role === 'admin' && row.role !== 'admin') {
-    // Promoting someone to administrator requires fresh re-authentication,
+  if (p.role && p.role !== row.role && (await roleNeedsStepUp(p.role))) {
+    // Promoting someone to administrator (or to a custom role with admin
+    // powers while that toggle is Yes) requires fresh re-authentication,
     // same as creating an admin (v8.5.1 — this was missing).
     let stepped = false;
     await requireStepUp(req, res, () => { stepped = true; });
@@ -174,7 +229,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     note: 'Updated ' + (p.name || row.name) +
       ((p.role && p.role !== row.role) ? ` · role ${row.role} -> ${p.role}` : '')
   });
-  res.json(rowToStaff(await db.prepare('SELECT * FROM staff WHERE id = ?').get(id)));
+  res.json(await staffDto(await db.prepare('SELECT * FROM staff WHERE id = ?').get(id)));
 });
 
 router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res) => {

@@ -371,6 +371,55 @@ async function claimStudy(req, study, claimer) {
   return { study: fresh || study, kind: 'claimed', changed: true };
 }
 
+/** v8.9.5: radiologist releases own claim (admin any). Clears claim;
+ * assignment kept if radiographer assigned them (changeable again),
+ * cleared if it only existed from self-claim. Audited + radiographers
+ * notified. Signed/released/cancelled cannot release. */
+async function releaseClaim(req, study) {
+  if (['Cancelled', 'Verified', 'Released'].includes(study.status)) {
+    throw Object.assign(new Error('This study is ' + String(study.status).toLowerCase() + ', so its claim cannot be released.'),
+      { status: 409, code: 'study_locked' });
+  }
+  const claimedBy = claimedByIdOf(study);
+  if (!claimedBy) return { study, kind: 'unchanged', changed: false };
+  if (claimedBy !== req.user.id && req.user.role !== 'admin') {
+    throw Object.assign(new Error('Only ' + (claimedByNameOf(study) || 'the claiming radiologist') + ' can release this claim.'),
+      { status: 403, code: 'not_your_claim' });
+  }
+  const selfAssigned = study.assigned_by_id && study.assigned_by_id === claimedBy;
+  const at = nowIso();
+  const updated = await db.prepare(
+    'UPDATE imaging_studies SET claimed_by_id = NULL, claimed_by_name = NULL, claimed_at = NULL, ' +
+    (selfAssigned ? 'assigned_to_id = NULL, assigned_to_name = NULL, assigned_by_id = NULL, assigned_by_name = NULL, assigned_at = NULL, ' : '') +
+    'updated_at = ? WHERE id = ? AND claimed_by_id = ?'
+  ).run(at, study.id, claimedBy);
+  if (!updated.changes) throw Object.assign(new Error('The claim changed just now. Refresh and try again.'),
+    { status: 409, code: 'assignment_changed' });
+  await writeAudit(req, 'imaging.study.claim_released', {
+    entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id,
+    before: { claimedById: claimedBy, assignedToId: study.assigned_to_id || null },
+    after: { claimedById: null, assignedToId: selfAssigned ? null : (study.assigned_to_id || null) },
+    note: 'Claim released by ' + req.user.name + '; assignment changeable by radiographer again'
+  });
+  try {
+    await notifyRoles(req, ['radiographer'], {
+      kind: 'imaging', type: 'warning', icon: '🩻',
+      title: 'Radiologist released a claimed study',
+      body: studyLabel(study) + ' Assignment can be changed again.',
+      link: notify.buildLink('radiographer.html', { studyId: study.id }),
+      dedupeKey: 'imaging:claim-released:' + study.id + ':' + at,
+      entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id,
+      meta: { studyId: study.id, event: 'imaging.claim_released' }
+    });
+  } catch (e) {}
+  const fresh = await db.prepare(
+    'SELECT s.*, p.full_name AS patient_name FROM imaging_studies s ' +
+    'LEFT JOIN patients p ON p.id = s.patient_id WHERE s.id = ?').get(study.id);
+  return { study: fresh || study, kind: 'released', changed: true };
+}
+
 function fileGalleryItem(row) {
   const mime = row.mime_type || '';
   const category = row.category || 'image';
@@ -703,7 +752,7 @@ function studyLabel(study) {
 module.exports = {
   COMPRESSED_TS, metadataOnlyInfo, reportStateOf, lifecycleFor, LIFECYCLE_LABELS,
   isClaimed, claimedByIdOf, claimedByNameOf, assignmentFields,
-  assignmentLockedError, notifyAssignmentChange, assignRadiologist, claimStudy,
+  assignmentLockedError, notifyAssignmentChange, assignRadiologist, claimStudy, releaseClaim,
   fileGalleryItem, dicomGalleryItem, countsOf, syncForStudies, priorsFor,
   markAcquiredOnUpload, storeDicomInstance, notifyRoles, studyLabel, parseJson
 };
