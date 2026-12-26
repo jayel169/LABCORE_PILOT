@@ -650,15 +650,21 @@
                   <input type="text" id="f_headingColorText" maxlength="7" oninput="syncColorPicker('headingColor')">
                 </div>
               </div>
+              <div class="st-field" style="grid-column:1/-1">
                 <label>Sidebar style</label>
-                <select id="f_sidebarStyle" onchange="previewSidebarStyle(this.value)">
+                <div id="sidebarStylePicker" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0"></div>
+                <select id="f_sidebarStyle" onchange="previewSidebarStyle(this.value)" aria-label="Sidebar style">
+                  <option value="glassy-light">Glassy Light — frosted pale blue, floating</option>
+                  <option value="glassy-dark">Glassy Dark — dark translucent glass</option>
+                  <option value="emerald">Emerald Pill — green pill menu</option>
+                  <option value="workspace">Workspace Light — clean white + search</option>
                   <option value="dark">Dark (default)</option>
-                  <option value="glass">Glass — frosted &amp; translucent</option>
+                  <option value="glass">Glass — frosted teal</option>
                   <option value="solid">Solid brand colour</option>
                   <option value="light">Light</option>
                   <option value="custom">Custom colour</option>
                 </select>
-                <div class="st-hint">Glass preview applies immediately; Save keeps it for everyone.</div>
+                <div class="st-hint">Tap a card to preview it live on this page; Save keeps it for everyone. Glassy Dark, Emerald, Workspace and Glassy Light can collapse to an icon rail with the arrow at the top of the menu (desktop).</div>
               </div>
               <div class="st-field">
                 <label>Density</label>
@@ -685,8 +691,8 @@
               </div>
             </div>
             <p class="sub" style="margin:0">All of these save with the rest of Settings.</p>
-            <div style="margin-top:12px"><button type="button" class="btn btn-sm btn-outline" onclick="resetNotificationBar()">Reset notification bar position</button>
-            <span class="st-hint">Drag the Online pill anywhere; double-click it or use this button to reset.</span></div>
+            <div style="margin-top:12px"><button type="button" class="btn btn-sm btn-outline" onclick="resetNotificationBar()">Reset bell &amp; notification bar positions</button>
+            <span class="st-hint">Drag the 🔔 bell or the Online pill anywhere with your finger or mouse; double-tap either, or use this button, to reset both.</span></div>
           </div>
 
         </div>
@@ -826,6 +832,7 @@
     if ($('f_textSize')) $('f_textSize').value = s.textSize || 'normal';
     if ($('f_radius')) $('f_radius').value = s.radius || 'rounded';
     if (typeof renderThemePresets === 'function') renderThemePresets();
+    if (typeof renderSidebarStylePicker === 'function') renderSidebarStylePicker();
     if ($('f_licenceNumber')) $('f_licenceNumber').value = s.licenceNumber || '';
     if ($('f_openingHours')) $('f_openingHours').value = s.openingHours || '';
     if ($('f_requirePrice')) $('f_requirePrice').value = s.requirePrice === false ? 'off' : 'on';
@@ -1171,8 +1178,37 @@ function renderIdFormats() {
   refreshIdPreview();
 }
 
-  window.previewSidebarStyle = function(v){ document.documentElement.setAttribute('data-sidebar', v); try{localStorage.setItem('lc_sidebar_style',v);}catch(e){} }
-  window.resetNotificationBar = function(){ try{localStorage.removeItem('lc_pill_pos');}catch(e){} var pill=document.getElementById('lcConnectivityPill'); if(pill){pill.style.left='auto';pill.style.top='auto';pill.style.right='12px';pill.style.bottom='12px';delete pill.dataset.moved;} }
+  window.previewSidebarStyle = function(v){ document.documentElement.setAttribute('data-sidebar', v); try{localStorage.setItem('lc_sidebar_style',v);}catch(e){} if (typeof renderSidebarStylePicker === 'function') renderSidebarStylePicker(); }
+  window.resetNotificationBar = function(){ if (window.lcResetFloatingWidgets) window.lcResetFloatingWidgets(); try{localStorage.removeItem('lc_pill_pos');localStorage.removeItem('lc_bell_pos');}catch(e){} if (window.lcToast) window.lcToast('Bell and notification bar reset to their corners', 'success'); }
+  var SIDEBAR_STYLES = [
+    { id:'glassy-light', name:'Glassy Light', desc:'Frosted pale blue, floating, blue pill', bg:'linear-gradient(165deg,rgba(255,255,255,.95),rgba(191,219,254,.85))', bar:'#2563eb', line:'#cbd5e1', radius:'16px' },
+    { id:'glassy-dark', name:'Glassy Dark', desc:'Dark translucent glass, account header', bg:'linear-gradient(170deg,#155e75,#1e1b4b 55%,#020617)', bar:'rgba(255,255,255,.35)', line:'rgba(255,255,255,.35)', radius:'14px' },
+    { id:'emerald', name:'Emerald Pill', desc:'White / deep green, green pill menu', bg:'#ffffff', bar:'#1e7a57', line:'#bbf7d0', radius:'6px' },
+    { id:'workspace', name:'Workspace Light', desc:'Clean white, search, grouped menu', bg:'#ffffff', bar:'#dbeafe', line:'#e2e8f0', radius:'12px' },
+    { id:'dark', name:'Dark', desc:'Deep teal (default)', bg:'linear-gradient(180deg,#07332f,#0d5a4f)', bar:'#12463F', line:'rgba(255,255,255,.25)', radius:'6px' },
+    { id:'glass', name:'Glass Teal', desc:'Frosted teal glass', bg:'linear-gradient(160deg,rgba(14,107,97,.75),rgba(7,41,37,.9))', bar:'rgba(255,255,255,.3)', line:'rgba(255,255,255,.3)', radius:'6px' },
+    { id:'solid', name:'Solid', desc:'Solid brand colour', bg:'#0E6B61', bar:'rgba(255,255,255,.25)', line:'rgba(255,255,255,.3)', radius:'6px' },
+    { id:'light', name:'Light', desc:'Plain light sidebar', bg:'#f4f7f6', bar:'rgba(14,107,97,.18)', line:'#cbd5e1', radius:'6px' },
+    { id:'custom', name:'Custom', desc:'Your sidebar colour above', bg:'#072925', bar:'rgba(255,255,255,.22)', line:'rgba(255,255,255,.3)', radius:'6px' }
+  ];
+  function renderSidebarStylePicker(){
+    var host=document.getElementById('sidebarStylePicker'); if(!host) return;
+    var sel=document.getElementById('f_sidebarStyle');
+    var cur=(sel && sel.value) || document.documentElement.getAttribute('data-sidebar') || 'dark';
+    host.innerHTML=SIDEBAR_STYLES.map(function(st){
+      var on=st.id===cur;
+      return '<button type="button" data-sidebar-style="'+st.id+'" onclick="pickSidebarStyle(\''+st.id+'\')" aria-pressed="'+on+'" style="text-align:left;padding:10px;border-radius:14px;cursor:pointer;background:#fff;border:2px solid '+(on?'#0E6B61':'#e5e7eb')+';box-shadow:'+(on?'0 8px 20px rgba(14,107,97,.20)':'none')+'">'
+        +'<span style="display:block;height:74px;border-radius:'+st.radius+';background:'+st.bg+';border:1px solid #e5e7eb;padding:10px 9px;box-sizing:border-box">'
+        +'<span style="display:block;height:14px;border-radius:999px;background:'+st.bar+';margin-bottom:8px"></span>'
+        +'<span style="display:block;height:7px;border-radius:99px;background:'+st.line+';margin:0 14px 7px 2px"></span>'
+        +'<span style="display:block;height:7px;border-radius:99px;background:'+st.line+';margin:0 22px 7px 2px"></span>'
+        +'<span style="display:block;height:7px;border-radius:99px;background:'+st.line+';margin:0 10px 0 2px"></span></span>'
+        +'<span style="display:block;font-weight:700;font-size:13px;margin-top:8px;color:#10211E">'+st.name+(on?' ✓':'')+'</span>'
+        +'<span style="display:block;font-size:11.5px;color:#566863;margin-top:2px;line-height:1.35;white-space:normal">'+st.desc+'</span></button>';
+    }).join('');
+  }
+  window.renderSidebarStylePicker = renderSidebarStylePicker;
+  window.pickSidebarStyle = function(v){ var sel=document.getElementById('f_sidebarStyle'); if(sel) sel.value=v; window.previewSidebarStyle(v); };
 var THEME_PRESETS = [
   { id: 'ahpc', primary: '#0E6B61', accent: '#B8892E', bg: '#F4F7F6', sidebar: '#072925' },
   { id: 'classic', primary: '#2A2656', accent: '#C23B6A', bg: '#F5F4FB', sidebar: '#211E48' },

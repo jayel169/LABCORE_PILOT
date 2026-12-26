@@ -36,27 +36,28 @@
     pill.style.cssText =
       'position:fixed;right:12px;bottom:12px;z-index:9990;max-width:calc(100vw - 24px);' +
       'background:rgba(255,255,255,0.95);color:#444;border:1px solid #e6e4e0;' +
-      'border-radius:20px;padding:5px 12px;font-size:11px;font-weight:600;' +
+      'border-radius:20px;padding:9px 14px;min-height:40px;font-size:12px;font-weight:600;display:flex;align-items:center;' +
       'box-shadow:0 2px 6px rgba(0,0,0,0.12);display:none;';
-    pill.title = 'Drag to move · double-click to reset';
+    pill.title = 'Drag to move · double-tap to reset';
+    pill.setAttribute('aria-label', 'Connection status — drag to move');
     pill.setAttribute('role','status');
     document.body.appendChild(pill);
-    restorePillPos(); makeDraggable(pill);
+    makeDraggable(pill);
     return pill;
   }
 
 
-  function clampPill(x,y){ var r=pill.getBoundingClientRect(); return {x:Math.max(8,Math.min(x,innerWidth-r.width-8)),y:Math.max(8,Math.min(y,innerHeight-r.height-8))}; }
-  function restorePillPos(){ try{ var s=JSON.parse(localStorage.getItem('lc_pill_pos')||'null'); if(s&&isFinite(s.x)&&isFinite(s.y)){ var c=clampPill(s.x,s.y); pill.style.left=c.x+'px'; pill.style.top=c.y+'px'; pill.style.right='auto'; pill.style.bottom='auto'; pill.dataset.moved='1'; } }catch(e){} }
-  function makeDraggable(el){
-    var start=null,moved=false;
-    el.addEventListener('pointerdown',function(e){ var r=el.getBoundingClientRect(); start={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top,sx:e.clientX,sy:e.clientY}; moved=false; el.setPointerCapture(e.pointerId); });
-    el.addEventListener('pointermove',function(e){ if(!start||e.pointerId!==start.id)return; var x=e.clientX-start.dx,y=e.clientY-start.dy; if(Math.abs(e.clientX-start.sx)+Math.abs(e.clientY-start.sy)>4)moved=true; if(!moved)return; el.classList.add('lc-dragging'); var c=clampPill(x,y); el.style.left=c.x+'px'; el.style.top=c.y+'px'; el.style.right='auto'; el.style.bottom='auto'; el.dataset.moved='1'; });
-    function end(e){ if(!start||e.pointerId!==start.id)return; start=null; el.classList.remove('lc-dragging'); if(moved){ var r=el.getBoundingClientRect(); var snapX=(r.left+r.width/2<innerWidth/2)?8:innerWidth-r.width-8; var c=clampPill(snapX,r.top); el.style.transition='left .25s cubic-bezier(.22,1,.36,1),top .25s'; el.style.left=c.x+'px'; el.style.top=c.y+'px'; try{localStorage.setItem('lc_pill_pos',JSON.stringify(c));}catch(err){} setTimeout(function(){el.style.transition='';},280); } }
-    el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
-    el.addEventListener('dblclick',function(){ try{localStorage.removeItem('lc_pill_pos');}catch(e){} el.style.left='auto';el.style.top='auto';el.style.right='12px';el.style.bottom='12px';delete el.dataset.moved; });
-    addEventListener('resize',function(){ if(el.style.left&&el.style.left!=='auto'){var r=el.getBoundingClientRect();var c=clampPill(r.left,r.top);el.style.left=c.x+'px';el.style.top=c.y+'px';} });
+  function makeDraggable(el) {
+    /* v8.7: shared drag helper (touch-action:none in CSS stops Android
+       scroll from cancelling the drag with pointercancel). */
+    if (window.lcMakeDraggable) { window.lcMakeDraggable(el, { key: 'lc_pill_pos' }); return; }
+    el.style.touchAction = 'none';
   }
+  window.lcResetConnectivityPill = function () {
+    var el = document.getElementById('lcConnectivityPill');
+    if (el && el.lcDragReset) el.lcDragReset();
+    try { localStorage.removeItem('lc_pill_pos'); } catch (e) {}
+  };
 
   function timeOf(date) {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -80,9 +81,10 @@
       text = 'Online · synced ' + timeOf(lastSyncAt || new Date()) +
         (queues.length ? ' · ' + queues.join(' · ') : '');
     }
-    el.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' +
-      dot + ';margin-right:6px"></span>' + text;
-    el.style.display = '';
+    el.innerHTML = '<span class="lc-drag-grip" aria-hidden="true">⠿</span>' +
+      '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' +
+      dot + ';margin-right:6px;flex-shrink:0"></span><span>' + text + '</span>';
+    el.style.display = 'flex';
   }
 
   async function poll() {

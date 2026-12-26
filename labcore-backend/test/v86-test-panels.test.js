@@ -86,7 +86,10 @@ test('v8.6 department panels accessible', async (t) => {
     assert.match(css, /backdrop-filter:blur\(18px\)/);
     assert.match(css, /prefers-reduced-motion/);
     const pill = fs.readFileSync(path.join(root, 'shared/labcore-connectivity.js'), 'utf8');
-    assert.match(pill, /pointerdown/);
+    // v8.7: drag logic moved to shared helper in labcore-nav.js (bell + pill)
+    const nav = fs.readFileSync(path.join(root, 'shared/labcore-nav.js'), 'utf8');
+    assert.match(nav, /pointerdown/);
+    assert.match(pill, /lcMakeDraggable/);
     assert.match(pill, /lc_pill_pos/);
   });
 });

@@ -23,10 +23,121 @@
     if (c) c.setAttribute('aria-expanded', String(!on));
   }
   if (readCollapsed()) document.documentElement.classList.add('lc-nav-collapsed');
+  /* v8.7 icon-rail mode (Glassy Dark / Emerald refs): collapse to icons
+     instead of hiding, on desktop only. */
+  var RAIL_KEY = 'lc_nav_rail';
+  function readRail() { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch (e) { return false; } }
+  function railCapable() {
+    var st = document.documentElement.getAttribute('data-sidebar') || '';
+    return st === 'glassy-dark' || st === 'emerald' || st === 'workspace' || st === 'glassy-light';
+  }
+  function applyRail(on, remember) {
+    document.documentElement.classList.toggle('lc-nav-rail', !!on && window.innerWidth > 960);
+    if (remember) { try { localStorage.setItem(RAIL_KEY, on ? '1' : '0'); } catch (e) {} }
+  }
+  if (readRail()) applyRail(true, false);
+  window.lcApplyNavRail = applyRail;
   /* switch transitions on only after first paint so the saved state does not animate on load */
   requestAnimationFrame(function () { requestAnimationFrame(function () {
     document.documentElement.classList.add('lc-nav-ready');
   }); });
+
+
+  /* =========================================================
+     DRAGGABLE FLOATING WIDGETS (v8.7)
+     Jacob: "The notification icon can't be moved anywhere."
+     Root causes: the bell had no drag code at all, and the pill
+     relied on pointer capture alone — Android Chrome fires
+     pointercancel when the page starts scrolling, killing the
+     drag. Fix: touch-action:none (CSS), movement threshold so
+     taps still work, pointer capture in try/catch, edge snap,
+     persisted UI-pref position, double-tap/Settings reset.
+     ========================================================= */
+  window.lcMakeDraggable = function (el, opts) {
+    opts = opts || {};
+    if (!el || el.dataset.lcDraggable) return el;
+    el.dataset.lcDraggable = '1';
+    el.classList.add('lc-draggable');
+    var key = opts.key || null;
+    function clamp(x, y) {
+      var r = el.getBoundingClientRect();
+      return {
+        x: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)),
+        y: Math.max(8, Math.min(y, window.innerHeight - r.height - 8))
+      };
+    }
+    function place(x, y) {
+      var c = clamp(x, y);
+      el.style.left = c.x + 'px'; el.style.top = c.y + 'px';
+      el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.dataset.moved = '1';
+      return c;
+    }
+    function restore() {
+      if (!key) return;
+      try {
+        var s = JSON.parse(localStorage.getItem(key) || 'null');
+        if (s && isFinite(s.x) && isFinite(s.y)) place(s.x, s.y);
+      } catch (e) {}
+    }
+    el.lcDragReset = function () {
+      if (key) { try { localStorage.removeItem(key); } catch (e) {} }
+      el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
+      delete el.dataset.moved;
+      if (opts.onReset) opts.onReset(el);
+    };
+    restore();
+    var start = null, moved = false, lastTap = 0;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button != null && e.button !== 0) return;
+      var r = el.getBoundingClientRect();
+      start = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY };
+      moved = false;
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!start || e.pointerId !== start.id) return;
+      if (Math.abs(e.clientX - start.sx) + Math.abs(e.clientY - start.sy) > 6) moved = true;
+      if (!moved) return;
+      e.preventDefault();
+      el.classList.add('lc-dragging');
+      place(e.clientX - start.dx, e.clientY - start.dy);
+    });
+    function end(e) {
+      if (!start || e.pointerId !== start.id) return;
+      start = null;
+      el.classList.remove('lc-dragging');
+      if (moved) {
+        el.dataset.lcJustDragged = '1';
+        setTimeout(function () { delete el.dataset.lcJustDragged; }, 350);
+        var r = el.getBoundingClientRect();
+        var snapX = (r.left + r.width / 2 < window.innerWidth / 2) ? 8 : window.innerWidth - r.width - 8;
+        el.style.transition = 'left .25s cubic-bezier(.22,1,.36,1), top .25s cubic-bezier(.22,1,.36,1)';
+        var c = place(snapX, r.top);
+        if (key) { try { localStorage.setItem(key, JSON.stringify(c)); } catch (err) {} }
+        setTimeout(function () { el.style.transition = ''; }, 280);
+        if (opts.onDrop) opts.onDrop(c);
+      } else {
+        var now = Date.now();
+        if (now - lastTap < 350) { el.lcDragReset(); lastTap = 0; el.dataset.lcJustDragged='1'; setTimeout(function(){delete el.dataset.lcJustDragged;},400); }
+        else lastTap = now;
+      }
+      moved = false;
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('click', function (e) {
+      if (el.dataset.lcJustDragged) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    window.addEventListener('resize', function () {
+      if (el.dataset.moved) { var r = el.getBoundingClientRect(); place(r.left, r.top); }
+    });
+    return el;
+  };
+  window.lcResetFloatingWidgets = function () {
+    ['lc_pill_pos', 'lc_bell_pos'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    document.querySelectorAll('.lc-draggable').forEach(function (el) { if (el.lcDragReset) el.lcDragReset(); });
+  };
 
   function brandLogoUrl() {
     try { return (window.lcSettings && window.lcSettings.logoDataUrl && window.lcSettings.logoDataUrl()) || ''; }
@@ -193,7 +304,11 @@
     collapseBtn.setAttribute('aria-label', 'Hide navigation');
     collapseBtn.setAttribute('aria-expanded', String(!readCollapsed()));
     collapseBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
-    collapseBtn.addEventListener('click', function () { applyCollapsed(true, true); });
+    collapseBtn.title = 'Collapse menu (Ctrl+B)';
+    collapseBtn.addEventListener('click', function () {
+      if (railCapable()) applyRail(!document.documentElement.classList.contains('lc-nav-rail'), true);
+      else applyCollapsed(true, true);
+    });
     brand.appendChild(collapseBtn);
 
     /* Close button (mobile slide-over) */
@@ -230,11 +345,30 @@
           var t = e.target, tag = t && t.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
           e.preventDefault();
-          applyCollapsed(!document.documentElement.classList.contains('lc-nav-collapsed'), true);
+          if (railCapable()) applyRail(!document.documentElement.classList.contains('lc-nav-rail'), true);
+          else applyCollapsed(!document.documentElement.classList.contains('lc-nav-collapsed'), true);
         }
       });
     }
     refreshBrandMark();
+
+    /* --- v8.7: account header (Glassy Dark) + menu search (Workspace) ---
+       Both are in the DOM for every style; CSS shows each only for the
+       sidebar variations that use it. Search filters the link list. */
+    var acct = document.createElement('div');
+    acct.className = 'lc-account-head';
+    var acctName = (user && user.name) || 'Not signed in';
+    var acctRole = (user && user.label) || '';
+    var acctInit = acctName.split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+    acct.innerHTML = '<div class="lc-avatar">' + (window.lcEsc ? window.lcEsc(acctInit) : acctInit) + '</div>' +
+      '<div class="lc-user-meta"><strong>' + (window.lcEsc ? window.lcEsc(acctName) : acctName) + '</strong>' +
+      '<span>' + (window.lcEsc ? window.lcEsc(acctRole) : acctRole) + '</span></div>';
+    wrap.appendChild(acct);
+
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'lc-nav-search';
+    searchWrap.innerHTML = '<input type="search" id="lcNavSearch" placeholder="Search menu…" aria-label="Search menu" autocomplete="off">';
+    wrap.appendChild(searchWrap);
 
     /* --- Nav --- */
     var nav = document.createElement('nav');
@@ -272,6 +406,8 @@
       var a = document.createElement('a');
       a.className = 'lc-link' + (current === href.toLowerCase() ? ' active' : '');
       a.href = href;
+      a.setAttribute('data-label', label);
+      a.title = label;
       a.innerHTML =
         (window.lcIcon ? window.lcIcon(iconName, 18, 'lc-icon') : '<span class="lc-icon"></span>') +
         '<span>' + label + '</span>';
@@ -279,6 +415,21 @@
     });
 
     wrap.appendChild(nav);
+    var searchInput = searchWrap.querySelector('input');
+    if (searchInput) searchInput.addEventListener('input', function () {
+      var q = searchInput.value.trim().toLowerCase();
+      nav.querySelectorAll('.lc-link').forEach(function (a) {
+        a.style.display = (!q || a.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+      });
+      nav.querySelectorAll('.lc-section').forEach(function (sec) {
+        var el = sec.nextElementSibling, any = false;
+        while (el && !el.classList.contains('lc-section')) {
+          if (el.classList.contains('lc-link') && el.style.display !== 'none') any = true;
+          el = el.nextElementSibling;
+        }
+        sec.style.display = any ? '' : 'none';
+      });
+    });
 
     /* --- User box --- */
     var userBox = document.createElement('div');
@@ -451,6 +602,13 @@
   s.src = 'shared/labcore-offline.js';
   document.head.appendChild(s);
 
+  if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
+      !/login\.html|report-viewer\.html/.test(location.pathname)) {
+    var connectivity = document.createElement('script');
+    connectivity.src = 'shared/labcore-connectivity.js';
+    connectivity.defer = true;
+    document.body.appendChild(connectivity);
+  }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
     notifications.src = 'shared/labcore-notifications.js';

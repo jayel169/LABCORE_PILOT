@@ -51,19 +51,32 @@
 
   function ensureBellDom() {
     var bell = document.querySelector('.lc-notif-bell, #notifBell, [data-lc-notifications]');
-    if (bell) return bell;
-    var header = document.querySelector('.lc-top-header, .top-header, .topbar, header');
-    bell = document.createElement('div');
-    bell.className = 'lc-notif-bell';
-    bell.style.cssText = header
-      ? 'position:relative;display:inline-flex;align-items:center;cursor:pointer;margin-left:12px;z-index:10001'
-      : 'position:fixed;top:12px;right:12px;display:inline-flex;align-items:center;cursor:pointer;z-index:10001;background:#fff;border:1px solid #ddd;border-radius:999px;padding:7px 10px;';
-    bell.innerHTML =
-      '<span class="lc-notif-icon" style="font-size:18px;">🔔</span>' +
-      '<span class="lc-notif-badge" style="position:absolute;top:-4px;right:-6px;' +
-      'background:#B3261E;color:#fff;border-radius:999px;font-size:9px;font-weight:700;' +
-      'padding:1px 5px;display:none;min-width:16px;text-align:center;">0</span>';
-    (header || document.body).appendChild(bell);
+    if (bell && bell.dataset.lcDraggable) return bell;
+    if (!bell) {
+      bell = document.createElement('div');
+      bell.className = 'lc-notif-bell';
+      document.body.appendChild(bell);
+    }
+    /* v8.7: the bell is a floating, draggable button on every page
+       (Jacob: "The notification icon can't be moved anywhere" — it had
+       no drag code and was docked in headers/sidebar). Tap opens the
+       panel; drag moves it; double-tap or Settings resets it. */
+    bell.classList.add('lc-notif-bell--float');
+    bell.removeAttribute('style');
+    bell.setAttribute('role', 'button');
+    bell.setAttribute('aria-label', 'Notifications — tap to open, drag to move');
+    bell.title = 'Notifications · drag to move · double-tap to reset';
+    if (!bell.querySelector('.lc-notif-icon')) {
+      bell.innerHTML =
+        '<span class="lc-drag-grip" aria-hidden="true">⠿</span>' +
+        '<span class="lc-notif-icon" aria-hidden="true">🔔</span>' +
+        '<span class="lc-notif-badge" style="display:none">0</span>';
+    } else if (!bell.querySelector('.lc-drag-grip')) {
+      var grip = document.createElement('span');
+      grip.className = 'lc-drag-grip'; grip.setAttribute('aria-hidden', 'true'); grip.textContent = '⠿';
+      bell.insertBefore(grip, bell.firstChild);
+    }
+    if (window.lcMakeDraggable) window.lcMakeDraggable(bell, { key: 'lc_bell_pos' });
     return bell;
   }
 
@@ -86,10 +99,17 @@
 
     var panel = document.createElement('div');
     panel.id = 'lc-notif-panel';
+    var br = bell.getBoundingClientRect();
+    var pw = Math.min(360, window.innerWidth - 24);
+    var px = Math.max(12, Math.min(br.right - pw, window.innerWidth - pw - 12));
+    var below = br.bottom + 8;
+    var topCss = (below + 320 < window.innerHeight)
+      ? 'top:' + below + 'px;'
+      : 'bottom:' + Math.max(12, window.innerHeight - br.top + 8) + 'px;';
     panel.style.cssText =
-      'position:absolute;top:100%;right:0;margin-top:8px;width:360px;max-height:480px;overflow-y:auto;' +
-      'background:#fff;border:1px solid var(--lc-border,#D3DCDC);border-radius:10px;' +
-      'box-shadow:0 12px 32px rgba(0,0,0,0.15);z-index:999;font-family:inherit;font-size:13px;';
+      'position:fixed;' + topCss + 'left:' + px + 'px;width:' + pw + 'px;max-height:min(480px,calc(100dvh - 96px));overflow-y:auto;' +
+      'background:#fff;border:1px solid var(--lc-border,#D3DCDC);border-radius:14px;' +
+      'box-shadow:0 12px 32px rgba(0,0,0,0.18);z-index:10002;font-family:inherit;font-size:13px;';
     panel.innerHTML =
       '<div style="padding:12px 14px;border-bottom:1px solid var(--lc-border,#D3DCDC);' +
       'display:flex;justify-content:space-between;align-items:center;font-weight:700;">' +
@@ -173,9 +193,18 @@
   }
 
   function init() {
+    if (/login\.html|report-viewer\.html/.test(location.pathname)) return;
     var bell = ensureBellDom();
     if (!bell) return;
-    bell.addEventListener('click', renderPanel);
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.lc-mobile-toggle')) {
+        var p = document.getElementById('lc-notif-panel'); if (p) p.remove();
+      }
+    }, true);
+    bell.addEventListener('click', function () {
+      if (bell.dataset.lcJustDragged) return;
+      renderPanel();
+    });
     refresh();
     setInterval(refresh, POLL_MS);
   }

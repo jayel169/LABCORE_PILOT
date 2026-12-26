@@ -706,3 +706,129 @@ html[data-sidebar="custom"] .sidebar{background:var(--lc-sidebar,#072925)!import
 #lcConnectivityPill.lc-dragging{cursor:grabbing;box-shadow:0 12px 32px rgba(0,0,0,.28)!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 #lcConnectivityPill[data-moved="1"]{bottom:auto!important;height:auto!important}
+
+/* ============================================================
+   v8.7 — Sidebar variations (Jacob's reference images) +
+   draggable notification bell / connectivity pill.
+   Styles: glassy-light, glassy-dark, emerald, workspace
+   (existing dark/glass/solid/light/custom kept).
+   ============================================================ */
+/* Draggable floating widgets: touch-action none is what lets a
+   finger drag work on Android instead of scrolling the page. */
+.lc-draggable{touch-action:none!important;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab}
+.lc-draggable.lc-dragging{cursor:grabbing;box-shadow:0 16px 40px rgba(7,41,37,.35)!important;transition:none!important;opacity:.96}
+.lc-drag-grip{font-size:13px;line-height:1;opacity:.45;margin-right:5px;letter-spacing:-2px;flex-shrink:0}
+.lc-notif-bell--float{position:fixed!important;top:calc(12px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px));left:auto;bottom:auto;z-index:10001!important;display:inline-flex!important;align-items:center;gap:2px;min-width:48px;min-height:48px;justify-content:center;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.94);border:1px solid #dce8e5;box-shadow:0 10px 28px rgba(7,41,37,.20);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:18px}
+.lc-notif-bell--float .lc-notif-badge{position:absolute;top:-4px;right:-4px;background:#B3261E;color:#fff;border-radius:999px;font-size:10px;font-weight:700;padding:1px 6px;min-width:18px;text-align:center}
+#lcConnectivityPill{pointer-events:auto!important;z-index:10000!important;touch-action:none!important}
+body.lc-nav-open .lc-notif-bell--float,body.lc-nav-open #lcConnectivityPill{display:none!important}
+@media print{.lc-notif-bell--float,#lcConnectivityPill{display:none!important}}
+
+/* Account header + menu search: hidden unless the style uses them */
+.lc-account-head{display:none;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.14);flex-shrink:0}
+.lc-nav-search{display:none;padding:10px 14px 4px;flex-shrink:0}
+.lc-nav-search input{width:100%;padding:9px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#f1f5f9;color:#0f172a;font-size:14px}
+html[data-sidebar="glassy-dark"] .lc-account-head{display:flex}
+html[data-sidebar="workspace"] .lc-nav-search{display:block}
+
+/* ---- a) Glassy Light: pale frosted floating panel, blue pill active ---- */
+html[data-sidebar="glassy-light"] .sidebar{background:linear-gradient(165deg,rgba(255,255,255,.82),rgba(219,234,254,.66) 55%,rgba(191,219,254,.55))!important;backdrop-filter:blur(20px) saturate(170%);-webkit-backdrop-filter:blur(20px) saturate(170%);color:#1e3a5f!important;border:1px solid rgba(255,255,255,.75);border-radius:26px;box-shadow:0 24px 60px rgba(37,99,235,.20),inset 0 1px 0 rgba(255,255,255,.9);top:12px;left:12px;height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);width:min(252px,calc(86vw - 12px))}
+html[data-sidebar="glassy-light"] .sidebar .lc-brand{border-bottom-color:rgba(37,99,235,.14)}
+html[data-sidebar="glassy-light"] .sidebar .lc-brand-text .name{color:#172554}
+html[data-sidebar="glassy-light"] .sidebar .lc-brand-text .sub{color:#3b5bdb;opacity:.85}
+html[data-sidebar="glassy-light"] .sidebar .lc-brand-mark{background:linear-gradient(135deg,#3b82f6,#1d4ed8)!important;color:#fff}
+html[data-sidebar="glassy-light"] .sidebar .lc-section{color:#64748b;opacity:1}
+html[data-sidebar="glassy-light"] .sidebar .lc-link{color:#334155;border-radius:14px;padding:9px 14px}
+html[data-sidebar="glassy-light"] .sidebar .lc-link:hover{background:rgba(255,255,255,.65);color:#1e3a8a}
+html[data-sidebar="glassy-light"] .sidebar .lc-link.active{background:linear-gradient(135deg,#60a5fa,#2563eb);color:#fff;box-shadow:0 10px 24px rgba(37,99,235,.38)}
+html[data-sidebar="glassy-light"] .sidebar .lc-link.active::before{display:none}
+html[data-sidebar="glassy-light"] .sidebar .lc-link.active .lc-icon{color:#fff}
+html[data-sidebar="glassy-light"] .sidebar .lc-user,html[data-sidebar="glassy-light"] .sidebar .lc-nav-tools{border-top-color:rgba(37,99,235,.14);background:transparent}
+html[data-sidebar="glassy-light"] .sidebar .lc-user-meta strong{color:#172554}
+html[data-sidebar="glassy-light"] .sidebar .lc-user-meta span{color:#64748b;opacity:1}
+html[data-sidebar="glassy-light"] .sidebar .lc-logout-btn{color:#334155;border-color:rgba(37,99,235,.30);background:rgba(255,255,255,.55)}
+html[data-sidebar="glassy-light"] .sidebar .lc-collapse-btn,html[data-sidebar="glassy-light"] .sidebar .lc-nav-close-btn{color:#1e3a8a;border-color:rgba(37,99,235,.25);background:rgba(255,255,255,.6)}
+
+/* ---- b) Glassy Dark: dark blue/black translucent glass ---- */
+html[data-sidebar="glassy-dark"] .sidebar{background:linear-gradient(170deg,rgba(14,116,144,.55),rgba(30,27,75,.72) 45%,rgba(2,6,23,.88))!important;backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);color:#f8fafc!important;border:1px solid rgba(255,255,255,.22);border-radius:20px;box-shadow:0 24px 60px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.25);top:10px;left:10px;height:calc(100dvh - 20px);max-height:calc(100dvh - 20px);width:min(256px,calc(86vw - 10px))}
+html[data-sidebar="glassy-dark"] .sidebar .lc-brand{border-bottom-color:rgba(255,255,255,.16)}
+html[data-sidebar="glassy-dark"] .sidebar .lc-brand-text .name,html[data-sidebar="glassy-dark"] .sidebar .lc-user-meta strong{color:#fff}
+html[data-sidebar="glassy-dark"] .sidebar .lc-brand-text .sub,html[data-sidebar="glassy-dark"] .sidebar .lc-user-meta span{color:#cbd5e1;opacity:.9}
+html[data-sidebar="glassy-dark"] .sidebar .lc-section{color:#e2e8f0;opacity:.75;letter-spacing:.14em}
+html[data-sidebar="glassy-dark"] .sidebar .lc-link{color:#f1f5f9;border-radius:12px;padding:9px 14px}
+html[data-sidebar="glassy-dark"] .sidebar .lc-link:hover{background:rgba(255,255,255,.14);color:#fff}
+html[data-sidebar="glassy-dark"] .sidebar .lc-link.active{background:rgba(255,255,255,.22);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+html[data-sidebar="glassy-dark"] .sidebar .lc-link.active::before{display:none}
+html[data-sidebar="glassy-dark"] .sidebar .lc-user,html[data-sidebar="glassy-dark"] .sidebar .lc-nav-tools{border-top-color:rgba(255,255,255,.16);background:transparent}
+html[data-sidebar="glassy-dark"] .sidebar .lc-logout-btn{color:#fff;border-color:rgba(255,255,255,.30)}
+html[data-sidebar="glassy-dark"] .sidebar .lc-account-head .lc-avatar{background:linear-gradient(135deg,#0ea5e9,#312e81)}
+
+/* ---- c) Emerald Pill: white (light) / deep green (dark), green pill ---- */
+html[data-sidebar="emerald"] .sidebar{background:#fff!important;color:#14532d!important;border-right:1px solid #d1fae5;box-shadow:8px 0 32px rgba(20,83,45,.08)}
+html[data-sidebar="emerald"] .sidebar .lc-brand{border-bottom-color:#d1fae5}
+html[data-sidebar="emerald"] .sidebar .lc-brand-text .name{color:#14532d}
+html[data-sidebar="emerald"] .sidebar .lc-brand-text .sub{color:#2f7d5b;opacity:1}
+html[data-sidebar="emerald"] .sidebar .lc-brand-mark{background:linear-gradient(135deg,#34d399,#15803d)!important;color:#fff;border-radius:12px!important}
+html[data-sidebar="emerald"] .sidebar .lc-section{color:#5b8a72;opacity:1}
+html[data-sidebar="emerald"] .sidebar .lc-link{color:#1f6b4a;border-radius:999px;padding:9px 16px;margin:2px 12px}
+html[data-sidebar="emerald"] .sidebar .lc-link:hover{background:#ecfdf5;color:#14532d}
+html[data-sidebar="emerald"] .sidebar .lc-link.active{background:#1e7a57;color:#fff;box-shadow:0 10px 22px rgba(30,122,87,.35)}
+html[data-sidebar="emerald"] .sidebar .lc-link.active::before{display:none}
+html[data-sidebar="emerald"] .sidebar .lc-link.active .lc-icon{color:#fff}
+html[data-sidebar="emerald"] .sidebar .lc-user,html[data-sidebar="emerald"] .sidebar .lc-nav-tools{border-top-color:#d1fae5;background:#fff}
+html[data-sidebar="emerald"] .sidebar .lc-user-meta strong{color:#14532d}
+html[data-sidebar="emerald"] .sidebar .lc-user-meta span{color:#5b8a72;opacity:1}
+html[data-sidebar="emerald"] .sidebar .lc-logout-btn{color:#14532d;border-color:#a7d7c0;background:#ecfdf5;border-radius:999px}
+html[data-sidebar="emerald"] .sidebar .lc-collapse-btn,html[data-sidebar="emerald"] .sidebar .lc-nav-close-btn{color:#14532d;border-color:#a7d7c0;background:#ecfdf5}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar{background:#1e7a57!important;color:#fff!important;border-right-color:rgba(255,255,255,.18)}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-brand-text .name,html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-user-meta strong{color:#fff}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-brand-text .sub,html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-user-meta span,html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-section{color:#d1fae5;opacity:1}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-link{color:#ecfdf5}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-link:hover{background:rgba(255,255,255,.14);color:#fff}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-link.active{background:#fff;color:#14532d}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-link.active .lc-icon{color:#14532d}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-user,html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-nav-tools{background:#1e7a57;border-top-color:rgba(255,255,255,.18)}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-logout-btn{color:#fff;border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.10)}
+html[data-theme="dark"][data-sidebar="emerald"] .sidebar .lc-brand{border-bottom-color:rgba(255,255,255,.18)}
+
+/* ---- d) Workspace Light: clean white, grouped, search, user footer ---- */
+html[data-sidebar="workspace"] .sidebar{background:#fff!important;color:#0f172a!important;border:1px solid #e8edf3;border-radius:18px;box-shadow:0 18px 44px rgba(15,23,42,.10);top:10px;left:10px;height:calc(100dvh - 20px);max-height:calc(100dvh - 20px);width:min(256px,calc(86vw - 10px))}
+html[data-sidebar="workspace"] .sidebar .lc-brand{border-bottom-color:#eef2f7}
+html[data-sidebar="workspace"] .sidebar .lc-brand-text .name{color:#0f172a}
+html[data-sidebar="workspace"] .sidebar .lc-brand-text .sub{color:#64748b;opacity:1}
+html[data-sidebar="workspace"] .sidebar .lc-brand-mark{background:linear-gradient(135deg,#93c5fd,#3b82f6)!important;color:#fff;border-radius:10px!important}
+html[data-sidebar="workspace"] .sidebar .lc-section{color:#94a3b8;opacity:1;letter-spacing:.12em;font-size:11px}
+html[data-sidebar="workspace"] .sidebar .lc-link{color:#334155;border-radius:10px;padding:8px 12px}
+html[data-sidebar="workspace"] .sidebar .lc-link:hover{background:#f1f5f9;color:#0f172a}
+html[data-sidebar="workspace"] .sidebar .lc-link.active{background:#dbeafe;color:#1d4ed8;font-weight:700}
+html[data-sidebar="workspace"] .sidebar .lc-link.active::before{display:none}
+html[data-sidebar="workspace"] .sidebar .lc-link.active .lc-icon{color:#2563eb}
+html[data-sidebar="workspace"] .sidebar .lc-user,html[data-sidebar="workspace"] .sidebar .lc-nav-tools{border-top-color:#eef2f7;background:#fff}
+html[data-sidebar="workspace"] .sidebar .lc-user-meta strong{color:#0f172a}
+html[data-sidebar="workspace"] .sidebar .lc-user-meta span{color:#64748b;opacity:1}
+html[data-sidebar="workspace"] .sidebar .lc-avatar{background:linear-gradient(135deg,#c4b5fd,#60a5fa)}
+html[data-sidebar="workspace"] .sidebar .lc-logout-btn{color:#334155;border-color:#e2e8f0;background:#f8fafc}
+html[data-sidebar="workspace"] .sidebar .lc-collapse-btn,html[data-sidebar="workspace"] .sidebar .lc-nav-close-btn{color:#334155;border-color:#e2e8f0;background:#f8fafc}
+
+/* Floating variants on phones: slide-over keeps its inset, Logout reachable */
+@media (max-width:960px){
+  html[data-sidebar="glassy-light"] .sidebar,html[data-sidebar="glassy-dark"] .sidebar,html[data-sidebar="workspace"] .sidebar{transform:translateX(calc(-100% - 24px))}
+  html[data-sidebar="glassy-light"] .sidebar.open,html[data-sidebar="glassy-dark"] .sidebar.open,html[data-sidebar="workspace"] .sidebar.open{transform:translateX(0)}
+}
+
+/* Icon-rail collapsed mode (desktop, rail-capable styles) */
+@media (min-width:961px){
+  html.lc-nav-rail{--lc-sidebar-w:92px}
+  html.lc-nav-rail .sidebar{width:76px!important}
+  html.lc-nav-rail .lc-brand-text,html.lc-nav-rail .lc-section,html.lc-nav-rail .lc-link span,
+  html.lc-nav-rail .lc-user-meta,html.lc-nav-rail .lc-nav-search,html.lc-nav-rail .lc-logout-btn span{display:none!important}
+  html.lc-nav-rail .lc-brand{justify-content:center;padding:16px 8px}
+  html.lc-nav-rail .lc-collapse-btn{position:absolute;top:64px;right:8px;transform:rotate(180deg)}
+  html.lc-nav-rail .lc-link{justify-content:center;padding:11px 0;margin:3px 10px}
+  html.lc-nav-rail .lc-account-head{justify-content:center;padding:12px 6px}
+  html.lc-nav-rail .lc-user{justify-content:center;padding:12px 6px}
+  html.lc-nav-rail .lc-nav-tools{justify-content:center;padding:8px 6px 14px}
+  html.lc-nav-rail .lc-logout-btn{margin:0;padding:10px 12px}
+  html.lc-nav-rail .lc-link{position:relative}
+  html.lc-nav-rail .lc-link:hover::after{content:attr(data-label);position:absolute;left:calc(100% + 14px);top:50%;transform:translateY(-50%);background:#0f172a;color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;white-space:nowrap;z-index:1200;pointer-events:none}
+}

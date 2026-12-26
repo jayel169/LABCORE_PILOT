@@ -1,4 +1,4 @@
-const CACHE_NAME = 'labcore-v8.3';
+const CACHE_NAME = 'labcore-v8.7';
 const ASSETS = [
   '/shared/labcore-nav.css',
   '/shared/labcore-nav.js',
@@ -7,6 +7,9 @@ const ASSETS = [
   '/shared/labcore-api.js',
   '/shared/labcore-auth.js',
   '/shared/labcore-settings.js',
+  '/shared/labcore-notifications.js',
+  '/shared/labcore-connectivity.js',
+  '/shared/labcore-storage-guard.js',
   '/shared/vendor/fuse.min.js',
   '/shared/vendor/JsBarcode.all.min.js',
   '/shared/vendor/qrcode.min.js',

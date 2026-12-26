@@ -59,7 +59,7 @@ const CLIENT_AUDIT_EVENTS = new Set([
   'receipt.printed', 'receipt.reprinted', 'admission.created', 'admission.discharged',
   'admission.transferred', 'ward-round.started', 'medication.prescribed',
   'medication.administered', 'report.link_opened', 'report.link_revoked',
-  'ranges.seeded_urinalysis'
+  'ranges.seeded_urinalysis', 'settings.updated', 'settings.reset'
 ]);
 router.post('/', requireAuth, async (req, res) => {
   const p = req.body || {};
