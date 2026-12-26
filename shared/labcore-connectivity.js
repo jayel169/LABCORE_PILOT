@@ -13,6 +13,7 @@
   var banner = null;
   var pill = null;
   var lastSyncAt = null;
+  var wakingSince = null;
 
   function ensureBanner() {
     if (banner) return banner;
@@ -69,8 +70,10 @@
     var text;
     if (state === 'offline') {
       text = 'Offline' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+    } else if (state === 'waking') {
+      text = 'Server waking up… (free hosting sleeps when idle)';
     } else if (state === 'unreachable') {
-      text = 'Server unreachable' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+      text = 'Server unreachable — retrying' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
     } else {
       var queues = [];
       if (data && data.whatsappQueued != null) queues.push('WhatsApp queue ' + data.whatsappQueued);
@@ -112,10 +115,19 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
-      lastSyncAt = new Date();
+      lastSyncAt = new Date(); wakingSince = null;
       renderPill(data && data.ok ? 'online' : 'unreachable', data);
     } catch (e) {
-      renderPill('unreachable');
+      // Browser is online but server did not answer: on free hosting
+      // this is usually the server waking from sleep, NOT the user
+      // being offline. Show waking, retry quickly a few times.
+      if (!wakingSince) wakingSince = Date.now();
+      if (Date.now() - wakingSince < 90000) {
+        renderPill('waking');
+        setTimeout(poll, 5000);
+      } else {
+        renderPill('unreachable');
+      }
     }
   }
 

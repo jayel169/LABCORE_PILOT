@@ -190,6 +190,7 @@ tr:hover { background: #F8F7FB; }
           <li>Sign in to <strong>jantwi508@gmail.com</strong> (or your facility Gmail) → Google Account → Security → turn on <strong>2-Step Verification</strong>.</li>
           <li>Google Account → Security → <strong>App passwords</strong> → create one named “LabCore” → copy the 16-character password.</li>
           <li>Paste it into <strong>Gmail App Password</strong> in Settings below and Save (you will confirm your LabCore password). It is stored encrypted and never displayed.</li>
+          <li><strong>Free Render hosting blocks Gmail SMTP ports 465/587</strong> — if test says the server could not reach Gmail, switch Provider mode below to <strong>Email API (HTTPS)</strong> and paste a Resend API key instead (works on free hosting), or upgrade hosting.</li>
           <li>Use <strong>Send test</strong> — a real email must arrive. Until then status shows <strong>Not connected</strong> and sends fail visibly (no simulation).</li>
           <li>Change sender/reply-to/App Password anytime here — no server or code edits needed.</li>
         </ol>
@@ -211,6 +212,8 @@ tr:hover { background: #F8F7FB; }
             <input type="email" id="setFromAddress" value="jantwi508@gmail.com"></div>
           <div class="field"><label>Gmail App Password <span id="appPwState" class="hint"></span></label>
             <input type="password" id="setAppPassword" autocomplete="new-password" placeholder="16-character App Password — leave blank to keep saved one"></div>
+          <div class="field"><label>Email API key (Resend — for Email API mode)</label>
+            <input type="password" id="setApiKey" autocomplete="new-password" placeholder="re_… — leave blank to keep saved one"></div>
           <div class="field"><label>SMTP host</label>
             <input type="text" id="setSmtpHost" value="smtp.gmail.com"></div>
           <div class="field"><label>From name (shown to patients)</label>
@@ -570,7 +573,8 @@ tr:hover { background: #F8F7FB; }
           attachPdfReport: attachPdf,
           fromAddress: document.getElementById('setFromAddress').value.trim(),
           smtpHost: document.getElementById('setSmtpHost').value.trim(),
-          appPassword: document.getElementById('setAppPassword').value || undefined
+          appPassword: document.getElementById('setAppPassword').value || undefined,
+          apiKey: document.getElementById('setApiKey').value || undefined
         })
       });
       toast('Email settings saved', 'success');
@@ -592,7 +596,14 @@ tr:hover { background: #F8F7FB; }
         : 'Test email NOT sent — ' + (msg.lastError || msg.status || 'check connection'), msg.status === 'sent' ? 'success' : 'error');
       refreshAll();
     } catch (e) {
-      toast(errMsg(e, 'Test failed'), 'error');
+      toast('Server may be waking up — retrying test once…', 'error');
+      await new Promise(function (r) { setTimeout(r, 6000); });
+      try {
+        var r2 = await window.lcApiFetch('/email/test', { method: 'POST', body: JSON.stringify({ email: email }) });
+        var m2 = r2.message || {};
+        toast(m2.status === 'sent' ? 'Test email sent to ' + email : 'Test email NOT sent — ' + (m2.lastError || m2.status), m2.status === 'sent' ? 'success' : 'error');
+        refreshAll();
+      } catch (e2) { toast(errMsg(e2, 'Test failed — server unreachable, try again in a minute'), 'error'); }
     }
   };
 

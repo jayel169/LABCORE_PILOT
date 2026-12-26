@@ -645,6 +645,50 @@ function setFetchForTests(fn) { fetchForTests = fn || null; }
 
 // Strip anything credential-shaped from provider error text before it is
 // stored in last_error / logs.
+
+// v8.8.1: Node's happy-eyeballs connect surfaces failures as an
+// AggregateError whose message is literally "AggregateError" — useless
+// to staff. Unwrap sub-errors and map to plain language. Root cause
+// seen live: Render FREE web services block outbound SMTP ports
+// 25/465/587, so Gmail SMTP connect times out (AggregateError of
+// ETIMEDOUTs). Fix for free hosting is the HTTPS email API (port 443).
+function unwrapError(error) {
+  const subs = error && Array.isArray(error.errors) ? error.errors : [];
+  const codes = [];
+  const messages = [];
+  for (const e of [error, ...subs]) {
+    if (!e) continue;
+    if (e.code) codes.push(String(e.code));
+    if (e.message && e.message !== 'AggregateError') messages.push(String(e.message));
+  }
+  return { codes: [...new Set(codes)], messages, raw: messages.join('; ') };
+}
+function friendlyEmailError(error, context) {
+  const { codes, raw } = unwrapError(error);
+  const text = (raw + ' ' + codes.join(' ')).toLowerCase();
+  let msg;
+  if (/535|534|auth.*(failed|password)|invalid login|username and password not accepted|badcredentials/.test(text)) {
+    msg = 'Gmail rejected the sign-in — check the Gmail App Password in Email settings (16 letters, for the sender Gmail, 2-Step Verification on), then retry.';
+  } else if (codes.some(c => ['ETIMEDOUT','ECONNREFUSED','EHOSTUNREACH','ENETUNREACH','ECONNRESET','EPIPE'].includes(c)) || /aggregateerror|connect.*timed out|smtp timeout/.test(text)) {
+    msg = 'The server could not reach Gmail SMTP (connection timed out). On free Render hosting, outbound SMTP ports 465/587 are blocked — switch Provider mode to "Email API (HTTPS)" in Email settings, or upgrade hosting. Your App Password may be correct.';
+  } else if (codes.includes('ENOTFOUND') || codes.includes('EAI_AGAIN')) {
+    msg = 'The server could not look up the email host (DNS failure) — check the SMTP host spelling, then retry.';
+  } else if (/certificate|self.signed|tls|ssl/.test(text)) {
+    msg = 'Secure connection to the email server failed (TLS/certificate) — check SMTP host/port (587 STARTTLS or 465 SSL), then retry.';
+  } else if (/not connected|not configured|app password/.test(text)) {
+    msg = raw || 'Not connected — enter the Gmail App Password in Email settings, then retry.';
+  } else if (/email api error \(http (401|403)\)/.test(text)) {
+    msg = 'The email API rejected the key — check the API key in Email settings, then retry.';
+  } else if (/email api error \(http 422\)|domain.*not verified|verify.*domain/.test(text)) {
+    msg = 'The email API needs the sender domain verified (or use its test sender) before it will send — check the provider dashboard.';
+  } else {
+    msg = redactSecrets(raw || String(error || 'Email send failed'));
+  }
+  const out = new Error(msg);
+  out.codes = codes; out.context = context || 'email';
+  return out;
+}
+
 function redactSecrets(text) {
   let out = String(text || '');
   for (const secret of [process.env.SMTP_PASS, process.env.EMAIL_API_KEY]) {
@@ -693,7 +737,7 @@ async function sendViaSmtp(message, opts) {
       if (settled) return;
       settled = true;
       cleanup();
-      reject(new Error(redactSecrets(error && error.message || error)));
+      const friendly = friendlyEmailError(error, 'smtp'); console.error('[email] SMTP send failed codes=' + (friendly.codes.join(',')||'none')); reject(friendly);
     }
     function done(result) {
       if (settled) return;
@@ -825,8 +869,10 @@ async function sendViaSmtp(message, opts) {
 // fetchImpl is injectable for tests. The API key is read from the
 // environment at call time and never logged or stored.
 async function sendViaApi(message, fetchImpl) {
-  const apiKey = process.env.EMAIL_API_KEY;
-  const from = parseFromAddress(process.env.EMAIL_FROM);
+  const apiKey = await secretStore.getSecret('emailApiKey', 'EMAIL_API_KEY');
+  const settings = await getSettings();
+  const from = parseFromAddress(process.env.EMAIL_FROM) ||
+    (settings.fromAddress ? { address: settings.fromAddress, name: settings.fromName || '' } : null);
   if (!apiKey || !from) throw new Error('Email API provider is not configured on the server');
   const payload = {
     from: formatAddress(message.fromAddress || from.address, message.fromName || from.name),
@@ -857,7 +903,7 @@ async function sendViaApi(message, fetchImpl) {
   try { data = await response.json(); } catch (e) { data = null; }
   if (!response.ok) {
     const detail = data && (data.message || data.name);
-    throw new Error(redactSecrets('Email API error (HTTP ' + response.status + ')' + (detail ? ': ' + detail : '')));
+    throw friendlyEmailError(new Error('Email API error (HTTP ' + response.status + ')' + (detail ? ': ' + detail : '')), 'api');
   }
   if (!data || !data.id) throw new Error('Email API returned no message id');
   return { providerMessageId: data.id };
@@ -922,7 +968,7 @@ async function processOutbox(opts) {
         ).run(status, result.providerMessageId || null, nowIso, nowIso, row.id);
         summary.sent += 1;
       } catch (error) {
-        const message = redactSecrets(error && error.message || error);
+        const friendly = friendlyEmailError(error, provider); const message = friendly.message; console.error('[email] send failed provider=' + provider + ' codes=' + (friendly.codes.join(',')||'none'));
         if (attempt >= settings.maxAttempts) {
           await db.prepare(
             "UPDATE email_outbox SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?"
@@ -1196,6 +1242,8 @@ module.exports = {
   sendSimulated,
   sendViaSmtp,
   sendViaApi,
+  friendlyEmailError,
+  unwrapError,
   setTransportForTests,
   setFetchForTests,
   listOutbox,
