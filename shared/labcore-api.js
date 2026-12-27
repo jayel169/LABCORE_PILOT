@@ -67,6 +67,9 @@
       customRoleName: apiUser.customRoleName || null,
       permissions: apiUser.permissions || [],
       effectiveRoles: apiUser.effectiveRoles || [],
+      // v8.9.11: null = role-default sidebar, array = admin tick list.
+      sidebarPages: Array.isArray(apiUser.sidebarPages)
+        ? apiUser.sidebarPages.slice() : null,
       name: apiUser.name,
       id: apiUser.id,
       staffId: apiUser.id,

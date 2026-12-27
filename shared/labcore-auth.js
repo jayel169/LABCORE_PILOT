@@ -280,6 +280,39 @@
     return roles.indexOf('admin') !== -1 || roles.indexOf('receptionist') !== -1;
   };
 
+  /* v8.9.11 sidebar pages (Jacob): an admin may tick exactly which
+     sidebar pages a custom role / individual staff account sees.
+     Contract with the server: the auth DTO carries
+     user.sidebarPages = null (follow role defaults) or an array of
+     sidebar hrefs (custom tick list). Dashboard + My Account always
+     show/open so nobody can be locked out of their own account.
+     A ticked list only ever takes pages away: unticked sidebar
+     pages hide and bounce on direct URL, but ticking a page never
+     grants one the role cannot normally use (sonographer-only
+     never gets the DICOM viewer; receptionist messaging only once
+     the channel is live; doctor commission stays admin-only
+     inside Income Report). The server enforces the same rule. */
+  var SIDEBAR_ALWAYS_PAGES = ['dashboard.html', 'my-account.html'];
+  window.lcSidebarAlwaysPages = SIDEBAR_ALWAYS_PAGES.slice();
+  function normalizeSidebarPages(value) {
+    if (!Array.isArray(value)) return null;
+    var seen = {};
+    var out = [];
+    value.forEach(function (href) {
+      var page = String(href == null ? '' : href).trim().toLowerCase();
+      // Sidebar hrefs only — never store paths, queries or junk.
+      if (!/^[a-z0-9][a-z0-9-]*\.html$/.test(page) || seen[page]) return;
+      seen[page] = true;
+      out.push(page);
+    });
+    return out;
+  }
+  window.lcNormalizeSidebarPages = normalizeSidebarPages;
+  window.lcUserSidebarPages = function (u) {
+    var user = u || (window.lcGetUser && window.lcGetUser());
+    return user ? normalizeSidebarPages(user.sidebarPages) : null;
+  };
+
   window.lcGetUser = function () {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -310,6 +343,7 @@
           customRoleName: u.customRoleName || null,
           permissions: Array.isArray(u.permissions) ? u.permissions : [],
           effectiveRoles: eff,
+          sidebarPages: normalizeSidebarPages(u.sidebarPages),
           hasAdminPower: eff.indexOf('admin') !== -1,
           short: 'CR',
           pages: ['dashboard.html', 'my-account.html'],
@@ -325,6 +359,7 @@
       return Object.assign({}, ROLES[u.role], {
         role: u.role,
         name: u.name || ROLES[u.role].label,
+        sidebarPages: normalizeSidebarPages(u.sidebarPages),
         loggedInAt: u.loggedInAt,
         lastActivityAt: u.lastActivityAt
       });
@@ -347,6 +382,7 @@
       customRoleName: staff.customRoleName || null,
       permissions: staff.permissions || [],
       effectiveRoles: staff.effectiveRoles || [],
+      sidebarPages: normalizeSidebarPages(staff.sidebarPages),
       name: staff.name,
       staffId: staff.id,
       employeeId: staff.employeeId,
@@ -376,6 +412,7 @@
     const payload = {
       role: roleId,
       name: name || ROLES[roleId].label,
+      sidebarPages: null, // legacy role login: role defaults
       loggedInAt: now,
       lastActivityAt: now
     };
@@ -512,12 +549,37 @@
       window.location.href = 'login.html';
       return null;
     }
+    /* v8.9.11 custom sidebar tick list: direct-URL gate. Only sidebar
+       pages are gated here — sub-pages reached from inside a ticked
+       page (receipts, cash-up, appointments…) keep their normal role
+       checks below. Dashboard + My Account always open. */
+    var sidebarPages = normalizeSidebarPages(user.sidebarPages);
+    if (Array.isArray(sidebarPages) &&
+        SIDEBAR_ALWAYS_PAGES.indexOf(page) === -1 &&
+        Array.isArray(window.lcNavLinks) &&
+        window.lcNavLinks.some(function (link) {
+          return String(link[2] || '').toLowerCase() === page;
+        })) {
+      if (sidebarPages.indexOf(page) === -1) {
+        if (typeof window.lcToast === 'function') {
+          window.lcToast('This page is not in your sidebar list. Ask an administrator if you need it.', 'warning');
+        }
+        window.location.href = 'dashboard.html';
+        return user;
+      }
+      /* Ticked pages fall through to the normal role/money gates
+         below: a tick list can only take pages away from the role
+         defaults, never grant a page the role cannot normally use
+         (the server enforces the same rule). */
+    }
     // Money pages: direct-URL gate (server APIs enforce the same matrix).
-    // Income report = admin + billing (commission sections admin-only);
+    // Income report = admin + billing + receptionist (v8.9.11, Jacob:
+    // receptionist sees income; doctor commission sections stay
+    // admin-only and the server omits commission data for her);
     // billing desk / receipts / income list / cash-up also allow the
     // receptionist while she handles payments.
     var PAGE_ROLES = {
-      'income-report.html': ['admin', 'billing'],
+      'income-report.html': ['admin', 'billing', 'receptionist'],
       'income-list.html': ['admin', 'billing', 'receptionist'],
       'cash-up.html': ['admin', 'billing', 'receptionist'],
       'billing.html': ['admin', 'billing', 'receptionist'],

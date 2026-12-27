@@ -3,6 +3,11 @@
 // staff in Staff Accounts (staff.role = 'custom:<slug>').
 //   GET    /api/custom-roles            list (+ assigned staff count)
 //   GET    /api/custom-roles/catalogue  permission catalogue for the UI
+//                                        (+ sidebar page catalogue)
+// v8.9.11: a role may also carry sidebarPages (ticked sidebar hrefs,
+// null = role defaults) stored in custom_roles.sidebar_pages_json.
+// Members use it unless they have a per-user override
+// (PUT /api/staff/:id/sidebar-permissions).
 //   PUT    /api/custom-roles/admin-powers  toggle "Custom roles can get
 //                                        admin powers" Yes/No (step-up)
 //   POST   /api/custom-roles            create   (admin + step-up)
@@ -23,6 +28,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
+const sidebarPagesUtil = require('../utils/sidebar-pages');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -37,6 +43,8 @@ function shape(row, assignedCount, adminPowersEnabled) {
     name: row.name,
     description: row.description || '',
     permissions,
+    // v8.9.11 ticked sidebar pages for this role (null = role defaults).
+    sidebarPages: sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json),
     hasAdminPower,
     // Granted admin powers that are currently switched off (dormant).
     adminPowersDormant: hasAdminPower && !adminPowersEnabled,
@@ -85,7 +93,10 @@ router.get('/catalogue', async (req, res) => {
   const adminPowersEnabled = await customRoles.getAdminPowersEnabled(db);
   res.json({
     adminPowersEnabled,
-    groups: customRoles.catalogueForClient({ adminPowersEnabled })
+    groups: customRoles.catalogueForClient({ adminPowersEnabled }),
+    // Sidebar tick-box catalogue for the role editor (grouped + flat).
+    sidebarGroups: sidebarPagesUtil.catalogueForClient(),
+    sidebarPages: sidebarPagesUtil.SIDEBAR_PAGES
   });
 });
 
@@ -154,6 +165,9 @@ router.post('/', requireStepUp, async (req, res) => {
   const perms = customRoles.validatePermissions(body.permissions,
     { allowAdminPowers: adminPowersEnabled });
   if (perms.error) return res.status(400).json(perms);
+  const sidebar = sidebarPagesUtil.validateSidebarPages(
+    'sidebarPages' in body ? body.sidebarPages : null);
+  if (sidebar.error) return res.status(400).json(sidebar);
 
   const slug = customRoles.slugify(valid.name);
   if (!slug) {
@@ -175,17 +189,21 @@ router.post('/', requireStepUp, async (req, res) => {
   const id = uuid();
   await db.prepare(`
     INSERT INTO custom_roles (id, slug, name, description, permissions_json,
+                              sidebar_pages_json,
                               created_at, created_by, updated_at, updated_by)
-    VALUES (?,?,?,?,?,?,?,?,?)
+    VALUES (?,?,?,?,?,?,?,?,?,?)
   `).run(id, slug, valid.name, valid.description, JSON.stringify(perms.permissions),
+    sidebar.sidebarPages == null ? null : JSON.stringify(sidebar.sidebarPages),
     now, req.user.name, now, req.user.name);
 
   await writeAudit(req, 'custom_role.created', {
     entity: 'custom_role', entityId: id,
-    after: { name: valid.name, slug, permissions: perms.permissions },
+    after: { name: valid.name, slug, permissions: perms.permissions, sidebarPages: sidebar.sidebarPages },
     note: 'Created custom role "' + valid.name + '" (' +
       perms.permissions.length + ' permission(s): ' +
-      (perms.permissions.join(', ') || 'none') + ')'
+      (perms.permissions.join(', ') || 'none') + '; sidebar: ' +
+      (sidebar.sidebarPages == null ? 'role defaults'
+        : sidebar.sidebarPages.length + ' page(s) ticked') + ')'
   });
   const row = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').get(id);
   res.status(201).json(shape(row, 0, adminPowersEnabled));
@@ -232,6 +250,12 @@ router.put('/:id', requireStepUp, async (req, res) => {
   const perms = customRoles.validatePermissions(requested,
     { allowAdminPowers: true });
   if (perms.error) return res.status(400).json(perms);
+  // Sidebar ticks: omitted = keep the stored list; explicit null =
+  // clear to role defaults; array = tick exactly those pages.
+  const sidebar = 'sidebarPages' in body
+    ? sidebarPagesUtil.validateSidebarPages(body.sidebarPages)
+    : { sidebarPages: sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json) };
+  if (sidebar.error) return res.status(400).json(sidebar);
 
   const clash = await db.prepare(
     'SELECT id, name FROM custom_roles WHERE LOWER(name) = LOWER(?) AND id != ?'
@@ -246,18 +270,24 @@ router.put('/:id', requireStepUp, async (req, res) => {
   const now = new Date().toISOString();
   await db.prepare(`
     UPDATE custom_roles SET name = ?, description = ?, permissions_json = ?,
+                            sidebar_pages_json = ?,
                             updated_at = ?, updated_by = ?
     WHERE id = ?
   `).run(valid.name, valid.description, JSON.stringify(perms.permissions),
+    sidebar.sidebarPages == null ? null : JSON.stringify(sidebar.sidebarPages),
     now, req.user.name, row.id);
 
   await writeAudit(req, 'custom_role.updated', {
     entity: 'custom_role', entityId: row.id,
-    before: { name: row.name, permissions: customRoles.parsePermissions(row.permissions_json) },
-    after: { name: valid.name, permissions: perms.permissions },
+    before: { name: row.name, permissions: customRoles.parsePermissions(row.permissions_json),
+      sidebarPages: sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json) },
+    after: { name: valid.name, permissions: perms.permissions, sidebarPages: sidebar.sidebarPages },
     note: 'Updated custom role "' + valid.name + '" (' +
       perms.permissions.length + ' permission(s): ' +
-      (perms.permissions.join(', ') || 'none') + '). Applies to assigned staff immediately.'
+      (perms.permissions.join(', ') || 'none') + '; sidebar: ' +
+      (sidebar.sidebarPages == null ? 'role defaults'
+        : sidebar.sidebarPages.length + ' page(s) ticked') +
+      '). Applies to assigned staff immediately.'
   });
   const fresh = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').get(row.id);
   res.json(shape(fresh, await assignedCount(row.slug), adminPowersEnabled));
@@ -287,7 +317,8 @@ router.delete('/:id', requireStepUp, async (req, res) => {
   await writeAudit(req, 'custom_role.deleted', {
     entity: 'custom_role', entityId: row.id,
     before: { name: row.name, slug: row.slug,
-      permissions: customRoles.parsePermissions(row.permissions_json) },
+      permissions: customRoles.parsePermissions(row.permissions_json),
+      sidebarPages: sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json) },
     note: 'Deleted custom role "' + row.name + '"'
   });
   res.json({ ok: true });

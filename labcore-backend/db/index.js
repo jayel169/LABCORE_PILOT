@@ -247,6 +247,7 @@ async function initializePostgres() {
       name TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       permissions_json TEXT NOT NULL DEFAULT '[]',
+      sidebar_pages_json TEXT,
       created_at TEXT NOT NULL,
       created_by TEXT,
       updated_at TEXT NOT NULL,
@@ -278,6 +279,16 @@ async function initializePostgres() {
   await pool.query(`
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (10, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
+  // v8.9.11 per-user sidebar permissions: NULL = role defaults, JSON
+  // array = ticked sidebar hrefs (utils/sidebar-pages.js). Per-user
+  // override on staff; custom roles carry their own list, used when a
+  // member has no per-user override.
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS sidebar_permissions_json TEXT');
+  await pool.query('ALTER TABLE custom_roles ADD COLUMN IF NOT EXISTS sidebar_pages_json TEXT');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (11, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
@@ -523,6 +534,7 @@ if (!postgres) {
       name TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       permissions_json TEXT NOT NULL DEFAULT '[]',
+      sidebar_pages_json TEXT,
       created_at TEXT NOT NULL,
       created_by TEXT,
       updated_at TEXT NOT NULL,
@@ -535,6 +547,17 @@ if (!postgres) {
   // v8.9.6 reserved IDs: tables are CREATE TABLE IF NOT EXISTS in
   // schema-v896.sql; the backfill runs in sqliteReady above.
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (10, ?)')
+    .run(new Date().toISOString());
+  // v8.9.11 per-user sidebar permissions (see the PostgreSQL block above).
+  const v8911Columns = {
+    staff: [['sidebar_permissions_json', 'TEXT']],
+    custom_roles: [['sidebar_pages_json', 'TEXT']]
+  };
+  for (const [table, cols] of Object.entries(v8911Columns)) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (11, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

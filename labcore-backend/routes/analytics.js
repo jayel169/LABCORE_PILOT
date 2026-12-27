@@ -16,7 +16,8 @@
 // • Doctor attribution (operational table) = encounters.consultant.
 // • Commission (admin only) = referring doctor, collected-only,
 //   per-service rates, via utils/commission.js — same figures as the
-//   Income Report. Billing sees logistics revenue without commission.
+//   Income Report. Billing/receptionist see logistics revenue without
+//   commission (commission:null, fields also stripped by money-policy).
 // • Cache for 60s per (from, to) pair so repeat requests are instant.
 
 const express = require('express');
@@ -924,7 +925,7 @@ router.get('/logistics', async (req, res) => {
       data = await getLogistics(from, to);
       cacheSet(from, to, data);
     }
-    if (req.user.role === 'admin') {
+    if (req.user.role === 'admin' || req.user.hasAdminPower === true) {
       const comm = await commissionUtil.computeIncome({ from, to });
       return res.json(Object.assign({}, data, {
         commission: {

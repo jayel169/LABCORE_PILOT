@@ -6,6 +6,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
+const sidebarPagesUtil = require('../utils/sidebar-pages');
 const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
@@ -15,7 +16,12 @@ const ALLOWED_ROLES = new Set([
   'admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'
 ]);
 
-function rowToStaff(r, customRoleName) {
+function rowToStaff(r, customRoleName, customRoleSidebarPages) {
+  // v8.9.11 sidebar ticks: override (per-user) / custom-role list /
+  // effective list (null = role defaults) + where the effective came from.
+  const sidebarOverride = sidebarPagesUtil.parseSidebarPages(r.sidebar_permissions_json);
+  const resolved = sidebarPagesUtil.resolveSidebarPages(
+    sidebarOverride, customRoleSidebarPages == null ? null : customRoleSidebarPages);
   return {
     id: r.id,
     employeeId: r.employee_id,
@@ -25,6 +31,10 @@ function rowToStaff(r, customRoleName) {
     roleLabel: customRoles.roleLabelFor(r.role, customRoleName),
     customRoleName: customRoles.isCustomRole(r.role) ? (customRoleName || null) : null,
     legacyRole: !ALLOWED_ROLES.has(r.role) && !customRoles.isCustomRole(r.role),
+    sidebarOverride,
+    customRoleSidebarPages: customRoleSidebarPages == null ? null : customRoleSidebarPages,
+    sidebarPages: resolved.sidebarPages,
+    sidebarPagesSource: resolved.source,
     department: r.department,
     wardIds: r.ward_ids ? JSON.parse(r.ward_ids) : [],
     email: r.email,
@@ -50,17 +60,50 @@ async function nextEmployeeId(ownerRef) {
   return allocated.id;
 }
 
-async function customRoleNames() {
-  const map = new Map();
+async function customRoleInfo() {
+  const names = new Map();
+  const sidebarByRole = new Map();
   try {
-    const rows = await db.prepare('SELECT slug, name FROM custom_roles').all();
-    rows.forEach(r => map.set(customRoles.CUSTOM_PREFIX + r.slug, r.name));
-  } catch (e) { /* table not migrated yet */ }
-  return map;
+    const rows = await db.prepare(
+      'SELECT slug, name, sidebar_pages_json FROM custom_roles').all();
+    rows.forEach(r => {
+      names.set(customRoles.CUSTOM_PREFIX + r.slug, r.name);
+      sidebarByRole.set(customRoles.CUSTOM_PREFIX + r.slug,
+        sidebarPagesUtil.parseSidebarPages(r.sidebar_pages_json));
+    });
+  } catch (e) { /* table/column not migrated yet */ }
+  return { names, sidebarByRole };
+}
+async function customRoleNames() {
+  return (await customRoleInfo()).names;
 }
 async function staffDto(row) {
-  const names = await customRoleNames();
-  return rowToStaff(row, names.get(row.role));
+  const info = await customRoleInfo();
+  return rowToStaff(row, info.names.get(row.role), info.sidebarByRole.get(row.role));
+}
+
+/** v8.9.11 sidebar-permission payload for one staff row (admin editor). */
+async function sidebarPermissionsPayload(row) {
+  const dto = await staffDto(row);
+  return {
+    user: {
+      id: dto.id, name: dto.name, role: dto.role,
+      roleLabel: dto.roleLabel, customRoleName: dto.customRoleName,
+      status: dto.status
+    },
+    // Effective ticked list (null = role defaults) — what the sidebar
+    // shows and page-access enforces for this person right now.
+    sidebarPages: dto.sidebarPages,
+    sidebarPagesSource: dto.sidebarPagesSource,
+    // The stored per-user override (null = none; saving null clears it).
+    override: dto.sidebarOverride,
+    // Their custom role's list, when they have one (null otherwise).
+    customRoleSidebarPages: dto.customRoleSidebarPages,
+    catalogue: {
+      groups: sidebarPagesUtil.catalogueForClient(),
+      pages: sidebarPagesUtil.SIDEBAR_PAGES
+    }
+  };
 }
 /** True when assigning `role` needs step-up: real admin, or a custom role
  *  holding admin powers while the admin-powers toggle is Yes. */
@@ -80,8 +123,60 @@ async function isAssignableRole(role) {
 
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM staff ORDER BY name').all();
-  const names = await customRoleNames();
-  res.json(rows.map(r => rowToStaff(r, names.get(r.role))));
+  const info = await customRoleInfo();
+  res.json(rows.map(r => rowToStaff(r, info.names.get(r.role), info.sidebarByRole.get(r.role))));
+});
+
+// v8.9.11 sidebar tick-box catalogue (admin editor): every sidebar page
+// grouped, mirroring shared/labcore-nav.js NAV_LINKS.
+router.get('/sidebar-catalogue', requireAuth, requireRole('admin'), async (req, res) => {
+  res.json({
+    groups: sidebarPagesUtil.catalogueForClient(),
+    pages: sidebarPagesUtil.SIDEBAR_PAGES
+  });
+});
+
+// One user's effective ticks + stored override + catalogue, for the
+// per-user editor. sidebarPages null = role defaults.
+router.get('/:id/sidebar-permissions', requireAuth, requireRole('admin'), async (req, res) => {
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  res.json(await sidebarPermissionsPayload(row));
+});
+
+// Set/clear one user's sidebar override. Admin + step-up + audit.
+// Body: { sidebarPages: ['billing.html', ...] } to tick exactly those
+// pages, or { sidebarPages: null } to clear back to role defaults
+// (custom-role list if they have one, else standard role defaults).
+// Applies immediately: auth DTO + page-access read it fresh per request.
+router.put('/:id/sidebar-permissions', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const body = req.body || {};
+  if (!('sidebarPages' in body) && !('pages' in body)) {
+    return res.status(400).json({
+      error: 'sidebar_pages_required',
+      message: 'Send { "sidebarPages": [...] } with the ticked page hrefs, ' +
+        'or { "sidebarPages": null } for role defaults.'
+    });
+  }
+  const valid = sidebarPagesUtil.validateSidebarPages(
+    'sidebarPages' in body ? body.sidebarPages : body.pages);
+  if (valid.error) return res.status(400).json(valid);
+  const before = sidebarPagesUtil.parseSidebarPages(row.sidebar_permissions_json);
+  await db.prepare('UPDATE staff SET sidebar_permissions_json = ? WHERE id = ?')
+    .run(valid.sidebarPages == null ? null : JSON.stringify(valid.sidebarPages), row.id);
+  await writeAudit(req, 'staff.sidebar_permissions_updated', {
+    entity: 'staff', entityId: row.id,
+    before: { sidebarPages: before },
+    after: { sidebarPages: valid.sidebarPages },
+    note: 'Sidebar permissions for ' + row.name + ': ' + (valid.sidebarPages == null
+      ? 'cleared to role defaults'
+      : valid.sidebarPages.length + ' page(s) ticked (' +
+        (valid.sidebarPages.join(', ') || 'none') + ')')
+  });
+  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(row.id);
+  res.json(Object.assign({ ok: true }, await sidebarPermissionsPayload(fresh)));
 });
 
 router.get('/directory', requireAuth, async (req, res) => {

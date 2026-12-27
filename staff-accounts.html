@@ -722,6 +722,17 @@
         </div>
       </div>
 
+      <div class="sa-section-title" style="margin-top:20px">Sidebar pages</div>
+      <div id="staffSidebarWrap">
+        <div class="sa-form-hint" id="staffSidebarHint" style="margin-bottom:10px;line-height:1.55">
+          Choose what this person sees in the sidebar. <strong>Role defaults</strong> follows their role
+          (including a custom role&rsquo;s own list). A <strong>custom tick list</strong> for this person
+          wins over the role: only ticked pages show, and unticked pages will not open directly; Dashboard and My Account always show. Ticking a page outside their role does not grant it.
+        </div>
+        <div id="staffSidebarChecklist"></div>
+        <div class="sa-form-hint" id="staffSidebarStatus" role="status" style="margin-top:8px"></div>
+      </div>
+
       <div class="sa-section-title" style="margin-top:20px">Notes</div>
       <div class="sa-form-group">
         <textarea id="f_notes" placeholder="Optional notes — specialties, working hours, anything relevant"></textarea>
@@ -822,7 +833,7 @@
   /* ---------- AUTH GATE ---------- */
   var user = window.lcRequireAuth ? window.lcRequireAuth() : null;
   if (!user) return;
-  if (user.id !== 'admin') {
+  if (user.id !== 'admin' && user.hasAdminPower !== true) {
     if (window.lcToast) window.lcToast('Only administrators can manage staff accounts', 'warning');
     window.location.href = 'dashboard.html';
     return;
@@ -856,6 +867,101 @@
   }
   function isCustomRoleId(roleId) {
     return typeof roleId === 'string' && roleId.indexOf('custom:') === 0;
+  }
+
+  /* ---------- SIDEBAR PAGES (v8.9.11) ----------
+     Per-person tick list. Contract: GET /staff/:id/sidebar-permissions
+     -> { sidebarPages: effective null | [hrefs], override: per-user
+     null | [hrefs], customRoleSidebarPages, sidebarPagesSource, … }
+     and PUT same path with { sidebarPages: null | [hrefs] } to set or
+     clear the per-user override. lcApiFetch already shows the
+     password step-up modal on 403 step_up_required and retries once.
+     null = role defaults (a custom role's own list, if it has one,
+     is part of those defaults). */
+  var sidebarCtl = null;
+  var sidebarInitialValue = null;   // JSON string of loaded value
+  var sidebarLoadedForId = null;
+  var sidebarLoadFailed = false;
+  var sidebarLoading = false;
+
+  function sidebarDefaultsForRole(roleId) {
+    if (!window.lcDefaultSidebarPages) return null;
+    if (isCustomRoleId(roleId)) {
+      var role = customRolesList.filter(function (r) { return r.role === roleId; })[0];
+      if (role && Array.isArray(role.sidebarPages)) return role.sidebarPages.slice();
+      if (role && Array.isArray(role.effectiveRoles) && role.effectiveRoles.length) {
+        return window.lcDefaultSidebarPages(role.effectiveRoles);
+      }
+      return null;
+    }
+    return roleId ? window.lcDefaultSidebarPages([roleId]) : null;
+  }
+  function sidebarValueKey(value) {
+    return JSON.stringify(Array.isArray(value) ? value.slice().sort() : null);
+  }
+  function renderStaffSidebar(selected, roleId, serverDefaults) {
+    var host = $('staffSidebarChecklist');
+    if (!host || !window.lcRenderSidebarChecklist) return;
+    sidebarCtl = window.lcRenderSidebarChecklist(host, {
+      selected: Array.isArray(selected) ? selected : null,
+      defaultPages: Array.isArray(serverDefaults)
+        ? serverDefaults : sidebarDefaultsForRole(roleId),
+      defaultsLabel: 'Role defaults',
+      defaultsHint: 'Sidebar follows this person\u2019s role.',
+      customHint: 'Tick exactly the pages this person should see.'
+    });
+  }
+  async function loadStaffSidebar(id, staffRec) {
+    sidebarCtl = null;
+    sidebarInitialValue = null;
+    sidebarLoadedForId = null;
+    sidebarLoadFailed = false;
+    sidebarLoading = true;
+    var status = $('staffSidebarStatus');
+    var host = $('staffSidebarChecklist');
+    if (host) host.innerHTML = '<div class="sa-form-hint">Loading sidebar pages\u2026</div>';
+    if (status) status.textContent = '';
+    try {
+      var data = await window.lcApiFetch(
+        '/staff/' + encodeURIComponent(id) + '/sidebar-permissions');
+      if (currentFormMode !== 'edit' || currentEditId !== id) { sidebarLoading = false; return; } // modal moved on
+      /* Edit the per-user override. The effective list may come
+         from their custom role instead — that is the defaults
+         preview, not a personal list to overwrite by accident. */
+      var selected = data && 'override' in data
+        ? (Array.isArray(data.override) ? data.override : null)
+        : (data && Array.isArray(data.sidebarPages) ? data.sidebarPages : null);
+      var serverDefaults = data && (Array.isArray(data.customRoleSidebarPages)
+        ? data.customRoleSidebarPages
+        : (Array.isArray(data.defaultSidebarPages)
+          ? data.defaultSidebarPages
+          : (Array.isArray(data.roleSidebarPages) ? data.roleSidebarPages : null)));
+      renderStaffSidebar(selected, $('f_role').value || (staffRec && staffRec.role), serverDefaults);
+      sidebarInitialValue = sidebarValueKey(
+        sidebarCtl ? sidebarCtl.getValue() : selected);
+      sidebarLoadedForId = id;
+      sidebarLoading = false;
+      if (status) {
+        status.textContent = Array.isArray(selected)
+          ? 'This person has their own custom sidebar list.'
+          : (data && data.sidebarPagesSource === 'custom-role'
+            ? 'This person follows their custom role\u2019s sidebar list (previewed above). Tick a custom list here only to give them their own.'
+            : 'This person follows their role\u2019s sidebar.');
+      }
+    } catch (err) {
+      if (currentFormMode !== 'edit' || currentEditId !== id) { sidebarLoading = false; return; }
+      /* Never guess: if the saved list cannot be loaded, leave it
+         untouched on save instead of overwriting it with defaults. */
+      sidebarLoadFailed = true;
+      sidebarLoading = false;
+      if (host) host.innerHTML = '';
+      if (status) {
+        status.innerHTML = '<span style="color:var(--lc-danger,#B32424)">' +
+          'Could not load this person\u2019s sidebar pages (' +
+          esc(err.message || 'request failed') +
+          '). Their saved list will not be changed by this save.</span>';
+      }
+    }
   }
   function roleLabel(roleId, staffRec) {
     if (staffRec && staffRec.roleLabel) return staffRec.roleLabel;
@@ -1132,6 +1238,14 @@
     $('wardPickerWrap').style.display = show ? 'block' : 'none';
   }
 
+  // Changing the role updates the role-defaults sidebar preview.
+  // A custom tick list already chosen for this person is kept.
+  $('f_role').addEventListener('change', function () {
+    if (currentFormMode === 'edit' && sidebarCtl && !sidebarLoadFailed) {
+      sidebarCtl.setDefaultPages(sidebarDefaultsForRole($('f_role').value));
+    }
+  });
+
   function getSelectedWardIds() {
     if (!$('f_showWards').checked) return [];
     var ids = [];
@@ -1169,6 +1283,17 @@
     populateWardPicker([]);
     toggleWardPicker();
 
+    // Sidebar tick list is per existing account; new accounts start
+    // on role defaults and can be customised from Edit afterwards.
+    sidebarCtl = null;
+    sidebarInitialValue = null;
+    sidebarLoadedForId = null;
+    sidebarLoadFailed = false;
+    sidebarLoading = false;
+    $('staffSidebarChecklist').innerHTML = '';
+    $('staffSidebarStatus').textContent =
+      'New accounts start with their role\u2019s sidebar. Edit the account afterwards to tick a custom list for this person.';
+
     clearFormErrors();
     $('formAlert').innerHTML = '';
     $('formModal').classList.add('show');
@@ -1192,6 +1317,7 @@
     loadCustomRolesForStaff().then(function () {
       populateRoleSelect();
       $('f_role').value = s.role || '';
+      loadStaffSidebar(id, s);
     });
     $('f_name').value = s.name || '';
     $('f_employeeId').value = s.employeeId || '';
@@ -1283,6 +1409,11 @@
     }
 
     if (!ok) return;
+    if (currentFormMode === 'edit' && sidebarLoading) {
+      $('formAlert').innerHTML =
+        '<div class="lc-alert lc-alert-info">Sidebar pages are still loading — wait a moment, then save.</div>';
+      return;
+    }
 
     _staffSaving = true;
     var _saveBtn = $('formSubmitBtn');
@@ -1318,6 +1449,39 @@
           phone: phone,
           notes: notes
         });
+        /* Sidebar tick list: save only when it actually changed, so
+           an ordinary edit never triggers the password step-up.
+           lcApiFetch handles 403 step_up_required with the existing
+           "Confirm it's you" modal and retries once. */
+        if (sidebarCtl && !sidebarLoadFailed &&
+            sidebarLoadedForId === currentEditId &&
+            sidebarValueKey(sidebarCtl.getValue()) !== sidebarInitialValue) {
+          try {
+            var sidebarValue = sidebarCtl.getValue();
+            await window.lcApiFetch(
+              '/staff/' + encodeURIComponent(currentEditId) + '/sidebar-permissions',
+              {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sidebarPages: sidebarValue })
+              });
+            sidebarInitialValue = sidebarValueKey(sidebarValue);
+          } catch (sidebarErr) {
+            await refreshStaffCache();
+            renderKPIs();
+            populateFilterOptions();
+            renderTable();
+            $('formAlert').innerHTML =
+              '<div class="lc-alert lc-alert-danger">Staff details were saved, but the sidebar pages were not: ' +
+              esc(sidebarErr.message || 'request failed') +
+              ' Check the tick list below and press Save Changes again to retry.</div>';
+            var wrap = $('staffSidebarWrap');
+            if (wrap && wrap.scrollIntoView) {
+              try { wrap.scrollIntoView({ block: 'center' }); } catch (e) { wrap.scrollIntoView(); }
+            }
+            return;
+          }
+        }
         await refreshStaffCache();
         closeFormModal();
         renderKPIs();

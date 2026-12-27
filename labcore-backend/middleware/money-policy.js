@@ -4,10 +4,12 @@
 //   admin        everything, including doctor commission.
 //   billing      income, billing, receipts, cash-up, analytics revenue —
 //                but NO commission data (endpoints 403, fields stripped).
-//   receptionist billing/receipts/income-list/cash-up while the admin
-//                setting "Receptionist handles payments" is ON (default);
-//                no income report, no analytics revenue, no commission.
-//                When the setting is OFF she is money-hidden (below).
+//   receptionist billing/receipts/income-list/income-report/cash-up
+//                while the admin setting "Receptionist handles
+//                payments" is ON (default) — income WITHOUT commission
+//                (commission endpoints 403, commission fields stripped
+//                below). When the setting is OFF she is money-hidden
+//                (below), income report included.
 //   scientist / radiographer / radiologist / sonographer (clinical)
 //                and money-hidden receptionist: no amounts anywhere —
 //                billing/payments/totals are stripped from every JSON

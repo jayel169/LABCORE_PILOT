@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS staff (
   last_login_at   TEXT,
   login_count     INTEGER DEFAULT 0,
   failed_login_count INTEGER DEFAULT 0,
-  locked_until    TEXT
+  locked_until    TEXT,
+  sidebar_permissions_json TEXT  -- v8.9.11: NULL = role defaults, JSON array = ticked sidebar hrefs
 );
 
 -- ---------- SESSIONS (audit-friendly) ----------

@@ -25,6 +25,8 @@
 // rejects any permission id outside this catalogue.
 'use strict';
 
+const sidebarPagesUtil = require('./sidebar-pages');
+
 const CUSTOM_PREFIX = 'custom:';
 
 // id, group, label, description, effective base roles (never admin).
@@ -275,7 +277,12 @@ async function loadCustomRole(db, slug) {
 }
 
 /** Attach permissions/effectiveRoles/customRoleName/roleLabel to a staff
- *  row (mutates and returns it). Non-custom rows get empty lists + label. */
+ *  row (mutates and returns it). Non-custom rows get empty lists + label.
+ *  v8.9.11: also attaches the effective sidebar tick list —
+ *  staff.sidebarOverride (per-user, null = none), staff.customRoleSidebarPages
+ *  (custom role's list, null = none), staff.sidebarPages (effective:
+ *  user override, else custom-role list, else null = role defaults) and
+ *  staff.sidebarPagesSource ('user' | 'custom-role' | 'role-defaults'). */
 async function attachCustomRole(db, staff) {
   if (!staff) return staff;
   staff.permissions = [];
@@ -283,11 +290,14 @@ async function attachCustomRole(db, staff) {
   staff.customRoleName = null;
   staff.adminPowersEnabled = false;
   staff.hasAdminPower = false;
+  staff.customRoleSidebarPages = null;
   if (isCustomRole(staff.role)) {
     const row = await loadCustomRole(db, customSlug(staff.role));
     if (row) {
       staff.customRoleName = row.name;
       staff.permissions = parsePermissions(row.permissions_json);
+      staff.customRoleSidebarPages =
+        sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json);
       staff.adminPowersEnabled = await getAdminPowersEnabled(db);
       staff.effectiveRoles = effectiveRolesFor(staff.permissions, {
         adminPowersEnabled: staff.adminPowersEnabled
@@ -295,6 +305,12 @@ async function attachCustomRole(db, staff) {
       staff.hasAdminPower = staff.effectiveRoles.includes('admin');
     }
   }
+  staff.sidebarOverride =
+    sidebarPagesUtil.parseSidebarPages(staff.sidebar_permissions_json);
+  const resolved = sidebarPagesUtil.resolveSidebarPages(
+    staff.sidebarOverride, staff.customRoleSidebarPages);
+  staff.sidebarPages = resolved.sidebarPages;
+  staff.sidebarPagesSource = resolved.source;
   staff.roleLabel = roleLabelFor(staff.role, staff.customRoleName);
   return staff;
 }

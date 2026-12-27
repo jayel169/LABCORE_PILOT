@@ -49,7 +49,10 @@
   .income-tabs button[aria-selected="true"]{background:var(--lc-brand-primary,#0E6B61);color:#fff;box-shadow:0 8px 18px rgba(14,107,97,.25)}
   .income-tabs button:focus-visible{outline:3px solid rgba(14,107,97,.45);outline-offset:2px}
   [data-income-tab][hidden]{display:none!important}
-  @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}}
+  /* v8.9.11: receptionist/billing see income, never doctor commission —
+     including in print, where hidden tab sections are shown again. */
+  html.lc-no-commission .commission-only{display:none!important}
+  @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
 </style>
 <link rel="stylesheet" href="shared/labcore-polish.css">
 </head>
@@ -200,13 +203,21 @@
 <script src="shared/labcore-nav.js"></script>
 <script>
 // Income + commission now come from the server (/api/income/summary).
-// Admin sees commission; billing sees income only (the server omits
-// commission data for billing, and the sections are hidden here too).
+// Admin sees commission; billing and receptionist (v8.9.11) see income
+// only — the server omits commission data for them, and every
+// commission tab/section/export button is hidden here too.
 if (window.lcRequireAuth) window.lcRequireAuth();
 var currentUser = window.lcGetUser ? window.lcGetUser() : null;
-var isAdmin = currentUser && (currentUser.role || currentUser.id) === 'admin';
+var isAdmin = !!currentUser && ((currentUser.role || currentUser.id) === 'admin' ||
+  currentUser.hasAdminPower === true ||
+  (currentUser.effectiveRoles || []).indexOf('admin') !== -1);
 if (!isAdmin) {
-  document.querySelectorAll('.commission-only').forEach(function (el) { el.style.display = 'none'; });
+  document.documentElement.classList.add('lc-no-commission');
+  document.querySelectorAll('.commission-only').forEach(function (el) {
+    el.style.display = 'none';
+    el.setAttribute('aria-hidden', 'true');
+    if (el.tagName === 'BUTTON') el.disabled = true;
+  });
 }
 var lastData = null;
 var payoutTokens = {};
@@ -545,7 +556,11 @@ async function exportCommission(kind) {
 }
 
 var incomeRole = currentUser && (currentUser.role || currentUser.id);
-if (incomeRole === 'admin' || incomeRole === 'billing') importLocalOnce().then(render);
+var incomeEffective = (currentUser && currentUser.effectiveRoles) || [];
+var canViewIncome = isAdmin ||
+  ['billing', 'receptionist'].indexOf(incomeRole) !== -1 ||
+  incomeEffective.some(function (r) { return ['billing', 'receptionist'].indexOf(r) !== -1; });
+if (canViewIncome) importLocalOnce().then(render);
 </script>
 <script>
 /* v8.8 income tab navigation: one section at a time, hash deep-link,
@@ -553,6 +568,9 @@ if (incomeRole === 'admin' || incomeRole === 'billing') importLocalOnce().then(r
 (function(){
   var btns=[].slice.call(document.querySelectorAll('[data-tab-btn]'));
   function show(name,push){
+    /* Non-admins (receptionist/billing) never land on commission,
+       not even via a #tab=commission deep link. */
+    if(name==='commission'&&!window.isAdmin) name='overview';
     if(!btns.some(function(b){return b.dataset.tabBtn===name;})) name='overview';
     btns.forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tabBtn===name));b.tabIndex=b.dataset.tabBtn===name?0:-1;});
     document.querySelectorAll('[data-income-tab]').forEach(function(el){el.hidden=el.dataset.incomeTab!==name;});

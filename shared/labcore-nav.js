@@ -248,6 +248,332 @@
     config: 'Configuration',
     admin:  'Administration'
   };
+  window.lcNavSectionLabels = SECTION_LABELS;
+
+  /* v8.9.11 sidebar tick lists. Dashboard + My Account always show. */
+  var SIDEBAR_ALWAYS = ['dashboard.html', 'my-account.html'];
+  window.lcSidebarAlwaysPages = window.lcSidebarAlwaysPages || SIDEBAR_ALWAYS.slice();
+
+  /* Pages a set of standard roles sees by default (preview for the
+     checklist when an admin switches from defaults to a tick list).
+     Exact for standard roles; for custom roles it follows their
+     effective base roles — money/imaging/messaging permission gates
+     can still trim this in the real sidebar. */
+  window.lcDefaultSidebarPages = function (roles) {
+    var list = Array.isArray(roles) ? roles : [roles];
+    var seen = {};
+    var out = [];
+    window.lcNavLinks.forEach(function (item) {
+      var href = item[2];
+      var pageRoles = item[4];
+      if (seen[href]) return;
+      seen[href] = true;
+      if (!pageRoles || list.some(function (r) { return pageRoles.indexOf(r) !== -1; })) {
+        out.push(href);
+      }
+    });
+    return out;
+  };
+
+  /* =========================================================
+     SIDEBAR CHECKLIST (v8.9.11)
+     Reusable grouped tick list of EVERY sidebar item, used by
+     Settings > Roles (custom role editor) and Staff Accounts
+     (edit user). Two modes mirror the server contract:
+       role defaults  -> value null
+       custom list    -> value [href, …] (ticked pages only;
+                         Dashboard + My Account always included)
+     Usage:
+       var ctl = window.lcRenderSidebarChecklist(hostEl, {
+         selected: null | [hrefs],      // saved value
+         defaultPages: [hrefs] | null,  // preview / starting ticks
+         defaultsLabel: 'Role defaults',
+         defaultsHint: '…', customHint: '…'
+       });
+       ctl.getValue()  -> null | [hrefs]
+       ctl.setValue(selected, defaultPages)
+     ========================================================= */
+  function sidebarChecklistCss() {
+    if (document.getElementById('lc-sidebar-checklist-css')) return;
+    var style = document.createElement('style');
+    style.id = 'lc-sidebar-checklist-css';
+    style.textContent =
+      '.lc-sb{border:1px solid var(--lc-border,#e6e4e0);border-radius:12px;padding:14px;background:var(--lc-surface,#fff)}' +
+      '.lc-sb-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}' +
+      '@media(max-width:560px){.lc-sb-modes{grid-template-columns:1fr}}' +
+      '.lc-sb-mode{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border:1.5px solid var(--lc-border,#e6e4e0);border-radius:10px;cursor:pointer;font-size:13px;line-height:1.45;background:var(--lc-surface,#fff)}' +
+      '.lc-sb-mode input{margin-top:2px;width:18px;height:18px;accent-color:var(--lc-brand-primary,#0E6B61);flex:0 0 auto}' +
+      '.lc-sb-mode.on{border-color:var(--lc-brand-primary,#0E6B61);background:rgba(14,107,97,.06)}' +
+      '.lc-sb-mode strong{display:block;font-size:13.5px}' +
+      '.lc-sb-mode span{color:var(--lc-text-muted,#64748b);font-size:12px}' +
+      '.lc-sb-status{font-size:12.5px;color:var(--lc-text-muted,#64748b);margin:2px 0 10px;line-height:1.5}' +
+      '.lc-sb-status strong{color:var(--lc-text,#1c1b1a)}' +
+      '.lc-sb-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}' +
+      '.lc-sb-search{flex:1 1 180px;min-height:42px;padding:9px 12px;border:1px solid var(--lc-border-strong,#cbd5e1);border-radius:9px;font:inherit;font-size:14px;background:var(--lc-surface,#fff);color:var(--lc-text,#1c1b1a)}' +
+      '.lc-sb-tool{min-height:42px;padding:8px 13px;border:1px solid var(--lc-border-strong,#cbd5e1);border-radius:9px;background:var(--lc-surface,#fff);color:var(--lc-text,#1c1b1a);font:inherit;font-size:13px;font-weight:600;cursor:pointer}' +
+      '.lc-sb-groups{max-height:460px;overflow:auto;-webkit-overflow-scrolling:touch;padding-right:2px}' +
+      '@media(max-width:560px){.lc-sb-groups{max-height:380px}}' +
+      '.lc-sb-group{margin:0 0 12px}' +
+      '.lc-sb-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px;border-bottom:1px solid var(--lc-border,#e6e4e0);margin-bottom:6px}' +
+      '.lc-sb-group-head strong{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--lc-text-muted,#64748b)}' +
+      '.lc-sb-group-head .lc-sb-count{font-size:11.5px;color:var(--lc-text-muted,#64748b);font-weight:600}' +
+      '.lc-sb-group-actions{display:flex;gap:4px}' +
+      '.lc-sb-mini{border:0;background:transparent;color:var(--lc-brand-primary,#0E6B61);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:6px 7px;border-radius:6px;min-height:32px}' +
+      '.lc-sb-items{display:grid;grid-template-columns:1fr;gap:2px}' +
+      '@media(min-width:680px){.lc-sb-items{grid-template-columns:1fr 1fr}}' +
+      '.lc-sb-item{display:flex;gap:10px;align-items:center;min-height:46px;padding:7px 9px;border-radius:9px;cursor:pointer;font-size:13.5px;line-height:1.35}' +
+      '.lc-sb-item:hover{background:rgba(14,107,97,.05)}' +
+      '.lc-sb-item input{width:20px;height:20px;accent-color:var(--lc-brand-primary,#0E6B61);flex:0 0 auto;margin:0}' +
+      '.lc-sb-item .lc-sb-label{flex:1;min-width:0}' +
+      '.lc-sb-item .lc-sb-href{display:block;font-size:11px;color:var(--lc-text-subtle,#94a3b8);font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}' +
+      '.lc-sb-always{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--lc-brand-primary,#0E6B61);background:rgba(14,107,97,.1);border-radius:999px;padding:3px 8px}' +
+      '.lc-sb-outside{flex:0 0 auto;font-size:10.5px;font-weight:600;color:var(--lc-text-muted,#64748b);background:rgba(100,116,139,.12);border-radius:999px;padding:3px 8px}' +
+      '.lc-sb.is-defaults .lc-sb-groups,.lc-sb.is-defaults .lc-sb-tools{opacity:.45}' +
+      '.lc-sb-empty{font-size:13px;color:var(--lc-text-muted,#64748b);padding:10px 2px}';
+    document.head.appendChild(style);
+  }
+
+  var sidebarChecklistSeq = 0;
+  window.lcRenderSidebarChecklist = function (host, opts) {
+    if (!host) return null;
+    opts = opts || {};
+    sidebarChecklistCss();
+    var uid = 'lcSb' + (++sidebarChecklistSeq);
+    var esc = window.lcEsc || function (v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    };
+    var normalize = window.lcNormalizeSidebarPages || function (v) {
+      return Array.isArray(v) ? v.slice() : null;
+    };
+
+    /* Group every sidebar item by section, in nav order, de-duplicated. */
+    var groups = [];
+    var bySection = {};
+    var seenHref = {};
+    var allHrefs = [];
+    window.lcNavLinks.forEach(function (item) {
+      var href = String(item[2] || '').toLowerCase();
+      if (!href || seenHref[href]) return;
+      seenHref[href] = true;
+      allHrefs.push(href);
+      var section = item[3] || 'main';
+      if (!bySection[section]) {
+        bySection[section] = { section: section, items: [] };
+        groups.push(bySection[section]);
+      }
+      bySection[section].items.push({ label: item[1], href: href });
+    });
+
+    var mode = 'defaults';       // 'defaults' | 'custom'
+    var ticked = {};             // href -> true (custom list being edited)
+    var defaultPages = null;     // preview ticks in defaults mode
+
+    function setTicked(list) {
+      ticked = {};
+      (list || []).forEach(function (href) { ticked[String(href).toLowerCase()] = true; });
+      SIDEBAR_ALWAYS.forEach(function (href) { ticked[href] = true; });
+    }
+    function applyValue(selected, defaults) {
+      defaultPages = Array.isArray(defaults) ? defaults.slice() : null;
+      var saved = normalize(selected);
+      if (Array.isArray(saved)) {
+        mode = 'custom';
+        setTicked(saved);
+      } else {
+        mode = 'defaults';
+        /* Starting ticks if the admin switches to a custom list:
+           the role defaults when known, otherwise only the pages
+           everybody gets — never silently grant every page. */
+        setTicked(defaultPages || window.lcDefaultSidebarPages([]));
+      }
+    }
+    applyValue(opts.selected, opts.defaultPages);
+
+    host.innerHTML =
+      '<div class="lc-sb" id="' + uid + '">' +
+        '<div class="lc-sb-modes" role="radiogroup" aria-label="Sidebar pages mode">' +
+          '<label class="lc-sb-mode" data-sb-mode-label="defaults">' +
+            '<input type="radio" name="' + uid + '-mode" value="defaults">' +
+            '<span><strong>' + esc(opts.defaultsLabel || 'Role defaults') + '</strong>' +
+            '<span>' + esc(opts.defaultsHint || 'Sidebar follows the role. Nothing extra to maintain.') + '</span></span>' +
+          '</label>' +
+          '<label class="lc-sb-mode" data-sb-mode-label="custom">' +
+            '<input type="radio" name="' + uid + '-mode" value="custom">' +
+            '<span><strong>Custom tick list</strong>' +
+            '<span>' + esc(opts.customHint || 'Tick exactly the pages that should show.') + '</span></span>' +
+          '</label>' +
+        '</div>' +
+        '<p class="lc-sb-status" data-sb-status role="status"></p>' +
+        '<div class="lc-sb-tools">' +
+          '<input type="search" class="lc-sb-search" data-sb-search placeholder="Search pages…" aria-label="Search sidebar pages" autocomplete="off">' +
+          '<button type="button" class="lc-sb-tool" data-sb-all>Tick all</button>' +
+          '<button type="button" class="lc-sb-tool" data-sb-none>Clear</button>' +
+        '</div>' +
+        '<div class="lc-sb-groups" data-sb-groups>' +
+          groups.map(function (group) {
+            return '<div class="lc-sb-group" data-sb-group="' + esc(group.section) + '">' +
+              '<div class="lc-sb-group-head">' +
+                '<strong>' + esc(SECTION_LABELS[group.section] || group.section) + '</strong>' +
+                '<span class="lc-sb-count" data-sb-count></span>' +
+                '<span class="lc-sb-group-actions">' +
+                  '<button type="button" class="lc-sb-mini" data-sb-group-all="' + esc(group.section) + '">All</button>' +
+                  '<button type="button" class="lc-sb-mini" data-sb-group-none="' + esc(group.section) + '">None</button>' +
+                '</span>' +
+              '</div>' +
+              '<div class="lc-sb-items">' +
+                group.items.map(function (item) {
+                  var always = SIDEBAR_ALWAYS.indexOf(item.href) !== -1;
+                  return '<label class="lc-sb-item" data-sb-item="' + esc(item.href) + '" data-sb-text="' +
+                    esc((item.label + ' ' + item.href).toLowerCase()) + '">' +
+                    '<input type="checkbox" data-sb-page="' + esc(item.href) + '"' +
+                      (always ? ' checked disabled' : '') + '>' +
+                    '<span class="lc-sb-label">' + esc(item.label) +
+                      '<span class="lc-sb-href">' + esc(item.href) + '</span></span>' +
+                    (always ? '<span class="lc-sb-always">Always</span>'
+                      : '<span class="lc-sb-outside" data-sb-outside style="display:none" title="Outside the role defaults — ticking it does not grant access">Outside defaults</span>') +
+                  '</label>';
+                }).join('') +
+              '</div>' +
+            '</div>';
+          }).join('') +
+          '<div class="lc-sb-empty" data-sb-empty style="display:none">No pages match your search.</div>' +
+        '</div>' +
+      '</div>';
+
+    var root = host.firstElementChild;
+    var statusEl = root.querySelector('[data-sb-status]');
+    var searchEl = root.querySelector('[data-sb-search]');
+
+    function tickedList() {
+      return allHrefs.filter(function (href) { return !!ticked[href]; });
+    }
+    function refresh() {
+      root.classList.toggle('is-defaults', mode === 'defaults');
+      root.querySelectorAll('input[name="' + uid + '-mode"]').forEach(function (radio) {
+        radio.checked = radio.value === mode;
+      });
+      root.querySelectorAll('[data-sb-mode-label]').forEach(function (label) {
+        label.classList.toggle('on', label.getAttribute('data-sb-mode-label') === mode);
+      });
+      var shown = mode === 'defaults'
+        ? (defaultPages || SIDEBAR_ALWAYS) : tickedList();
+      var shownSet = {};
+      shown.forEach(function (href) { shownSet[String(href).toLowerCase()] = true; });
+      SIDEBAR_ALWAYS.forEach(function (href) { shownSet[href] = true; });
+      root.querySelectorAll('input[data-sb-page]').forEach(function (box) {
+        var href = box.getAttribute('data-sb-page');
+        box.checked = !!shownSet[href];
+        box.disabled = mode === 'defaults' || SIDEBAR_ALWAYS.indexOf(href) !== -1;
+      });
+      var defaultsSet = null;
+      if (defaultPages) {
+        defaultsSet = {};
+        defaultPages.forEach(function (href) { defaultsSet[String(href).toLowerCase()] = true; });
+      }
+      root.querySelectorAll('[data-sb-item]').forEach(function (item) {
+        var badge = item.querySelector('[data-sb-outside]');
+        if (!badge) return;
+        var href = item.getAttribute('data-sb-item');
+        badge.style.display = defaultsSet && !defaultsSet[href] ? '' : 'none';
+      });
+      root.querySelectorAll('[data-sb-group]').forEach(function (groupEl) {
+        var boxes = groupEl.querySelectorAll('input[data-sb-page]');
+        var on = 0;
+        boxes.forEach(function (box) { if (box.checked) on++; });
+        var count = groupEl.querySelector('[data-sb-count]');
+        if (count) count.textContent = on + ' of ' + boxes.length + ' ticked';
+        groupEl.querySelectorAll('.lc-sb-mini').forEach(function (btn) {
+          btn.disabled = mode === 'defaults';
+          btn.style.opacity = mode === 'defaults' ? '.45' : '';
+        });
+      });
+      root.querySelectorAll('.lc-sb-tool').forEach(function (btn) {
+        btn.disabled = mode === 'defaults';
+      });
+      searchEl.disabled = mode === 'defaults';
+      if (mode === 'defaults') {
+        statusEl.innerHTML = '<strong>Using ' + esc((opts.defaultsLabel || 'role defaults').toLowerCase()) + '.</strong> ' +
+          (defaultPages
+            ? 'The greyed ticks preview what shows today. Switch to Custom tick list to change them.'
+            : 'Switch to Custom tick list to choose pages yourself.');
+      } else {
+        var n = tickedList().length;
+        statusEl.innerHTML = '<strong>Custom list: ' + n + ' of ' + allHrefs.length + ' pages ticked.</strong> ' +
+          'Only ticked pages show in the sidebar. Dashboard and My Account always show. Ticking a page outside the role\u2019s normal access does not grant it.';
+      }
+    }
+
+    root.addEventListener('change', function (event) {
+      var target = event.target;
+      if (target.name === uid + '-mode') {
+        mode = target.value === 'custom' ? 'custom' : 'defaults';
+        refresh();
+        return;
+      }
+      var href = target.getAttribute && target.getAttribute('data-sb-page');
+      if (href && mode === 'custom') {
+        if (target.checked) ticked[href] = true; else delete ticked[href];
+        SIDEBAR_ALWAYS.forEach(function (page) { ticked[page] = true; });
+        refresh();
+      }
+    });
+    root.addEventListener('click', function (event) {
+      if (mode !== 'custom') return;
+      var btn = event.target.closest ? event.target.closest('button') : null;
+      if (!btn) return;
+      if (btn.hasAttribute('data-sb-all')) { setTicked(allHrefs); refresh(); return; }
+      if (btn.hasAttribute('data-sb-none')) { setTicked([]); refresh(); return; }
+      var allSection = btn.getAttribute('data-sb-group-all');
+      var noneSection = btn.getAttribute('data-sb-group-none');
+      var section = allSection || noneSection;
+      if (!section || !bySection[section]) return;
+      bySection[section].items.forEach(function (item) {
+        if (allSection) ticked[item.href] = true;
+        else if (SIDEBAR_ALWAYS.indexOf(item.href) === -1) delete ticked[item.href];
+      });
+      refresh();
+    });
+    searchEl.addEventListener('input', function () {
+      var query = searchEl.value.trim().toLowerCase();
+      var anyVisible = false;
+      root.querySelectorAll('[data-sb-item]').forEach(function (item) {
+        var show = !query || item.getAttribute('data-sb-text').indexOf(query) !== -1;
+        item.style.display = show ? '' : 'none';
+        if (show) anyVisible = true;
+      });
+      root.querySelectorAll('[data-sb-group]').forEach(function (groupEl) {
+        var any = false;
+        groupEl.querySelectorAll('[data-sb-item]').forEach(function (item) {
+          if (item.style.display !== 'none') any = true;
+        });
+        groupEl.style.display = any ? '' : 'none';
+      });
+      var empty = root.querySelector('[data-sb-empty]');
+      if (empty) empty.style.display = anyVisible ? 'none' : '';
+    });
+
+    refresh();
+    return {
+      getValue: function () { return mode === 'defaults' ? null : tickedList(); },
+      isCustom: function () { return mode === 'custom'; },
+      setValue: function (selected, defaults) {
+        applyValue(selected, defaults);
+        searchEl.value = '';
+        searchEl.dispatchEvent(new Event('input'));
+        refresh();
+      },
+      setDefaultPages: function (defaults) {
+        var wasCustom = mode === 'custom';
+        var current = tickedList();
+        defaultPages = Array.isArray(defaults) ? defaults.slice() : null;
+        if (!wasCustom) setTicked(defaultPages || window.lcDefaultSidebarPages([]));
+        else setTicked(current);
+        refresh();
+      }
+    };
+  };
 
   /* =========================================================
      USER HELPERS
@@ -424,6 +750,17 @@
       // v8.9.8: DICOM Viewer never shows for sonographer-only users,
       // even if a page-visibility override says otherwise.
       if (href === 'dicom-viewer.html' && window.lcIsSonographerOnly && window.lcIsSonographerOnly(user)) return;
+      // v8.9.11: admin tick list (user.sidebarPages array) — only
+      // ticked pages show, plus Dashboard and My Account. Ticked
+      // pages still pass the normal role/permission gates below:
+      // the list takes pages away, it never grants new ones.
+      var sidebarPages = user && Array.isArray(user.sidebarPages) ? user.sidebarPages : null;
+      if (sidebarPages) {
+        var tickedPage = sidebarPages.some(function (page) {
+          return String(page).toLowerCase() === href.toLowerCase();
+        });
+        if (!tickedPage && SIDEBAR_ALWAYS.indexOf(href.toLowerCase()) === -1) return;
+      }
       var overrides = null;
       try { overrides = JSON.parse(localStorage.getItem('lc_role_pages') || 'null'); } catch (e) {}
       if (isCustom) {

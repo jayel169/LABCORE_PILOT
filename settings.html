@@ -641,6 +641,9 @@
                   </div>
                 </div>
                 <div id="customRolePerms" style="margin-top:12px"></div>
+                <h3 style="margin:18px 0 4px;font-size:14px">Sidebar pages</h3>
+                <div class="st-hint" style="margin-bottom:10px;line-height:1.55">Choose what this role sees in the sidebar. <strong>Role defaults</strong> follows the permissions ticked above. A <strong>custom tick list</strong> shows only the pages you tick (Dashboard and My Account always show); unticked pages stay hidden and will not open directly. Ticking a page does not grant it — the permissions above still decide what this role can use and do inside each page. An individual staff account can be given its own list in Staff Accounts, which wins over this one.</div>
+                <div id="customRoleSidebar"></div>
                 <div id="customRoleAdminWarn" style="display:none;margin:10px 0;padding:12px;border-radius:10px;background:#FBEAEA;border:1px solid #E5A3A3;color:#7A1616;font-size:13px;line-height:1.5">
                   <strong>This role will be a full administrator.</strong> Any ticked admin power opens every admin area. The person will also be asked to confirm with password step-up when you save, and when the role is assigned to staff.
                 </div>
@@ -658,9 +661,9 @@
 
           <div class="st-card" data-sec="roles">
             <h2>Role permissions</h2>
-            <div class="sub">Choose which pages each standard role can see. Tick to show, untick to hide. Changes apply after Save and a refresh.</div>
+            <div class="sub">Choose which pages each standard role can see on this browser. Tick to show, untick to hide. Changes apply after Save and a refresh.</div>
             <div id="rolePerms"></div>
-            <div class="st-hint" style="margin-top:8px">Standard roles stay. You can hide or show pages for any of them. Custom roles follow their ticked permissions above.</div>
+            <div class="st-hint" style="margin-top:8px">Standard roles stay. For a per-person or per-custom-role sidebar that follows them on every computer, use the Sidebar pages tick list in the custom role editor above, or edit the person in Staff Accounts.</div>
           </div>
 
           <div class="st-card" data-sec="theme">
@@ -1419,6 +1422,30 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
   var crRoles = [];
   var crAdminPowersEnabled = false;
   var crEditingId = null;
+  var crSidebarCtl = null; // v8.9.11 sidebar tick list controller
+
+  /* Default sidebar preview for a custom role, when the server
+     tells us its effective base roles. Without them we pass null
+     and the checklist starts a custom list from the pages
+     everybody gets, so nothing extra is granted by accident. */
+  function crDefaultSidebarPages(role) {
+    if (role && Array.isArray(role.effectiveRoles) && role.effectiveRoles.length &&
+        window.lcDefaultSidebarPages) {
+      return window.lcDefaultSidebarPages(role.effectiveRoles);
+    }
+    return null;
+  }
+  function renderCustomRoleSidebar(selected, role) {
+    var host = $('customRoleSidebar');
+    if (!host || !window.lcRenderSidebarChecklist) return;
+    crSidebarCtl = window.lcRenderSidebarChecklist(host, {
+      selected: Array.isArray(selected) ? selected : null,
+      defaultPages: crDefaultSidebarPages(role),
+      defaultsLabel: 'Role defaults',
+      defaultsHint: 'Sidebar follows the permissions ticked above.',
+      customHint: 'Tick exactly the pages this role should see.'
+    });
+  }
 
   function crPermLabel(id) {
     for (var i = 0; i < crCatalogue.length; i++) {
@@ -1470,6 +1497,9 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
     host.innerHTML = crRoles.map(function (r) {
       var labels = (r.permissions || []).map(crPermLabel).join(', ') || 'No permissions ticked';
       var badges = '';
+      badges += Array.isArray(r.sidebarPages)
+        ? ' <span style="background:#E7F2EC;color:#0E6B61;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700">Custom sidebar · ' + r.sidebarPages.length + ' page(s)</span>'
+        : ' <span style="background:#EEF2F5;color:#5C6B7A;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700">Role-default sidebar</span>';
       if (r.hasAdminPower && crAdminPowersEnabled) {
         badges += ' <span style="background:#FBEAEA;color:#B32424;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700">FULL ADMIN POWERS</span>';
       } else if (r.adminPowersDormant) {
@@ -1526,7 +1556,10 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
             document.querySelectorAll('#customRolePerms input[data-cr-perm]:checked'),
             function (el) { return el.getAttribute('data-cr-perm'); })
         : [];
+      var sidebarSelected = keepSelection && crSidebarCtl ? crSidebarCtl.getValue() : null;
       renderCustomRolePerms(selected);
+      renderCustomRoleSidebar(sidebarSelected,
+        crEditingId ? crRoles.filter(function (r) { return r.id === crEditingId; })[0] : null);
     } catch (err) {
       showAlert('Could not load custom roles: ' + (err.message || err), 'error');
     }
@@ -1579,6 +1612,8 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
     $('cr_name').value = role.name || '';
     $('cr_description').value = role.description || '';
     renderCustomRolePerms(role.permissions || []);
+    renderCustomRoleSidebar(
+      Array.isArray(role.sidebarPages) ? role.sidebarPages : null, role);
     if (role.adminPowersDormant) {
       showAlert('"' + role.name + '" has admin powers granted, but they are switched OFF (dormant). They stay dormant through this edit; switch admin powers to Yes above to change them.', 'warning');
     }
@@ -1596,6 +1631,7 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
     if ($('cr_name')) $('cr_name').value = '';
     if ($('cr_description')) $('cr_description').value = '';
     renderCustomRolePerms([]);
+    renderCustomRoleSidebar(null, null);
   };
 
   window.saveCustomRole = async function () {
@@ -1617,7 +1653,11 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
         {
           method: crEditingId ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: name, description: description, permissions: permissions })
+          body: JSON.stringify({
+            name: name, description: description, permissions: permissions,
+            // v8.9.11: null = role-default sidebar, array = tick list.
+            sidebarPages: crSidebarCtl ? crSidebarCtl.getValue() : null
+          })
         });
       showAlert('Custom role "' + (saved.name || name) + '" saved. Assign it in Staff Accounts' +
         (saved.hasAdminPower && crAdminPowersEnabled
@@ -1652,6 +1692,19 @@ var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiolog
     else if (window.confirm(message)) proceed();
   };
 
+/* v8.9.11: ticks start from each role's real defaults (they used to
+   start all-ticked, so one Save showed every listed page to every
+   standard role on this browser). Only deviations are stored. */
+function rolePageDefaultOn(role, page) {
+  var links = window.lcNavLinks || [];
+  for (var i = 0; i < links.length; i++) {
+    if (String(links[i][2]).toLowerCase() === page) {
+      return !links[i][4] || links[i][4].indexOf(role) !== -1;
+    }
+  }
+  var def = window.lcRoles && window.lcRoles[role];
+  return !!(def && Array.isArray(def.pages) && def.pages.indexOf(page) !== -1);
+}
 function renderRolePerms() {
   var host = document.getElementById('rolePerms');
   if (!host) return;
@@ -1659,8 +1712,9 @@ function renderRolePerms() {
   try { saved = JSON.parse(localStorage.getItem('lc_role_pages') || '{}'); } catch (e) {}
   host.innerHTML = ROLE_LIST.map(function (role) {
     var box = ROLE_PAGES.map(function (p) {
-      var on = !(saved[role] && saved[role][p[0]] === false);
-      return '<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 10px 4px 0;font-size:13px"><input type="checkbox" data-role="' + role + '" data-page="' + p[0] + '"' + (on ? ' checked' : '') + '> ' + p[1] + '</label>';
+      var on = saved[role] && typeof saved[role][p[0]] === 'boolean'
+        ? saved[role][p[0]] : rolePageDefaultOn(role, p[0]);
+      return '<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 10px 4px 0;font-size:13px;min-height:36px"><input type="checkbox" data-role="' + role + '" data-page="' + p[0] + '"' + (on ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:#0E6B61"> ' + p[1] + '</label>';
     }).join('');
     return '<div style="margin:10px 0;padding-bottom:8px;border-bottom:1px solid #eee"><strong style="text-transform:capitalize">' + role + '</strong><div>' + box + '</div></div>';
   }).join('');
@@ -1670,6 +1724,7 @@ function collectRolePerms() {
   var out = {};
   document.querySelectorAll('#rolePerms input[data-role]').forEach(function (el) {
     var role = el.dataset.role, page = el.dataset.page;
+    if (el.checked === rolePageDefaultOn(role, page)) return;
     if (!out[role]) out[role] = {};
     out[role][page] = el.checked;
   });

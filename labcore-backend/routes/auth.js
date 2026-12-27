@@ -60,7 +60,7 @@ async function userDto(staff) {
   // v8.9.5 custom roles: permissions/effectiveRoles/customRoleName/
   // roleLabel ride along on login + /me so the sidebar and page gates
   // can show exactly what this person may open.
-  if (!Array.isArray(staff.permissions)) {
+  if (!Array.isArray(staff.permissions) || staff.sidebarPages === undefined) {
     await customRoles.attachCustomRole(db, staff);
   }
   return {
@@ -69,6 +69,10 @@ async function userDto(staff) {
     customRoleName: staff.customRoleName || null,
     permissions: staff.permissions || [],
     effectiveRoles: staff.effectiveRoles || [],
+    // v8.9.11 sidebar ticks: null = role defaults (show by role as
+    // before); array = only these sidebar hrefs show / are API-allowed.
+    sidebarPages: staff.sidebarPages == null ? null : staff.sidebarPages.slice(),
+    sidebarPagesSource: staff.sidebarPagesSource || 'role-defaults',
     adminPowersEnabled: Boolean(staff.adminPowersEnabled),
     hasAdminPower: Boolean(staff.hasAdminPower),
     department: staff.department, employeeId: staff.employee_id,

@@ -195,6 +195,11 @@ app.use('/api', (req, res, next) => {
   if (PUBLIC_API.some(re => re.test(req.path))) return next();
   return require('./middleware/auth').requireAuth(req, res, next);
 });
+// v8.9.11 per-user sidebar permissions: when an admin has ticked a
+// specific page list for this person (or their custom role), APIs
+// primarily belonging to unticked pages 403. No-op when sidebarPages
+// is null (role defaults). Runs after requireAuth so req.user is set.
+app.use('/api', require('./middleware/page-access').pageAccess);
 app.use('/api/auth',         require('./routes/auth'));
 app.use('/api/patients',     require('./routes/patients'));
 app.use('/api/encounters',   require('./routes/encounters'));

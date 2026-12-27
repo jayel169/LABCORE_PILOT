@@ -2,8 +2,10 @@
 // Server-side income + doctor commission API (v6).
 //
 // Access matrix (see also middleware/money-policy.js):
-//   GET  /income/summary        admin (with commission) + billing (income only)
-//   POST /income/export         admin + billing (billing export has no commission)
+//   GET  /income/summary        admin (with commission) + billing +
+//                               receptionist (income only, no commission)
+//   POST /income/export         admin + billing + receptionist
+//                               (non-admin export has no commission)
 //   GET  /commission/summary    admin only
 //   PUT  /commission/rates      admin only, audit-logged
 //   POST /commission/payouts    admin only, audit-logged, overpayment rejected
@@ -42,7 +44,9 @@ function toCsv(rows) {
   return rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';
 }
 
-// Income view: billing sees income without any commission data.
+// Income view: billing/receptionist see income without any commission
+// data (no rates, doctors, accrued/due — commission:null). Only a real
+// admin (or admin-power custom role, a full administrator) gets it.
 function incomeView(data, includeCommission) {
   const view = {
     period: data.period,
@@ -80,7 +84,7 @@ router.get('/income/summary', requireRole('admin', 'billing', 'receptionist'), a
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });
   const data = await commission.computeIncome(period);
-  res.json(incomeView(data, req.user.role === 'admin'));
+  res.json(incomeView(data, req.user.role === 'admin' || req.user.hasAdminPower === true));
 });
 
 router.get('/commission/summary', requireRole('admin'), async (req, res) => {
@@ -208,7 +212,7 @@ router.post('/commission/export', requireRole('admin'), async (req, res) => {
 router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });
-  const includeCommission = req.user.role === 'admin';
+  const includeCommission = req.user.role === 'admin' || req.user.hasAdminPower === true;
   const data = await commission.computeIncome(period);
   const rows = [['Date', 'Lab cases', 'Lab billed', 'Lab collected',
     'X-ray cases', 'X-ray billed', 'X-ray collected',
