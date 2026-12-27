@@ -12,7 +12,14 @@ const RESULT_STAGES = {
 };
 const STRICT_QUAL_FLAGGING = false;
 
-let currentStage = "entry";
+let currentStage = (function () {
+  // Dashboard cards deep-link to a stage: result-entry.html?stage=entry
+  try {
+    const s = new URLSearchParams(window.location.search).get("stage");
+    if (["entry", "draft", "prelim", "validation", "final", "rejected", "all"].includes(s)) return s;
+  } catch (e) { /* default below */ }
+  return "entry";
+})();
 let worklistView = (function(){ try { return localStorage.getItem("re_view") || "test"; } catch(e){ return "test"; } })();
 let mineOnly = false;
 let cases = [];

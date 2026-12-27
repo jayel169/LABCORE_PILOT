@@ -543,6 +543,11 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <div class="number" id="statAwaiting">0</div>
       <div class="sub">Orders waiting for sample</div>
     </div>
+    <a class="stat-card ready" href="result-entry.html?stage=entry" style="text-decoration:none;color:inherit">
+      <div class="label">Ready to type results</div>
+      <div class="number" id="statReady">0</div>
+      <div class="sub">Specimen received, result not typed</div>
+    </a>
     <div class="stat-card pending">
       <div class="label">Pending validation</div>
       <div class="number" id="statPending">0</div>
@@ -592,6 +597,13 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
         <a href="lab-reception.html" style="font-size: 12px; color: var(--lc-blue); text-decoration: none;">Open reception →</a>
       </div>
       <div class="card-body" id="listAwaiting"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <span>Ready to type results</span>
+        <a href="result-entry.html?stage=entry" style="font-size: 12px; color: var(--lc-blue); text-decoration: none;">Type results →</a>
+      </div>
+      <div class="card-body" id="listReady"></div>
     </div>
     <div class="card">
       <div class="card-head">
@@ -762,7 +774,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   ========================================================= */
   function renderLabStats() {
     var patients = loadPatients();
-    var awaiting = [], pending = [];
+    var awaiting = [], ready = [], pending = [];
     var validatedToday = 0;
     var tatHours = [];
 
@@ -770,16 +782,27 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       (p.encounters || []).forEach(function (enc) {
         (enc.orders || []).forEach(function (o) {
           if (o.type !== 'Laboratory') return;
-          var st = (o.resultStatus || o.status || '').toLowerCase();
-
-          if (st === 'awaiting specimen' || st === 'pending' ||
-              (!o.specimenId && st.indexOf('received') === -1 && st.indexOf('valid') === -1 && st.indexOf('prelim') === -1)) {
-            if (!o.specimenId || st === 'awaiting specimen' || st === 'pending') {
-              awaiting.push({ patient: p.fullName, patientId: p.id, visitId: enc.visitId, panel: o.item });
-            }
-          }
-          if (st.indexOf('prelim') >= 0 || st.indexOf('validation') >= 0 || st === 'preliminary' || st === 'awaiting validation') {
-            pending.push({ patient: p.fullName, patientId: p.id, visitId: enc.visitId, panel: o.item, status: o.resultStatus || o.status });
+          // v8.9.13: one stage per active lab order, matching Result
+          // Entry. Previously a received specimen ready for typing
+          // fell into NO card (Awaiting specimen showed 0 while a
+          // result waited to be typed).
+          var st = String(o.resultStatus || o.status || '').toLowerCase();
+          var specSt = String(o.specimenStatus || '').toLowerCase();
+          if (st === 'deleted' || st === 'cancelled' || st === 'canceled' ||
+              o.deletedAt || enc.deletedAt) return;
+          var row = { patient: p.fullName, patientId: p.id, visitId: enc.visitId,
+                      panel: o.item, status: o.resultStatus || o.status || '' };
+          var specimenIn = Boolean(o.specimenId || o.specimenReceivedDate ||
+            /received|in progress|processing|registered|partial/.test(st) ||
+            /received|in progress|processing|registered|partial/.test(specSt));
+          if (st === 'validated' || st === 'completed' || st === 'verified') {
+            // counted below as validated today
+          } else if (st.indexOf('prelim') >= 0 || st.indexOf('validation') >= 0) {
+            pending.push(row);
+          } else if (st === 'draft' || st === 'rejected' || specimenIn) {
+            ready.push(row);
+          } else {
+            awaiting.push(row);
           }
           if ((st === 'validated' || st === 'completed') && isToday(o.validatedAt)) {
             validatedToday++;
@@ -798,6 +821,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     document.getElementById('statTAT').textContent = fmtHours(avgTat);
 
     document.getElementById('statAwaiting').textContent = awaiting.length;
+    document.getElementById('statReady').textContent = ready.length;
     document.getElementById('statPending').textContent = pending.length;
     document.getElementById('statDone').textContent = validatedToday;
 
@@ -806,6 +830,13 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     else la.innerHTML = awaiting.slice(0, 15).map(function (r) {
       return '<div class="list-row"><div><strong>' + esc(r.patient) + '</strong><div class="meta">' + esc(r.panel) + ' · ' + esc(r.visitId) + '</div></div>' +
         '<a href="lab-reception.html">Register</a></div>';
+    }).join('');
+
+    var lr = document.getElementById('listReady');
+    if (!ready.length) lr.innerHTML = '<div class="empty">No results waiting to be typed</div>';
+    else lr.innerHTML = ready.slice(0, 15).map(function (r) {
+      return '<div class="list-row"><div><strong>' + esc(r.patient) + '</strong><div class="meta">' + esc(r.panel) + ' · ' + esc(r.visitId) + (r.status ? ' · ' + esc(r.status) : '') + '</div></div>' +
+        '<a href="result-entry.html?stage=entry">Type</a></div>';
     }).join('');
 
     var lp = document.getElementById('listPending');
