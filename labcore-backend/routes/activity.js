@@ -152,14 +152,20 @@ router.get('/overview', requireRole('admin', 'scientist', 'receptionist', 'nurse
   /* ---- numbers ---- */
   const one = async (sql, ...a) => Number((await db.prepare(sql).get(...a) || {}).n || 0);
   const specimenNow = `(SELECT e.status FROM specimen_events e WHERE e.specimen_id = s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1)`;
+  // v8.9.9: count from orders/encounters (live tables). The specimens
+  // table is only populated by the specimen-tracking route, so counts
+  // from it showed zero for normal registration/specimen flows.
   const summary = {
-    waitingForLab: await one(`SELECT COUNT(*) AS n FROM specimens s WHERE s.received_at >= ? AND ${specimenNow} = 'received'`, startOfDay.toISOString()),
-    inTesting: await one(`SELECT COUNT(*) AS n FROM specimens s WHERE ${specimenNow} = 'processing'`),
-    awaitingValidation: await one(`SELECT COUNT(*) AS n FROM orders WHERE type='Laboratory' AND result_status IN ('Preliminary','Awaiting Validation')`),
+    waitingForLab: await one(`SELECT COUNT(*) AS n FROM orders WHERE type='Laboratory'
+      AND deleted_at IS NULL AND specimen_id IS NOT NULL
+      AND (result_status IS NULL OR result_status IN ('','Pending','Specimen Received'))`),
+    inTesting: await one(`SELECT COUNT(*) AS n FROM orders WHERE type='Laboratory'
+      AND deleted_at IS NULL AND result_status = 'Preliminary'`),
+    awaitingValidation: await one(`SELECT COUNT(*) AS n FROM orders WHERE type='Laboratory' AND deleted_at IS NULL AND result_status IN ('Preliminary','Awaiting Validation')`),
     scansInProgress: await one(`SELECT COUNT(*) AS n FROM imaging_studies WHERE status IN ('Requested','In Progress','Acquired','With Radiologist','Reported')`),
     readyToHandOver: ready.length,
     releasedToday: await one(`SELECT COUNT(*) AS n FROM deliveries WHERE created_at >= ? AND revoked = 0`, startOfDay.toISOString()),
-    registeredToday: await one(`SELECT COUNT(*) AS n FROM specimens WHERE received_at >= ?`, startOfDay.toISOString())
+    registeredToday: await one(`SELECT COUNT(*) AS n FROM encounters WHERE created_at >= ? AND deleted_at IS NULL`, startOfDay.toISOString())
   };
 
   /* ---- needs the front desk (recollect, corrections) ---- */

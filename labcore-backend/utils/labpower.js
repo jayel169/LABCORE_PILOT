@@ -15,6 +15,7 @@ const db = require('../db');
 const { writeAudit } = require('./audit');
 const reservedIds = require('./reserved-ids');
 const analyserUtil = require('./analyser');
+const { notifyRoles, buildLink } = require('./notify');
 
 const REJECTION_REASONS = [
   'Haemolysed', 'Clotted', 'Insufficient volume', 'Wrong container',
@@ -636,6 +637,21 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
     }
     notified++;
   }
+  // v8.9.9: reception (recall patient) + scientists (recollection) too
+  await notifyRoles(req, ['receptionist', 'scientist'], {
+    kind: 'specimen-rejected', type: 'warning', icon: '⚠',
+    title: 'Specimen rejected — recollection needed',
+    body: specimenId + ' for ' + (specimen.patient_name || specimen.patient_id) +
+      ' rejected: ' + reason + '.' +
+      (recollectionSpecimenId ? ' Recollection specimen ' + recollectionSpecimenId + ' created.' : ''),
+    link: buildLink('specimen-tracking.html', {
+      patientId: specimen.patient_id, visitId: specimen.visit_id, specimenId
+    }),
+    dedupeKey: 'specimen-rejected:' + rejectionId,
+    entity: 'specimen', entityId: specimenId,
+    patientId: specimen.patient_id, visitId: specimen.visit_id,
+    meta: { event: 'specimen.rejected', rejectionId, specimenId, recollectionSpecimenId }
+  });
   if (notified) {
     await db.prepare('UPDATE specimen_rejections SET notified = 1 WHERE id = ?').run(rejectionId);
   }

@@ -47,9 +47,14 @@
   }
 
   // ---------- DATA SOURCES ----------
-  function loadPatients() {
-    try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
-    catch (e) { return []; }
+  /* v8.9.9 server source of truth; localStorage patients removed v8.5 */
+  let patientsCache=[]; let patientsLoading=null;
+  function loadPatients(){ return patientsCache; }
+  async function refreshPatients(){
+    if(patientsLoading) return patientsLoading;
+    if(!window.lcApiGetPatients) return patientsCache;
+    patientsLoading=window.lcApiGetPatients(5000).then(r=>{if(Array.isArray(r))patientsCache=r;return patientsCache;}).catch(()=>patientsCache).finally(()=>{patientsLoading=null;});
+    return patientsLoading;
   }
   function loadAuditLog() {
     try { return JSON.parse(localStorage.getItem('labcore_audit_log') || '[]'); }
@@ -161,6 +166,7 @@
   const analytics = {};
 
   analytics.flatten = function () { return flattenOrders(); };
+  analytics.refresh = refreshPatients;
 
   analytics.forUser = function (userName, range) {
     range = range || window.lcRangePreset('week');

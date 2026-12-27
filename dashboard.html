@@ -646,10 +646,24 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  function loadPatients() {
-    try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
-    catch (e) { return []; }
+  /* v8.9.9: dashboard counts come from the SERVER, not browser
+     storage. Since v8.5 sensitive data is never persisted to
+     localStorage, so reading hms_patients_v3 here always returned
+     [] and every count (awaiting, validated today, TAT, lists)
+     showed zero. Fetch /api/patients into memory and re-render. */
+  var patientsCache = [];
+  var patientsLoading = false;
+  function loadPatients() { return patientsCache; }
+  async function refreshPatients() {
+    if (patientsLoading || !window.lcApiGetPatients) return;
+    patientsLoading = true;
+    try {
+      var rows = await window.lcApiGetPatients(5000);
+      if (Array.isArray(rows)) { patientsCache = rows; renderAll(); }
+    } catch (e) { console.warn('dashboard patients', e); }
+    finally { patientsLoading = false; }
   }
+  window.lcDashboardRefresh = refreshPatients;
 
   /* =========================================================
      WARD STATS
@@ -1071,8 +1085,12 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(checkServerStatus, 15000);
 
   renderAll();
+  refreshPatients();
   refreshCriticalStats();
-  setInterval(renderAll, 30000);
+  setInterval(refreshPatients, 30000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refreshPatients();
+  });
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>

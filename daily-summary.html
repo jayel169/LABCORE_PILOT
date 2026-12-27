@@ -68,7 +68,7 @@ async function load() {
   } catch (e) {}
   try {
     var moneyData = await window.lcApiFetch('/activity/money');
-    if (moneyData && moneyData.today) { billed = moneyData.today.billed || billed; paid = moneyData.today.paid || paid; }
+    if (moneyData) { var bt = moneyData.billed && moneyData.billed.total; var rt = moneyData.received && moneyData.received.total; if (bt != null) billed = bt; if (rt != null) paid = rt; }
   } catch (e) {}
   document.getElementById('stats').innerHTML =
     row('Patients registered today', patients) +

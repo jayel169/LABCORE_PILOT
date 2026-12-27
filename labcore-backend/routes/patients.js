@@ -71,6 +71,7 @@ function rowToPatient(row) {
 /** GET /api/patients  — list all (or search with ?q=) */
 router.get('/', async (req, res) => {
   const q = likeEscape((req.query.q || '').trim().toLowerCase().slice(0, 100));
+  const limit = Math.min(5000, Math.max(1, parseInt(req.query.limit, 10) || 200));
   let rows;
   if (q) {
     rows = await db.prepare(
@@ -78,11 +79,11 @@ router.get('/', async (req, res) => {
       "WHERE status != 'merged' AND (" +
       "  LOWER(full_name) LIKE ? ESCAPE '\\' OR LOWER(id) LIKE ? ESCAPE '\\' OR LOWER(mobile) LIKE ? ESCAPE '\\'" +
       ") " +
-      "ORDER BY updated_at DESC LIMIT 200"
+      "ORDER BY updated_at DESC LIMIT " + limit
     ).all('%' + q + '%', '%' + q + '%', '%' + q + '%');
   } else {
     rows = await db.prepare(
-      "SELECT * FROM patients WHERE status != 'merged' ORDER BY updated_at DESC LIMIT 200"
+      "SELECT * FROM patients WHERE status != 'merged' ORDER BY updated_at DESC LIMIT " + limit
     ).all();
   }
   res.json(rows.map(r => sanitizePatientForRole(rowToPatient(r), req.user.role)));

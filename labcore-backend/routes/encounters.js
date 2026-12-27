@@ -277,6 +277,17 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
       after: { status: 'Specimen Received', specimenId: entry.updated.specimenId }
     });
   }
+  // v8.9.9: specimen received -> lab scientists notified (ready to enter)
+  await notifyRoles(req, ['scientist'], {
+    kind: 'specimen-received', type: 'info', icon: '🧪',
+    title: 'Specimen received — ready to enter',
+    body: updatedOrders.map(e => e.row.item).join(', ') + ' (visit ' + req.params.visitId + ').',
+    link: buildLink('result-entry.html', { patientId: rows[0].patient_id, visitId: req.params.visitId }),
+    dedupeKey: 'specimen-received:' + req.params.visitId + ':' + updatedOrders.map(e => e.row.id).join(','),
+    entity: 'visit', entityId: req.params.visitId,
+    patientId: rows[0].patient_id, visitId: req.params.visitId,
+    meta: { event: 'specimen.received', orderIds: updatedOrders.map(e => e.row.id) }
+  });
   res.json({ ok: true, count: updatedOrders.length,
     specimens: updatedOrders.map(entry => ({ orderId: entry.row.id,
       specimenId: entry.updated.specimenId })) });
@@ -697,6 +708,23 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       await notifyRoles(req, ['receptionist'], note);
       const reqId = row.requested_by_staff_id || updated.requestedByStaffId;
       if (reqId) await notifyStaff(req, [reqId], note);
+    }
+    // v8.9.9: submitted for validation -> other scientists/admin notified
+    if (updated.resultStatus === 'Awaiting Validation' && previousResultStatus !== 'Awaiting Validation') {
+      await notifyRoles(req, ['scientist', 'admin'], {
+        kind: 'awaiting-validation', type: 'info', icon: '🔎',
+        title: 'Awaiting validation: ' + row.item,
+        body: 'Submitted for ' + (patientData.fullName || 'patient ' + row.patient_id) +
+          ' (visit ' + row.encounter_id + ').',
+        link: buildLink('result-entry.html', {
+          patientId: row.patient_id, visitId: row.encounter_id, orderId: row.id
+        }),
+        dedupeKey: 'lab:awaiting-validation:' + row.id + ':' + (updated.enteredAt || updated.updatedAt || ''),
+        entity: 'order', entityId: row.id,
+        patientId: row.patient_id, patientName: patientData.fullName || '',
+        visitId: row.encounter_id,
+        meta: { event: 'lab.awaiting_validation', orderId: row.id }
+      });
     }
     await writeAudit(req, auditEvent, {
       entity: 'order',

@@ -424,8 +424,8 @@
      PATIENT API
   ========================================================= */
 
-  window.lcApiGetPatients = async function () {
-    var data = await window.lcApiFetch('/patients');
+  window.lcApiGetPatients = async function (limit) {
+    var data = await window.lcApiFetch('/patients' + (limit ? '?limit=' + encodeURIComponent(limit) : ''));
     return Array.isArray(data) ? data : [];
   };
 

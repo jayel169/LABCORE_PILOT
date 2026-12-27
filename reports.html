@@ -450,9 +450,9 @@ tr:hover{background:#F8F7FB}
     if (sel === 'custom') {
       var fromVal = (document.getElementById('fromDate') || {}).value;
       var toVal = (document.getElementById('toDate') || {}).value;
-      var from = fromVal || new Date().toISOString().slice(0, 10);
-      var to = toVal || new Date().toISOString().slice(0, 10);
-      return { from: from, to: to, label: from + ' → ' + to };
+      var from = fromVal ? new Date(fromVal + 'T00:00:00') : new Date();
+      var to = toVal ? new Date(toVal + 'T23:59:59') : new Date();
+      return { from: from, to: to, label: from.toISOString().slice(0,10) + ' → ' + to.toISOString().slice(0,10) };
     }
     return window.lcRangePreset(sel);
   }
@@ -998,8 +998,8 @@ tr:hover{background:#F8F7FB}
   }
 
   // ---------- REFRESH ALL ----------
-  function refreshAll() {
-    try {
+  async function refreshAll() {
+    try { if (window.lcAnalytics && window.lcAnalytics.refresh) await window.lcAnalytics.refresh();
       if (currentTab === 'mine') renderMine();
       else if (currentTab === 'tests') renderDiagnosticRegister();
       else if (currentTab === 'users') renderUsers();

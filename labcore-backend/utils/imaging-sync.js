@@ -407,7 +407,7 @@ async function releaseClaim(req, study) {
       kind: 'imaging', type: 'warning', icon: '🩻',
       title: 'Radiologist released a claimed study',
       body: studyLabel(study) + ' Assignment can be changed again.',
-      link: notify.buildLink('radiographer.html', { studyId: study.id }),
+      link: notify.buildLink('radiographer.html', { study: study.id }),
       dedupeKey: 'imaging:claim-released:' + study.id + ':' + at,
       entity: 'imaging_study', entityId: study.id,
       patientId: study.patient_id, visitId: study.visit_id,

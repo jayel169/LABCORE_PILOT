@@ -131,7 +131,7 @@ function testName(order) {
   return (order.item || order.test || order.name || 'Unknown test').trim();
 }
 function orderDate(order) {
-  var raw = order.validated_at || order.completed_at || order.ordered_at || order.created_at || order.date;
+  var raw = order.validatedAt || order.validated_at || order.completedAt || order.orderedAt || order.ordered_at || order.createdAt || order.date;
   return raw ? new Date(raw) : null;
 }
 
@@ -140,7 +140,7 @@ function compute() {
   var groupBy = document.getElementById('groupBy').value;
   var filtered = ALL.filter(function(o){
     var d = orderDate(o);
-    return d && inRange(d, range.from, range.to) && (o.result_status === 'Validated' || o.status === 'Validated' || o.status === 'Completed' || true);
+    return d && inRange(d, range.from, range.to) && (o.resultStatus === 'Validated' || o.result_status === 'Validated' || o.status === 'Validated' || o.status === 'Completed');
   });
   var groups = {};
   filtered.forEach(function(o){

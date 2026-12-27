@@ -796,3 +796,30 @@ table.lc-fit .lc-pid { font-weight:600; font-size:12px; font-variant-numeric:tab
   table.lc-fit td[data-label]::before { content:attr(data-label); flex:0 0 92px; font-size:11px; font-weight:600; color:#6B6784; }
   table.lc-fit td > div { min-width:0; }
 }
+
+/* v8.9.9 phone: stepper as compact 2x2 grid, count inside each card,
+   never overlapping title/subtitle (Jacob screenshot). */
+@media (max-width: 900px) {
+  .pipeline {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pipeline .pl-step {
+    min-width: 0; padding: 12px; gap: 10px; align-items: center;
+  }
+  .pl-body { min-width: 0; flex: 1; }
+  .pl-title, .pl-sub { display: block; overflow-wrap: anywhere; }
+  .pl-sub { font-size: 11px; }
+  .pl-count { font-size: 22px; flex-shrink: 0; margin-left: 4px; }
+  .pl-num { flex-shrink: 0; }
+  .pl-lanes { flex-wrap: wrap; }
+  .patient-search-bar { width: 100%; }
+  .patient-search-bar .search, .patient-search-bar select { flex: 1 1 140px; min-width: 0; }
+  table.lc-fit td[data-label]::before { flex-basis: 84px; }
+  table.lc-fit td { overflow-wrap: anywhere; }
+}
+@media (max-width: 400px) {
+  .pipeline .pl-step { padding: 10px; gap: 8px; }
+  .pl-count { font-size: 20px; }
+}
