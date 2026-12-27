@@ -12,7 +12,7 @@
     var el = document.createElement('div');
     el.id = 'lcUiModal';
     el.innerHTML =
-      '<div id="lcUiBackdrop" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.45);z-index:10000;align-items:center;justify-content:center">' +
+      '<div id="lcUiBackdrop" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.45);z-index:2147481000;align-items:center;justify-content:center">' +
         '<div style="background:#fff;border-radius:14px;max-width:420px;width:92%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.2)">' +
           '<div id="lcUiTitle" style="font-size:16px;font-weight:700;margin-bottom:8px"></div>' +
           '<div id="lcUiBody" style="font-size:14px;color:#444;margin-bottom:16px"></div>' +

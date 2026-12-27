@@ -1503,71 +1503,7 @@ const UNITS = [
 ];
 
 const PRICES = {
-  "services": {
-    "OPD": {
-      "price": 30,
-      "code": "SVC-OPD",
-      "category": "consultation",
-      "name": "OPD Consultation",
-      "currency": "GHS"
-    },
-    "ER": {
-      "price": 50,
-      "code": "SVC-ER",
-      "category": "consultation",
-      "name": "Emergency Consultation",
-      "currency": "GHS"
-    },
-    "Consultation": {
-      "price": 80,
-      "code": "SVC-CONS",
-      "category": "consultation",
-      "name": "Specialist Consultation",
-      "currency": "GHS"
-    },
-    "Review": {
-      "price": 40,
-      "code": "SVC-REV",
-      "category": "consultation",
-      "name": "Review / Follow-up",
-      "currency": "GHS"
-    },
-    "Nursing": {
-      "price": 25,
-      "code": "SVC-NRS",
-      "category": "consultation",
-      "name": "Nursing Procedure",
-      "currency": "GHS"
-    },
-    "Pharmacy": {
-      "price": 15,
-      "code": "SVC-PHARM",
-      "category": "consultation",
-      "name": "Pharmacy Service",
-      "currency": "GHS"
-    },
-    "Radiology": {
-      "price": 20,
-      "code": "SVC-RAD",
-      "category": "consultation",
-      "name": "Radiology Service",
-      "currency": "GHS"
-    },
-    "Laboratory": {
-      "price": 10,
-      "code": "SVC-LAB",
-      "category": "consultation",
-      "name": "Laboratory Service",
-      "currency": "GHS"
-    },
-    "Other": {
-      "price": 0,
-      "code": "SVC-OTHER",
-      "category": "consultation",
-      "name": "Other Service",
-      "currency": "GHS"
-    }
-  },
+  "services": {},
   "labTests": {
     "Full Blood Count (FBC)": {
       "price": 60,

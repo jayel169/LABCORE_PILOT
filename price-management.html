@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
+<script src="shared/labcore-messages.js?v=8.9.13"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Price Management | LabCore</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css">
-<link rel="stylesheet" href="shared/labcore-responsive.css">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -244,7 +245,7 @@
             .sync-banner { flex-direction: column; align-items: stretch; text-align: center; }
         }
     </style>
-<link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
 </head>
 <body>
 
@@ -270,9 +271,9 @@
         </div>
 
         <div class="stats">
-            <div class="stat-card">
+            <div class="stat-card" style="display:none">
                 <div class="number" id="statServices">0</div>
-                <div class="label" style="display:none">Consultation Services</div>
+                <div class="label">Consultation Services</div>
             </div>
             <div class="stat-card">
                 <div class="number" id="statLabTests">0</div>
@@ -410,21 +411,21 @@
             </div>
         </div>
     </div>
-<script src="shared/labcore-storage-guard.js"></script>
-<script src="shared/labcore-api.js"></script>
-    <script src="shared/labcore-utils.js"></script>
-    <script src="shared/labcore-ward.js"></script>
-    <script src="shared/labcore-audit.js"></script>
-<script src="shared/labcore-auth.js"></script>
-<script src="shared/labcore-staff.js"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js"></script>
-    <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
-    <script src="shared/labcore-search.js"></script>
-<script src="shared/labcore-notifications.js"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
+<script src="shared/labcore-api.js?v=8.9.13"></script>
+    <script src="shared/labcore-utils.js?v=8.9.13"></script>
+    <script src="shared/labcore-ward.js?v=8.9.13"></script>
+    <script src="shared/labcore-audit.js?v=8.9.13"></script>
+<script src="shared/labcore-auth.js?v=8.9.13"></script>
+<script src="shared/labcore-staff.js?v=8.9.13"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js?v=8.9.13"></script>
+    <script src="shared/labcore-ui.js?v=8.9.13"></script>
+<script src="shared/labcore-settings.js?v=8.9.13"></script>
+<script src="shared/labcore-export.js?v=8.9.13"></script><script src="shared/labcore-nav.js?v=8.9.13"></script>
+    <script src="shared/labcore-search.js?v=8.9.13"></script>
+<script src="shared/labcore-notifications.js?v=8.9.13"></script>
 
-<script src="shared/labcore-timeline.js"></script>
-    <script src="shared/labcore-pricing.js"></script>
+<script src="shared/labcore-timeline.js?v=8.9.13"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.13"></script>
 
     <script>
         // FIX #21: enforce auth + role gate.
@@ -592,17 +593,9 @@
             const pharmacyPrices = window.lcGetAllPharmacy ? window.lcGetAllPharmacy() : {};
 
             // ---------- Consultation Services ----------
-            const defaultServices = {
-                'OPD': { name: 'OPD Consultation', code: 'SVC-OPD', category: 'consultation' },
-                'ER': { name: 'Emergency Consultation', code: 'SVC-ER', category: 'consultation' },
-                'Consultation': { name: 'Specialist Consultation', code: 'SVC-CONS', category: 'consultation' },
-                'Review': { name: 'Review / Follow-up', code: 'SVC-REV', category: 'consultation' },
-                'Nursing': { name: 'Nursing Procedure', code: 'SVC-NRS', category: 'consultation' },
-                'Pharmacy': { name: 'Pharmacy Service', code: 'SVC-PHARM', category: 'consultation' },
-                'Radiology': { name: 'Radiology Service', code: 'SVC-RAD', category: 'consultation' },
-                'Laboratory': { name: 'Laboratory Service', code: 'SVC-LAB', category: 'consultation' },
-                'Other': { name: 'Other Service', code: 'SVC-OTHER', category: 'consultation' }
-            };
+            // v8.9.13: no generic default services injected — only
+            // services actually priced/created on the server are listed.
+            const defaultServices = {};
 
             const serviceKeys = new Set();
             Object.keys(defaultServices).forEach(k => serviceKeys.add(k));
@@ -1518,8 +1511,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
         console.log('💰 Price Management loaded — auth-gated, audit-logged');
     </script>
-    <script src="shared/labcore-connectivity.js"></script>
-<script src="shared/labcore-animations.js"></script>
+    <script src="shared/labcore-connectivity.js?v=8.9.13"></script>
+<script src="shared/labcore-animations.js?v=8.9.13"></script>
 <script>
 window.clearAllPrices = async function(){
   if (!(window.lcCanEditPrices && window.lcCanEditPrices())) {

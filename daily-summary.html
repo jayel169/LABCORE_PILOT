@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
+<script src="shared/labcore-messages.js?v=8.9.13"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Daily Summary — LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css">
-<link rel="stylesheet" href="shared/labcore-responsive.css">
-<link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
 <style>
 body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; }
 .main { margin-left:244px; padding:24px; max-width:900px; }
@@ -36,12 +37,12 @@ button { padding:8px 14px; background:#0f6e56; color:#fff; border:none; border-r
     <button onclick="saveNotes()">Save notes</button>
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js"></script>
-<script src="shared/labcore-api.js"></script>
-<script src="shared/labcore-utils.js"></script>
-<script src="shared/labcore-auth.js"></script>
-<script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
+<script src="shared/labcore-api.js?v=8.9.13"></script>
+<script src="shared/labcore-utils.js?v=8.9.13"></script>
+<script src="shared/labcore-auth.js?v=8.9.13"></script>
+<script src="shared/labcore-settings.js?v=8.9.13"></script>
+<script src="shared/labcore-nav.js?v=8.9.13"></script>
 <script>
 function money(n) { return 'GHS ' + (Number(n) || 0).toFixed(2); }
 function row(label, value) { return '<div class="stat"><span>' + label + '</span><strong>' + value + '</strong></div>'; }
@@ -88,6 +89,6 @@ var saved = localStorage.getItem('lc_daily_notes_' + new Date().toISOString().sl
 if (saved) document.getElementById('notes').value = saved;
 load();
 </script>
-<script src="shared/labcore-animations.js"></script>
+<script src="shared/labcore-animations.js?v=8.9.13"></script>
 </body>
 </html>

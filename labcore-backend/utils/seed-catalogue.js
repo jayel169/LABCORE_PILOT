@@ -24,7 +24,61 @@ async function countRows(sql, params) {
   return Number(row && row.n) || 0;
 }
 
+
+// v8.9.13 (Jacob): remove the 9 generic system services from Price
+// Management. Existing rows matching the exact default key+code+name
+// are ARCHIVED (hidden from /prices, history/invoices untouched), so
+// they never reappear after deploy/reload/factory reset. A service
+// Jacob renamed or created himself does not match and is preserved.
+const GENERIC_SERVICES = {
+  OPD: ['SVC-OPD', 'OPD Consultation'],
+  ER: ['SVC-ER', 'Emergency Consultation'],
+  Consultation: ['SVC-CONS', 'Specialist Consultation'],
+  Review: ['SVC-REV', 'Review / Follow-up'],
+  Nursing: ['SVC-NRS', 'Nursing Procedure'],
+  Pharmacy: ['SVC-PHARM', 'Pharmacy Service'],
+  Radiology: ['SVC-RAD', 'Radiology Service'],
+  Laboratory: ['SVC-LAB', 'Laboratory Service'],
+  Other: ['SVC-OTHER', 'Other Service']
+};
+
+async function archiveGenericServices() {
+  let rows = [];
+  try {
+    rows = await db.prepare("SELECT category, key, data_json FROM prices WHERE category = 'services'").all();
+  } catch (e) { return { archived: 0 }; }
+  const now = new Date().toISOString();
+  let archived = 0;
+  for (const row of rows) {
+    const generic = GENERIC_SERVICES[row.key];
+    if (!generic) continue;
+    let data;
+    try { data = JSON.parse(row.data_json || '{}'); } catch (e) { continue; }
+    if (data.archived || data.code !== generic[0] || data.name !== generic[1]) continue;
+    data.archived = true;
+    data.archivedAt = now;
+    data.archivedReason = 'Generic system service removed from Price Management (v8.9.13)';
+    await db.prepare('UPDATE prices SET data_json = ? WHERE category = ? AND key = ?')
+      .run(JSON.stringify(data), row.category, row.key);
+    archived++;
+    try {
+      const { writeAudit } = require('./audit');
+      await writeAudit({ id: 'system', name: 'System', role: 'system' },
+        'price.migrated', {
+        entity: 'price',
+        entityId: 'services:' + row.key,
+        before: { name: generic[1], code: generic[0] },
+        after: { archived: true },
+        note: 'Generic service ' + generic[1] + ' archived from Price Management (v8.9.13); historical bills unchanged'
+      });
+    } catch (e) { /* audit best-effort; archive already applied */ }
+  }
+  if (archived) console.log('[seed] Archived ' + archived + ' generic service price row(s) from Price Management.');
+  return { archived };
+}
+
 async function seedDefaultCatalogue() {
+  await archiveGenericServices();
   if (process.env.DISABLE_DEFAULT_CATALOGUE_SEED === 'true') return { seeded: [] };
   const seeded = [];
   const now = new Date().toISOString();
@@ -37,7 +91,7 @@ async function seedDefaultCatalogue() {
   const unitsEmpty = await countRows('SELECT COUNT(*) AS n FROM units') === 0;
   const priceCategories = [];
   for (const category of Object.keys(catalogue.PRICES)) {
-    if (!pricesCleared && await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
+    if (!pricesCleared && Object.keys(catalogue.PRICES[category]).length > 0 && await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
       priceCategories.push(category);
     }
   }
@@ -101,4 +155,4 @@ async function seedDefaultCatalogue() {
   return { seeded };
 }
 
-module.exports = { seedDefaultCatalogue };
+module.exports = { seedDefaultCatalogue, archiveGenericServices, GENERIC_SERVICES };

@@ -262,12 +262,27 @@ app.get('/:page.html', async (req, res, next) => {
 app.get('/manifest.json', (req, res) => res.sendFile(path.join(frontendRoot, 'manifest.json')));
 app.get('/service-worker.js', (req, res) => {
   res.set('Service-Worker-Allowed', '/');
+  res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(frontendRoot, 'service-worker.js'));
 });
 app.get('/shared/vendor/qrcode-generator/qrcode.js', (req, res) => {
   res.sendFile(path.join(__dirname, 'node_modules', 'qrcode-generator', 'qrcode.js'));
 });
-app.use('/shared', express.static(path.join(frontendRoot, 'shared'), { index: false, dotfiles: 'deny', maxAge: '1h' }));
+// v8.9.13: shared assets are referenced with ?v=<version> in every
+// page, so a versioned URL may cache for a year — it can never be a
+// stale copy of new code. An unversioned request must revalidate:
+// the old blanket 1h cache left phones running yesterday's CSS/JS
+// after a deploy (Jacob: messages still behind the modal).
+app.use('/shared', express.static(path.join(frontendRoot, 'shared'), {
+  index: false, dotfiles: 'deny',
+  setHeaders(res, filePath) {
+    if (/[?&]v=/.test(res.req.originalUrl || '')) {
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    } else {
+      res.set('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 /* ---------- 404 & ERRORS ---------- */
 app.use(async (req, res) => res.status(404).json({ error: 'not_found', path: req.path }));

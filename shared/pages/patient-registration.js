@@ -277,6 +277,7 @@ var currentProfilePatient = null;
 ========================================================= */
 function showToast(message, type) {
   type = type || 'info';
+  if (window.lcMessage) return window.lcMessage(message, type);
   var container = document.getElementById('toastContainer');
   var toast = document.createElement('div');
   toast.className = 'toast toast-' + type;

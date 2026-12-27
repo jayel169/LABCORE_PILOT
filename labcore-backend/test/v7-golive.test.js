@@ -274,7 +274,7 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
     r = await request('POST', `/refunds/${r.body.id}/approve`, { user: 'staff-admin1', body: {} });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     money = await visitMoney('pat-yaw', 'VIS-YAW-1');
-    assert.equal(money.payments[0].status, 'voided');
+    assert.equal(money.payments[0].status, 'cancelled', 'voided pending payment is cancelled, never income');
     assert.equal(money.paid, 0);
 
     // --- reject releases reservation; second-person rule ---
@@ -433,13 +433,19 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
     assert.equal(r.body.status, 'closed');
     assert.equal(r.body.discrepancies.cash, -6);
 
-    // Locked: payment refused, admin override works, refund approval blocked.
+    // v8.9.13: collecting a balance is never blocked by the locked
+    // day — it counts on the next open day, closed totals unchanged,
+    // no administrator reopen needed. Admin override may still record
+    // into the closed day itself. Refund approval stays blocked.
     r = await pay('pat-ama', 'VIS-AMA-1', 10);
-    assert.equal(r.status, 409, 'payment on locked day refused: ' + JSON.stringify(r.body));
-    r = await pay('pat-ama', 'VIS-AMA-1', 10, 'billing', { dayLockOverrideReason: 'billing trying override' });
-    assert.equal(r.status, 409, 'override is admin-only');
+    assert.equal(r.status, 201, 'late collection succeeds: ' + JSON.stringify(r.body));
+    assert.equal(r.body.lateAfterClose, true, 'flagged as late collection');
+    assert.ok(r.body.accountingDate > today, 'counts on next open day: ' + r.body.accountingDate);
+    r = await request('GET', `/golive/day-close?date=${today}`, { role: 'billing' });
+    assert.equal(r.body.totals.gross.cash, 570, 'closed day totals unchanged by late collection');
     r = await pay('pat-ama', 'VIS-AMA-1', 10, 'admin', { dayLockOverrideReason: 'Late MoMo confirmed by owner' });
     assert.equal(r.status, 201, 'admin override records payment: ' + JSON.stringify(r.body));
+    assert.equal(r.body.accountingDate, today, 'override records into the closed day');
 
     r = await request('POST', '/refunds', {
       role: 'billing',
@@ -471,7 +477,7 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
     const events = new Set(audit.map(a => a.event));
     for (const expected of [
       'refund.requested', 'refund.completed', 'refund.voided', 'refund.rejected',
-      'day_close.signed_off', 'day_close.reopened', 'day_close.lock_override',
+      'day_close.signed_off', 'day_close.reopened', 'day_close.lock_override', 'day_close.late_collection',
       'golive.prices_imported', 'golive.ranges_imported', 'golive.mode_on',
       'backup.manual_completed', 'backup.restore_test'
     ]) {

@@ -627,26 +627,23 @@ main.content :where(div, section, article, form, fieldset, ul, ol, li) {
   overflow-wrap: anywhere;
 }
 
-/* v8.9.12: toasts/alerts always above modal windows (Jacob: error popped behind modal) */
+/* v8.9.13: messages always above modal windows. The global layer in
+   labcore-messages.js owns placement; this is the CSS backstop for
+   page toast containers (position fixed + near-maximum z-index, top
+   of screen, never hidden by the open sidebar). */
+#lc-message-layer { z-index: 2147483000 !important; }
 .lc-toast-container, .toast-container, #toastContainer, #lc-notif-toasts {
-  z-index: 100020 !important;
+  position: fixed !important;
+  z-index: 2147482990 !important;
+  top: calc(84px + env(safe-area-inset-top, 0px)) !important;
+  bottom: auto !important;
   right: 12px !important;
   left: 12px !important;
   max-width: calc(100vw - 24px) !important;
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
-  pointer-events: none;
+  pointer-events: none !important;
 }
-@media (min-width: 961px) {
-  .lc-toast-container, .toast-container, #toastContainer {
-    left: auto !important;
-    max-width: 400px !important;
-    bottom: 24px !important;
-  }
-}
-body.lc-nav-open .lc-toast-container,
-body.lc-nav-open .toast-container,
-body.lc-nav-open #toastContainer,
-body.lc-nav-open #lc-notif-toasts { display: none !important; }
+.lc-toast-container > *, .toast-container > *, #toastContainer > *,
+#lc-notif-toasts > * { pointer-events: auto; max-width: 100%; }
 #lc-notif-panel { max-width: calc(100vw - 24px) !important; }
 
 /* Imaging workbench columns shrink fully on phones */
@@ -1386,4 +1383,10 @@ input.lc-search-anim:focus{outline:none;border-color:var(--lc-brand-primary,#0E6
   pre { white-space: pre-wrap !important; overflow-wrap: anywhere; max-width: 100%; overflow-x: visible !important; }
   .preview-stage { overflow-x: visible !important; max-width: 100%; }
   .preview-stage > * { max-width: 100%; }
+}
+
+/* v8.9.13: floating pill/bell must not block modal controls */
+body:has(.modal-bg.show, .lc-modal-bg.show, .modal-overlay.show, .modal-overlay.active) #lcConnectivityPill {
+  pointer-events: none !important;
+  opacity: .35;
 }

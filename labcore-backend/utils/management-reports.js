@@ -186,9 +186,9 @@ async function buildReport(filters, role) {
   const visitById = new Map(visits.map(v => [v.visitId, v]));
 
   const paymentRows = await db.prepare(`
-    SELECT id, patient_id, visit_id, amount, method, received_at, created_at
-    FROM billing_payments WHERE status IN ('successful', 'voided')
-    ORDER BY COALESCE(received_at, created_at)
+    SELECT id, patient_id, visit_id, amount, method, received_at, created_at, accounting_date
+    FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL))
+    ORDER BY COALESCE(accounting_date, received_at, created_at)
   `).all();
   const paymentsByVisit = new Map();
   paymentRows.forEach(p => {
@@ -278,7 +278,7 @@ async function buildReport(filters, role) {
     const visitRefunds = refundsByVisit.get(v.visitId) || [];
     let events = (paymentsByVisit.get(v.visitId) || []).map(p => ({
       amount: Number(p.amount) || 0,
-      day: dayOf(p.received_at || p.created_at),
+      day: dayOf(p.accounting_date || p.received_at || p.created_at),
       method: String(p.method || '').trim() || 'Unspecified',
       refund: false
     }));
@@ -703,7 +703,7 @@ async function listFilterOptions() {
   const { visits, doctors } = await loadVisits();
   const departments = [...new Set(visits.map(v => v.department))].sort();
   const paymentRows = await db.prepare(
-    "SELECT DISTINCT method FROM billing_payments WHERE status IN ('successful', 'voided')").all();
+    "SELECT DISTINCT method FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL))").all();
   const methods = [...new Set(paymentRows.map(r => String(r.method || '').trim()).filter(Boolean))].sort();
   return {
     departments,

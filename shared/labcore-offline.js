@@ -20,7 +20,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'lcOfflineBanner';
-      el.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:10px;font:600 13px system-ui;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.2)';
+      el.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147482000;padding:10px 16px;border-radius:10px;font:600 13px system-ui;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.2)';
       document.body.appendChild(el);
     }
     el.style.background = ok ? '#1F7A4D' : '#9A5A0E';

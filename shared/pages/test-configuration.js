@@ -226,6 +226,7 @@
         }
 
         function showToast(message, type = "success") {
+            if (window.lcMessage) return window.lcMessage(message, type);
             const container = document.getElementById("toastContainer");
             const toast = document.createElement("div");
             toast.className = `toast toast-${type}`;

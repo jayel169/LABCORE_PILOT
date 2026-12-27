@@ -173,5 +173,5 @@ test('viewer page is patient-first: banner, drop zone, IDs collapsed', () => {
   const list = fs.readFileSync(path.join(__dirname, '..', '..', 'shared/pages/patient-registration.js'), 'utf8');
   assert.match(list, /dicom-viewer\.html\?patientId=/);
   const sw = fs.readFileSync(path.join(__dirname, '..', '..', 'service-worker.js'), 'utf8');
-  assert.ok(sw.includes('labcore-v8.9.12'));
+  assert.ok(sw.includes('labcore-v8.9.13'));
 });

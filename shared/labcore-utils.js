@@ -209,6 +209,9 @@
     });
 
     window.lcToast = function(message, type = 'info', duration = 4000) {
+        // v8.9.13: the global message layer (labcore-messages.js) owns
+        // toasts so they always render above modal windows.
+        if (window.lcMessage) return window.lcMessage(message, type, duration);
         const container = document.getElementById('lc-toast-container') || toastContainer;
         if (!container.parentNode) document.body.appendChild(container);
         

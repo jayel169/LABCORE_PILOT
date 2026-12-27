@@ -202,8 +202,8 @@ async function computeIncome({ from, to }) {
   // request below subtracts them again on the void date, which keeps
   // each period's collected/commission figures historically correct.
   const paymentRows = await db.prepare(`
-    SELECT id, patient_id, visit_id, amount, method, received_at, created_at
-    FROM billing_payments WHERE status IN ('successful','voided') ORDER BY COALESCE(received_at, created_at)
+    SELECT id, patient_id, visit_id, amount, method, received_at, created_at, accounting_date
+    FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL)) ORDER BY COALESCE(accounting_date, received_at, created_at)
   `).all();
   let refundRows = [];
   try {
@@ -288,7 +288,7 @@ async function computeIncome({ from, to }) {
     const visitRefunds = refundsByVisit.get(row.visit_id) || [];
     let collections = (paymentsByVisit.get(row.visit_id) || []).map(p => ({
       amount: Number(p.amount) || 0,
-      day: String(p.received_at || p.created_at || '').slice(0, 10)
+      day: String(p.accounting_date || p.received_at || p.created_at || '').slice(0, 10)
     }));
     if (!collections.length && !enc.ledgerManaged && (Number(enc.amountPaid) > 0 || visitRefunds.length)) {
       // Legacy/imported visit: amountPaid is already net of refunds, so

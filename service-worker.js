@@ -1,6 +1,12 @@
-const CACHE_NAME = 'labcore-v8.9.12';
+// v8.9.13: versioned asset URLs (?v=8.9.13) + no-store network-first
+// fetches, so a phone can never keep running a previous version's
+// CSS/JS after a deploy (Jacob: messages still behind the modal box
+// because his phone held the pre-fix stylesheet in cache).
+const CACHE_NAME = 'labcore-v8.9.13';
+const V = '?v=8.9.13';
 const ASSETS = [
   '/shared/labcore-theme-boot.js',
+  '/shared/labcore-messages.js',
   '/shared/labcore-animations.js',
   '/shared/labcore-nav.css',
   '/shared/labcore-nav.js',
@@ -17,32 +23,46 @@ const ASSETS = [
   '/shared/vendor/JsBarcode.all.min.js',
   '/shared/vendor/qrcode.min.js',
   '/manifest.json'
-];
+].map(u => u + V);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS).catch(() => {})));
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => Promise.all(ASSETS.map(u =>
+        fetch(u, { cache: 'no-store' })
+          .then(r => { if (r && r.ok) return cache.put(u, r); })
+          .catch(() => {})
+      )))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))));
-  self.clients.claim();
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).pathname.startsWith('/api/')) return; // never cache patient data
+  const url = new URL(req.url);
+  if (url.pathname.startsWith('/api/')) return; // never cache patient data
+  // Network-first, bypassing the HTTP cache for our own code so a new
+  // deploy is picked up on the next page load; cache is offline-only.
+  const fresh = url.pathname.startsWith('/shared/') ||
+    url.pathname.endsWith('.html') || url.pathname === '/service-worker.js';
   event.respondWith(
-    fetch(req).then(response => {
-      // Only static shared assets are cached — never HTML (CSP nonces)
-      // and never API/patient data.
+    fetch(req, fresh ? { cache: 'no-store' } : undefined).then(response => {
       if (response && response.status === 200 && response.type === 'basic' &&
-          new URL(req.url).pathname.startsWith('/shared/')) {
+          url.pathname.startsWith('/shared/')) {
         const clone = response.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
       }
       return response;
-    }).catch(() => caches.match(req).then(cached => cached || Response.error()))
+    }).catch(() => caches.match(req, { ignoreSearch: true })
+      .then(cached => cached || Response.error()))
   );
 });

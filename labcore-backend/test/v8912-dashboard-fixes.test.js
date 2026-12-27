@@ -71,6 +71,6 @@ test('receptionist dashboard shortcuts: Referrals, no Specimen Tracking', () => 
 
 test('toast z-index above modal overlays', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', '..', 'shared', 'labcore-polish.css'), 'utf8');
-  assert.ok(css.includes('#lc-notif-toasts') && css.includes('z-index: 100020 !important'));
+  assert.ok(css.includes('#lc-notif-toasts') && css.includes('z-index: 2147482990 !important'));
   assert.ok(!/\.lc-toast-container[^{]*\{\s*z-index: 90/.test(css), 'old z-90 toast rule gone');
 });

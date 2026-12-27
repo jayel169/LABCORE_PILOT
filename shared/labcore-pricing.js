@@ -7,20 +7,42 @@
     // =========================================================
 
     const STORAGE_KEY = 'labcore_prices_v2';
+    // v8.9.13 (Jacob): the 9 generic system services (OPD/Emergency/
+    // Specialist Consultation, Review/Follow-up, Nursing Procedure,
+    // Pharmacy/Radiology/Laboratory/Other Service) are removed from
+    // Price Management. Exact default key+code+name rows are filtered
+    // out wherever they linger (old browser cache, old server rows);
+    // a renamed/customised service Jacob created is preserved.
+    const GENERIC_SERVICES = {
+        'OPD': ['SVC-OPD', 'OPD Consultation'],
+        'ER': ['SVC-ER', 'Emergency Consultation'],
+        'Consultation': ['SVC-CONS', 'Specialist Consultation'],
+        'Review': ['SVC-REV', 'Review / Follow-up'],
+        'Nursing': ['SVC-NRS', 'Nursing Procedure'],
+        'Pharmacy': ['SVC-PHARM', 'Pharmacy Service'],
+        'Radiology': ['SVC-RAD', 'Radiology Service'],
+        'Laboratory': ['SVC-LAB', 'Laboratory Service'],
+        'Other': ['SVC-OTHER', 'Other Service']
+    };
+    function isGenericService(key, value) {
+        const g = GENERIC_SERVICES[key];
+        return Boolean(g && value && value.code === g[0] && value.name === g[1]);
+    }
+    function dropGenericServices(services) {
+        if (!services || typeof services !== 'object') return {};
+        const out = {};
+        for (const [key, value] of Object.entries(services)) {
+            if (!isGenericService(key, value)) out[key] = value;
+        }
+        return out;
+    }
+
 
     // Default prices
     const DEFAULT_PRICES = {
-        services: {
-            'OPD': { name: 'OPD Consultation', price: 30.00, code: 'SVC-OPD', category: 'consultation' },
-            'ER': { name: 'Emergency Consultation', price: 50.00, code: 'SVC-ER', category: 'consultation' },
-            'Consultation': { name: 'Specialist Consultation', price: 80.00, code: 'SVC-CONS', category: 'consultation' },
-            'Review': { name: 'Review / Follow-up', price: 40.00, code: 'SVC-REV', category: 'consultation' },
-            'Nursing': { name: 'Nursing Procedure', price: 25.00, code: 'SVC-NRS', category: 'consultation' },
-            'Pharmacy': { name: 'Pharmacy Service', price: 15.00, code: 'SVC-PHARM', category: 'consultation' },
-            'Radiology': { name: 'Radiology Service', price: 20.00, code: 'SVC-RAD', category: 'consultation' },
-            'Laboratory': { name: 'Laboratory Service', price: 10.00, code: 'SVC-LAB', category: 'consultation' },
-            'Other': { name: 'Other Service', price: 0.00, code: 'SVC-OTHER', category: 'consultation' }
-        },
+        // No generic default services (v8.9.13): only services Jacob
+        // explicitly creates appear here.
+        services: {},
         labTests: {},
         imaging: {},
         pharmacy: {}
@@ -90,6 +112,7 @@
                 }
             }
         }
+        result.services = dropGenericServices(result.services);
         return result;
     }
 
@@ -174,6 +197,7 @@
         }
         // Also guard against a partially-shaped object
         if (!priceData.services) priceData.services = {};
+        priceData.services = dropGenericServices(priceData.services);
         if (!priceData.labTests) priceData.labTests = {};
         if (!priceData.imaging) priceData.imaging = {};
         if (!priceData.pharmacy) priceData.pharmacy = {};

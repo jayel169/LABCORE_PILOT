@@ -10,31 +10,40 @@ const { ensureEncounterCharges, normItem } = require('../utils/encounter-charges
 const dayClose = require('../utils/day-close');
 const reservedIds = require('../utils/reserved-ids');
 
-// v7 day lock: a manual payment whose effective date (today, or an
-// explicit paymentDate/receivedAt in the request) falls on a signed-off
-// day is refused 409 unless an admin gives an override reason, which is
-// audit-logged. Online Paystack settlement is exempt: the patient has
-// already paid, so blocking settlement would lose the record. Refund
-// completions enforce the same lock in utils/refunds.js, and refunded
-// amounts reduce encounter.amountPaid there, so getBill's balance and
-// the payment rule already reflect refunds with no change needed here.
+// v8.9.13 (Jacob: "an administrative has to reopen an unpaid bill
+// because it was closed"): collecting a balance is NEVER blocked by a
+// closed day. Money is received today (server date; a client-supplied
+// paymentDate cannot move it). If today was already signed off, the
+// payment's accounting date rolls to the next open day so the closed
+// day's totals stay exactly as signed and income/commission/day-close
+// count it on that next open day — audit-logged as a late collection.
+// An admin override reason may still record it into the closed day
+// itself (audited). Reopening a day stays admin-only, for correcting
+// the closed day — never a requirement just to collect a balance.
+// Refund completions keep the stricter lock in utils/refunds.js.
 async function checkDayLock(req) {
   const body = req.body || {};
-  // Money lands today (server date); a client-supplied paymentDate can
-  // never move a payment into/out of a locked day.
-  const date = dayClose.today();
-  const override = await dayClose.assertDayOpen(date, {
+  const info = await dayClose.collectionAccounting({
     role: req.user && req.user.role,
     reason: body.dayLockOverrideReason
   });
-  if (override) {
+  if (info.override) {
     await writeAudit(req, 'day_close.lock_override', {
-      entity: 'day_close', entityId: date,
+      entity: 'day_close', entityId: info.override.date,
       patientId: body.patientId || '', visitId: body.visitId || '',
-      note: 'Payment recorded on locked day ' + date + ' with admin override: ' + override.reason
+      note: 'Payment recorded on locked day ' + info.override.date +
+        ' with admin override: ' + info.override.reason
+    });
+  } else if (info.lateAfterClose) {
+    await writeAudit(req, 'day_close.late_collection', {
+      entity: 'day_close', entityId: info.closedDate,
+      patientId: body.patientId || '', visitId: body.visitId || '',
+      note: 'Balance collected on ' + info.collectedDate + ' after that day was ' +
+        'closed; counted in income/day-close on ' + info.accountingDate +
+        ' (next open day). Closed day totals unchanged; no reopen needed.'
     });
   }
-  return override;
+  return info;
 }
 
 const router = express.Router();
@@ -77,6 +86,15 @@ async function getBill(patientId, visitId) {
   if (!encounter) return { error: 'Encounter not found', status: 404 };
   if (encounter.deleted || encounter.deletedAt || encounter.status === 'Deleted') {
     return { error: 'Encounter has been deleted', status: 409 };
+  }
+  // v8.9.13: a voided/cancelled bill stays blocked with a plain
+  // message; an unpaid/partial bill is always collectable (below).
+  const billLines = Array.isArray(encounter.billing) ? encounter.billing : [];
+  if (['void', 'voided', 'cancelled', 'canceled'].includes(
+        String(encounter.paymentStatus || '').toLowerCase()) ||
+      (billLines.length > 0 && billLines.every(l => l.voided))) {
+    return { error: 'This bill was voided/cancelled, so it cannot take a payment. ' +
+      'If that was a mistake, an administrator can raise a new bill.', status: 409 };
   }
   let billingChanged = false;
   for (const line of (encounter.billing || []).filter(l => !l.voided)) {
@@ -244,6 +262,8 @@ async function settlePayment(payment, actor) {
         ? [payment.momo.network, 'Ref ' + payment.reference, payment.momo.payerPhone].filter(Boolean).join(' · ')
         : (payment.reference || payment.provider_reference || ''),
       paymentId: payment.id,
+      accountingDate: payment.accountingDate || now.slice(0, 10),
+      lateAfterClose: Boolean(payment.lateAfterClose),
       isReprint: false,
       reprintLog: []
     };
@@ -251,8 +271,8 @@ async function settlePayment(payment, actor) {
       .run(JSON.stringify(freshBill.patient), now, payment.patient_id);
     await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
       .run(JSON.stringify(freshBill.encounter), payment.visit_id);
-    await db.prepare("UPDATE billing_payments SET status = 'successful', received_at = ?, received_by = ? WHERE id = ?")
-      .run(now, actor, payment.id);
+    await db.prepare("UPDATE billing_payments SET status = 'successful', received_at = ?, received_by = ?, accounting_date = ? WHERE id = ?")
+      .run(now, actor, payment.accountingDate || now.slice(0, 10), payment.id);
     await db.prepare(
       'INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, ' +
       'payment_method, printed_at, printed_by, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)'
@@ -271,10 +291,20 @@ async function settlePayment(payment, actor) {
         before: { paid: freshBill.paid },
         after: { paid: freshBill.encounter.amountPaid, balance: Math.max(0, freshBill.total - freshBill.encounter.amountPaid) },
         note: `Payment: GHS ${Number(payment.amount).toFixed(2)} · ${payment.method}` +
+          (payment.lateAfterClose
+            ? ` · collected after day-close, counted on ${payment.accountingDate}`
+            : '') +
           (payment.momo ? ` · ${payment.momo.network} · Ref ${payment.reference} · ${payment.momo.payerPhone} (recorded manually)` : '')
       });
     return {
       ok: true,
+      accountingDate: payment.accountingDate || now.slice(0, 10),
+      lateAfterClose: Boolean(payment.lateAfterClose),
+      message: payment.lateAfterClose
+        ? 'Payment recorded. Today was already closed, so this money counts ' +
+          'in income and day-close on ' + payment.accountingDate +
+          ' (the next open day). No administrator reopen was needed.'
+        : undefined,
       paymentId: payment.id,
       balance: Math.max(0, freshBill.total - freshBill.encounter.amountPaid),
       receipt
@@ -617,7 +647,7 @@ router.get('/payments', async (req, res) => {
 const MOMO_NETWORKS = ['MTN', 'Telecel', 'AirtelTigo'];
 
 router.post('/payments', async (req, res) => {
-  await checkDayLock(req);
+  const dayInfo = await checkDayLock(req);
   const { patientId, visitId, amount, method, reference } = req.body || {};
   const bill = await getBill(patientId, visitId);
   if (bill.error) return res.status(bill.status).json({
@@ -665,7 +695,8 @@ router.post('/payments', async (req, res) => {
 
   const payment = {
     id: uuid(), patient_id: patientId, visit_id: visitId, amount: value, method,
-    reference: cleanReference, provider_reference: null, role: req.user.role, momo
+    reference: cleanReference, provider_reference: null, role: req.user.role, momo,
+    accountingDate: dayInfo.accountingDate, lateAfterClose: dayInfo.lateAfterClose
   };
   const now = new Date().toISOString();
   const paymentData = momo
@@ -694,7 +725,8 @@ router.post('/payments', async (req, res) => {
 });
 
 router.post('/payments/bank-transfer', async (req, res) => {
-  await checkDayLock(req);
+  // Pending transfer moves no settled money; the accounting date is
+  // decided when it is reconciled, so a closed day never blocks it.
   const { patientId, visitId, amount, reference } = req.body || {};
   const bill = await getBill(patientId, visitId);
   if (bill.error) return res.status(bill.status).json({ error: bill.error });
@@ -737,8 +769,10 @@ router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptio
       return res.status(403).json({ error: 'second_person_required',
         message: 'A different person must confirm this bank transfer.' });
     }
-    await checkDayLock(req);
-    return res.json(await settlePayment(Object.assign({}, payment, { role: req.user.role }), req.user.name));
+    const dayInfo = await checkDayLock(req);
+    return res.json(await settlePayment(Object.assign({}, payment, {
+      role: req.user.role, accountingDate: dayInfo.accountingDate,
+      lateAfterClose: dayInfo.lateAfterClose }), req.user.name));
   }
   if (req.body.action !== 'reject') return res.status(400).json({ error: 'Choose confirm or reject' });
   await db.prepare("UPDATE billing_payments SET status = 'rejected', received_at = ?, received_by = ? WHERE id = ?")
@@ -912,9 +946,11 @@ router.patch('/claims/:id', async (req, res) => {
       payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(paymentId);
     }
     if (payment.status !== 'successful') {
-      await checkDayLock(req);
+      const dayInfo = await checkDayLock(req);
       try {
-        await settlePayment(Object.assign({}, payment, { role: req.user.role }), req.user.name);
+        await settlePayment(Object.assign({}, payment, {
+          role: req.user.role, accountingDate: dayInfo.accountingDate,
+          lateAfterClose: dayInfo.lateAfterClose }), req.user.name);
       } catch (error) {
         await db.prepare('DELETE FROM billing_payments WHERE id = ? AND status = ?').run(payment.id, 'pending');
         throw error;

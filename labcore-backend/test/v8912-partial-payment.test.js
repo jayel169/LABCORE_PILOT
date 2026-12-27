@@ -170,8 +170,8 @@ test('partial pay then payoff: balance, income, commission, receipts, day-close'
     // as if it had been taken then (payment row, receipt, history).
     const day1At = yesterday + 'T10:00:00.000Z';
     await db.prepare(`UPDATE billing_payments
-      SET received_at = ?, created_at = ? WHERE id = ?`)
-      .run(day1At, day1At, firstPaymentId);
+      SET received_at = ?, created_at = ?, accounting_date = ? WHERE id = ?`)
+      .run(day1At, day1At, yesterday, firstPaymentId);
     const receiptRow = await db.prepare(
       'SELECT data_json FROM receipts WHERE receipt_number = ?')
       .get(firstReceiptNumber);

@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
+<script src="shared/labcore-messages.js?v=8.9.13"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Billing & Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css">
-<link rel="stylesheet" href="shared/labcore-responsive.css">
-<script src="shared/labcore-storage-guard.js"></script>
-<script src="shared/vendor/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13">
+<script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.13"></script>
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +84,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
   .stats { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -225,28 +226,28 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
       <button class="btn btn-primary" id="btnRecordPay" onclick="recordPartialPayment()" style="display:none">Record payment</button>
       <button class="btn" id="btnPaystack" onclick="startOnlinePayment()" style="display:none">Pay online (MoMo / bank / card)</button>
       <button class="btn btn-success" id="btnInsuranceClaim" onclick="submitInsuranceClaim()" style="display:none">Submit insurance claim</button>
-      <button class="btn btn-success" id="btnMarkPaid" onclick="markFullyPaid()" style="display:none">Pay full balance</button>
+      <button class="btn btn-success" id="btnMarkPaid" onclick="markFullyPaid()" style="display:none">Collect balance</button>
     </div>
   </div>
 </div>
-<script src="shared/labcore-pricing.js"></script>
-<script src="shared/labcore-api.js"></script>
-<script src="shared/labcore-utils.js"></script>
-<script src="shared/labcore-icons.js"></script>
-<script src="shared/labcore-receipts.js"></script>
-<script src="shared/labcore-ward.js"></script>
+<script src="shared/labcore-pricing.js?v=8.9.13"></script>
+<script src="shared/labcore-api.js?v=8.9.13"></script>
+<script src="shared/labcore-utils.js?v=8.9.13"></script>
+<script src="shared/labcore-icons.js?v=8.9.13"></script>
+<script src="shared/labcore-receipts.js?v=8.9.13"></script>
+<script src="shared/labcore-ward.js?v=8.9.13"></script>
 
-<script src="shared/labcore-auth.js"></script>
-<script src="shared/labcore-staff.js"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js"></script>
-<script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-auth.js?v=8.9.13"></script>
+<script src="shared/labcore-staff.js?v=8.9.13"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.13"></script>
+<script src="shared/labcore-ui.js?v=8.9.13"></script>
+<script src="shared/labcore-export.js?v=8.9.13"></script><script src="shared/labcore-nav.js?v=8.9.13"></script>
 
-<script src="shared/labcore-search.js"></script>
-<script src="shared/labcore-notifications.js"></script>
-<script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-print.js"></script>
-<script src="shared/labcore-timeline.js"></script>
+<script src="shared/labcore-search.js?v=8.9.13"></script>
+<script src="shared/labcore-notifications.js?v=8.9.13"></script>
+<script src="shared/labcore-settings.js?v=8.9.13"></script>
+<script src="shared/labcore-print.js?v=8.9.13"></script>
+<script src="shared/labcore-timeline.js?v=8.9.13"></script>
 <script>
 (function () {
   const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
@@ -559,7 +560,9 @@ function openBill(idx) {
   if (currentBill.hasCharges && currentBill.balance > 0.001) {
     html += '<div class="form-row" style="margin-top:16px"><label>Record payment amount (GHS)</label>' +
       '<input type="number" id="payAmount" min="0.01" step="0.01" max="' + currentBill.balance.toFixed(2) + '" value="' + currentBill.balance.toFixed(2) + '">' +
-      '<div style="font-size:11px;color:#5F5B75;margin-top:4px">Cannot exceed the outstanding balance of ' + money(currentBill.balance) + '.</div>' +
+      '<div style="font-size:11px;color:#5F5B75;margin-top:4px">Cannot exceed the outstanding balance of ' + money(currentBill.balance) + '. ' +
+      'An unpaid or part-paid balance can always be collected — even if the bill\'s day was already closed. ' +
+      'Money collected after day-close counts on the next open day; no administrator reopen is needed.</div>' +
       '</div>';
     html += '<div class="form-row"><label>Payment or claim type</label>' +
       '<select id="payMethod" onchange="updatePaymentOptions()"><option>Cash</option><option>Card terminal</option><option>Bank transfer</option><option value="Mobile Money">Mobile Money (record manually)</option><option>Insurance claim</option></select></div>' +
@@ -765,6 +768,11 @@ async function applyPayment(amount, method, full) {
   }
 
   if (window.lcToast) window.lcToast('Payment recorded: ' + money(pay) + (receiptRecord ? ' · receipt ' + receiptRecord.receiptNumber : ''), 'success');
+  if (paymentResult && paymentResult.lateAfterClose && window.lcToast) {
+    window.lcToast(paymentResult.message ||
+      ('Today was already closed, so this money counts on ' + paymentResult.accountingDate +
+       ' (next open day). No administrator reopen was needed.'), 'info', 9000);
+  }
   closeModal();
   await loadBilling();
 
@@ -1250,10 +1258,10 @@ async function handleBillingDeepLink() {
 loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
-<script src="shared/labcore-connectivity.js"></script>
-<script src="shared/labcore-scan.js"></script>
-<script src="shared/labcore-lively.js"></script>
-<script src="shared/labcore-animations.js"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.13"></script>
+<script src="shared/labcore-scan.js?v=8.9.13"></script>
+<script src="shared/labcore-lively.js?v=8.9.13"></script>
+<script src="shared/labcore-animations.js?v=8.9.13"></script>
 </body>
 
 </html>

@@ -20,7 +20,7 @@
     banner = document.createElement('div');
     banner.id = 'lcOfflineBanner';
     banner.style.cssText =
-      'position:fixed;top:0;left:0;right:0;z-index:9999;' +
+      'position:fixed;top:0;left:0;right:0;z-index:2147482000;' +
       'background:#b08a2e;color:#fff;text-align:center;' +
       'padding:6px 16px;font-size:12px;font-weight:600;' +
       'letter-spacing:0.02em;box-shadow:0 2px 6px rgba(0,0,0,0.15);' +

@@ -166,11 +166,11 @@ async function getLogistics(fromStr, toStr) {
 
   // ---- Load successful payments in period ------------------------------
   const payments = await db.prepare(`
-    SELECT id, patient_id, visit_id, amount, method, status, received_at, created_at
+    SELECT id, patient_id, visit_id, amount, method, status, received_at, created_at, accounting_date
     FROM billing_payments
     WHERE status = 'successful'
-      AND COALESCE(received_at, created_at) BETWEEN ? AND ?
-  `).all(fromIso + 'T00:00:00', toIso + 'T23:59:59');
+      AND substr(COALESCE(accounting_date, received_at, created_at), 1, 10) BETWEEN ? AND ?
+  `).all(fromIso, toIso);
 
   // ---- Load patients ----------------------------------------------------
   const patientIds = [...new Set(encounterRows.map(e => e.patient_id))];
@@ -788,7 +788,10 @@ async function getLogistics(fromStr, toStr) {
     collected: round2(m.collected)
   })).sort((a, b) => b.collected - a.collected);
 
-  const byService = Object.values(serviceBuckets).map(s => ({
+  // v8.9.13: named byServiceType, NOT byService — money-policy strips
+  // any 'byService' key as commission data, which deleted this array
+  // for receptionists and crashed Logistics ("reading 'length'").
+  const byServiceType = Object.values(serviceBuckets).map(s => ({
     service: s.service,
     count: s.count,
     billed: round2(s.billed),
@@ -813,7 +816,7 @@ async function getLogistics(fromStr, toStr) {
     bySex,
     byPayerType,
     byPaymentMethod,
-    byService
+    byServiceType
   };
 }
 

@@ -423,8 +423,13 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
       if (!payment || payment.status !== 'pending') {
         throw fail('That payment is no longer pending', 409, 'payment_not_pending');
       }
+      // v8.9.13: a voided PENDING payment is 'cancelled', not
+      // 'voided' — 'voided' means a settled payment was handed back
+      // and stays in gross collections with a negative refund entry.
+      // A cancelled pending payment never settled and must never
+      // appear in income/cash-up/day-close at all.
       await db.prepare(
-        "UPDATE billing_payments SET status = 'voided', voided_at = ? WHERE id = ?"
+        "UPDATE billing_payments SET status = 'cancelled', voided_at = ? WHERE id = ?"
       ).run(now, payment.id);
       allocations.push({ paymentId: payment.id, amount, method: payment.method });
     } else if (data.voidUnpaidBill) {

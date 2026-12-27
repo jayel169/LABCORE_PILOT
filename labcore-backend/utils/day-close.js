@@ -43,9 +43,10 @@ function today() { return new Date().toISOString().slice(0, 10); }
 
 async function getDayTotals(date) {
   const payments = await db.prepare(
-    "SELECT id, patient_id, visit_id, amount, method, status, reference, received_at, created_at, received_by " +
-    "FROM billing_payments WHERE status IN ('successful','voided') " +
-    "AND substr(COALESCE(received_at, created_at), 1, 10) = ? ORDER BY COALESCE(received_at, created_at)"
+    "SELECT id, patient_id, visit_id, amount, method, status, reference, received_at, created_at, received_by, accounting_date " +
+    "FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL)) " +
+    "AND substr(COALESCE(accounting_date, received_at, created_at), 1, 10) = ? " +
+    "ORDER BY COALESCE(accounting_date, received_at, created_at)"
   ).all(date);
   let refunds = [];
   try {
@@ -82,7 +83,8 @@ async function getDayTotals(date) {
     payments: payments.map(p => ({
       id: p.id, patientId: p.patient_id, visitId: p.visit_id,
       amount: round2(p.amount), method: p.method, status: p.status,
-      reference: p.reference || '', at: p.received_at || p.created_at, by: p.received_by || ''
+      reference: p.reference || '', at: p.received_at || p.created_at, by: p.received_by || '',
+      accountingDate: p.accounting_date || String(p.received_at || p.created_at || '').slice(0, 10)
     })),
     refundRows: refunds.map(r => ({
       id: r.id, patientId: r.patient_id, visitId: r.visit_id, kind: r.kind,
@@ -143,6 +145,41 @@ async function assertDayOpen(date, override) {
     'Day ' + date + ' is closed and locked. An administrator must reopen it, ' +
     'or record this with an admin override reason.'
   ), { status: 409, error: 'day_locked', date });
+}
+
+/**
+ * v8.9.13 (Jacob: "an administrative has to reopen an unpaid bill
+ * because it was closed"): collecting a balance must never be blocked
+ * by a closed day. The money is received today; if today has already
+ * been signed off, the payment's ACCOUNTING date rolls to the next
+ * open day so the closed day's totals stay exactly as signed, and
+ * income/commission/day-close pick it up on that next open day.
+ * An admin may still supply an override reason to record it into the
+ * closed day itself (audited by the caller) — that, and reopening,
+ * remain admin-only corrections, never a requirement to collect.
+ */
+async function nextOpenDay(fromDate) {
+  let d = new Date(fromDate + 'T00:00:00Z');
+  for (let i = 0; i < 370; i++) {
+    const iso = d.toISOString().slice(0, 10);
+    if (!(await isDayLocked(iso))) return iso;
+    d = new Date(d.getTime() + 86400000);
+  }
+  return d.toISOString().slice(0, 10);
+}
+async function collectionAccounting(override) {
+  const date = today();
+  if (!(await isDayLocked(date))) {
+    return { accountingDate: date, collectedDate: date, lateAfterClose: false, override: null };
+  }
+  const reason = String((override && override.reason) || '').trim();
+  if (override && override.role === 'admin' && reason.length >= 5) {
+    return { accountingDate: date, collectedDate: date, lateAfterClose: false,
+      override: { date, reason: reason.slice(0, 300) } };
+  }
+  const accountingDate = await nextOpenDay(
+    new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10));
+  return { accountingDate, collectedDate: date, lateAfterClose: true, closedDate: date, override: null };
 }
 
 async function commissionLiability(date) {
@@ -259,5 +296,5 @@ async function reopenDay({ date, reason, actor }) {
 module.exports = {
   GROUPS, methodGroup, isValidDay, today, round2,
   getDayTotals, getClose, listCloses, isDayLocked, assertDayOpen,
-  closeDay, reopenDay, commissionLiability
+  closeDay, reopenDay, commissionLiability, nextOpenDay, collectionAccounting
 };

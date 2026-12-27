@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
+<script src="shared/labcore-messages.js?v=8.9.13"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Analytics | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css">
-<link rel="stylesheet" href="shared/labcore-responsive.css">
-<script src="shared/labcore-storage-guard.js"></script>
-<script src="shared/vendor/chart.umd.js"></script>
-<script src="shared/vendor/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13">
+<script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
+<script src="shared/vendor/chart.umd.js?v=8.9.13"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.13"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -78,7 +79,7 @@ tr:hover{background:#F8F7FB}
 @media (max-width:900px){.main{margin-left:0;padding-top:70px}}
 @media (max-width:600px){.cards{grid-template-columns:1fr}.profile-card{align-items:flex-start;flex-wrap:wrap}.profile-details{flex-basis:calc(100% - 70px)}.profile-actions{width:100%}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -339,7 +340,6 @@ tr:hover{background:#F8F7FB}
       <label for="lgTo">To</label>
       <input type="date" id="lgTo">
       <button class="btn-p" onclick="lgLoad()">Apply</button>
-      <button class="btn-g" onclick="lgExport(event)">Export</button>
       <span id="lgPeriodInfo" style="font-size:11px;color:var(--lc-muted);margin-left:auto"></span>
     </div>
     <nav class="lg-nav" aria-label="Logistics sections">
@@ -366,17 +366,17 @@ tr:hover{background:#F8F7FB}
     </div>
   </div>
 </div>
-<script src="shared/labcore-api.js"></script>
-<script src="shared/labcore-utils.js"></script>
-<script src="shared/labcore-ward.js"></script>
-<script src="shared/labcore-auth.js"></script>
-<script src="shared/labcore-staff.js"></script>
-<script src="shared/labcore-audit.js"></script>
-<script src="shared/labcore-analytics.js"></script>
-<script src="shared/labcore-icons.js"></script>
-<script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script> 
+<script src="shared/labcore-api.js?v=8.9.13"></script>
+<script src="shared/labcore-utils.js?v=8.9.13"></script>
+<script src="shared/labcore-ward.js?v=8.9.13"></script>
+<script src="shared/labcore-auth.js?v=8.9.13"></script>
+<script src="shared/labcore-staff.js?v=8.9.13"></script>
+<script src="shared/labcore-audit.js?v=8.9.13"></script>
+<script src="shared/labcore-analytics.js?v=8.9.13"></script>
+<script src="shared/labcore-icons.js?v=8.9.13"></script>
+<script src="shared/labcore-settings.js?v=8.9.13"></script>
+<script src="shared/labcore-ui.js?v=8.9.13"></script>
+<script src="shared/labcore-export.js?v=8.9.13"></script><script src="shared/labcore-nav.js?v=8.9.13"></script> 
 <script>
 (function () {
   'use strict';
@@ -1052,8 +1052,10 @@ tr:hover{background:#F8F7FB}
       LG.sort = {}; LG.filter = {};
       lgRender();
     } catch (e) {
+      console.error('Logistics load failed:', e);
       document.getElementById('lgContent').innerHTML =
-        '<div class="lg-empty" style="color:#B3261E">Could not load logistics: ' + lgEsc(e.message) + '</div>';
+        '<div class="lg-empty" style="color:#B3261E">Could not load logistics for this period. ' +
+        'Check the dates, then try again.<br><button class="btn-p" style="margin-top:10px" onclick="lgLoad()">Retry</button></div>';
     }
   };
 
@@ -1093,6 +1095,14 @@ tr:hover{background:#F8F7FB}
   function lgRender() {
     var d = LG.data;
     if (!d) return;
+    // Every breakdown is an array; a missing one renders as an empty
+    // section, never a crash.
+    ['byDay','byDoctor','byDepartment','byLabTest','byImagingStudy','byDrug',
+     'byPriority','byModality','bySpecimenType','byReferralSource','byDayOfWeek',
+     'byAgeGroup','bySex','byPayerType','byPaymentMethod','byServiceType']
+      .forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+    d.totals = d.totals || {};
+    d.period = d.period || { from: '', to: '', days: 0 };
     document.getElementById('lgPeriodInfo').textContent =
       d.period.days + ' day(s) · ' + d.period.from + ' → ' + d.period.to;
 
@@ -1270,7 +1280,7 @@ tr:hover{background:#F8F7FB}
     lgFillSex(d.bySex);
     lgFillPayer(d.byPayerType);
     lgFillMethods(d.byPaymentMethod);
-    lgFillServices(d.byService);
+    lgFillServices(d.byServiceType);
 
     lgWireSort('byDoctor');
     lgWireSort('byDepartment');
@@ -1751,35 +1761,45 @@ tr:hover{background:#F8F7FB}
     function addSheet(name, rows) {
       if (rows && rows.length) sheets.push({ name: name, rows: rows });
     }
-    addSheet('Totals', [d.totals]);
-    addSheet('ByDay', d.byDay);
-    addSheet('ByDoctor', d.byDoctor);
-    addSheet('ByDepartment', d.byDepartment);
-    addSheet('ByLabTest', d.byLabTest);
-    addSheet('ByImagingStudy', d.byImagingStudy);
-    addSheet('ByDrug', d.byDrug);
-    addSheet('ByPriority', d.byPriority);
-    addSheet('ByModality', d.byModality);
-    addSheet('BySpecimenType', d.bySpecimenType);
-    addSheet('ByReferralSource', d.byReferralSource);
-    addSheet('ByDayOfWeek', d.byDayOfWeek);
-    addSheet('ByAgeGroup', d.byAgeGroup);
-    addSheet('BySex', d.bySex);
-    addSheet('ByPayerType', d.byPayerType);
-    addSheet('ByPaymentMethod', d.byPaymentMethod);
-    addSheet('ByService', d.byService);
+    // Only the selected Logistics subtab's data, for the selected period.
+    var view = LG.view || 'overview';
+    if (view === 'overview') {
+      addSheet('Totals', [d.totals]);
+      addSheet('ByDay', d.byDay);
+    } else if (view === 'doctors') {
+      addSheet('ByDoctor', d.byDoctor);
+      if (d.commission && d.commission.doctors) addSheet('DoctorCommissions', d.commission.doctors);
+    } else if (view === 'departments') {
+      addSheet('ByDepartment', d.byDepartment);
+    } else if (view === 'services') {
+      addSheet('ByService', d.byServiceType);
+      addSheet('ByPriority', d.byPriority);
+      addSheet('ByReferralSource', d.byReferralSource);
+    } else if (view === 'lab') {
+      addSheet('ByLabTest', d.byLabTest);
+      addSheet('BySpecimenType', d.bySpecimenType);
+    } else if (view === 'imaging') {
+      addSheet('ByImagingStudy', d.byImagingStudy);
+      addSheet('ByModality', d.byModality);
+    } else if (view === 'payments') {
+      addSheet('ByPaymentMethod', d.byPaymentMethod);
+    } else if (view === 'demographics') {
+      addSheet('ByDayOfWeek', d.byDayOfWeek);
+      addSheet('ByAgeGroup', d.byAgeGroup);
+      addSheet('BySex', d.bySex);
+      addSheet('ByPayerType', d.byPayerType);
+    }
+    if (!sheets.length) sheets.push({ name: 'Logistics', rows: [{ Info: 'No data in this period' }] });
     return {
       title: 'Logistics',
       filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') +
         '_Logistics_' + d.period.from + '_to_' + d.period.to,
-      subtitle: 'Period: ' + d.period.from + ' to ' + d.period.to,
+      subtitle: 'Period: ' + d.period.from + ' to ' + d.period.to + ' · Section: ' + (LG.view || 'overview'),
       sheets: sheets
     };
   };
-  window.lgExport = function (event) {
-    if (!LG.data) { if (window.lcToast) window.lcToast('Load the tab first', 'warning'); return; }
-    window.lcExportMenu(event, function () { return window.lgExportData(); });
-  };
+  // One Export button only (top of page): it exports the selected
+  // Logistics subtab/period via lgExportData above.
 
   // ---------- INIT ----------
   applyRoleVisibility();
@@ -1789,7 +1809,7 @@ tr:hover{background:#F8F7FB}
   console.log('Reports & Analytics ready for', user && user.name);
 })();
 </script>
-<script src="shared/labcore-lively.js"></script>
-<script src="shared/labcore-animations.js"></script>
+<script src="shared/labcore-lively.js?v=8.9.13"></script>
+<script src="shared/labcore-animations.js?v=8.9.13"></script>
 </body>
 </html>
