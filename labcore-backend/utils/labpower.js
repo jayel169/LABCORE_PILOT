@@ -70,7 +70,13 @@ async function whatsappHook(payload) {
 }
 
 // ---------- delta checks ----------
+const resultValues = require('./result-values');
 function computeDelta(analyte, newValue, previousValue, cfg) {
+  // Censored results (>30, <0.5) have no exact value: delta is skipped,
+  // never computed from the bound as if it were the result.
+  const parsedNew = resultValues.parseNumericResult(newValue);
+  const parsedPrev = resultValues.parseNumericResult(previousValue);
+  if (!parsedNew || !parsedPrev || parsedNew.censored || parsedPrev.censored) return null;
   const n = Number(newValue);
   const p = Number(previousValue);
   if (!Number.isFinite(n) || !Number.isFinite(p)) return null;
@@ -115,7 +121,8 @@ async function previousValidatedResult(patientId, panel, analyte, excludeOrderId
     if (!key) continue;
     const entry = results[key] || {};
     if (entry.value == null || String(entry.value).trim() === '') continue;
-    if (!Number.isFinite(Number(entry.value))) continue;
+    const parsedPrev = resultValues.parseNumericResult(entry.value);
+    if (!parsedPrev || parsedPrev.censored) continue;
     return { orderId: row.id, value: Number(entry.value), unit: entry.unit || '',
       validatedAt: row.validated_at || data.validatedAt || null };
   }

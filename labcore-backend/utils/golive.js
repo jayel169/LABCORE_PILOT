@@ -60,38 +60,59 @@ async function placeholderPrices() {
   return { total: rows.filter(r => !parseJson(r.data_json, {}).archived).length, placeholders, zeroOrMissing };
 }
 
-// Which quantitative analytes have no reference range in any age/sex group.
+// Which analytes have no configured reference range / result rules in
+// any age/sex group. A coded test whose values are ALL neutral
+// (pregnancy Positive/Negative, no normal) IS configured — it must
+// not count as missing. Free-text with no expected normal is also
+// configured when the parameter itself declares freeText mode.
 async function missingRanges() {
   const panelRows = await db.prepare('SELECT id, name, code, data_json FROM panels ORDER BY name').all();
   const rangeRows = await db.prepare('SELECT panel_id, data_json FROM reference_ranges').all();
   const ranges = {};
   rangeRows.forEach(r => { ranges[r.panel_id] = parseJson(r.data_json, {}); });
   const panels = [];
+  const rangeConfigured = range => Boolean(range && (
+    range.min != null || range.max != null ||
+    range.criticalLow != null || range.criticalHigh != null ||
+    (range.numericRange && (range.numericRange.min != null || range.numericRange.max != null)) ||
+    (Array.isArray(range.allowedValues) && range.allowedValues.length) ||
+    (Array.isArray(range.codedOptions) && range.codedOptions.length) ||
+    (Array.isArray(range.possibleValues) && range.possibleValues.length) ||
+    (Array.isArray(range.normalValues) && range.normalValues.length) ||
+    range.resultMode === 'freeText' || range.type === 'freeText' ||
+    range.interpretation
+  ));
   panelRows.forEach(row => {
     const panel = parseJson(row.data_json, { id: row.id, name: row.name, code: row.code });
     if (panel.status && panel.status !== 'active') return;
     const tests = Array.isArray(panel.tests) ? panel.tests : [];
-    // Qualitative panels (resultType qualitative, or tests flagged
-    // qualitative) need no numeric ranges.
-    const quantitative = tests.filter(t => t && t.name &&
-      String(panel.resultType || '').toLowerCase() !== 'qualitative' &&
-      String(t.type || t.resultType || '').toLowerCase() !== 'qualitative');
-    if (!quantitative.length) return;
+    if (!tests.length) return;
     const covered = new Set();
     const blob = ranges[row.id] || {};
-    Object.values(blob).forEach(bySex => {
-      if (!bySex || typeof bySex !== 'object') return;
-      Object.values(bySex).forEach(byAnalyte => {
-        if (!byAnalyte || typeof byAnalyte !== 'object') return;
+    Object.entries(blob).forEach(([ageKey, bySex]) => {
+      if (ageKey === '_meta' || !bySex || typeof bySex !== 'object') return;
+      Object.entries(bySex).forEach(([sexKey, byAnalyte]) => {
+        if (sexKey === '_meta' || !byAnalyte || typeof byAnalyte !== 'object') return;
         Object.entries(byAnalyte).forEach(([analyte, range]) => {
-          if (range && (range.min != null || range.max != null ||
-              String(range.type || '').toLowerCase() === 'qualitative')) {
-            covered.add(analyte.toLowerCase());
-          }
+          if (rangeConfigured(range)) covered.add(analyte.toLowerCase());
         });
       });
     });
-    const missing = quantitative.map(t => t.name)
+    // Parameter-level configuration also counts (coded/dual/freeText
+    // rules live on the parameter when no age/sex range overrides).
+    tests.forEach(t => {
+      if (!t || !t.name) return;
+      const mode = String(t.resultMode || '').toLowerCase();
+      if ((Array.isArray(t.allowedValues) && t.allowedValues.length) ||
+          (Array.isArray(t.codedOptions) && t.codedOptions.length) ||
+          (Array.isArray(t.possibleValues) && t.possibleValues.length) ||
+          (Array.isArray(t.normalValues) && t.normalValues.length) ||
+          (t.numericRange && (t.numericRange.min != null || t.numericRange.max != null)) ||
+          mode === 'freetext') {
+        covered.add(String(t.name).toLowerCase());
+      }
+    });
+    const missing = tests.filter(t => t && t.name).map(t => t.name)
       .filter(name => !covered.has(String(name).toLowerCase()));
     if (missing.length) {
       panels.push({ panelId: row.id, panel: panel.name || row.name, code: panel.code || row.code || '', missing });
@@ -223,14 +244,14 @@ async function checklist() {
       action: 'go-live.html#import-prices'
     },
     {
-      id: 'ranges', label: 'Reference ranges entered for every quantitative panel',
+      id: 'ranges', label: 'Reference ranges / result rules entered for every panel',
       critical: true,
       status: ranges.length ? 'fail' : 'ok',
       detail: ranges.length
         ? ranges.length + ' panel(s) have analytes with no reference range: ' +
           ranges.map(p => p.panel + ' (' + p.missing.length + ' missing)').slice(0, 6).join(', ') +
           (ranges.length > 6 ? '…' : '') + '. Import ranges below or enter them in Test Configuration.'
-        : 'Every quantitative analyte has a reference range.',
+        : 'Every analyte has a reference range or configured result rules (neutral coded tests count as configured).',
       count: ranges.length,
       panels: ranges,
       action: 'go-live.html#import-ranges'

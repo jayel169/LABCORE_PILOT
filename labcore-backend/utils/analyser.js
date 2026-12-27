@@ -5,6 +5,7 @@
 // Every parser returns: [{ specimenId, patientId, code, value, unit, flag, raw }]
 // specimenId is the accession/specimen barcode the analyser was given.
 'use strict';
+const resultValues = require('./result-values');
 
 function clean(v) { return v == null ? '' : String(v).trim(); }
 
@@ -174,20 +175,39 @@ function flagValue(value, range) {
   if (!range) return '';
   const raw = clean(value);
   if (raw === '') return '';
-  if (range.type === 'qualitative' || range.type === 'categorical' ||
-      (Array.isArray(range.normalValues) && range.normalValues.length && range.min == null && range.max == null)) {
-    const normals = (range.normalValues || []).map(v => String(v).toLowerCase());
-    if (!normals.length) return '';
-    return normals.includes(raw.toLowerCase()) ? 'N' : 'A';
+  if (range.flaggingEnabled === false) return '';
+  const mode = String(range.resultMode || range.type || '').toLowerCase();
+  if (mode === 'dual') {
+    const nr = range.numericRange || {};
+    if (resultValues.isNumericResult(raw) &&
+        (nr.min != null || nr.max != null || nr.criticalLow != null || nr.criticalHigh != null)) {
+      return resultValues.flagNumeric(raw, nr).code;
+    }
+    return resultValues.flagCoded(raw, range.codedOptions || []).code;
   }
-  const v = Number(raw);
-  if (!Number.isFinite(v)) return '';
-  if (range.criticalLow != null && v < Number(range.criticalLow)) return 'LL';
-  if (range.criticalHigh != null && v > Number(range.criticalHigh)) return 'HH';
-  if (range.min != null && v < Number(range.min)) return 'L';
-  if (range.max != null && v > Number(range.max)) return 'H';
-  if (range.min != null || range.max != null) return 'N';
-  return '';
+  if (mode === 'qualitative' || mode === 'categorical' || mode === 'coded' ||
+      Array.isArray(range.allowedValues)) {
+    const options = Array.isArray(range.allowedValues) && range.allowedValues.length
+      ? range.allowedValues
+      : (range.possibleValues || []).map(v => ({
+          value: v,
+          role: (range.normalValues || []).some(n =>
+            String(n).toLowerCase() === String(v).toLowerCase())
+            ? 'normal'
+            : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
+        }));
+    // All-neutral (e.g. pregnancy Positive/Negative) -> no flag.
+    return resultValues.flagCoded(raw, options).code;
+  }
+  if (mode === 'freetext' || mode === 'free text') {
+    return resultValues.flagFreeText(raw, range.normalValues || []).code;
+  }
+  if (Array.isArray(range.normalValues) && range.min == null && range.max == null &&
+      !resultValues.isNumericResult(raw)) {
+    return resultValues.flagFreeText(raw, range.normalValues).code;
+  }
+  const nr = range.numericRange || range;
+  return resultValues.flagNumeric(raw, nr).code;
 }
 
 // Find the range for one analyte inside a reference_ranges blob.
@@ -201,6 +221,7 @@ function findRange(blob, analyte) {
   function lookup(obj) {
     if (!obj || typeof obj !== 'object') return null;
     for (const key of Object.keys(obj)) {
+      if (key === '_meta') continue;
       if (key.toLowerCase() === wanted && obj[key] && typeof obj[key] === 'object' &&
           (obj[key].min != null || obj[key].max != null || obj[key].type ||
            obj[key].normalValues || obj[key].criticalLow != null || obj[key].criticalHigh != null)) {

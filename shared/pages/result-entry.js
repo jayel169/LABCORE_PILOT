@@ -176,6 +176,10 @@ function getParametersForOrder(orderItem) {
         resultMode: t.resultMode || null,
         options: t.options || null, flaggingEnabled: t.flaggingEnabled,
         abnormalFlag: t.abnormalFlag || null,
+        allowedValues: t.allowedValues || null,
+        codedOptions: t.codedOptions || null,
+        numericRange: t.numericRange || null,
+        primaryMode: t.primaryMode || null,
         possibleValues: t.possibleValues || null, normalValues: t.normalValues || null
       }));
     }
@@ -183,8 +187,13 @@ function getParametersForOrder(orderItem) {
   if (cfg && !cfg._isPanelHeader) {
     return [{ name: cfg.name || orderItem, code: cfg.code || '', unit: cfg.unit || '',
       resultType: cfg.resultType || 'quantitative',
+      resultMode: cfg.resultMode || null,
       options: cfg.options || null, flaggingEnabled: cfg.flaggingEnabled,
       abnormalFlag: cfg.abnormalFlag || null,
+      allowedValues: cfg.allowedValues || null,
+      codedOptions: cfg.codedOptions || null,
+      numericRange: cfg.numericRange || null,
+      primaryMode: cfg.primaryMode || null,
       possibleValues: cfg.possibleValues || null, normalValues: cfg.normalValues || null }];
   }
   return [{ name: orderItem, code: '', unit: '', resultType: 'quantitative',
@@ -226,10 +235,18 @@ function numericBoundsFromLegacyRange(range) {
   };
 }
 function isValidQuantitativeValue(value, testConfig, range) {
-  if (isQualitativeResult(testConfig, range)) return true;
+  if (range && (range.mode === 'coded' || range.mode === 'freeText')) return true;
+  if (isQualitativeResult(testConfig, range) &&
+      !(testConfig && testConfig.resultMode === 'numeric')) return true;
+  // Plain numbers and censored results: >30, >=30, ≥30, <0.5, <=5, ≤5.
+  if (window.lcResultValues) return window.lcResultValues.isNumericResult(value);
   const numeric = String(value).trim();
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(numeric) &&
     Number.isFinite(Number(numeric));
+}
+function normalizeRoleValue(role) {
+  return window.lcResultValues ? window.lcResultValues.normalizeRole(role)
+    : (role === 'normal' ? 'normal' : role === 'abnormal' ? 'abnormal' : 'neutral');
 }
 
 function parseDob(dob) {
@@ -330,251 +347,99 @@ function formatRangeText(min, max, unit) {
   if (min != null) return "≥ " + min + (unit ? " " + unit : "");
   return "≤ " + max + (unit ? " " + unit : "");
 }
-function getReferenceRange(panelName, paramName, dob, sex, instrument) {
-  const panel = findPanelConfig(panelName);
-  const matchingPanelTests = panel && (panel.tests || []).filter(t =>
-    (t.name || '').toLowerCase() === String(paramName).toLowerCase() ||
-    (t.code || '').toLowerCase() === String(paramName).toLowerCase());
-  const panelTest = matchingPanelTests &&
-    (matchingPanelTests.find(isExplicitNumericTest) || matchingPanelTests[0]);
-  const testCfg = panelTest || findTestConfigAnywhere(paramName);
+function buildRangeObject(baseRange, testCfg, panelTest, instrument, meta) {
+  meta = meta || {};
+  const unit = (panelTest && panelTest.unit) || (testCfg && testCfg.unit) || '';
+  const flaggingEnabled = !(baseRange && baseRange.flaggingEnabled === false) &&
+    !(testCfg && testCfg.flaggingEnabled === false);
+  const common = { flaggingEnabled, instrument: null,
+    ageGroup: meta.ageKey || null, sexGroup: meta.sexKey || null,
+    interpretation: (baseRange && baseRange.interpretation) || '' };
+  const mode = (baseRange && (baseRange.resultMode ||
+      (baseRange.type === 'dual' ? 'dual'
+       : baseRange.type === 'freeText' ? 'freeText'
+       : (baseRange.type === 'qualitative' || baseRange.type === 'categorical') ? 'coded'
+       : baseRange.type === 'quantitative' ? 'numeric' : null))) ||
+    (testCfg && testCfg.resultMode) || null;
 
-  // ============================================================
-  // DUAL MODE (ISO 15189:2022 §7.4.1.1(a))
-  // When a parameter is configured with resultMode: 'dual', the analyst
-  // chooses Numeric or Coded at entry. Both rule sets travel with the
-  // range object so the flag engine can apply the right one.
-  // ============================================================
-  if (testCfg && testCfg.resultMode === 'dual') {
-    const unit = testCfg.unit || (panelTest && panelTest.unit) || '';
-    const nr = testCfg.numericRange || {};
-    const coded = Array.isArray(testCfg.codedOptions) ? testCfg.codedOptions : [];
-    const normals = coded.filter(o => o.role === 'normal').map(o => o.value);
-    const numText = (nr.min != null || nr.max != null)
-      ? (nr.min != null && nr.max != null
-          ? nr.min + ' – ' + nr.max
-          : (nr.min != null ? '≥ ' + nr.min : '≤ ' + nr.max))
-        + (unit ? ' ' + unit : '')
-      : '';
-    const codedText = normals.length ? 'or ' + normals.join(' / ') : '';
-    return {
-      mode: 'dual',
-      primaryMode: testCfg.primaryMode === 'coded' ? 'coded' : 'numeric',
-      unit: unit,
-      numericRange: {
-        min: nr.min != null ? Number(nr.min) : null,
-        max: nr.max != null ? Number(nr.max) : null,
-        criticalLow: nr.criticalLow != null ? Number(nr.criticalLow) : null,
-        criticalHigh: nr.criticalHigh != null ? Number(nr.criticalHigh) : null
-      },
-      codedOptions: coded.map(o => ({
-        value: o.value,
-        role: o.role === 'normal' ? 'normal'
-            : o.role === 'ignore' ? 'ignore'
-            : 'abnormal'
-      })),
-      // Both branches combined — used only while the analyst hasn't
-      // chosen a mode yet, to give full information.
-      text: [numText, codedText].filter(Boolean).join(' · ') || '—',
-      // Legacy numeric fallbacks (kept so any old code that reads .min/.max still works)
+  if (mode === 'dual') {
+    const nr = (baseRange && baseRange.numericRange) ||
+      (testCfg && testCfg.numericRange) || {};
+    const codedRaw = (baseRange && baseRange.codedOptions) ||
+      (testCfg && testCfg.codedOptions) || [];
+    const coded = codedRaw.map(o => ({ value: o.value, role: normalizeRoleValue(o.role) }));
+    const numericRange = {
       min: nr.min != null ? Number(nr.min) : null,
       max: nr.max != null ? Number(nr.max) : null,
       criticalLow: nr.criticalLow != null ? Number(nr.criticalLow) : null,
-      criticalHigh: nr.criticalHigh != null ? Number(nr.criticalHigh) : null,
-      flaggingEnabled: testCfg.flaggingEnabled !== false,
-      instrument: null,
-      type: 'dual'
+      criticalHigh: nr.criticalHigh != null ? Number(nr.criticalHigh) : null
     };
-  }
-
-  // --- Coded mode: allowedValues array with per-value role ---
-  const explicitNumeric = isExplicitNumericTest(panelTest || testCfg);
-  const isCodedCfg = !explicitNumeric && testCfg && (
-    testCfg.resultMode === 'coded' ||
-    testCfg.resultType === 'qualitative' ||
-    testCfg.resultType === 'categorical'
-  );
-  if (isCodedCfg && Array.isArray(testCfg.allowedValues) && testCfg.allowedValues.length) {
-    const options = testCfg.allowedValues.map(o => ({
-      value: o.value,
-      role: o.role === 'normal' ? 'normal'
-          : o.role === 'ignore' ? 'ignore'
-          : 'abnormal'
-    }));
-    return {
-      text: 'Normal: ' + options.filter(o => o.role === 'normal').map(o => o.value).join(', '),
-      min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'coded',
-      options: options,
-      possibleValues: options.map(o => o.value),
-      normalValues: options.filter(o => o.role === 'normal').map(o => o.value),
-      expectedNormal: null,
-      instrument: null
-    };
-  }
-  // --- Legacy shape: possibleValues / normalValues from older configs ---
-  if (isCodedCfg && (testCfg.possibleValues || testCfg.options)) {
-    let options = Array.isArray(testCfg.options) ? testCfg.options.slice() : null;
-    if (!options) {
-      options = (testCfg.possibleValues || []).map(v => ({
-        value: v,
-        role: (testCfg.normalValues || []).some(normal => normalizeQualValue(normal) === normalizeQualValue(v)) ? 'normal'
-            : (/invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal')
-      }));
-    }
-    return {
-      text: 'Normal: ' + options.filter(o => o.role === 'normal').map(o => o.value).join(', '),
-      min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'coded',
-      options: options,
-      possibleValues: options.map(o => o.value),
-      normalValues: options.filter(o => o.role === 'normal').map(o => o.value),
-      expectedNormal: null,
-      instrument: null
-    };
-  }
-  // --- Free-text mode: expectedNormal(s) as strings ---
-  if (!explicitNumeric && testCfg && testCfg.resultMode === 'freeText') {
-    const normals = Array.isArray(testCfg.normalValues) ? testCfg.normalValues.slice() : [];
-    return {
-      text: normals.length ? 'Normal: ' + normals.join(', ') : 'Normal: —',
-      min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'freeText',
-      options: null,
-      possibleValues: null,
-      normalValues: normals,
-      expectedNormal: null,
-      instrument: null
-    };
-  }
-  const root = getRangesRoot();
-  const panelId = panel ? panel.id : null;
-  let panelRanges = null;
-  if (panelId && root[panelId]) panelRanges = root[panelId];
-  if (!panelRanges && panelName && root[panelName]) panelRanges = root[panelName];
-  if (!panelRanges) {
-    return { text: "—", min: null, max: null, criticalLow: null, criticalHigh: null,
-      type: "quantitative", options: null, possibleValues: null, normalValues: null,
-      abnormalFlag: null, flaggingEnabled: true, instrument: null };
-  }
-  const ageCont = panelRanges.ageGroups || panelRanges;
-  const ageGroups = Object.keys(ageCont);
-  const ageKey = resolveAgeGroupKeys(dob, ageGroups);
-  if (!ageKey || !ageCont[ageKey]) {
-    return { text: "—", min: null, max: null, criticalLow: null, criticalHigh: null,
-      type: "quantitative", options: null, possibleValues: null, normalValues: null,
-      abnormalFlag: null, flaggingEnabled: true, instrument: null };
-  }
-  const ageNode = ageCont[ageKey];
-  const sexKeys = Object.keys(ageNode);
-  const sexKey = resolveSexKey(sex, sexKeys);
-  if (!sexKey || !ageNode[sexKey]) {
-    return { text: "—", min: null, max: null, criticalLow: null, criticalHigh: null,
-      type: "quantitative", options: null, possibleValues: null, normalValues: null,
-      abnormalFlag: null, flaggingEnabled: true, instrument: null };
-  }
-  const sexNode = ageNode[sexKey];
-  const baseRange = sexNode[paramName] || null;
-  if (!baseRange) {
-    return { text: "—", min: null, max: null, criticalLow: null, criticalHigh: null,
-      type: "quantitative", options: null, possibleValues: null, normalValues: null,
-      abnormalFlag: null, flaggingEnabled: true, instrument: null };
-  }
-  // Dual from persisted range (server round-trip path)
-  if (baseRange.type === 'dual' && !explicitNumeric) {
-    const nr = baseRange.numericRange || {};
-    const coded = Array.isArray(baseRange.codedOptions) ? baseRange.codedOptions : [];
+    const numText = formatRangeText(numericRange.min, numericRange.max, unit);
     const normals = coded.filter(o => o.role === 'normal').map(o => o.value);
-    const unit = (panelTest && panelTest.unit) || testCfg?.unit || '';
-    const numText = (nr.min != null || nr.max != null)
-      ? (nr.min != null && nr.max != null
-          ? nr.min + ' – ' + nr.max
-          : (nr.min != null ? '≥ ' + nr.min : '≤ ' + nr.max))
-        + (unit ? ' ' + unit : '')
-      : '';
     const codedText = normals.length ? 'or ' + normals.join(' / ') : '';
-    return {
-      mode: 'dual',
-      primaryMode: baseRange.primaryMode === 'coded' ? 'coded' : 'numeric',
-      unit: unit,
-      numericRange: {
-        min: nr.min != null ? Number(nr.min) : null,
-        max: nr.max != null ? Number(nr.max) : null,
-        criticalLow: nr.criticalLow != null ? Number(nr.criticalLow) : null,
-        criticalHigh: nr.criticalHigh != null ? Number(nr.criticalHigh) : null
-      },
-      codedOptions: coded.map(o => ({
-        value: o.value,
-        role: o.role === 'normal' ? 'normal'
-            : o.role === 'ignore' ? 'ignore'
-            : 'abnormal'
-      })),
-      text: [numText, codedText].filter(Boolean).join(' · ') || '—',
-      min: nr.min != null ? Number(nr.min) : null,
-      max: nr.max != null ? Number(nr.max) : null,
-      criticalLow: nr.criticalLow != null ? Number(nr.criticalLow) : null,
-      criticalHigh: nr.criticalHigh != null ? Number(nr.criticalHigh) : null,
-      flaggingEnabled: baseRange.flaggingEnabled !== false,
-      instrument: null,
-      type: 'dual'
-    };
+    return Object.assign(common, {
+      mode: 'dual', type: 'dual',
+      primaryMode: ((baseRange && baseRange.primaryMode) ||
+        (testCfg && testCfg.primaryMode)) === 'coded' ? 'coded' : 'numeric',
+      unit, numericRange, codedOptions: coded,
+      text: common.interpretation ||
+        ([numText !== '—' ? numText : '', codedText].filter(Boolean).join(' · ') || '—'),
+      min: numericRange.min, max: numericRange.max,
+      criticalLow: numericRange.criticalLow, criticalHigh: numericRange.criticalHigh
+    });
   }
-  if (!explicitNumeric && baseRange.resultMode === "coded" && Array.isArray(baseRange.allowedValues)) {
-    const options = baseRange.allowedValues.map(o => ({
-      value: o.value,
-      role: o.role === 'normal' ? 'normal'
-          : o.role === 'ignore' ? 'ignore'
-          : 'abnormal'
-    }));
-    return {
-      text: 'Normal: ' + options.filter(o => o.role === 'normal').map(o => o.value).join(', '),
-      min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'coded',
-      options,
-      possibleValues: options.map(o => o.value),
-      normalValues: options.filter(o => o.role === 'normal').map(o => o.value),
-      expectedNormal: null,
-      instrument: null
-    };
-  }
-  if (!explicitNumeric && baseRange.resultMode === "freeText") {
-    const normals = Array.isArray(baseRange.normalValues) ? baseRange.normalValues.slice() : [];
-    return {
-      text: normals.length ? 'Normal: ' + normals.join(', ') : 'Normal: —',
-      min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'freeText',
-      options: null,
-      possibleValues: null,
-      normalValues: normals,
-      expectedNormal: null,
-      instrument: null
-    };
-  }
-  if (!explicitNumeric && (baseRange.type === "qualitative" || baseRange.type === "categorical")) {
-    let options = Array.isArray(baseRange.options) ? baseRange.options.slice() : null;
-    if (!options) {
-      options = (baseRange.possibleValues || []).map(v => ({
+  if (mode === 'coded') {
+    let options = null;
+    const allowed = (baseRange && baseRange.allowedValues) ||
+      (testCfg && testCfg.allowedValues);
+    if (Array.isArray(allowed) && allowed.length) {
+      options = allowed.map(o => ({ value: o.value, role: normalizeRoleValue(o.role) }));
+    } else {
+      const possible = (baseRange && baseRange.possibleValues) ||
+        (testCfg && testCfg.possibleValues) || [];
+      const normals = (baseRange && baseRange.normalValues) ||
+        (testCfg && testCfg.normalValues) || [];
+      options = possible.map(v => ({
         value: v,
-        role: (baseRange.normalValues || []).some(normal => normalizeQualValue(normal) === normalizeQualValue(v)) ? 'normal'
-            : (/invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal')
+        // No normal values configured = neutral test (e.g. pregnancy):
+        // nothing is auto-flagged abnormal.
+        role: !normals.length ? 'neutral'
+          : normals.some(n => normalizeQualValue(n) === normalizeQualValue(v))
+            ? 'normal'
+            : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
       }));
     }
-    return {
-      text: 'Normal: ' + options.filter(o => o.role === 'normal').map(o => o.value).join(', '),
+    return Object.assign(common, {
+      mode: 'coded', type: 'qualitative', unit: '',
+      text: window.lcResultValues
+        ? window.lcResultValues.codedRefText(options, common.interpretation)
+        : (options.some(o => o.role === 'normal')
+            ? 'Normal: ' + options.filter(o => o.role === 'normal').map(o => o.value).join(', ')
+            : '—'),
       min: null, max: null, criticalLow: null, criticalHigh: null,
-      mode: 'coded',
       options, possibleValues: options.map(o => o.value),
       normalValues: options.filter(o => o.role === 'normal').map(o => o.value),
-      expectedNormal: null,
-      instrument: null
-    };
+      expectedNormal: null
+    });
   }
-  let effective = baseRange, overrideApplied = false;
-  if (explicitNumeric) {
-    const bounds = numericBoundsFromLegacyRange(baseRange);
-    effective = Object.assign({}, baseRange, bounds, { type: 'quantitative' });
+  if (mode === 'freeText') {
+    const normals = ((baseRange && baseRange.normalValues) ||
+      (testCfg && testCfg.normalValues) || []).slice();
+    return Object.assign(common, {
+      mode: 'freeText', type: 'freeText', unit: '',
+      text: common.interpretation ||
+        (normals.length ? 'Normal: ' + normals.join(', ') : '—'),
+      min: null, max: null, criticalLow: null, criticalHigh: null,
+      options: null, possibleValues: null, normalValues: normals,
+      expectedNormal: null
+    });
   }
-  if (instrument && baseRange.instrumentOverrides && baseRange.instrumentOverrides[instrument]) {
+  // Numeric (explicit or legacy quantitative range)
+  const bounds = numericBoundsFromLegacyRange(baseRange || {});
+  let effective = Object.assign({}, bounds);
+  let overrideApplied = false;
+  if (instrument && baseRange && baseRange.instrumentOverrides &&
+      baseRange.instrumentOverrides[instrument]) {
     const ov = baseRange.instrumentOverrides[instrument];
     effective = { ...effective,
       min: ov.min != null ? ov.min : effective.min,
@@ -585,16 +450,60 @@ function getReferenceRange(panelName, paramName, dob, sex, instrument) {
   }
   const min = effective.min != null ? Number(effective.min) : null;
   const max = effective.max != null ? Number(effective.max) : null;
-  const unit = ((panel && (panel.tests || []).find(t => t.name === paramName)) || {}).unit || "";
-  return { text: formatRangeText(min, max, unit) + (overrideApplied ? ' [' + instrument + ']' : ''),
+  return Object.assign(common, {
+    mode: 'numeric', type: 'quantitative', unit,
+    text: formatRangeText(min, max, unit) + (overrideApplied ? ' [' + instrument + ']' : ''),
     min, max,
     criticalLow: effective.criticalLow != null ? Number(effective.criticalLow) : null,
     criticalHigh: effective.criticalHigh != null ? Number(effective.criticalHigh) : null,
-    type: "quantitative", options: null, possibleValues: null, normalValues: null,
+    options: null, possibleValues: null, normalValues: null,
     abnormalFlag: null,
-    flaggingEnabled: effective.flaggingEnabled !== false &&
-      (!testCfg || testCfg.flaggingEnabled !== false),
-    instrument: overrideApplied ? instrument : null };
+    instrument: overrideApplied ? instrument : null
+  });
+}
+
+function getReferenceRange(panelName, paramName, dob, sex, instrument) {
+  const panel = findPanelConfig(panelName);
+  const matchingPanelTests = panel && (panel.tests || []).filter(t =>
+    (t.name || '').toLowerCase() === String(paramName).toLowerCase() ||
+    (t.code || '').toLowerCase() === String(paramName).toLowerCase());
+  const panelTest = matchingPanelTests &&
+    (matchingPanelTests.find(isExplicitNumericTest) || matchingPanelTests[0]);
+  const testCfg = panelTest || findTestConfigAnywhere(paramName);
+
+  // 1) Age/sex-specific range from Reference Ranges, for EVERY mode
+  //    (numeric, coded, free-text, dual), with per-analyte fallback:
+  //    specific age/sex -> age/all sexes -> all ages/sex -> all/all.
+  const root = getRangesRoot();
+  const panelId = panel ? panel.id : null;
+  let panelRanges = null;
+  if (panelId && root[panelId]) panelRanges = root[panelId];
+  if (!panelRanges && panelName && root[panelName]) panelRanges = root[panelName];
+  if (panelRanges && window.lcResultValues) {
+    const ageCont = panelRanges.ageGroups || panelRanges;
+    const found = window.lcResultValues.findAnalyteRange(
+      ageCont, paramName, ageInDays(dob), sex);
+    if (found) {
+      return buildRangeObject(found.range, testCfg, panelTest, instrument, found);
+    }
+  }
+
+  // 2) Parameter-level configuration (coded/dual/free-text rules, or
+  //    dual numeric branch) when no age/sex range exists.
+  if (testCfg && (testCfg.resultMode === 'dual' || testCfg.resultMode === 'coded' ||
+      testCfg.resultMode === 'freeText' ||
+      (Array.isArray(testCfg.allowedValues) && testCfg.allowedValues.length) ||
+      (Array.isArray(testCfg.codedOptions) && testCfg.codedOptions.length))) {
+    return buildRangeObject(null, testCfg, panelTest, instrument, {});
+  }
+  if (testCfg && testCfg.resultMode === 'numeric' && testCfg.numericRange) {
+    return buildRangeObject({ type: 'quantitative', numericRange: testCfg.numericRange },
+      testCfg, panelTest, instrument, {});
+  }
+  return { text: '—', min: null, max: null, criticalLow: null, criticalHigh: null,
+    mode: 'numeric', type: 'quantitative', options: null, possibleValues: null,
+    normalValues: null, abnormalFlag: null, flaggingEnabled: true, instrument: null,
+    ageGroup: null, sexGroup: null, interpretation: '' };
 }
 
 function normalizeQualValue(v) {
@@ -616,68 +525,60 @@ function flagClassForCode(code) {
   return "flag-H";
 }
 function computeFlag(value, range, testConfig) {
-  if (value == null || String(value).trim() === "") return { code: "", cls: "flag-none" };
+  if (value == null || String(value).trim() === '') return { code: '', cls: 'flag-none' };
   if ((range && range.flaggingEnabled === false) ||
       (testConfig && testConfig.flaggingEnabled === false)) {
-    return { code: "", cls: "flag-none" };
+    return { code: '', cls: 'flag-none' };
   }
-  // --- Coded mode: value → role → N / A / blank ---
-  if (range && range.mode === "coded") {
-    const raw = String(value).trim();
-    if (!raw) return { code: "", cls: "flag-none" };
-    const norm = normalizeQualValue(raw);
-    const match = (range.options || []).find(o => normalizeQualValue(o.value) === norm);
-    if (!match) {
-      // Typed value not in the configured list — treat as abnormal but
-      // do not lock the tech out; the lab scientist decides by save.
-      return { code: "A", cls: "flag-H", abnormal: true };
+  const rv = window.lcResultValues;
+  if (range && range.mode === 'dual') {
+    // Caller passes chosen branch via testConfig._dualMode when known;
+    // otherwise numeric-looking values use numeric branch, others coded.
+    const chosen = (testConfig && testConfig._dualMode) ||
+      (rv && rv.isNumericResult(value) ? 'numeric' : 'coded');
+    if (chosen === 'numeric') {
+      return rv ? rv.flagNumeric(value, range.numericRange || range)
+        : { code: '', cls: 'flag-none' };
     }
-    if (match.role === "normal") return { code: "N", cls: "flag-N" };
-    if (match.role === "ignore") return { code: "", cls: "flag-none" };
-    return { code: "A", cls: "flag-H", abnormal: true };
+    return rv ? rv.flagCoded(value, range.codedOptions || [])
+      : { code: '', cls: 'flag-none' };
   }
-  // --- Free-text mode: value matches any normalValues → N, else A ---
-  if (range && range.mode === "freeText") {
-    const raw = String(value).trim();
-    if (!raw) return { code: "", cls: "flag-none" };
-    const norm = normalizeQualValue(raw);
-    const normals = (range.normalValues || []).map(normalizeQualValue);
-    if (normals.length && normals.includes(norm)) {
-      return { code: "N", cls: "flag-N" };
+  if (range && range.mode === 'coded') {
+    return rv ? rv.flagCoded(value, range.options || [])
+      : { code: '', cls: 'flag-none' };
+  }
+  if (range && range.mode === 'freeText') {
+    // No expected normal configured -> no auto flag (neutral).
+    return rv ? rv.flagFreeText(value, range.normalValues || [])
+      : { code: '', cls: 'flag-none' };
+  }
+  if (range && (range.type === 'qualitative' || range.type === 'categorical')) {
+    if (rv && Array.isArray(range.options) && range.options.length) {
+      return rv.flagCoded(value, range.options);
     }
-    return { code: "A", cls: "flag-H", abnormal: true };
+    return rv ? rv.flagFreeText(value, range.normalValues || [])
+      : { code: '', cls: 'flag-none' };
   }
-  // --- Legacy qualitative branch (no mode set) ---
-  if (range && (range.type === "qualitative" || range.type === "categorical")) {
-    const raw = String(value).trim();
-    if (!raw) return { code: "", cls: "flag-none" };
-    const norm = normalizeQualValue(raw);
-    const options = range.options || [];
-    const match = options.find(o => normalizeQualValue(o.value) === norm);
-    if (match) {
-      if (match.role === "normal") return { code: "N", cls: "flag-N" };
-      if (match.role === "ignore") return { code: "", cls: "flag-none" };
-      return { code: "A", cls: "flag-H", abnormal: true };
-    }
-    const normals = (range.normalValues || []).map(normalizeQualValue);
-    if (normals.length && normals.includes(norm)) return { code: "N", cls: "flag-N" };
-    return { code: "A", cls: "flag-H", abnormal: true };
+  if (!isValidQuantitativeValue(value, testConfig, range)) {
+    return { code: '', cls: 'flag-none' };
   }
-  if (!isValidQuantitativeValue(value, testConfig, range)) return { code: "", cls: "flag-none" };
+  if (!range) return { code: '', cls: 'flag-none' };
+  if (rv) return rv.flagNumeric(value, range);
   const v = Number(value);
-  if (!range) return { code: "", cls: "flag-none" };
-  if (range.criticalLow != null && v < range.criticalLow) return { code: "LL", cls: "flag-LL" };
-  if (range.criticalHigh != null && v > range.criticalHigh) return { code: "HH", cls: "flag-HH" };
-  if (range.min != null && v < range.min) return { code: "L", cls: "flag-L" };
-  if (range.max != null && v > range.max) return { code: "H", cls: "flag-H" };
-  if (range.min != null || range.max != null) return { code: "N", cls: "flag-N" };
-  return { code: "", cls: "flag-none" };
+  if (range.criticalLow != null && v < range.criticalLow) return { code: 'LL', cls: 'flag-LL', abnormal: true };
+  if (range.criticalHigh != null && v > range.criticalHigh) return { code: 'HH', cls: 'flag-HH', abnormal: true };
+  if (range.min != null && v < range.min) return { code: 'L', cls: 'flag-L', abnormal: true };
+  if (range.max != null && v > range.max) return { code: 'H', cls: 'flag-H', abnormal: true };
+  if (range.min != null || range.max != null) return { code: 'N', cls: 'flag-N' };
+  return { code: '', cls: 'flag-none' };
 }
 
 function checkDelta(patientId, paramName, newValue, currentCase, currentOrderId) {
   if (!patientId || !paramName) return null;
   if (newValue === '' || newValue == null) return null;
-  if (!isValidQuantitativeValue(newValue, null, null)) return null;
+  const parsedNew = window.lcResultValues
+    ? window.lcResultValues.parseNumericResult(newValue) : null;
+  if (!parsedNew || parsedNew.censored) return null; // >30 has no exact value
 
   var patients = [];
   try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
@@ -700,7 +601,9 @@ function checkDelta(patientId, paramName, newValue, currentCase, currentOrderId)
       if (!r) return;
       var v = r.value;
       if (v === '' || v == null) return;
-      if (!isValidQuantitativeValue(v, null, null)) return;
+      var parsedPrev = window.lcResultValues
+        ? window.lcResultValues.parseNumericResult(v) : null;
+      if (!parsedPrev || parsedPrev.censored) return;
       var n = Number(v);
       if (!Number.isFinite(n)) return;
       prev.push({
@@ -1520,7 +1423,9 @@ function openPanelEntry(panelName) {
 
     // ---- delta is a NUMERIC-only concept ----
     let deltaHtml = '';
-    if (mode === 'numeric' && saved.value && saved.value !== '' && !isNaN(parseFloat(saved.value))) {
+    if (mode === 'numeric' && saved.value && window.lcResultValues &&
+        window.lcResultValues.parseNumericResult(saved.value) &&
+        !window.lcResultValues.parseNumericResult(saved.value).censored) {
       const dr = checkDelta(currentCase.patientId, p.name, saved.value, currentCase, order.id);
       const last = getLastResultForParam(currentCase.patientId, p.name);
       if (last) {
@@ -1551,15 +1456,15 @@ function openPanelEntry(panelName) {
     if (mode === 'coded') {
       const options = range.options || [];
       const currentValue = String(saved.value || '');
-      let selectedRole = 'abnormal';
+      let selectedRole = 'neutral';
       if (currentValue) {
         const m = options.find(o => normalizeQualValue(o.value) === normalizeQualValue(currentValue));
         if (m) selectedRole = m.role;
       }
-      const noFlagSelected = !currentValue || selectedRole === 'ignore';
+      const noFlagSelected = !currentValue;
       const selStyle = selectedRole === 'normal' ? 'color:#2B7A4B;font-weight:700;'
                      : selectedRole === 'abnormal' && currentValue ? 'color:#B3261E;font-weight:700;'
-                     : '';
+                     : currentValue ? 'font-weight:700;' : '';
       inputHtml =
         '<select class="result-input" id="res-' + i + '" data-param="' + esc(p.name) + '" ' +
         (locked ? 'disabled' : '') +
@@ -1578,7 +1483,7 @@ function openPanelEntry(panelName) {
       const currentValue = String(saved.value || '');
       const normals = (range.normalValues || []).map(normalizeQualValue);
       const isNormal = currentValue && normals.includes(normalizeQualValue(currentValue));
-      const isAbnormal = currentValue && !isNormal;
+      const isAbnormal = currentValue && normals.length > 0 && !isNormal;
       const txtStyle = isNormal ? 'color:#2B7A4B;font-weight:700;'
                      : isAbnormal ? 'color:#B3261E;font-weight:700;'
                      : '';
@@ -1592,7 +1497,30 @@ function openPanelEntry(panelName) {
         'oninput="updateFlagDisplay(' + i + ')" ' +
         'onchange="onResultChange(' + i + ')">';
     }
-    // ---------- Numeric mode: number input (unchanged) ----------
+    // ---------- Dual mode: explicit Numeric / Coded toggle ----------
+    else if (mode === 'dual' && window.lcDualUi) {
+      window.__lcDualParams = window.__lcDualParams || {};
+      window.__lcDualParams[p.name] = {
+        resultMode: 'dual', primaryMode: range.primaryMode, unit: range.unit || p.unit || '',
+        min: range.numericRange && range.numericRange.min,
+        max: range.numericRange && range.numericRange.max,
+        criticalLow: range.numericRange && range.numericRange.criticalLow,
+        criticalHigh: range.numericRange && range.numericRange.criticalHigh,
+        codedOptions: range.codedOptions || [],
+        interpretation: range.interpretation || ''
+      };
+      window.lcDualUiResolveParam = function (name) {
+        return (window.__lcDualParams || {})[name] || null;
+      };
+      const savedMode = saved.mode === 'numeric' || saved.mode === 'coded'
+        ? saved.mode : (range.primaryMode || 'numeric');
+      inputHtml = window.lcDualUi.render({
+        name: p.name, param: window.__lcDualParams[p.name],
+        currentMode: savedMode, currentValue: saved.value || '',
+        disabled: locked, index: i
+      });
+    }
+    // ---------- Numeric mode: text input so >30 / <0.5 can be typed ----------
     else {
       const numericResultInvalid = saved.value != null && String(saved.value).trim() !== '' &&
         !isValidQuantitativeValue(saved.value, p, range);
@@ -1606,7 +1534,8 @@ function openPanelEntry(panelName) {
         ' style="' + inputStyleExtra + '" ' + (numericResultInvalid ? 'aria-invalid="true" title="Saved result is not numeric"' : '') + ' ' +
         ' oninput="updateFlagDisplay(' + i + '); validateResultInput(this)" ' +
         ' onchange="onResultChange(' + i + ')" ' +
-        ' placeholder="Result">';
+        ' type="text" inputmode="text" autocomplete="off" ' +
+        ' placeholder="e.g. 12.5 or >30">';
     }
 
     const paramAtt = (order.paramAttachments && order.paramAttachments[p.name]) || [];
@@ -1636,6 +1565,10 @@ function openPanelEntry(panelName) {
     return "<tr><td><strong>" + esc(p.name) + "</strong>" + qualHint + attBtn + manualCriticalBadge + manualCriticalBtn + "</td><td>" + inputHtml +
       "</td><td class=\"unit-cell\">" + esc(p.unit || "—") +
       "</td><td class=\"ref-cell\">" + esc(saved.value != null && saved.refText ? saved.refText : range.text) +
+      (range.ageGroup && range.ageGroup !== 'all'
+        ? '<div style="font-size:9px;color:#8a96a0">' + esc(range.ageGroup) +
+          (range.sexGroup && range.sexGroup !== 'all' ? ' · ' + esc(range.sexGroup) : '') + '</div>'
+        : '') +
       "</td><td><span class=\"flag " + displayFlag.cls + "\" id=\"flag-" + i + "\">" + esc(displayFlag.code || "—") +
       "</span></td><td>" + deltaHtml + "</td></tr>";
   }).join("");
@@ -2311,7 +2244,7 @@ function openBatchEntry() {
         options = (Array.isArray(poss) ? poss : String(poss).split(","))
           .map(v => String(v).trim()).filter(Boolean)
           .map(v => ({ value: v, role: normals.includes(String(v).toLowerCase()) ? 'normal'
-            : (/invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal') }));
+            : (/invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal') }));
       }
       const isQual = isQualitativeResult(p, range);
       let cell;
@@ -2371,8 +2304,11 @@ async function saveBatchResults() {
       pendingOrders.set(orderKey, order);
     }
     if (!order.results) order.results = {};
-    const flag = computeFlag(value, range, pCfg);
-    order.results[param] = { value, unit: (order.results[param] && order.results[param].unit) || pCfg.unit || '', flag: flag.code || '', refText: range.text };
+    const batchMode = range.mode === 'dual'
+      ? (window.lcResultValues && window.lcResultValues.isNumericResult(value) ? 'numeric' : 'coded')
+      : (range.mode || 'numeric');
+    const flag = computeFlag(value, range, Object.assign({}, pCfg, { _dualMode: batchMode }));
+    order.results[param] = { value, unit: batchMode === 'coded' ? '' : ((order.results[param] && order.results[param].unit) || pCfg.unit || ''), flag: flag.code || '', refText: range.text, mode: batchMode };
     if (sourceOrder.resultStatus === RESULT_STAGES.AWAITING || sourceOrder.resultStatus === RESULT_STAGES.REJECTED) {
       order.resultStatus = RESULT_STAGES.DRAFT;
       order.status = RESULT_STAGES.DRAFT;
@@ -2382,7 +2318,7 @@ async function saveBatchResults() {
   if (invalidInput) {
     invalidInput.classList.add('lc-input-error');
     invalidInput.focus();
-    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param, 'error');
+    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number, or >30 / <0.5 style)', 'error');
     return;
   }
   if (!saved) { window.lcToast('No results to save', 'warning'); return; }
@@ -2480,8 +2416,10 @@ function showHistoryGraph(patientId, testName) {
     (enc.orders || []).forEach(o => {
       if (o.type === "Laboratory" && o.item === testName && o.results) {
         Object.entries(o.results).forEach(([param, r]) => {
-          if (r.value && !isNaN(parseFloat(r.value))) {
-            results.push({ value: parseFloat(r.value), date: enc.date || enc.createdAt || new Date().toISOString(), flag: r.flag || '', unit: r.unit || '' });
+          var parsedHist = window.lcResultValues
+            ? window.lcResultValues.parseNumericResult(r.value) : null;
+          if (parsedHist && !parsedHist.censored) {
+            results.push({ value: parsedHist.value, date: enc.date || enc.createdAt || new Date().toISOString(), flag: r.flag || '', unit: r.unit || '' });
           }
         });
       }
@@ -2544,7 +2482,7 @@ function validateResultInput(input) {
     input.classList.remove('lc-input-success', 'lc-input-warning');
     input.classList.add('lc-input-error');
     input.setAttribute('aria-invalid', 'true');
-    input.title = 'Enter a valid numeric result';
+    input.title = 'Enter a number, or a censored result like >30 or <0.5';
     return;
   }
   input.removeAttribute('aria-invalid');
@@ -2566,7 +2504,9 @@ function onResultChange(i) {
   if (input) validateResultInput(input);
   updateFlagDisplay(i);
   checkCriticalForRow(i);
-  if (input && input.value.trim() && !isNaN(parseFloat(input.value))) {
+  if (input && input.value.trim() && window.lcResultValues &&
+      window.lcResultValues.parseNumericResult(input.value) &&
+      !window.lcResultValues.parseNumericResult(input.value).censored) {
     const param = input.dataset.param;
     const dr = checkDelta(currentCase.patientId, param, input.value, currentCase, currentOrderIdForPanel());
     const deltaCell = input.closest('tr').querySelector('td:last-child');
@@ -2953,22 +2893,38 @@ function collectResultsFromForm() {
     const range = getReferenceRange(currentPanelKey, p.name, currentCase.dob, currentCase.sex, instrument);
     const mode = range.mode || (isQualitativeResult(p, range) ? 'coded' : 'numeric');
     const rawValue = String(el.value || '').trim();
-    if (mode === 'numeric' && rawValue && !isValidQuantitativeValue(rawValue, p, range)) {
+    const chosenMode = mode === 'dual'
+      ? (el.dataset.mode === 'coded' || el.dataset.mode === 'numeric'
+          ? el.dataset.mode : (range.primaryMode || 'numeric'))
+      : mode;
+    if ((mode === 'numeric' || (mode === 'dual' && chosenMode === 'numeric')) &&
+        rawValue && !isValidQuantitativeValue(rawValue, p, range)) {
       invalidInput = el;
       return;
     }
-    const flag = computeFlag(rawValue, range, p);
+    const flag = computeFlag(rawValue, range,
+      Object.assign({}, p, { _dualMode: chosenMode }));
     results[p.name] = {
       value: rawValue,
-      unit: p.unit || "",
+      unit: chosenMode === 'coded' ? '' : (p.unit || range.unit || ''),
       flag: flag.code || "",
-      refText: range.text,
-      mode: mode
+      refText: mode === 'dual' && window.lcDualMode
+        ? window.lcDualMode.referenceText({
+            resultMode: 'dual', unit: range.unit || p.unit || '',
+            min: range.numericRange && range.numericRange.min,
+            max: range.numericRange && range.numericRange.max,
+            codedOptions: range.codedOptions || [],
+            interpretation: range.interpretation || ''
+          }, chosenMode)
+        : range.text,
+      mode: chosenMode,
+      ageGroup: range.ageGroup || null,
+      sexGroup: range.sexGroup || null
     };
   });
   if (invalidInput) {
     validateResultInput(invalidInput);
-    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param, 'error');
+    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number, or >30 / <0.5 style)', 'error');
     invalidInput.focus();
     return null;
   }

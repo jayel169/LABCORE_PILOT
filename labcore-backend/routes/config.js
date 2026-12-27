@@ -8,6 +8,8 @@ const { writeAudit } = require('../utils/audit');
 const tatTarget = require('../utils/tat-target');
 const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice } = require('../utils/needs-pricing');
 const { getConfiguredPrice } = require('../utils/pricing');
+const panelImport = require('../utils/panel-import');
+const resultValues = require('../utils/result-values');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -159,9 +161,49 @@ router.get('/reference-ranges/:panelId', async (req, res) => {
 });
 
 /** PUT /api/config/reference-ranges/:panelId — replace the whole blob */
+function validateRangeBlob(data) {
+  const problems = [];
+  const checkNumeric = (label, nr) => {
+    if (!nr) return;
+    const num = v => (v == null || v === '' ? null : Number(v));
+    const min = num(nr.min), max = num(nr.max);
+    const cLow = num(nr.criticalLow), cHigh = num(nr.criticalHigh);
+    [['minimum', min], ['maximum', max], ['critical low', cLow], ['critical high', cHigh]]
+      .forEach(([name, v]) => {
+        if (v != null && !Number.isFinite(v)) problems.push(label + ': ' + name + ' must be a number.');
+      });
+    if (min != null && max != null && Number.isFinite(min) && Number.isFinite(max) && min > max) {
+      problems.push(label + ': minimum (' + min + ') is greater than maximum (' + max + ').');
+    }
+    if (cLow != null && min != null && Number.isFinite(cLow) && Number.isFinite(min) && cLow > min) {
+      problems.push(label + ': critical low should be at or below the minimum.');
+    }
+    if (cHigh != null && max != null && Number.isFinite(cHigh) && Number.isFinite(max) && cHigh < max) {
+      problems.push(label + ': critical high should be at or above the maximum.');
+    }
+  };
+  Object.entries(data || {}).forEach(([ageKey, bySex]) => {
+    if (ageKey === '_meta' || !bySex || typeof bySex !== 'object') return;
+    Object.entries(bySex).forEach(([sexKey, byAnalyte]) => {
+      if (sexKey === '_meta' || !byAnalyte || typeof byAnalyte !== 'object') return;
+      Object.entries(byAnalyte).forEach(([analyte, range]) => {
+        if (!range || typeof range !== 'object') return;
+        // Coded/free-text ranges need NO normal value: all-neutral
+        // (pregnancy Positive/Negative) is valid and simply unflagged.
+        checkNumeric(analyte, range.numericRange || range);
+      });
+    });
+  });
+  return problems;
+}
+
 router.put('/reference-ranges/:panelId', requireRole('admin', 'scientist'), async (req, res) => {
   const panelId = req.params.panelId;
   const data = req.body || {};
+  const problems = validateRangeBlob(data);
+  if (problems.length) {
+    return res.status(400).json({ error: 'invalid_ranges', message: problems[0], problems });
+  }
   try {
     await db.prepare(
       'INSERT INTO reference_ranges (panel_id, data_json) VALUES (?,?) ' +
@@ -172,6 +214,151 @@ router.put('/reference-ranges/:panelId', requireRole('admin', 'scientist'), asyn
   } catch (e) {
     res.status(500).json({ error: 'save_failed', message: e.message });
   }
+});
+
+
+/* =========================================================
+   TEST PANEL IMPORT (CSV/XLSX parsed in the browser, rows
+   validated here; preview writes nothing)
+   ========================================================= */
+async function existingPanelIndex() {
+  const rows = await db.prepare('SELECT id, name, code FROM panels').all();
+  return rows.map(r => ({ id: r.id, name: r.name, code: r.code }));
+}
+function importMode(body) {
+  const m = String((body && body.mode) || 'update').toLowerCase();
+  return ['create', 'update', 'skip'].includes(m) ? m : 'update';
+}
+router.get('/panels/import/template', requireRole('admin', 'scientist'), async (req, res) => {
+  res.json({ columns: panelImport.COLUMNS, rows: panelImport.TEMPLATE_ROWS });
+});
+router.post('/panels/import/preview', requireRole('admin', 'scientist'), async (req, res) => {
+  const body = req.body || {};
+  const plan = panelImport.planImport(body.rows || [], await panelCategories(),
+    await existingPanelIndex(), importMode(body));
+  res.json({ ok: plan.errors.length === 0, mode: importMode(body),
+    errors: plan.errors, warnings: plan.warnings, summary: plan.summary,
+    panels: plan.panels.map(p => ({ action: p.action, panelName: p.panelName,
+      panelCode: p.panelCode, department: p.department,
+      parameterCount: p.parameterCount,
+      parameters: p.tests.map(t => t.name) })) });
+});
+router.post('/panels/import', requireRole('admin', 'scientist'), async (req, res) => {
+  const body = req.body || {};
+  const mode = importMode(body);
+  const cats = await panelCategories();
+  let rows = Array.isArray(body.rows) ? body.rows : [];
+  let plan = panelImport.planImport(rows, cats, await existingPanelIndex(), mode);
+  if (plan.errors.length) {
+    if (!body.confirmValidOnly) {
+      return res.status(400).json({ error: 'import_has_errors',
+        message: plan.errors.length + ' row problem(s) found. Fix them, or confirm importing only the valid rows.',
+        errors: plan.errors, warnings: plan.warnings, summary: plan.summary });
+    }
+    const bad = new Set(plan.errorRows);
+    rows = rows.filter((_, i) => !bad.has(i + 2));
+    plan = panelImport.planImport(rows, cats, await existingPanelIndex(), mode);
+    if (plan.errors.length) {
+      return res.status(400).json({ error: 'import_has_errors',
+        message: 'Valid rows still have problems: ' + plan.errors[0].message,
+        errors: plan.errors, summary: plan.summary });
+    }
+  }
+  const applied = [];
+  try {
+    for (const planned of plan.panels) {
+      if (planned.action === 'skip') { applied.push({ panelCode: planned.panelCode, action: 'skip' }); continue; }
+      let panel;
+      let panelId = planned.existingId;
+      if (planned.action === 'update' && panelId) {
+        const row = await db.prepare('SELECT data_json FROM panels WHERE id = ?').get(panelId);
+        try { panel = JSON.parse(row.data_json); } catch (e) { panel = {}; }
+        const tests = Array.isArray(panel.tests) ? panel.tests.slice() : [];
+        planned.tests.forEach(t => {
+          const idx = tests.findIndex(x =>
+            String(x.code || '').toUpperCase() === t.code ||
+            String(x.name || '').toLowerCase() === t.name.toLowerCase());
+          if (idx >= 0) tests[idx] = Object.assign({}, tests[idx], t);
+          else tests.push(t);
+        });
+        panel = Object.assign({}, panel, {
+          id: panelId, name: planned.panelName, code: planned.panelCode,
+          categoryId: planned.categoryId, department: planned.department,
+          categoryName: planned.department,
+          description: planned.description || panel.description || '',
+          specimenType: planned.specimenType || panel.specimenType || '',
+          container: planned.container || panel.container || '',
+          tests, status: panel.status || 'active'
+        });
+      } else {
+        panelId = 'pan-' + Date.now().toString(36) + '-' +
+          planned.panelCode.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        panel = {
+          id: panelId, name: planned.panelName, code: planned.panelCode,
+          categoryId: planned.categoryId, department: planned.department,
+          categoryName: planned.department, description: planned.description || '',
+          resultType: planned.tests.every(t => t.resultMode === 'numeric')
+            ? 'quantitative' : 'qualitative',
+          specimenType: planned.specimenType || '', container: planned.container || '',
+          tests: planned.tests, status: 'active'
+        };
+      }
+      if (planned.tatValue != null) {
+        const tat = tatTarget.parsePanelTat({ tatValue: planned.tatValue, tatUnit: planned.tatUnit });
+        if (!tat.error) { panel.tatHours = tat.hours; panel.tatValue = tat.value; panel.tatUnit = tat.unit; }
+      }
+      // Price policy: import never sets a price (needs-pricing flow).
+      const existingRow = await db.prepare('SELECT data_json FROM panels WHERE id = ?').get(panelId);
+      let existingPanel = null;
+      try { existingPanel = existingRow ? JSON.parse(existingRow.data_json) : null; } catch (e) {}
+      applyPanelPricePolicy(req.user, panel, existingPanel);
+      await db.prepare(
+        'INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?) ' +
+        'ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json'
+      ).run(panelId, panel.name, panel.code || '', JSON.stringify(panel));
+      if (panel.tatHours != null) {
+        await tatTarget.syncPanelTat(req, panel.name,
+          { hours: panel.tatHours, value: panel.tatValue, unit: panel.tatUnit },
+          existingPanel && existingPanel.name);
+      }
+      await upsertPanelPrice(req, panel);
+      const configured = await getConfiguredPrice('labTests', panel.name);
+      if (!(configured > 0) && !(Number(panel.price) > 0)) {
+        await notifyPriceNeeded(req, { kind: 'lab_panel', name: panel.name,
+          category: 'labTests', entityId: panelId });
+      }
+      // Merge ranges (imported age/sex analytes replace same keys only).
+      if (planned.ranges && Object.keys(planned.ranges).length) {
+        const rangeRow = await db.prepare(
+          'SELECT data_json FROM reference_ranges WHERE panel_id = ?').get(panelId);
+        let blob = {};
+        try { blob = rangeRow ? JSON.parse(rangeRow.data_json) : {}; } catch (e) {}
+        Object.entries(planned.ranges).forEach(([ageKey, bySex]) => {
+          if (!blob[ageKey]) blob[ageKey] = {};
+          if (bySex._meta) blob[ageKey]._meta = bySex._meta;
+          Object.entries(bySex).forEach(([sexKey, byAnalyte]) => {
+            if (sexKey === '_meta') return;
+            if (!blob[ageKey][sexKey]) blob[ageKey][sexKey] = {};
+            Object.assign(blob[ageKey][sexKey], byAnalyte);
+          });
+        });
+        await db.prepare(
+          'INSERT INTO reference_ranges (panel_id, data_json) VALUES (?,?) ' +
+          'ON CONFLICT(panel_id) DO UPDATE SET data_json=excluded.data_json'
+        ).run(panelId, JSON.stringify(blob));
+      }
+      await writeAudit(req, 'panel.imported', { entity: 'panel', entityId: panelId,
+        note: planned.action + ' via import: ' + planned.panelName +
+          ' (' + planned.parameterCount + ' parameter(s))' });
+      applied.push({ panelCode: planned.panelCode, panelId, action: planned.action,
+        parameterCount: planned.parameterCount });
+    }
+  } catch (e) {
+    console.error('[config] panel import failed:', e);
+    return res.status(500).json({ error: 'import_failed',
+      message: 'Import stopped: ' + e.message, applied });
+  }
+  res.json({ ok: true, mode, applied, summary: plan.summary, warnings: plan.warnings });
 });
 
 /* =========================================================

@@ -2,23 +2,23 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
-<script src="shared/labcore-messages.js?v=8.9.13"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.14"></script>
+<script src="shared/labcore-messages.js?v=8.9.14"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LabCore — Test Panel Configuration</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.14">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.14">
 
     <!-- Export Libraries -->
-    <script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.13"></script>
-    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.13"></script>
+    <script src="shared/labcore-storage-guard.js?v=8.9.14"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.14"></script>
+    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.14"></script>
 
     <!-- Fuzzy Search -->
-    <script src="shared/vendor/fuse.min.js?v=8.9.13"></script>
+    <script src="shared/vendor/fuse.min.js?v=8.9.14"></script>
 
-    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.13">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
+    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.14">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.14">
 </head>
 
 <body>
@@ -102,6 +102,8 @@
                             <span style="font-size:11px;color:var(--lc-muted);" id="panelCount"></span>
                         </div>
                         <button class="btn btn-primary btn-sm" onclick="showCreatePanel()">+ New Panel</button>
+                        <button class="btn btn-sm" onclick="openPanelImport()">Import panels</button>
+                        <button class="btn btn-sm" onclick="exportPanelsForImport(event)" title="Export panels in the import format (CSV/Excel)">Export panels</button>
                         <button class="btn btn-danger btn-sm" onclick="clearAllPanels()" title="Admin only: remove/archive every panel so you can enter your own">Clear all panels</button>
                     </div>
                     <div style="font-size:11px;color:var(--lc-muted);margin:-6px 0 10px;">
@@ -131,7 +133,6 @@
                             <option value="Female">Female</option>
                         </select>
                         <button class="btn btn-primary btn-sm" onclick="addAgeGroupRange()">+ Add Age Group</button>
-                        <button class="btn btn-sm" onclick="loadUrinalysisDefaults()" title="Populate the reference ranges for this panel with ISO-compliant urinalysis defaults (dual-mode where appropriate)">Load Urinalysis defaults</button>
                         <button class="btn btn-sm" onclick="exportRanges(event)" title="Export reference ranges for the selected panel">Export</button>
                     </div>
                     <div id="rangesContainer">
@@ -428,7 +429,7 @@
                             style="width:190px;padding:8px 12px;border:1px solid var(--lc-border);border-radius:6px;font-size:12px;background:white;color:var(--lc-text);">
                             <option value="numeric">Numeric (with min/max)</option>
                             <option value="coded">Coded (dropdown list)</option>
-                            <option value="freeText">Free text (expected normal)</option>
+                            <option value="freeText">Free text (expected normal optional)</option>
                             <option value="dual">Dual (numeric OR coded)</option>
                         </select>
                         <select id="newTestUnit"
@@ -444,8 +445,8 @@
                         <div style="font-size:11px;font-weight:700;color:#6b21a8;margin-bottom:8px;">Allowed Values &amp; Their Role</div>
                         <div style="font-size:11px;color:#5F5B75;margin-bottom:8px;">
                             Add every value this parameter can take. Mark each as
-                            <strong>Normal</strong>, <strong>Abnormal</strong>, or <strong>Ignore</strong> (invalid/indeterminate — no flag).
-                            Multiple values may be marked Normal.
+                            <strong>Normal</strong>, <strong>Abnormal</strong>, or <strong>No flag (neutral)</strong> — for values like pregnancy Positive/Negative, where neither is normal or abnormal.
+                            No value has to be marked Normal.
                         </div>
                         <div id="newTestOptionsList"></div>
                         <button type="button" class="btn btn-sm" style="margin-top:8px" onclick="addNewTestOptionRow('', 'abnormal')">+ Add Value</button>
@@ -456,8 +457,8 @@
                         <div style="font-size:11px;font-weight:700;color:#2B7A4B;margin-bottom:8px;">Expected Normal Value(s)</div>
                         <div style="font-size:11px;color:#5F5B75;margin-bottom:8px;">
                             The technician types whatever they actually see.
-                            If the entered value matches any of the values below (case-insensitive), it is flagged Normal (N).
-                            Anything else is flagged Abnormal (A).
+                            Optional. If you add expected normal values, matching entries flag Normal (N) and others Abnormal (A).
+                            Leave empty and results are never auto-flagged.
                             Add multiple spellings if your lab accepts them (e.g. "Not seen", "None").
                         </div>
                         <div id="newTestNormalValuesList"></div>
@@ -549,7 +550,7 @@
                         <select id="editTestResultType" onchange="toggleEditTestOptions()">
                             <option value="numeric">Numeric (with min/max)</option>
                             <option value="coded">Coded (dropdown list)</option>
-                            <option value="freeText">Free text (expected normal)</option>
+                            <option value="freeText">Free text (expected normal optional)</option>
                             <option value="dual">Dual (numeric OR coded)</option>
                         </select>
                     </div>
@@ -565,8 +566,7 @@
                     <div style="font-size:11px;font-weight:700;color:#6b21a8;margin-bottom:8px;">Allowed Values &amp; Their Role</div>
                     <div style="font-size:11px;color:#5F5B75;margin-bottom:8px;">
                         Add every value this parameter can take. Mark each as
-                        <strong>Normal</strong>, <strong>Abnormal</strong>, or <strong>Ignore</strong>.
-                        Multiple values may be marked Normal.
+                        <strong>Normal</strong>, <strong>Abnormal</strong>, or <strong>No flag (neutral)</strong>. No value has to be marked Normal.
                     </div>
                     <div id="editTestOptionsList"></div>
                     <button type="button" class="btn btn-sm" style="margin-top:8px" onclick="addEditTestOptionRow('', 'abnormal')">+ Add Value</button>
@@ -575,8 +575,8 @@
                 <div id="editTestFreeTextWrap" style="display:none;margin-bottom:10px;padding:12px;background:#f0f9f0;border:1px dashed #90c090;border-radius:6px;">
                     <div style="font-size:11px;font-weight:700;color:#2B7A4B;margin-bottom:8px;">Expected Normal Value(s)</div>
                     <div style="font-size:11px;color:#5F5B75;margin-bottom:8px;">
-                        The technician types whatever they see. Anything that matches one of these values (case-insensitive)
-                        is flagged Normal (N); anything else is flagged Abnormal (A).
+                        Optional. Matching values flag Normal (N), others Abnormal (A).
+                        Leave empty and results are never auto-flagged.
                     </div>
                     <div id="editTestNormalValuesList"></div>
                     <button type="button" class="btn btn-sm" style="margin-top:8px" onclick="addEditNormalValueRow('')">+ Add Normal Value</button>
@@ -683,28 +683,47 @@
             <div class="modal-header">
                 <div>
                     <h2>Add Age Group</h2>
-                    <p>Add a new age group for reference ranges</p>
+                    <p>Structured ages, so the system can match patients automatically</p>
                 </div>
                 <button class="close-btn" onclick="closeModal('addAgeGroupModal')">×</button>
             </div>
             <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Age from <span class="required">*</span></label>
+                        <input type="text" inputmode="decimal" id="newAgeGroupFrom" placeholder="e.g. 1">
+                    </div>
+                    <div class="form-group">
+                        <label>Age to (blank = and above)</label>
+                        <input type="text" inputmode="decimal" id="newAgeGroupTo" placeholder="e.g. 18">
+                    </div>
+                    <div class="form-group">
+                        <label>Unit</label>
+                        <select id="newAgeGroupUnit">
+                            <option value="years">years</option>
+                            <option value="months">months</option>
+                            <option value="days">days</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="form-group">
-                    <label>Age Group Name <span class="required">*</span></label>
-                    <input type="text" id="newAgeGroupName" placeholder="e.g., 65+ years"
-                        oninput="validateField(this, 'newAgeGroupName-error')">
+                    <label>Display name (optional)</label>
+                    <input type="text" id="newAgeGroupName" placeholder="e.g. Children — the ages above decide matching">
                     <div id="newAgeGroupName-error" class="lc-validation-message"></div>
                 </div>
                 <div class="form-group">
                     <label>Sex</label>
                     <select id="newAgeGroupSex">
-                        <option value="all">All</option>
+                        <option value="all">All Sexes</option>
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
                     </select>
                 </div>
-                <div style="background:var(--lc-bg);padding:12px;border-radius:6px;font-size:12px;color:var(--lc-muted);">
-                    <strong>Note:</strong> This will create a new age group with default ranges.
-                    You can then edit the ranges using the range editor.
+                <div id="ageGroupOverlapWarning" style="display:none;background:#FBF0DA;border:1px solid #e0b566;padding:12px;border-radius:6px;font-size:12px;color:#6b5a1e;"></div>
+                <div style="background:var(--lc-bg);padding:12px;border-radius:6px;font-size:12px;color:var(--lc-muted);margin-top:10px;">
+                    <strong>How matching works:</strong> a patient whose age falls in this group uses these ranges.
+                    The narrowest matching group wins; anything not set here falls back to All Ages.
+                    Bounds include the whole final unit (1–18 years covers up to the 19th birthday).
                 </div>
             </div>
             <div class="modal-footer">
@@ -714,30 +733,75 @@
         </div>
     </div>
 
+    <!-- PANEL IMPORT MODAL -->
+    <div class="modal-overlay" id="panelImportModal">
+        <div class="modal">
+            <div class="modal-header">
+                <div>
+                    <h2>Import Test Panels</h2>
+                    <p>CSV or Excel, one row per parameter. Preview first — nothing is saved until you confirm.</p>
+                </div>
+                <button class="close-btn" onclick="closeModal('panelImportModal')">×</button>
+            </div>
+            <div class="modal-body">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                    <button class="btn btn-sm" onclick="downloadPanelImportTemplate('csv')">Download CSV template</button>
+                    <button class="btn btn-sm" onclick="downloadPanelImportTemplate('xlsx')">Download Excel template</button>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>File (CSV or .xlsx)</label>
+                        <input type="file" id="panelImportFile" accept=".csv,.xlsx,.xls,text/csv">
+                    </div>
+                    <div class="form-group">
+                        <label>If the panel already exists</label>
+                        <select id="panelImportMode">
+                            <option value="update">Update it (merge parameters &amp; ranges)</option>
+                            <option value="create">Create only — skip existing panels</option>
+                            <option value="skip">Skip existing panels</option>
+                        </select>
+                    </div>
+                </div>
+                <p style="font-size:11px;color:var(--lc-muted);">
+                    Allowed values format: <code>Positive:neutral; Negative:neutral; Invalid:neutral</code>
+                    (roles: normal, abnormal, neutral — no normal value is required).
+                    Prices are never imported; new panels arrive as <strong>Needs pricing</strong>.
+                </p>
+                <div id="panelImportPreview" style="margin-top:12px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn" onclick="closeModal('panelImportModal')">Cancel</button>
+                <button class="btn" id="panelImportPreviewBtn" onclick="previewPanelImport()">Preview</button>
+                <button class="btn btn-primary" id="panelImportCommitBtn" onclick="commitPanelImport(false)" disabled>Import</button>
+            </div>
+        </div>
+    </div>
+
     <!-- TOAST -->
     <div class="toast-container" id="toastContainer"></div>
-<script src="shared/labcore-api.js?v=8.9.13"></script>
-<script src="shared/labcore-utils.js?v=8.9.13"></script>
-<script src="shared/labcore-ward.js?v=8.9.13"></script>
-<script src="shared/labcore-audit.js?v=8.9.13"></script>
-<script src="shared/labcore-auth.js?v=8.9.13"></script>
-<script src="shared/labcore-staff.js?v=8.9.13"></script>
-<script src="shared/labcore-settings.js?v=8.9.13"></script>
-<script src="shared/labcore-icons.js?v=8.9.13"></script>
-<script src="shared/labcore-ui.js?v=8.9.13"></script>
-<script src="shared/labcore-export.js?v=8.9.13"></script><script src="shared/labcore-nav.js?v=8.9.13"></script>
-<script src="shared/labcore-search.js?v=8.9.13"></script>
-<script src="shared/labcore-notifications.js?v=8.9.13"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.13"></script>
-<script src="shared/labcore-timeline.js?v=8.9.13"></script>
+<script src="shared/labcore-api.js?v=8.9.14"></script>
+<script src="shared/labcore-utils.js?v=8.9.14"></script>
+<script src="shared/labcore-ward.js?v=8.9.14"></script>
+<script src="shared/labcore-audit.js?v=8.9.14"></script>
+<script src="shared/labcore-auth.js?v=8.9.14"></script>
+<script src="shared/labcore-staff.js?v=8.9.14"></script>
+<script src="shared/labcore-settings.js?v=8.9.14"></script>
+<script src="shared/labcore-icons.js?v=8.9.14"></script>
+<script src="shared/labcore-ui.js?v=8.9.14"></script>
+<script src="shared/labcore-export.js?v=8.9.14"></script><script src="shared/labcore-nav.js?v=8.9.14"></script>
+<script src="shared/labcore-search.js?v=8.9.14"></script>
+<script src="shared/labcore-notifications.js?v=8.9.14"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.14"></script>
+<script src="shared/labcore-timeline.js?v=8.9.14"></script>
 
 <!-- Dual-mode engine — used by the panel/range editor and by result-entry -->
-<script src="shared/labcore-dual-mode.js?v=8.9.13"></script>
+<script src="shared/labcore-result-values.js?v=8.9.14"></script>
+<script src="shared/labcore-dual-mode.js?v=8.9.14"></script>
 
-    <script src="shared/labcore-pricing.js?v=8.9.13"></script>
-    <script src="shared/pages/test-configuration.js?v=8.9.13"></script>
-<script src="shared/labcore-connectivity.js?v=8.9.13"></script>
-<script src="shared/labcore-animations.js?v=8.9.13"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.14"></script>
+    <script src="shared/pages/test-configuration.js?v=8.9.14"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.14"></script>
+<script src="shared/labcore-animations.js?v=8.9.14"></script>
 <script>
 window.clearAllPanels = async function(){
   var typed = prompt('Clear ALL test panels so you can enter your own?\n\nPanels used by existing orders/results are archived (hidden, history kept); unused panels are removed. Starter panels will NOT come back on restart.\n\nType CLEAR PANELS to confirm:');

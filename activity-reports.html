@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.13"></script>
-<script src="shared/labcore-messages.js?v=8.9.13"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Reports | LabCore</title><link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.13"><link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.13"><style>
+<script src="shared/labcore-theme-boot.js?v=8.9.14"></script>
+<script src="shared/labcore-messages.js?v=8.9.14"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Reports | LabCore</title><link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.14"><link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.14"><style>
 :root{--ink:#172334;--muted:#687789;--line:#e1e7ee;--blue:#2463a6;--bg:#f5f8fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Arial,sans-serif}.main{margin-left:260px;padding:28px;max-width:1800px}.head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:20px}.head h1{font-size:24px;margin:0}.head p{margin:6px 0 0;color:var(--muted)}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}.panel h2{font-size:16px;margin:0 0 14px}.filters{display:grid;grid-template-columns:repeat(5,minmax(140px,1fr));gap:12px;align-items:end}.field label{display:block;font-size:12px;font-weight:700;color:#536273;margin-bottom:6px}.field input,.field select{width:100%;padding:10px;border:1px solid #ccd6e1;border-radius:8px;background:#fff;font:inherit;min-height:42px}.btn{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:10px 14px;font-weight:700;cursor:pointer;min-height:42px}.btn.secondary{background:#eaf0f6;color:#25445f}.btn:disabled{opacity:.55;cursor:wait}.exports{display:flex;gap:8px;flex-wrap:wrap}.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.preset{border:1px solid #c9d6e4;background:#f2f7fc;color:#25445f;border-radius:999px;padding:8px 13px;font-weight:700;cursor:pointer;font:inherit;font-size:13px}.preset:hover{background:#e3edf7}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.stat b{font-size:23px;display:block}.stat span{font-size:12px;color:var(--muted)}.mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.mini{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:9px}.table-wrap{border:1px solid var(--line);border-radius:9px;overflow:hidden}table{width:100%;border-collapse:collapse}th,td{padding:11px;border-bottom:1px solid #edf0f4;text-align:left;vertical-align:top}th{background:#f5f8fb;color:#526174;font-size:11px;text-transform:uppercase}td{font-size:13px;overflow-wrap:anywhere}.sub{display:block;font-size:11px;color:var(--muted);margin-top:2px}.empty{padding:35px;text-align:center;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:10px}.banner{border-radius:9px;padding:12px 14px;margin-bottom:16px;font-size:13px}.banner.warn{background:#fff4e0;border:1px solid #ecc987;color:#6b4e12}.banner.error{background:#fdecec;border:1px solid #f0b4b4;color:#7c1d1d}.flag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#e8f2e8;color:#27634a}.flag.abn{background:#fff0d6;color:#8a5a00}.flag.crit{background:#fbdcdc;color:#8f1d1d}.status{font-weight:700;color:#27634a}
 @media(max-width:1100px){.filters{grid-template-columns:repeat(3,minmax(140px,1fr))}}
 @media(max-width:1000px){.main{margin-left:0;padding:82px 14px 20px}.stats{grid-template-columns:repeat(2,1fr)}.mini-grid{grid-template-columns:1fr}}
@@ -19,7 +19,7 @@
  .mini table{min-width:0}
 }
 @media(max-width:420px){.filters{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.exports .btn{flex:1}}
-</style>  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.13">
+</style>  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.14">
 </head><body><aside class="sidebar"></aside><button class="lc-mobile-toggle" aria-label="Menu">☰</button><div class="lc-sidebar-overlay"></div><main class="main">
 <div class="head"><div><h1>Admin Reports</h1><p>Query laboratory, X-ray and scan results across the centre. Administrators only.</p></div><div class="exports"><button class="btn secondary" onclick="loadData()">↻ Refresh</button><button class="btn" onclick="exportResults(event)">Export</button></div></div>
 <div id="denied" class="banner error" hidden><strong>Administrators only.</strong> Your role cannot open Admin Reports. Ask an administrator if you need these figures.</div>
@@ -56,8 +56,8 @@
 </div></section>
 <section class="panel"><h2>Results</h2><div class="table-wrap"><table class="results"><thead><tr><th>Patient</th><th>Date</th><th>Category / department</th><th>Test / analyte</th><th>Result</th><th>Flag</th><th>Doctor</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="empty">Choose filters and run the report.</td></tr></tbody></table></div></section>
 </div>
-</main><script src="shared/labcore-storage-guard.js?v=8.9.13"></script>
-<script src="shared/labcore-api.js?v=8.9.13"></script><script src="shared/labcore-utils.js?v=8.9.13"></script><script src="shared/labcore-auth.js?v=8.9.13"></script><script src="shared/labcore-icons.js?v=8.9.13"></script><script src="shared/labcore-settings.js?v=8.9.13"></script><script src="shared/labcore-ui.js?v=8.9.13"></script><script src="shared/labcore-export.js?v=8.9.13"></script><script src="shared/labcore-nav.js?v=8.9.13"></script><script>
+</main><script src="shared/labcore-storage-guard.js?v=8.9.14"></script>
+<script src="shared/labcore-api.js?v=8.9.14"></script><script src="shared/labcore-utils.js?v=8.9.14"></script><script src="shared/labcore-auth.js?v=8.9.14"></script><script src="shared/labcore-icons.js?v=8.9.14"></script><script src="shared/labcore-settings.js?v=8.9.14"></script><script src="shared/labcore-ui.js?v=8.9.14"></script><script src="shared/labcore-export.js?v=8.9.14"></script><script src="shared/labcore-nav.js?v=8.9.14"></script><script>
 (function(){'use strict';
 var $=function(id){return document.getElementById(id)};
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -215,5 +215,5 @@ window.exportResults=function(event){
  }})};
 loadOptions().then(loadData);
 })();
-</script><script src="shared/labcore-animations.js?v=8.9.13"></script>
+</script><script src="shared/labcore-animations.js?v=8.9.14"></script>
 </body></html>

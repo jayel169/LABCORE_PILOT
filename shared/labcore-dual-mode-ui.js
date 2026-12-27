@@ -52,13 +52,13 @@
     let inputHtml = '';
     if (chosen === 'numeric') {
       const safeVal = escapeAttr(currentValue || '');
-      const unitHint = param.unit ? ' placeholder="Enter number (' + escapeAttr(param.unit) + ')"' : ' placeholder="Enter number"';
+      const unitHint = param.unit ? ' placeholder="e.g. 12.5 or >30 (' + escapeAttr(param.unit) + ')"' : ' placeholder="e.g. 12.5 or >30"';
       inputHtml =
         '<input class="result-input" id="res-' + index + '" data-param="' + safeName + '" ' +
                'data-mode="numeric" ' +
                (disabled ? 'disabled' : '') +
                ' value="' + safeVal + '"' + unitHint + ' ' +
-               'type="number" step="any" ' +
+               'type="text" inputmode="text" autocomplete="off" ' +
                'oninput="updateFlagDisplay(' + index + '); validateResultInput(this)" ' +
                'onchange="onResultChange(' + index + ')">';
     } else if (chosen === 'coded') {
@@ -118,7 +118,7 @@
       carriedValue = hit ? hit.value : '';
     } else if (oldMode === 'coded' && newMode === 'numeric') {
       // Carrying "Occasional" into a number input is meaningless.
-      if (!Number.isFinite(Number(carriedValue))) carriedValue = '';
+      if (!(window.lcResultValues && window.lcResultValues.isNumericResult(carriedValue))) carriedValue = '';
     }
 
     // Replace the wrap with a fresh render

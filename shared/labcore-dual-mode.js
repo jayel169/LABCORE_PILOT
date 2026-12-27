@@ -63,9 +63,9 @@
       unit: '',                       // ISO: coded values carry no unit
       options: options,
       normalValues: normals,
-      refText: normals.length
-        ? 'Normal: ' + normals.join(' / ')
-        : (options.length ? 'Select from allowed values' : '—')
+      refText: window.lcResultValues
+        ? window.lcResultValues.codedRefText(options, param.interpretation)
+        : (normals.length ? 'Normal: ' + normals.join(' / ') : '—')
     };
   }
 
@@ -105,37 +105,35 @@
       return { code: '', cls: 'flag-none', abnormal: false, reason: 'mode_not_chosen' };
     }
 
+    if (window.lcResultValues) {
+      if (d.kind === 'numeric') return window.lcResultValues.flagNumeric(raw, d);
+      if (d.kind === 'coded') return window.lcResultValues.flagCoded(raw, d.options);
+      if (d.kind === 'freeText') return window.lcResultValues.flagFreeText(raw, d.normalValues);
+    }
     if (d.kind === 'numeric') {
       const n = Number(raw);
-      if (!Number.isFinite(n)) {
-        return { code: '', cls: 'flag-none', abnormal: false, reason: 'not_numeric' };
-      }
-      if (d.criticalLow  != null && n < d.criticalLow)  return { code: 'LL', cls: 'flag-LL', abnormal: true };
+      if (!Number.isFinite(n)) return { code: '', cls: 'flag-none', abnormal: false, reason: 'not_numeric' };
+      if (d.criticalLow != null && n < d.criticalLow) return { code: 'LL', cls: 'flag-LL', abnormal: true };
       if (d.criticalHigh != null && n > d.criticalHigh) return { code: 'HH', cls: 'flag-HH', abnormal: true };
       if (d.min != null && n < d.min) return { code: 'L', cls: 'flag-L', abnormal: true };
       if (d.max != null && n > d.max) return { code: 'H', cls: 'flag-H', abnormal: true };
       return { code: 'N', cls: 'flag-N', abnormal: false };
     }
-
     if (d.kind === 'coded') {
       const norm = normalize(raw);
       const match = d.options.find(o => normalize(o.value) === norm);
-      if (!match) {
-        return { code: 'A', cls: 'flag-H', abnormal: true, reason: 'value_not_in_allowed_list' };
-      }
+      if (!match) return { code: 'A', cls: 'flag-H', abnormal: true, reason: 'value_not_in_allowed_list' };
       if (match.role === 'normal') return { code: 'N', cls: 'flag-N', abnormal: false };
-      if (match.role === 'ignore') return { code: '',  cls: 'flag-none', abnormal: false };
+      if (match.role === 'ignore' || match.role === 'neutral') return { code: '', cls: 'flag-none', abnormal: false };
       return { code: 'A', cls: 'flag-H', abnormal: true };
     }
-
     if (d.kind === 'freeText') {
+      if (!d.normalValues.length) return { code: '', cls: 'flag-none', abnormal: false };
       const norm = normalize(raw);
-      const hit = d.normalValues.some(v => normalize(v) === norm);
-      return hit
+      return d.normalValues.some(v => normalize(v) === norm)
         ? { code: 'N', cls: 'flag-N', abnormal: false }
         : { code: 'A', cls: 'flag-H', abnormal: true };
     }
-
     return { code: '', cls: 'flag-none', abnormal: false };
   }
 
@@ -163,7 +161,7 @@
     if (chosen === 'coded') {
       const opts = Array.isArray(param.codedOptions) ? param.codedOptions : [];
       const normals = opts.filter(o => o.role === 'normal').map(o => o.value);
-      return normals.length ? 'Normal: ' + normals.join(' / ') : '—';
+      return window.lcResultValues ? window.lcResultValues.codedRefText(opts, param.interpretation) : (normals.length ? 'Normal: ' + normals.join(' / ') : '—');
     }
     // Not chosen yet — show both.
     const num = formatNumericRef(param);
@@ -179,7 +177,7 @@
     flag: flag,
     referenceText: referenceText,
     // Exposed for the validation table / auditors
-    version: '1.0.0',
+    version: '1.1.0',
     criteria: [
       'resultMode=numeric  → criticalLow/criticalHigh first, then min/max',
       'resultMode=coded    → exact match against codedOptions (case-insensitive, whitespace-normalized); role decides flag',

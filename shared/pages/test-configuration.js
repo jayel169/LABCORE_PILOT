@@ -647,7 +647,7 @@ function saveCategory() {
         function addNewTestOptionRow(value, role) {
             const wrap = document.getElementById('newTestOptionsList');
             if (!wrap) return;
-            const r = (role === 'normal' || role === 'ignore') ? role : 'abnormal';
+            const r = window.lcResultValues ? window.lcResultValues.normalizeRole(role) : (role === 'normal' ? 'normal' : role === 'abnormal' ? 'abnormal' : 'neutral');
             wrap.appendChild(buildRoleRow({
                 value: value,
                 role: r,
@@ -660,7 +660,7 @@ function saveCategory() {
         function addNewDualCodedRow(value, role) {
             const wrap = document.getElementById('newTestDualCodedList');
             if (!wrap) return;
-            const r = (role === 'normal' || role === 'ignore') ? role : 'abnormal';
+            const r = window.lcResultValues ? window.lcResultValues.normalizeRole(role) : (role === 'normal' ? 'normal' : role === 'abnormal' ? 'abnormal' : 'neutral');
             wrap.appendChild(buildRoleRow({
                 value: value,
                 role: r,
@@ -688,7 +688,7 @@ function saveCategory() {
             roleSelect.innerHTML =
                 '<option value="normal">Normal</option>' +
                 '<option value="abnormal">Abnormal</option>' +
-                '<option value="ignore">Ignore (no flag)</option>';
+                '<option value="neutral">No flag (neutral)</option>';
             roleSelect.value = opts.role;
 
             const remove = document.createElement('button');
@@ -764,7 +764,7 @@ function saveCategory() {
                 if (list && list.children.length === 0) {
                     addNewTestOptionRow('Negative', 'normal');
                     addNewTestOptionRow('Positive', 'abnormal');
-                    addNewTestOptionRow('Invalid', 'ignore');
+                    addNewTestOptionRow('Invalid', 'neutral');
                 }
             } else if (rt === 'freeText') {
                 if (freeWrap) freeWrap.style.display = 'block';
@@ -813,7 +813,7 @@ function saveCategory() {
         function addEditTestOptionRow(value, role) {
             const wrap = document.getElementById('editTestOptionsList');
             if (!wrap) return;
-            const r = (role === 'normal' || role === 'ignore') ? role : 'abnormal';
+            const r = window.lcResultValues ? window.lcResultValues.normalizeRole(role) : (role === 'normal' ? 'normal' : role === 'abnormal' ? 'abnormal' : 'neutral');
             wrap.appendChild(buildRoleRow({
                 value: value,
                 role: r,
@@ -826,7 +826,7 @@ function saveCategory() {
         function addEditDualCodedRow(value, role) {
             const wrap = document.getElementById('editTestDualCodedList');
             if (!wrap) return;
-            const r = (role === 'normal' || role === 'ignore') ? role : 'abnormal';
+            const r = window.lcResultValues ? window.lcResultValues.normalizeRole(role) : (role === 'normal' ? 'normal' : role === 'abnormal' ? 'abnormal' : 'neutral');
             wrap.appendChild(buildRoleRow({
                 value: value,
                 role: r,
@@ -890,7 +890,7 @@ function saveCategory() {
                 if (list && list.children.length === 0) {
                     addEditTestOptionRow('Negative', 'normal');
                     addEditTestOptionRow('Positive', 'abnormal');
-                    addEditTestOptionRow('Invalid', 'ignore');
+                    addEditTestOptionRow('Invalid', 'neutral');
                 }
             } else if (rt === 'freeText') {
                 if (freeWrap) freeWrap.style.display = 'block';
@@ -943,7 +943,7 @@ function saveCategory() {
                         value: v,
                         role: (Array.isArray(t.normalValues) && t.normalValues.includes(v))
                                 ? 'normal'
-                                : /invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal'
+                                : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
                     }));
                 opts.forEach(o => addEditTestOptionRow(o.value, o.role));
             }
@@ -1020,7 +1020,6 @@ function saveCategory() {
             } else if (mode === 'coded') {
                 const { options } = collectEditTestOptions();
                 if (options.length < 1) { showToast('Add at least 1 allowed value for a coded test', 'error'); return; }
-                if (!options.some(o => o.role === 'normal')) { showToast('Mark at least one allowed value as Normal', 'error'); return; }
                 t.resultMode = 'coded';
                 t.resultType = 'qualitative';
                 t.allowedValues = options;
@@ -1028,20 +1027,25 @@ function saveCategory() {
                 t.normalValues = options.filter(o => o.role === 'normal').map(o => o.value);
             } else if (mode === 'freeText') {
                 const normals = collectEditNormalValues();
-                if (!normals.length) { showToast('Add at least 1 expected normal value for a free-text test', 'error'); return; }
+                // Expected normal values are optional: none = no auto flag.
                 t.resultMode = 'freeText';
                 t.resultType = 'qualitative';
                 t.normalValues = normals;
             } else if (mode === 'dual') {
                 const codedOptions = collectEditDualCoded();
                 if (codedOptions.length < 1) { showToast('Add at least 1 coded value for a dual-mode test', 'error'); return; }
-                if (!codedOptions.some(o => o.role === 'normal')) { showToast('Mark at least one coded value as Normal', 'error'); return; }
                 const minRaw = document.getElementById('editTestNumericMin').value;
                 const maxRaw = document.getElementById('editTestNumericMax').value;
                 const cLowRaw = document.getElementById('editTestNumericCriticalLow').value;
                 const cHighRaw = document.getElementById('editTestNumericCriticalHigh').value;
-                if (minRaw === '' && maxRaw === '') {
-                    showToast('Dual-mode test needs at least a Numeric Min or Max', 'error');
+                if (minRaw === '' && maxRaw === '' && !codedOptions.length) {
+                    showToast('Dual-mode test needs a numeric Min/Max or coded values', 'error');
+                    return;
+                }
+                const dualNums = [minRaw, maxRaw, cLowRaw, cHighRaw].map(v => v === '' ? null : Number(v));
+                if (dualNums.some(v => v != null && !Number.isFinite(v)) ||
+                    (dualNums[0] != null && dualNums[1] != null && dualNums[0] > dualNums[1])) {
+                    showToast('Check the numeric range: minimum must not be greater than maximum', 'error');
                     return;
                 }
                 const primaryMode = document.getElementById('editTestPrimaryMode').value === 'coded' ? 'coded' : 'numeric';
@@ -1090,24 +1094,28 @@ function saveCategory() {
             if (resultMode === 'coded') {
                 const { options } = collectNewTestOptions();
                 if (options.length < 1) { showToast('Add at least 1 allowed value for a coded test', 'error'); return; }
-                if (!options.some(o => o.role === 'normal')) { showToast('Mark at least one allowed value as Normal', 'error'); return; }
                 testRecord.allowedValues = options;
                 testRecord.possibleValues = options.map(o => o.value);
                 testRecord.normalValues = options.filter(o => o.role === 'normal').map(o => o.value);
             } else if (resultMode === 'freeText') {
                 const normals = collectNormalValues();
-                if (!normals.length) { showToast('Add at least 1 expected normal value for a free-text test', 'error'); return; }
+                // Expected normal values are optional: none = no auto flag.
                 testRecord.normalValues = normals;
             } else if (resultMode === 'dual') {
                 const codedOptions = collectNewDualCoded();
                 if (codedOptions.length < 1) { showToast('Add at least 1 coded value for a dual-mode test', 'error'); return; }
-                if (!codedOptions.some(o => o.role === 'normal')) { showToast('Mark at least one coded value as Normal', 'error'); return; }
                 const minRaw = document.getElementById('newTestNumericMin').value;
                 const maxRaw = document.getElementById('newTestNumericMax').value;
                 const cLowRaw = document.getElementById('newTestNumericCriticalLow').value;
                 const cHighRaw = document.getElementById('newTestNumericCriticalHigh').value;
-                if (minRaw === '' && maxRaw === '') {
-                    showToast('Dual-mode test needs at least a Numeric Min or Max', 'error');
+                if (minRaw === '' && maxRaw === '' && !codedOptions.length) {
+                    showToast('Dual-mode test needs a numeric Min/Max or coded values', 'error');
+                    return;
+                }
+                const dualNums = [minRaw, maxRaw, cLowRaw, cHighRaw].map(v => v === '' ? null : Number(v));
+                if (dualNums.some(v => v != null && !Number.isFinite(v)) ||
+                    (dualNums[0] != null && dualNums[1] != null && dualNums[0] > dualNums[1])) {
+                    showToast('Check the numeric range: minimum must not be greater than maximum', 'error');
                     return;
                 }
                 testRecord.primaryMode = document.getElementById('newTestPrimaryMode').value === 'coded' ? 'coded' : 'numeric';
@@ -1203,14 +1211,14 @@ function saveCategory() {
                             value: v,
                             role: (Array.isArray(t.normalValues) && t.normalValues.includes(v))
                                     ? 'normal'
-                                    : /invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal'
+                                    : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
                         }));
                     detail = rawOpts.length
                         ? rawOpts.map(o => {
                             const bg = o.role === 'normal' ? 'background:#e6f0e8;color:#2B7A4B;font-weight:700;'
-                                     : o.role === 'ignore' ? 'background:#eef0f2;color:#5F5B75;'
+                                     : (o.role === 'neutral' || o.role === 'ignore') ? 'background:#eef0f2;color:#5F5B75;'
                                      : 'background:#FBE9E7;color:#842029;';
-                            const mark = o.role === 'normal' ? ' ✓' : o.role === 'ignore' ? ' (i)' : '';
+                            const mark = o.role === 'normal' ? ' ✓' : (o.role === 'neutral' || o.role === 'ignore') ? ' (no flag)' : '';
                             return `<span style="display:inline-block;padding:1px 6px;margin:1px 2px;border-radius:8px;font-size:9px;${bg}">${escapeHtml(o.value)}${mark}</span>`;
                         }).join('')
                         : 'No values';
@@ -1220,7 +1228,7 @@ function saveCategory() {
                     detail = normals.length
                         ? '<span style="font-size:10px;color:#2B7A4B;font-weight:600;">Normal: ' +
                           normals.map(escapeHtml).join(', ') + '</span>'
-                        : '<span style="font-size:10px;color:#8a2a22;">No normal value set</span>';
+                        : '<span style="font-size:10px;color:#5F5B75;">No expected normal — no auto flag</span>';
                 } else { // dual
                     typeBadge = '<span class="result-type-badge badge-dual">Dual</span>';
                     const nr = t.numericRange || {};
@@ -1304,11 +1312,11 @@ function saveCategory() {
                             value: v,
                             role: (Array.isArray(t.normalValues) && t.normalValues.includes(v))
                                  ? 'normal'
-                                 : /invalid|indeterminate/i.test(v) ? 'ignore' : 'abnormal'
+                                 : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
                           }));
                     rec.allowedValues = allowed.map(o => ({
                         value: o.value,
-                        role: o.role === 'normal' ? 'normal' : o.role === 'ignore' ? 'ignore' : 'abnormal'
+                        role: window.lcResultValues ? window.lcResultValues.normalizeRole(o.role) : o.role
                     }));
                     rec.possibleValues = rec.allowedValues.map(o => o.value);
                     rec.normalValues  = rec.allowedValues.filter(o => o.role === 'normal').map(o => o.value);
@@ -1325,7 +1333,7 @@ function saveCategory() {
                     };
                     rec.codedOptions = (t.codedOptions || []).map(o => ({
                         value: o.value,
-                        role: o.role === 'normal' ? 'normal' : o.role === 'ignore' ? 'ignore' : 'abnormal'
+                        role: window.lcResultValues ? window.lcResultValues.normalizeRole(o.role) : o.role
                     }));
                 }
                 return rec;
@@ -1579,15 +1587,73 @@ function saveCategory() {
             return tests;
         }
 
+        function ageGroupOptionsForPanel(panelId) {
+            const defaults = ['all', '0-12 months', '1-18 years', '19-50 years', '51+ years'];
+            const blob = referenceRanges[panelId] || {};
+            const keys = Object.keys(blob).filter(k => k !== '_meta');
+            const merged = [];
+            defaults.concat(keys).forEach(k => { if (!merged.includes(k)) merged.push(k); });
+            return merged;
+        }
+        function ageGroupDisplay(panelId, key) {
+            if (key === 'all') return 'All Ages';
+            const node = (referenceRanges[panelId] || {})[key];
+            const meta = window.lcResultValues
+                ? window.lcResultValues.ageGroupMeta(key, node) : null;
+            if (meta && meta.structured) {
+                const label = window.lcResultValues.ageGroupLabel(meta);
+                return meta.name && meta.name !== label ? meta.name + ' (' + label + ')' : label;
+            }
+            return key + ' (no ages set — will not auto-match)';
+        }
+        function populateAgeGroupSelect(panelId) {
+            const sel = document.getElementById('rangeAgeGroup');
+            if (!sel) return;
+            const current = sel.value || 'all';
+            sel.innerHTML = ageGroupOptionsForPanel(panelId).map(k =>
+                '<option value="' + escapeHtml(k) + '">' +
+                escapeHtml(ageGroupDisplay(panelId, k)) + '</option>').join('');
+            sel.value = [...sel.options].some(o => o.value === current) ? current : 'all';
+        }
         function populateRangeSelect() {
             const sel = document.getElementById('rangePanelSelect');
             const currentVal = sel.value;
             sel.innerHTML = '<option value="">Select a panel...</option>' +
-                panels.filter(p => p.status === 'active').map(p => `<option value="${p.id}">${p.name} (${p.code})</option>`).join('');
+                panels.filter(p => p.status === 'active').map(p => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.code)})</option>`).join('');
             if (currentVal && [...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
+            populateAgeGroupSelect(sel.value);
             if (sel.value) renderRanges();
         }
 
+        // Per-analyte lookup with fallback, mirroring result entry:
+        // chosen age/sex -> chosen age/all sexes -> all ages/sex -> all/all.
+        function lookupRangeForDisplay(panelId, testName, ageGroup, sex) {
+            const blob = referenceRanges[panelId] || {};
+            const candidates = [];
+            const push = (a, s) => { if (!candidates.some(c => c[0] === a && c[1] === s)) candidates.push([a, s]); };
+            push(ageGroup, sex); push(ageGroup, 'all'); push('all', sex); push('all', 'all');
+            for (const [a, s] of candidates) {
+                const node = blob[a] && blob[a][s];
+                if (node && node[testName]) {
+                    return { range: node[testName], ageKey: a, sexKey: s,
+                        inherited: !(a === ageGroup && s === sex) };
+                }
+            }
+            return null;
+        }
+        function codedOptionsOf(range, cfg) {
+            const allowed = (range && range.allowedValues) || (cfg && cfg.allowedValues);
+            if (Array.isArray(allowed) && allowed.length) {
+                return allowed.map(o => ({ value: o.value,
+                    role: window.lcResultValues ? window.lcResultValues.normalizeRole(o.role) : o.role }));
+            }
+            const possible = (range && range.possibleValues) || (cfg && cfg.possibleValues) || [];
+            const normals = (range && range.normalValues) || (cfg && cfg.normalValues) || [];
+            return possible.map(v => ({ value: v,
+                role: normals.some(n => String(n).toLowerCase() === String(v).toLowerCase())
+                    ? 'normal'
+                    : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal' }));
+        }
         function renderRanges() {
             const panelId = document.getElementById('rangePanelSelect').value;
             const container = document.getElementById('rangesContainer');
@@ -1597,122 +1663,184 @@ function saveCategory() {
             }
             const panel = panels.find(p => p.id === panelId);
             if (!panel) { container.innerHTML = `<div class="empty-state"><h3>Panel not found</h3></div>`; return; }
-
+            populateAgeGroupSelect(panelId);
             const ageGroup = document.getElementById('rangeAgeGroup').value;
             const sex = document.getElementById('rangeSex').value;
-            const ranges = referenceRanges[panelId] || {};
-            const ageRanges = ranges[ageGroup] || ranges['all'] || {};
-            const sexRanges = ageRanges[sex] || ageRanges['all'] || {};
 
             let html = `
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;flex-wrap:wrap;gap:10px;">
                     <div>
                         <h3 style="font-size:14px;">${escapeHtml(panel.name)}</h3>
                         <p style="font-size:12px;color:var(--lc-muted);">
-                            Age: ${ageGroup === 'all' ? 'All Ages' : ageGroup} | Sex: ${sex === 'all' ? 'All Sexes' : sex}
-                            <span class="result-type-badge ${panel.resultType === 'quantitative' ? 'badge-quantitative' : 'badge-qualitative'}" style="margin-left:10px;">${panel.resultType}</span>
+                            Editing group: <strong>${escapeHtml(ageGroupDisplay(panelId, ageGroup))}</strong> | Sex: ${sex === 'all' ? 'All Sexes' : sex}
                         </p>
                     </div>
-                    <div style="display:flex;gap:8px;">
-                        <button class="btn btn-primary btn-sm" onclick="openRangeEditor('${panelId}','${ageGroup}','${sex}')">✏️ Edit Ranges</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteAgeGroup('${panelId}','${ageGroup}','${sex}')">🗑️ Delete Group</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-primary btn-sm" onclick="openRangeEditor('${panelId}','${escapeHtml(ageGroup)}','${sex}')">Edit Ranges</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteAgeGroup('${panelId}','${escapeHtml(ageGroup)}','${sex}')">Delete Group</button>
                     </div>
                 </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:14px;padding:12px;border:1px solid var(--lc-border);border-radius:10px;">
+                    <div class="range-field" style="flex:1 1 130px;"><label>Test with patient age</label>
+                        <input type="text" inputmode="decimal" id="agePreviewValue" placeholder="e.g. 5"></div>
+                    <div class="range-field" style="flex:0 1 120px;"><label>Unit</label>
+                        <select id="agePreviewUnit"><option value="years">years</option><option value="months">months</option><option value="days">days</option></select></div>
+                    <div class="range-field" style="flex:0 1 130px;"><label>Sex</label>
+                        <select id="agePreviewSex"><option value="all">All Sexes</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
+                    <button class="btn btn-sm" onclick="previewAgeGroupMatch()">Which group applies?</button>
+                    <div id="agePreviewResult" style="flex:1 1 220px;font-size:12px;color:var(--lc-muted);"></div>
+                </div>
                 <table class="ranges-table">
-                    <thead><tr><th>Test</th><th>Normal Range / Possible Values</th><th>Critical Low</th><th>Critical High</th><th>Flags</th></tr></thead>
+                    <thead><tr><th>Test</th><th>Reference Range / Values</th><th>Critical Low</th><th>Critical High</th><th>Source</th></tr></thead>
                     <tbody>
             `;
-
-            let hasAny = false;
             const panelTests = getUniquePanelTests(panel);
             panelTests.forEach(test => {
-                const cfg = getTestConfigByName(test.name);
-                const mode = getReferenceRangeMode(test, sexRanges[test.name]);
-                let range = sexRanges[test.name];
-                if (!range && cfg && mode === 'dual') {
-                    range = {
-                        type: 'dual',
-                        primaryMode: cfg.primaryMode || 'numeric',
-                        numericRange: cfg.numericRange || {},
-                        codedOptions: cfg.codedOptions || []
-                    };
-                } else if (!range) {
-                    if (cfg && Array.isArray(cfg.allowedValues) && cfg.allowedValues.length) {
-                        range = { type: 'qualitative', allowedValues: cfg.allowedValues,
-                                  possibleValues: cfg.allowedValues.map(o => o.value),
-                                  normalValues: cfg.allowedValues.filter(o => o.role === 'normal').map(o => o.value) };
-                    } else if (cfg && cfg.possibleValues && cfg.possibleValues.length) {
-                        range = { type: 'qualitative', possibleValues: cfg.possibleValues, normalValues: cfg.normalValues || [], flag: cfg.abnormalFlag || 'H*' };
-                    }
+                const cfg = getTestConfigByName(test.name) || test;
+                const found = lookupRangeForDisplay(panelId, test.name, ageGroup, sex);
+                let range = found ? found.range : null;
+                const mode = getReferenceRangeMode(test, range);
+                if (!range && cfg && (mode === 'dual' || mode === 'coded' || mode === 'freeText')) {
+                    range = { type: mode === 'dual' ? 'dual' : mode === 'freeText' ? 'freeText' : 'qualitative',
+                        resultMode: mode, numericRange: cfg.numericRange || {},
+                        codedOptions: cfg.codedOptions || [],
+                        allowedValues: cfg.allowedValues || null,
+                        possibleValues: cfg.possibleValues || null,
+                        normalValues: cfg.normalValues || [] };
                 }
-                if (range) {
-                    hasAny = true;
-                    let rangeDisplay = '';
-                    let flag = { symbol: 'N ✓', class: 'flag-normal' };
-                    if (mode === 'dual') {
-                        const nr = range.numericRange || {};
-                        const coded = Array.isArray(range.codedOptions) ? range.codedOptions : [];
-                        const numText = (nr.min != null || nr.max != null)
-                            ? (nr.min != null && nr.max != null ? nr.min + ' – ' + nr.max
-                                : (nr.min != null ? '≥ ' + nr.min : '≤ ' + nr.max))
-                              + (test.unit ? ' ' + test.unit : '')
-                            : '';
-                        const codedNormal = coded.filter(o => o.role === 'normal').map(o => escapeHtml(o.value)).join(' / ');
-                        rangeDisplay = '<div style="display:flex;flex-direction:column;gap:2px;font-size:11px">'
-                            + (numText ? '<span>🔢 ' + numText + '</span>' : '')
-                            + (codedNormal ? '<span>🔤 ' + codedNormal + '</span>' : '')
-                            + '</div>';
-                        flag = { symbol: 'N / A', class: 'flag-normal' };
-                    } else if (mode === 'coded' || mode === 'freeText') {
-                        const opts = Array.isArray(range.allowedValues) && range.allowedValues.length
-                            ? range.allowedValues
-                            : (range.possibleValues || []).map(v => ({
-                                value: v,
-                                role: (Array.isArray(range.normalValues) && range.normalValues.map(x => String(x).toLowerCase()).includes(String(v).toLowerCase()))
-                                        ? 'normal' : 'abnormal'
-                              }));
-                        rangeDisplay = opts.map(o => {
-                            const isNormal = o.role === 'normal';
-                            return `<span style="display:inline-block;padding:2px 8px;margin:2px;border-radius:10px;font-size:10px;${isNormal ? 'background:#e6f0e8;color:#2B7A4B;font-weight:700;' : 'background:#FBE9E7;color:#842029;'}">${escapeHtml(o.value)}${isNormal ? ' ✓' : ''}</span>`;
-                        }).join('');
-                        flag = { symbol: 'N / A', class: 'flag-normal' };
-                    } else {
-                        const numeric = getNumericRangeValues(range, cfg);
-                        rangeDisplay = `${numeric.min === '' ? '—' : numeric.min} – ${numeric.max === '' ? '—' : numeric.max}${test.unit ? ' ' + escapeHtml(test.unit) : ''}`;
-                        flag = getFlag(Object.assign({}, range, numeric, { type: 'quantitative' }), test);
+                if (!range) {
+                    html += `<tr><td><strong>${escapeHtml(test.name)}</strong></td><td colspan="4" style="color:#858985;">No range defined — add using Edit Ranges</td></tr>`;
+                    return;
+                }
+                let rangeDisplay = '';
+                let cLow = '—', cHigh = '—';
+                if (mode === 'dual') {
+                    const nr = range.numericRange || cfg.numericRange || {};
+                    const coded = (range.codedOptions && range.codedOptions.length)
+                        ? range.codedOptions : (cfg.codedOptions || []);
+                    const numText = (nr.min != null || nr.max != null)
+                        ? (nr.min != null && nr.max != null ? nr.min + ' – ' + nr.max
+                            : (nr.min != null ? '≥ ' + nr.min : '≤ ' + nr.max))
+                          + (test.unit ? ' ' + escapeHtml(test.unit) : '') : '';
+                    const normals = coded.filter(o => o.role === 'normal').map(o => escapeHtml(o.value)).join(' / ');
+                    rangeDisplay = [numText, normals ? 'or ' + normals : ''].filter(Boolean).join(' · ') || '—';
+                    if (nr.criticalLow != null) cLow = '< ' + nr.criticalLow + ' ' + escapeHtml(test.unit || '');
+                    if (nr.criticalHigh != null) cHigh = '> ' + nr.criticalHigh + ' ' + escapeHtml(test.unit || '');
+                } else if (mode === 'coded') {
+                    const opts = codedOptionsOf(range, cfg);
+                    rangeDisplay = opts.map(o => {
+                        const style = o.role === 'normal'
+                            ? 'background:#e6f0e8;color:#2B7A4B;font-weight:700;'
+                            : o.role === 'abnormal'
+                                ? 'background:#FBE9E7;color:#842029;'
+                                : 'background:#eef0f2;color:#5F5B75;';
+                        const mark = o.role === 'normal' ? ' ✓' : o.role === 'neutral' ? ' (no flag)' : '';
+                        return `<span style="display:inline-block;padding:2px 8px;margin:2px;border-radius:10px;font-size:10px;${style}">${escapeHtml(o.value)}${mark}</span>`;
+                    }).join('') || '—';
+                    if (range.interpretation) {
+                        rangeDisplay += '<div style="font-size:11px;color:var(--lc-muted);margin-top:4px;">' +
+                            escapeHtml(range.interpretation) + '</div>';
                     }
-                    const cLow = mode === 'dual'
-                        ? (range.numericRange && range.numericRange.criticalLow != null ? '< ' + range.numericRange.criticalLow + ' ' + test.unit : 'N/A')
-                        : (mode !== 'numeric' ? 'N/A' : (getNumericRangeValues(range, cfg).criticalLow != null ? `< ${getNumericRangeValues(range, cfg).criticalLow} ${test.unit}` : 'N/A'));
-                    const cHigh = mode === 'dual'
-                        ? (range.numericRange && range.numericRange.criticalHigh != null ? '> ' + range.numericRange.criticalHigh + ' ' + test.unit : 'N/A')
-                        : (mode !== 'numeric' ? 'N/A' : (getNumericRangeValues(range, cfg).criticalHigh != null ? `> ${getNumericRangeValues(range, cfg).criticalHigh} ${test.unit}` : 'N/A'));
-                    html += `<tr>
-                        <td><strong>${escapeHtml(test.name)}</strong> <span style="color:#8a8e8a;font-size:10px;">${escapeHtml(test.code)}</span></td>
-                        <td>${rangeDisplay}</td>
-                        <td style="color:#B3261E;">${cLow}</td>
-                        <td style="color:#B3261E;">${cHigh}</td>
-                        <td><span class="flag-indicator ${flag.class}">${flag.symbol}</span></td>
-                    </tr>`;
+                } else if (mode === 'freeText') {
+                    const normals = range.normalValues || cfg.normalValues || [];
+                    rangeDisplay = range.interpretation ? escapeHtml(range.interpretation)
+                        : normals.length ? 'Normal: ' + normals.map(escapeHtml).join(', ')
+                        : '— (no auto flag)';
                 } else {
-                    html += `<tr><td><strong>${escapeHtml(test.name)}</strong></td><td colspan="4" style="color:#858985;">No range defined - add using range editor</td></tr>`;
+                    const numeric = getNumericRangeValues(range, cfg);
+                    rangeDisplay = `${numeric.min === '' || numeric.min == null ? '—' : numeric.min} – ${numeric.max === '' || numeric.max == null ? '—' : numeric.max}${test.unit ? ' ' + escapeHtml(test.unit) : ''}`;
+                    if (numeric.criticalLow != null) cLow = '< ' + numeric.criticalLow + ' ' + escapeHtml(test.unit || '');
+                    if (numeric.criticalHigh != null) cHigh = '> ' + numeric.criticalHigh + ' ' + escapeHtml(test.unit || '');
                 }
+                const source = found
+                    ? (found.inherited
+                        ? 'Inherited from ' + escapeHtml(ageGroupDisplay(panelId, found.ageKey)) +
+                          (found.sexKey !== 'all' ? ' · ' + found.sexKey : '')
+                        : 'This group')
+                    : 'Parameter settings';
+                html += `<tr>
+                    <td><strong>${escapeHtml(test.name)}</strong> <span style="color:#8a8e8a;font-size:10px;">${escapeHtml(test.code || '')}</span></td>
+                    <td>${rangeDisplay}</td>
+                    <td style="color:#B3261E;">${cLow}</td>
+                    <td style="color:#B3261E;">${cHigh}</td>
+                    <td style="font-size:11px;color:var(--lc-muted);">${source}</td>
+                </tr>`;
             });
-
-            if (!hasAny && panelTests.length === 0) {
+            if (!panelTests.length) {
                 html += `<tr><td colspan="5" style="text-align:center;color:#858985;padding:30px;">No tests in this panel.</td></tr>`;
             }
             html += `</tbody></table>`;
             container.innerHTML = html;
         }
 
-        function getFlag(range, test) {
-            if (range.type === 'qualitative' || range.type === 'categorical' || Array.isArray(range.allowedValues)) {
-                return { symbol: '—', class: 'flag-normal' };
+        function previewAgeGroupMatch() {
+            const panelId = document.getElementById('rangePanelSelect').value;
+            const out = document.getElementById('agePreviewResult');
+            const value = Number(document.getElementById('agePreviewValue').value);
+            const unit = document.getElementById('agePreviewUnit').value;
+            const sex = document.getElementById('agePreviewSex').value;
+            if (!panelId || !Number.isFinite(value) || value < 0) {
+                out.textContent = 'Enter an age to preview.';
+                return;
             }
-            if (range.criticalLow > 0 && range.criticalLow < 50) return { symbol: 'LL 🚨', class: 'flag-critical' };
-            if (range.criticalHigh > 150 && range.criticalHigh < 250) return { symbol: 'HH* 🚨*', class: 'flag-critical' };
-            return { symbol: 'N ✓', class: 'flag-normal' };
+            const days = value * (window.lcResultValues.UNIT_DAYS[unit] || 365.25);
+            const blob = referenceRanges[panelId] || {};
+            const candidates = window.lcResultValues.ageGroupCandidates(blob, days);
+            const specific = candidates.filter(k => k !== 'all');
+            out.innerHTML = specific.length
+                ? 'Uses <strong>' + escapeHtml(ageGroupDisplay(panelId, specific[0])) + '</strong>' +
+                  (sex !== 'all' ? ' · ' + sex + ' ranges where set, otherwise All Sexes' : '') +
+                  '; anything not set there falls back to All Ages.'
+                : 'No age-specific group matches — uses <strong>All Ages</strong>' +
+                  (sex !== 'all' ? ' · ' + sex + ' where set' : '') + '.';
+        }
+
+        function codedRowHtml(value, role, cls) {
+            const r = window.lcResultValues ? window.lcResultValues.normalizeRole(role) : role;
+            return '<div class="coded-value-row">' +
+                '<input type="text" class="' + cls + '-value" value="' + escapeHtml(value || '') +
+                '" placeholder="e.g. Positive" oninput="markRangeChanged(this)">' +
+                '<select class="' + cls + '-role" onchange="markRangeChanged(this)">' +
+                '<option value="normal"' + (r === 'normal' ? ' selected' : '') + '>Normal</option>' +
+                '<option value="abnormal"' + (r === 'abnormal' ? ' selected' : '') + '>Abnormal</option>' +
+                '<option value="neutral"' + (r === 'neutral' ? ' selected' : '') + '>No flag (neutral)</option>' +
+                '</select>' +
+                '<button type="button" class="btn btn-sm btn-danger" title="Remove value" ' +
+                'onclick="this.closest(\'.coded-value-row\').remove()">✕</button></div>';
+        }
+        function addRangeCodedRow(btn) {
+            const wrap = btn.closest('.range-card').querySelector('.range-coded-list');
+            const div = document.createElement('div');
+            div.innerHTML = codedRowHtml('', 'neutral', 'range-coded');
+            wrap.appendChild(div.firstChild);
+            const input = wrap.lastChild.querySelector('input');
+            if (input) input.focus();
+        }
+        function numericFieldsHtml(values, unit) {
+            const v = x => x == null || x === '' ? '' : escapeHtml(String(x));
+            return '<div class="range-grid">' +
+                '<div class="range-field"><label>Minimum</label>' +
+                '<input type="text" inputmode="decimal" autocomplete="off" class="range-min" value="' + v(values.min) +
+                '" placeholder="e.g. 0" oninput="markRangeChanged(this)"></div>' +
+                '<div class="range-field"><label>Maximum</label>' +
+                '<input type="text" inputmode="decimal" autocomplete="off" class="range-max" value="' + v(values.max) +
+                '" placeholder="e.g. 5" oninput="markRangeChanged(this)"></div>' +
+                '<div class="range-field"><label>Unit</label>' +
+                '<input type="text" class="range-unit" value="' + escapeHtml(unit || '') +
+                '" placeholder="e.g. /HPF" readonly title="Unit comes from the parameter settings"></div>' +
+                '</div>' +
+                '<details class="range-optional"' +
+                ((values.criticalLow != null && values.criticalLow !== '') ||
+                 (values.criticalHigh != null && values.criticalHigh !== '') ? ' open' : '') + '>' +
+                '<summary>Critical limits (optional)</summary>' +
+                '<div class="range-grid" style="margin-top:10px;">' +
+                '<div class="range-field"><label>Critical low — flag LL below</label>' +
+                '<input type="text" inputmode="decimal" autocomplete="off" class="range-critical-low" value="' + v(values.criticalLow) +
+                '" placeholder="Optional" oninput="markRangeChanged(this)"></div>' +
+                '<div class="range-field"><label>Critical high — flag HH above</label>' +
+                '<input type="text" inputmode="decimal" autocomplete="off" class="range-critical-high" value="' + v(values.criticalHigh) +
+                '" placeholder="Optional" oninput="markRangeChanged(this)"></div>' +
+                '</div></details>';
         }
 
         function openRangeEditor(panelId, ageGroup, sex) {
@@ -1720,511 +1848,315 @@ function saveCategory() {
             editingAgeGroup = ageGroup;
             editingSex = sex;
             editedRanges = {};
-
             const panel = panels.find(p => p.id === panelId);
             if (!panel) { showToast('Panel not found', 'error'); return; }
-
-            const ranges = referenceRanges[panelId] || {};
-            const ageRanges = ranges[ageGroup] || ranges['all'] || {};
-            const sexRanges = ageRanges[sex] || ageRanges['all'] || {};
-
             document.getElementById('rangeEditorSubtitle').textContent =
-                `Editing: ${panel.name} | Age: ${ageGroup === 'all' ? 'All Ages' : ageGroup} | Sex: ${sex === 'all' ? 'All Sexes' : sex} | Type: ${panel.resultType}`;
+                'Editing: ' + panel.name + ' | Age: ' + ageGroupDisplay(panelId, ageGroup) +
+                ' | Sex: ' + (sex === 'all' ? 'All Sexes' : sex);
 
-            let content = `
-                <div style="margin-bottom:15px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                    <div>
-                        <h4 style="font-size:13px;">Edit Reference Ranges</h4>
-                        <p style="font-size:11px;color:var(--lc-muted);">Enter numeric min/max for quantitative tests and possible values for coded tests.</p>
-                    </div>
-                </div>
-                <table class="ranges-table">
-                    <thead><tr>
-                        <th style="width:19%;">Test</th>
-                        <th style="width:11%;">Min</th>
-                        <th style="width:11%;">Max</th>
-                        <th style="width:12%;">Critical Low</th>
-                        <th style="width:12%;">Critical High</th>
-                        <th style="width:8%;">Unit</th>
-                        <th style="width:27%;">Possible Values / Notes</th>
-                    </tr></thead><tbody>
-            `;
+            let content = '<p style="font-size:12px;color:var(--lc-muted);margin-bottom:14px;">' +
+                'Type the <strong>Minimum</strong> and <strong>Maximum</strong> for numeric tests. ' +
+                'Critical limits are optional. Coded values can all be <strong>No flag (neutral)</strong> ' +
+                '— for example pregnancy Positive and Negative.</p><div class="range-cards">';
 
             getUniquePanelTests(panel).forEach(test => {
-                const cfg = getTestConfigByName(test.name) || {};
-                const range = sexRanges[test.name] || {};
+                const cfg = getTestConfigByName(test.name) || test;
+                const found = lookupRangeForDisplay(panelId, test.name, ageGroup, sex);
+                const range = found ? found.range : {};
                 const mode = getReferenceRangeMode(test, range);
-                const numeric = getNumericRangeValues(range, cfg);
-                const value = x => x == null ? '' : escapeHtml(String(x));
-                if (mode === 'numeric' || mode === 'dual') {
-                    const dualRange = range.type === 'dual' ? range : {};
-                    const dualCfg = cfg.resultMode === 'dual' ? cfg : {};
-                    const numericValues = mode === 'dual'
-                        ? getNumericRangeValues(dualRange, dualCfg)
-                        : numeric;
-                    const coded = (dualRange.codedOptions || dualCfg.codedOptions || [])
-                        .map(option => option.value).join(', ');
-                    const flag = getFlag(Object.assign({}, numericValues, { type: 'quantitative' }), test);
-                    content += `<tr data-test="${escapeHtml(test.name)}" data-type="${mode}">
-                        <td><strong>${escapeHtml(test.name)}</strong></td>
-                        <td><input type="number" step="any" class="range-input range-min" value="${value(numericValues.min)}" data-field="min" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)"></td>
-                        <td><input type="number" step="any" class="range-input range-max" value="${value(numericValues.max)}" data-field="max" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)"></td>
-                        <td><input type="number" step="any" class="range-input range-critical-low" value="${value(numericValues.criticalLow)}" data-field="criticalLow" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)"></td>
-                        <td><input type="number" step="any" class="range-input range-critical-high" value="${value(numericValues.criticalHigh)}" data-field="criticalHigh" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)"></td>
-                        <td style="font-size:11px;color:#5F5B75;">${escapeHtml(test.unit || '-')}</td>
-                        <td>${mode === 'dual' ? '<span style="font-size:11px;color:#5F5B75;">Coded options retained: ' + escapeHtml(coded || '—') + '</span>' : '<span class="flag-indicator ' + flag.class + '">' + flag.symbol + '</span>'}</td>
-                    </tr>`;
-                    return;
+                const flaggingOff = range.flaggingEnabled === false || cfg.flaggingEnabled === false;
+                content += '<div class="range-card" data-test="' + escapeHtml(test.name) +
+                    '" data-type="' + mode + '">' +
+                    '<div class="range-card-head"><strong>' + escapeHtml(test.name) + '</strong>' +
+                    '<span class="range-mode-badge">' + mode + '</span></div>';
+                if (found && found.inherited) {
+                    content += '<p style="font-size:11px;color:var(--lc-muted);margin:-4px 0 10px;">' +
+                        'Currently inherited from ' + escapeHtml(ageGroupDisplay(panelId, found.ageKey)) +
+                        '. Saving here creates a range for this group.</p>';
                 }
-
-                const possibleValues = (range.possibleValues ||
-                    (range.allowedValues ? range.allowedValues.map(option => option.value) : []) ||
-                    cfg.possibleValues || []).join(', ');
-                const normalValues = range.normalValues || cfg.normalValues || [];
-                const notes = mode === 'freeText'
-                    ? 'Normal: ' + normalValues.join(', ')
-                    : 'Normal: ' + normalValues.join(', ');
-                content += `<tr data-test="${escapeHtml(test.name)}" data-type="${mode}">
-                    <td><strong>${escapeHtml(test.name)}</strong></td>
-                    <td colspan="5">
-                        <input type="text" class="range-input-text range-possible-values" value="${escapeHtml(possibleValues)}" data-field="possibleValues" placeholder="e.g., Positive, Negative, Invalid" style="width:100%;" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)">
-                        <div style="font-size:9px;color:#5F5B75;margin-top:3px;">Comma-separated allowed values</div>
-                    </td>
-                    <td>
-                        <input type="text" class="range-input-text range-interpretation" value="${escapeHtml(range.interpretation || notes)}" data-field="interpretation" placeholder="Interpretation or normal values" style="width:100%;" oninput="markRangeChanged(this)" onchange="markRangeChanged(this)">
-                    </td>
-                </tr>`;
+                if (mode === 'numeric') {
+                    content += numericFieldsHtml(getNumericRangeValues(range, cfg), test.unit);
+                } else if (mode === 'dual') {
+                    const nr = range.numericRange || cfg.numericRange || {};
+                    content += '<p style="font-size:11px;font-weight:700;color:var(--lc-muted);">Numeric branch</p>' +
+                        numericFieldsHtml(nr, test.unit) +
+                        '<p style="font-size:11px;font-weight:700;color:var(--lc-muted);margin:14px 0 8px;">Coded branch — value and flag role</p>' +
+                        '<div class="range-coded-list">' +
+                        ((range.codedOptions && range.codedOptions.length)
+                            ? range.codedOptions : (cfg.codedOptions || []))
+                            .map(o => codedRowHtml(o.value, o.role, 'range-coded')).join('') +
+                        '</div><button type="button" class="btn btn-sm" onclick="addRangeCodedRow(this)">+ Add coded value</button>';
+                } else if (mode === 'coded') {
+                    const opts = codedOptionsOf(range, cfg);
+                    content += '<p style="font-size:11px;color:var(--lc-muted);margin-bottom:8px;">' +
+                        'Each value: Normal, Abnormal, or No flag (neutral). No value has to be Normal.</p>' +
+                        '<div class="range-coded-list">' +
+                        (opts.length ? opts : [{ value: '', role: 'neutral' }])
+                            .map(o => codedRowHtml(o.value, o.role, 'range-coded')).join('') +
+                        '</div><button type="button" class="btn btn-sm" onclick="addRangeCodedRow(this)">+ Add value</button>';
+                } else { // freeText
+                    const normals = range.normalValues || cfg.normalValues || [];
+                    content += '<div class="range-grid">' +
+                        '<div class="range-field"><label>Expected normal values (optional, comma-separated)</label>' +
+                        '<input type="text" class="range-normal-values" value="' +
+                        escapeHtml(normals.join(', ')) +
+                        '" placeholder="Leave blank for no auto flag" oninput="markRangeChanged(this)"></div></div>';
+                }
+                if (mode === 'coded' || mode === 'freeText' || mode === 'dual') {
+                    content += '<div class="range-field" style="margin-top:12px;">' +
+                        '<label>Reference / interpretation shown on report (optional)</label>' +
+                        '<input type="text" class="range-interpretation" value="' +
+                        escapeHtml(range.interpretation || '') +
+                        '" placeholder="e.g. Positive or Negative" oninput="markRangeChanged(this)"></div>';
+                }
+                content += '<label class="range-flag-row">' +
+                    '<input type="checkbox" class="range-flagging" ' + (flaggingOff ? '' : 'checked') +
+                    ' onchange="markRangeChanged(this)"> Flag results outside this range</label>';
+                content += '</div>';
             });
-
-            content += `</tbody></table>
-                <div style="margin-top:15px;display:flex;gap:10px;flex-wrap:wrap;">
-                    <button class="btn btn-sm btn-primary" onclick="autoFillQualitativeValues()">📝 Auto-fill common values</button>
-                    <button class="btn btn-sm btn-success" onclick="autoFillRanges()">📊 Auto-fill from template</button>
-                    <span style="font-size:11px;color:#5F5B75;display:flex;align-items:center;">Changes are saved when you click "Save All Ranges"</span>
-                </div>`;
-
+            content += '</div>';
             document.getElementById('rangeEditorContent').innerHTML = content;
             document.getElementById('rangeEditorModal').classList.add('active');
         }
 
         function markRangeChanged(input) {
-            const row = input.closest('tr');
-            if (!row) return;
-            const inputs = row.querySelectorAll('input, select');
-            let hasChange = false;
-            inputs.forEach(inp => {
-                if (inp.dataset.initial === undefined) inp.dataset.initial = inp.value;
-                if (inp.value !== inp.dataset.initial) hasChange = true;
-            });
-            if (hasChange) { row.style.background = '#fffde7'; row.dataset.changed = 'true'; }
-            else { row.style.background = ''; row.dataset.changed = 'false'; }
-        }
-
-        function autoFillQualitativeValues() {
-            const templates = {
-                'Malaria RDT': 'Negative, Positive, Invalid',
-                'Malaria Species': 'P. falciparum, P. vivax, P. malariae, P. ovale, Mixed infection, Not identified',
-                'HIV': 'Non-Reactive, Reactive, Indeterminate',
-                'HBsAg': 'Non-Reactive, Reactive, Indeterminate',
-                'HCV': 'Non-Reactive, Reactive, Indeterminate',
-                'Syphilis': 'Non-Reactive, Reactive, Indeterminate'
-            };
-            document.querySelectorAll('#rangeEditorContent tbody tr[data-type="coded"]').forEach(row => {
-                const testName = row.dataset.test;
-                const template = templates[testName];
-                if (template) {
-                    const input = row.querySelector('.range-possible-values');
-                    if (input) {
-                        input.value = template; input.dataset.initial = template;
-                        row.style.background = '#fffde7'; row.dataset.changed = 'true';
-                    }
-                }
-            });
-            showToast('Auto-filled qualitative values from templates', 'success');
-        }
-
-        function autoFillRanges() {
-            const templates = {
-                'Hemoglobin': { min: 12.0, max: 16.0, criticalLow: 7.0, criticalHigh: 20.0 },
-                'WBC': { min: 4.0, max: 11.0, criticalLow: 2.0, criticalHigh: 30.0 },
-                'Platelets': { min: 150, max: 400, criticalLow: 50, criticalHigh: 700 },
-                'Neutrophils': { min: 40, max: 60, criticalLow: 20, criticalHigh: 70 },
-                'Lymphocytes': { min: 20, max: 40, criticalLow: 10, criticalHigh: 50 }
-            };
-            document.querySelectorAll('#rangeEditorContent tbody tr[data-type="numeric"]').forEach(row => {
-                const testName = row.dataset.test;
-                const template = templates[testName];
-                if (template) {
-                    row.querySelector('.range-min').value = template.min;
-                    row.querySelector('.range-max').value = template.max;
-                    row.querySelector('.range-critical-low').value = template.criticalLow;
-                    row.querySelector('.range-critical-high').value = template.criticalHigh;
-                    row.style.background = '#fffde7'; row.dataset.changed = 'true';
-                }
-            });
-            showToast('Auto-filled ranges from template', 'success');
-        }
-
-        function resetRanges() {
-            if (!confirm('Reset all ranges to default values?')) return;
-            const defaults = {
-                'Hemoglobin': { min: 12.0, max: 16.0, criticalLow: 7.0, criticalHigh: 20.0 },
-                'WBC': { min: 4.0, max: 11.0, criticalLow: 2.0, criticalHigh: 30.0 },
-                'Platelets': { min: 150, max: 400, criticalLow: 50, criticalHigh: 700 },
-                'Neutrophils': { min: 40, max: 60, criticalLow: 20, criticalHigh: 70 },
-                'Lymphocytes': { min: 20, max: 40, criticalLow: 10, criticalHigh: 50 }
-            };
-            document.querySelectorAll('#rangeEditorContent tbody tr[data-type="numeric"]').forEach(row => {
-                const testName = row.dataset.test;
-                const defaultRange = defaults[testName];
-                if (defaultRange) {
-                    row.querySelector('.range-min').value = defaultRange.min;
-                    row.querySelector('.range-max').value = defaultRange.max;
-                    row.querySelector('.range-critical-low').value = defaultRange.criticalLow;
-                    row.querySelector('.range-critical-high').value = defaultRange.criticalHigh;
-                    row.style.background = '#fffde7'; row.dataset.changed = 'true';
-                }
-            });
-            showToast('Ranges reset to defaults', 'info');
+            const card = input.closest('.range-card');
+            if (card) card.classList.add('changed');
         }
 
         async function saveRangeEdits() {
-  if (!editingPanelId) { showToast('No panel selected', 'error'); return; }
-  const panel = panels.find(p => p.id === editingPanelId);
-  if (!panel) { showToast('Panel not found', 'error'); return; }
-
-  if (!referenceRanges[editingPanelId]) referenceRanges[editingPanelId] = {};
-  if (!referenceRanges[editingPanelId][editingAgeGroup]) referenceRanges[editingPanelId][editingAgeGroup] = {};
-  if (!referenceRanges[editingPanelId][editingAgeGroup][editingSex]) referenceRanges[editingPanelId][editingAgeGroup][editingSex] = {};
-  const dest = referenceRanges[editingPanelId][editingAgeGroup][editingSex];
-
-  let updatedCount = 0;
-  const numericRows = Array.from(document.querySelectorAll(
-    '#rangeEditorContent tbody tr[data-type="numeric"], #rangeEditorContent tbody tr[data-type="dual"]'
-  ));
-  for (const row of numericRows) {
-    const minInput = row.querySelector('.range-min');
-    const maxInput = row.querySelector('.range-max');
-    if ((minInput.value !== '' && !Number.isFinite(minInput.valueAsNumber)) ||
-        (maxInput.value !== '' && !Number.isFinite(maxInput.valueAsNumber)) ||
-        (minInput.value !== '' && maxInput.value !== '' && minInput.valueAsNumber > maxInput.valueAsNumber)) {
-      showToast('Enter valid numeric bounds with Min less than or equal to Max for ' + row.dataset.test, 'error');
-      (minInput.value !== '' && maxInput.value !== '' && minInput.valueAsNumber < maxInput.valueAsNumber
-        ? minInput : maxInput).focus();
-      return;
-    }
-  }
-
-  document.querySelectorAll('#rangeEditorContent tbody tr').forEach(row => {
-    const testName = row.dataset.test;
-    if (!testName) return;
-
-    const rowType = row.dataset.type;
-    if (rowType === 'coded' || rowType === 'freeText') {
-      const possibleValuesInput = row.querySelector('.range-possible-values');
-      const interpretationInput = row.querySelector('.range-interpretation');
-      if (!possibleValuesInput) return;
-
-      const values = possibleValuesInput.value.split(',').map(v => v.trim()).filter(v => v);
-      if (!values.length) return;
-
-      const cfg = getTestConfigByName(testName) || {};
-      const existing = dest[testName] || {};
-      let allowedValues = existing.allowedValues || cfg.allowedValues || null;
-      let normalValues;
-      if (Array.isArray(allowedValues) && allowedValues.length) {
-        const set = new Set(values.map(v => v.toLowerCase()));
-        allowedValues = allowedValues.filter(o => set.has(String(o.value).toLowerCase()));
-        normalValues = allowedValues.filter(o => o.role === 'normal').map(o => o.value);
-      } else {
-        normalValues = [values.find(v => !/invalid|indeterminate|equivocal/i.test(v)) || values[0]];
-      }
-
-      dest[testName] = {
-        type: rowType === 'freeText' ? 'freeText' : 'qualitative',
-        resultMode: rowType,
-        possibleValues: values,
-        normalValues: normalValues,
-        interpretation: interpretationInput ? interpretationInput.value : '',
-        ...(allowedValues ? { allowedValues } : {})
-      };
-      updatedCount++;
-      row.style.background = '#e8f5e9';
-      row.dataset.changed = 'false';
-      return;
-    }
-
-    const rawMin = row.querySelector('.range-min')?.value ?? '';
-    const rawMax = row.querySelector('.range-max')?.value ?? '';
-    const rawLow = row.querySelector('.range-critical-low')?.value ?? '';
-    const rawHigh = row.querySelector('.range-critical-high')?.value ?? '';
-
-    const toNumOrNull = (s) => {
-      const t = String(s).trim();
-      if (t === '') return null;
-      const n = parseFloat(t);
-      return isNaN(n) ? null : n;
-    };
-
-    const min = toNumOrNull(rawMin);
-    const max = toNumOrNull(rawMax);
-    const criticalLow = toNumOrNull(rawLow);
-    const criticalHigh = toNumOrNull(rawHigh);
-
-    const existing = dest[testName];
-    const cfg = getTestConfigByName(testName) || {};
-    const rowRange = getNumericRangeValues(existing, cfg);
-    const allEmpty = (min === null && max === null && criticalLow === null && criticalHigh === null);
-    if (allEmpty && !existing && rowType !== 'dual') return;
-
-    if (rowType === 'dual') {
-      dest[testName] = Object.assign({}, existing || {}, {
-        type: 'dual',
-        primaryMode: (existing && existing.primaryMode) || cfg.primaryMode || 'numeric',
-        numericRange: {
-          min: min,
-          max: max,
-          criticalLow: criticalLow,
-          criticalHigh: criticalHigh
-        },
-        codedOptions: (existing && existing.codedOptions) || cfg.codedOptions || []
-      });
-    } else {
-      if (allEmpty && !existing && rowRange.min === '' && rowRange.max === '') return;
-      dest[testName] = {
-        type: 'quantitative',
-        min: min,
-        max: max,
-        criticalLow: criticalLow,
-        criticalHigh: criticalHigh
-      };
-    }
-    updatedCount++;
-    row.style.background = '#e8f5e9';
-    row.dataset.changed = 'false';
-  });
-
-  if (!updatedCount) { showToast('No changes to save', 'info'); return; }
-
-  saveSharedPanelDatabase();
-
-  if (window.lcApiSaveReferenceRanges && window.lcGetToken && window.lcGetToken()) {
-    try {
-      await window.lcApiSaveReferenceRanges(editingPanelId, referenceRanges[editingPanelId]);
-      console.log('[config] ranges pushed to server for panel', editingPanelId);
-    } catch (e) {
-      console.warn('[config] ranges server save failed:', e.message);
-      showToast('Saved locally, but server sync failed: ' + e.message, 'warning');
-    }
-  }
-
-  showToast(`Ranges saved successfully (${updatedCount} test(s) written)`, 'success');
-  closeModal('rangeEditorModal');
-  renderRanges();
-}
-
-        /* =========================================================
-           AGE GROUP
-        ========================================================= */
-
-        function addAgeGroupRange() {
-            const panelId = document.getElementById('rangePanelSelect').value;
-            if (!panelId) { showToast('Please select a panel first', 'warning'); return; }
-            document.getElementById('newAgeGroupName').value = '';
-            document.getElementById('newAgeGroupSex').value = 'all';
-            document.getElementById('newAgeGroupName-error').textContent = '';
-            document.getElementById('newAgeGroupName-error').className = 'lc-validation-message';
-            document.getElementById('addAgeGroupModal').classList.add('active');
-            setTimeout(() => document.getElementById('newAgeGroupName').focus(), 100);
-        }
-
-        function saveNewAgeGroup() {
-            const name = document.getElementById('newAgeGroupName').value.trim();
-            const sex = document.getElementById('newAgeGroupSex').value;
-            const panelId = document.getElementById('rangePanelSelect').value;
-            if (!name) { showToast('Age group name is required', 'error'); document.getElementById('newAgeGroupName').focus(); return; }
-            if (!panelId) { showToast('No panel selected', 'error'); return; }
-
-            const panel = panels.find(p => p.id === panelId);
+            if (!editingPanelId) { showToast('No panel selected', 'error'); return; }
+            const panel = panels.find(p => p.id === editingPanelId);
             if (!panel) { showToast('Panel not found', 'error'); return; }
-
-            if (!referenceRanges[panelId]) referenceRanges[panelId] = {};
-            if (!referenceRanges[panelId][name]) referenceRanges[panelId][name] = {};
-            if (!referenceRanges[panelId][name][sex]) referenceRanges[panelId][name][sex] = {};
-
-            const ageSelect = document.getElementById('rangeAgeGroup');
-            if (![...ageSelect.options].some(o => o.value === name)) {
-                const opt = document.createElement('option');
-                opt.value = name; opt.textContent = name;
-                ageSelect.appendChild(opt);
+            const cards = Array.from(document.querySelectorAll('#rangeEditorContent .range-card'));
+            const parsed = [];
+            for (const card of cards) {
+                const testName = card.dataset.test;
+                const mode = card.dataset.type;
+                const flaggingEnabled = card.querySelector('.range-flagging').checked;
+                const interpretationEl = card.querySelector('.range-interpretation');
+                const interpretation = interpretationEl ? interpretationEl.value.trim() : '';
+                const num = cls => {
+                    const el = card.querySelector(cls);
+                    if (!el || el.value.trim() === '') return null;
+                    const n = Number(el.value.trim());
+                    return Number.isFinite(n) ? n : NaN;
+                };
+                if (mode === 'numeric' || mode === 'dual') {
+                    const min = num('.range-min'), max = num('.range-max');
+                    const cLow = num('.range-critical-low'), cHigh = num('.range-critical-high');
+                    const bad = [['Minimum', min], ['Maximum', max],
+                        ['Critical low', cLow], ['Critical high', cHigh]]
+                        .find(([, v]) => Number.isNaN(v));
+                    if (bad) {
+                        showToast(bad[0] + ' for ' + testName + ' must be a number', 'error');
+                        return;
+                    }
+                    if (min != null && max != null && min > max) {
+                        showToast('Minimum is greater than maximum for ' + testName +
+                            ' — check the two boxes', 'error');
+                        card.querySelector('.range-min').focus();
+                        return;
+                    }
+                    if (cLow != null && min != null && cLow > min) {
+                        showToast('Critical low for ' + testName +
+                            ' should be at or below the minimum', 'error');
+                        return;
+                    }
+                    if (cHigh != null && max != null && cHigh < max) {
+                        showToast('Critical high for ' + testName +
+                            ' should be at or above the maximum', 'error');
+                        return;
+                    }
+                    parsed.push({ testName, mode, min, max, cLow, cHigh, flaggingEnabled, interpretation });
+                }
+                if (mode === 'coded' || mode === 'dual') {
+                    const options = Array.from(card.querySelectorAll('.coded-value-row'))
+                        .map(row => ({
+                            value: row.querySelector('.range-coded-value').value.trim(),
+                            role: row.querySelector('.range-coded-role').value
+                        })).filter(o => o.value);
+                    // No normal value required: all-neutral is valid.
+                    const entry = parsed.find(x => x.testName === testName);
+                    if (entry) entry.options = options;
+                    else parsed.push({ testName, mode, options, flaggingEnabled, interpretation });
+                }
+                if (mode === 'freeText') {
+                    const normals = card.querySelector('.range-normal-values').value
+                        .split(',').map(v => v.trim()).filter(Boolean);
+                    parsed.push({ testName, mode, normals, flaggingEnabled, interpretation });
+                }
             }
-            ageSelect.value = name;
-            document.getElementById('rangeSex').value = sex;
+
+            if (!referenceRanges[editingPanelId]) referenceRanges[editingPanelId] = {};
+            if (!referenceRanges[editingPanelId][editingAgeGroup]) {
+                referenceRanges[editingPanelId][editingAgeGroup] = {};
+            }
+            if (!referenceRanges[editingPanelId][editingAgeGroup][editingSex]) {
+                referenceRanges[editingPanelId][editingAgeGroup][editingSex] = {};
+            }
+            const dest = referenceRanges[editingPanelId][editingAgeGroup][editingSex];
+            let updated = 0;
+            parsed.forEach(entry => {
+                let range = null;
+                if (entry.mode === 'numeric') {
+                    if (entry.min == null && entry.max == null &&
+                        entry.cLow == null && entry.cHigh == null && !dest[entry.testName]) return;
+                    range = { type: 'quantitative', resultMode: 'numeric',
+                        min: entry.min, max: entry.max,
+                        criticalLow: entry.cLow, criticalHigh: entry.cHigh };
+                } else if (entry.mode === 'dual') {
+                    const existing = dest[entry.testName] || {};
+                    const cfg = getTestConfigByName(entry.testName) || {};
+                    range = { type: 'dual', resultMode: 'dual',
+                        primaryMode: existing.primaryMode || cfg.primaryMode || 'numeric',
+                        numericRange: { min: entry.min, max: entry.max,
+                            criticalLow: entry.cLow, criticalHigh: entry.cHigh },
+                        codedOptions: entry.options || [] };
+                } else if (entry.mode === 'coded') {
+                    if (!entry.options.length) return;
+                    range = { type: 'qualitative', resultMode: 'coded',
+                        allowedValues: entry.options,
+                        possibleValues: entry.options.map(o => o.value),
+                        normalValues: entry.options.filter(o => o.role === 'normal')
+                            .map(o => o.value) };
+                } else {
+                    range = { type: 'freeText', resultMode: 'freeText',
+                        normalValues: entry.normals || [] };
+                }
+                if (entry.interpretation) range.interpretation = entry.interpretation;
+                range.flaggingEnabled = entry.flaggingEnabled;
+                dest[entry.testName] = range;
+                updated++;
+            });
+            if (!updated) { showToast('Nothing to save — enter a range first', 'info'); return; }
 
             saveSharedPanelDatabase();
-            showToast(`Age group "${name}" added`, 'success');
-            closeModal('addAgeGroupModal');
+            if (window.lcApiSaveReferenceRanges && window.lcGetToken && window.lcGetToken()) {
+                try {
+                    await window.lcApiSaveReferenceRanges(editingPanelId, referenceRanges[editingPanelId]);
+                } catch (e) {
+                    showToast('Ranges were NOT saved on the server: ' + e.message, 'error');
+                    return;
+                }
+            } else {
+                showToast('Ranges were NOT saved: please sign in again.', 'error');
+                return;
+            }
+            showToast('Ranges saved (' + updated + ' test(s)) for ' +
+                ageGroupDisplay(editingPanelId, editingAgeGroup), 'success');
+            closeModal('rangeEditorModal');
             renderRanges();
         }
 
-        function deleteAgeGroup(panelId, ageGroup, sex) {
-            if (!confirm('Delete this age/sex group? This action cannot be undone.')) return;
-            if (referenceRanges[panelId] && referenceRanges[panelId][ageGroup]) {
-                if (sex === 'all') delete referenceRanges[panelId][ageGroup];
-                else {
-                    delete referenceRanges[panelId][ageGroup][sex];
-                    if (Object.keys(referenceRanges[panelId][ageGroup]).length === 0) delete referenceRanges[panelId][ageGroup];
-                }
-                saveSharedPanelDatabase();
-                showToast('Age group deleted successfully', 'success');
-                renderRanges();
-            } else {
-                showToast('Age group not found', 'error');
-            }
+        /* =========================================================
+           AGE GROUPS (structured: from / to / unit)
+        ========================================================= */
+        function addAgeGroupRange() {
+            const panelId = document.getElementById('rangePanelSelect').value;
+            if (!panelId) { showToast('Please select a panel first', 'warning'); return; }
+            ['newAgeGroupFrom', 'newAgeGroupTo', 'newAgeGroupName'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            document.getElementById('newAgeGroupUnit').value = 'years';
+            document.getElementById('newAgeGroupSex').value = 'all';
+            document.getElementById('ageGroupOverlapWarning').style.display = 'none';
+            document.getElementById('addAgeGroupModal').classList.add('active');
+            setTimeout(() => document.getElementById('newAgeGroupFrom').focus(), 100);
         }
 
-        /* =========================================================
-           URINALYSIS DEFAULTS (ISO 15189:2022 §7.4.1.6 compliant)
-           Populates referenceRanges for the currently-selected panel
-           with the exact configuration reviewed during design:
-             - Specific Gravity numeric (1.005–1.030)
-             - Epithelial Cells / RBC / WBC / Pus Cells numeric
-             - Bacteria / Yeast dual
-             - Casts / Crystals / Organism freeText
-             - Colour / Appearance / Protein / Glucose / Ketones /
-               Blood / Nitrite / Leukocytes / pH coded
-           Uses the normal saveRangeEdits() path. No direct DB write.
-           No silent overwrite — asks before replacing existing ranges.
-        ========================================================= */
-        async function loadUrinalysisDefaults() {
+        async function saveNewAgeGroup() {
             const panelId = document.getElementById('rangePanelSelect').value;
-            if (!panelId) { showToast('Select the Urinalysis panel first', 'warning'); return; }
-            const panel = panels.find(p => p.id === panelId);
-            if (!panel) { showToast('Panel not found', 'error'); return; }
-
-            const existing = referenceRanges[panelId] && referenceRanges[panelId]['all'] && referenceRanges[panelId]['all']['all'];
-            if (existing && Object.keys(existing).length) {
-                if (!confirm('This panel already has reference ranges. Migrate legacy numeric ranges and add missing Urinalysis defaults?\n\nExisting custom numeric ranges will be preserved.')) {
-                    return;
-                }
-            }
-
-            const dualOpts = (normalList, abnormalList) => {
-                const out = [];
-                normalList.forEach(v => out.push({ value: v, role: 'normal' }));
-                abnormalList.forEach(v => out.push({ value: v, role: 'abnormal' }));
-                out.push({ value: 'Invalid', role: 'ignore' });
-                return out;
-            };
-
-            // Ground truth from the reviewed design (see "What your Urinalysis panel actually needs")
-            const defaults = {
-                'Colour': { type: 'qualitative', normalValues: ['Pale Yellow', 'Straw'], possibleValues: ['Pale Yellow', 'Straw', 'Yellow', 'Amber', 'Dark', 'Red', 'Brown'] },
-                'Appearance': { type: 'qualitative', normalValues: ['Clear'], possibleValues: ['Clear', 'Slightly Cloudy', 'Cloudy', 'Turbid'] },
-                'Specific Gravity': { type: 'quantitative', min: 1.005, max: 1.030, criticalLow: 1.010, criticalHigh: 1.035 },
-                'pH': { type: 'quantitative', min: 4.5, max: 8.0, criticalLow: 4.5, criticalHigh: 8.0 },
-                'Protein': { type: 'qualitative', normalValues: ['Negative', 'Trace'], possibleValues: ['Negative', 'Trace', '1+', '2+', '3+', '4+'] },
-                'Glucose': { type: 'qualitative', normalValues: ['Negative'], possibleValues: ['Negative', 'Trace', '1+', '2+', '3+', '4+'] },
-                'Ketones': { type: 'qualitative', normalValues: ['Negative'], possibleValues: ['Negative', 'Trace', '1+', '2+', '3+', '4+'] },
-                'Blood': { type: 'qualitative', normalValues: ['Negative'], possibleValues: ['Negative', 'Trace', '1+', '2+', '3+', '4+'] },
-                'Nitrite': { type: 'qualitative', normalValues: ['Negative'], possibleValues: ['Negative', 'Positive'] },
-                'Leukocytes': { type: 'qualitative', normalValues: ['Negative'], possibleValues: ['Negative', 'Trace', '1+', '2+', '3+', '4+'] },
-                'Epithelial Cells': { type: 'quantitative', min: 0, max: 7, criticalLow: null, criticalHigh: null },
-                'Pus Cells': { type: 'quantitative', min: 0, max: 4, criticalLow: null, criticalHigh: null },
-                'RBC': { type: 'quantitative', min: 0, max: 2, criticalLow: null, criticalHigh: null },
-                'WBC': { type: 'quantitative', min: 0, max: 5, criticalLow: null, criticalHigh: null },
-                'Bacteria': {
-                    type: 'dual', primaryMode: 'coded',
-                    numericRange: { min: null, max: null, criticalLow: null, criticalHigh: null },
-                    codedOptions: [
-                        { value: 'None', role: 'normal' },
-                        { value: 'Few', role: 'normal' },
-                        { value: '1+', role: 'abnormal' },
-                        { value: '2+', role: 'abnormal' },
-                        { value: '3+', role: 'abnormal' },
-                        { value: '4+', role: 'abnormal' },
-                        { value: 'Moderate', role: 'abnormal' },
-                        { value: 'Many', role: 'abnormal' }
-                    ]
-                },
-                'Yeast Cells': {
-                    type: 'dual', primaryMode: 'coded',
-                    numericRange: { min: 0, max: 0, criticalLow: null, criticalHigh: null },
-                    codedOptions: dualOpts(['None', 'Occasional'], ['Few', 'Moderate', 'Many'])
-                },
-                'Casts': { type: 'qualitative', normalValues: ['None', 'Hyaline'], possibleValues: ['None', 'Hyaline', 'Granular', 'Cellular', 'RBC', 'WBC', 'Waxy', 'Broad'] },
-                'Crystals': { type: 'qualitative', normalValues: ['None'], possibleValues: ['None', 'Calcium Oxalate', 'Uric Acid', 'Triple Phosphate', 'Amorphous', 'Cystine'] },
-                'Parasites': { type: 'qualitative', normalValues: ['None seen'], possibleValues: ['None seen', 'T. vaginalis', 'S. haematobium', 'Other'] },
-                'Organism Seen': { type: 'qualitative', normalValues: ['None seen', 'No growth'], possibleValues: ['None seen', 'No growth', 'E. coli', 'Klebsiella', 'Proteus', 'Pseudomonas', 'Staph aureus', 'Enterococcus', 'Mixed growth', 'Other'] }
-            };
-
-            if (!referenceRanges[panelId]) referenceRanges[panelId] = {};
-            if (!referenceRanges[panelId]['all']) referenceRanges[panelId]['all'] = {};
-            if (!referenceRanges[panelId]['all']['all']) referenceRanges[panelId]['all']['all'] = {};
-
-            const dest = referenceRanges[panelId]['all']['all'];
-
-            // Preserve numeric custom ranges, but migrate legacy coded ranges
-            // for numeric tests when their displayed values contain usable bounds.
-            let applied = 0;
-            Object.keys(defaults).forEach(paramName => {
-                const onPanel = (panel.tests || []).find(t =>
-                    String(t.name || '').toLowerCase() === paramName.toLowerCase());
-                if (!onPanel) return;
-                const current = dest[paramName];
-                const defaultRange = defaults[paramName];
-                if (!current) {
-                    dest[paramName] = defaultRange;
-                    applied++;
-                    return;
-                }
-                if (defaultRange.type === 'quantitative' &&
-                    getReferenceRangeMode(onPanel, current) === 'numeric' &&
-                    (current.type === 'qualitative' || current.type === 'categorical' || current.type === 'dual')) {
-                    const numeric = getNumericRangeValues(current, getTestConfigByName(paramName));
-                    if (numeric.min !== '' || numeric.max !== '') {
-                        dest[paramName] = {
-                            type: 'quantitative',
-                            min: numeric.min === '' ? null : Number(numeric.min),
-                            max: numeric.max === '' ? null : Number(numeric.max),
-                            criticalLow: numeric.criticalLow == null ? null : Number(numeric.criticalLow),
-                            criticalHigh: numeric.criticalHigh == null ? null : Number(numeric.criticalHigh)
-                        };
-                        applied++;
-                    }
-                }
-            });
-
-            if (!applied) {
-                showToast('No Urinalysis parameters found on this panel, or all are already configured.', 'info');
+            const fromRaw = document.getElementById('newAgeGroupFrom').value.trim();
+            const toRaw = document.getElementById('newAgeGroupTo').value.trim();
+            const unit = document.getElementById('newAgeGroupUnit').value;
+            const name = document.getElementById('newAgeGroupName').value.trim();
+            const sex = document.getElementById('newAgeGroupSex').value;
+            const ageFrom = fromRaw === '' ? null : Number(fromRaw);
+            const ageTo = toRaw === '' ? null : Number(toRaw);
+            if (!panelId) { showToast('No panel selected', 'error'); return; }
+            if (ageFrom == null || !Number.isFinite(ageFrom) || ageFrom < 0) {
+                showToast('Enter the age this group starts from, e.g. 1', 'error');
+                document.getElementById('newAgeGroupFrom').focus();
                 return;
             }
+            if (ageTo != null && (!Number.isFinite(ageTo) || ageTo < ageFrom)) {
+                showToast('Age to must be the same as or greater than age from', 'error');
+                document.getElementById('newAgeGroupTo').focus();
+                return;
+            }
+            const meta = { name: name || '', ageFrom, ageTo, ageUnit: unit, structured: true };
+            const key = window.lcResultValues.ageGroupLabel(meta);
+            if (!meta.name) meta.name = key;
 
-            // Persist through the exact same path saveRangeEdits uses.
+            // Overlap warning: narrowest group wins, so overlaps are
+            // allowed but the user should know.
+            const blob = referenceRanges[panelId] || {};
+            const overlaps = Object.keys(blob).filter(k => k !== '_meta' && k !== 'all' && k !== key)
+                .filter(k => window.lcResultValues.ageGroupsOverlap(
+                    meta, window.lcResultValues.ageGroupMeta(k, blob[k])));
+            const warnEl = document.getElementById('ageGroupOverlapWarning');
+            if (overlaps.length && warnEl.dataset.confirmedFor !== key) {
+                warnEl.style.display = 'block';
+                warnEl.dataset.confirmedFor = key;
+                warnEl.textContent = 'This overlaps ' + overlaps.join(', ') +
+                    '. The narrowest matching group wins for each patient. ' +
+                    'Click Add Age Group again to continue.';
+                return;
+            }
+            warnEl.dataset.confirmedFor = '';
+
+            if (!referenceRanges[panelId]) referenceRanges[panelId] = {};
+            if (!referenceRanges[panelId][key]) referenceRanges[panelId][key] = {};
+            referenceRanges[panelId][key]._meta = meta;
+            if (!referenceRanges[panelId][key][sex]) referenceRanges[panelId][key][sex] = {};
             saveSharedPanelDatabase();
             if (window.lcApiSaveReferenceRanges && window.lcGetToken && window.lcGetToken()) {
                 try {
                     await window.lcApiSaveReferenceRanges(panelId, referenceRanges[panelId]);
                 } catch (e) {
-                    showToast('Saved locally, but server sync failed: ' + e.message, 'warning');
+                    showToast('Age group was NOT saved on the server: ' + e.message, 'error');
+                    return;
                 }
             }
-
-            if (window.lcAudit) {
-                window.lcAudit('ranges.seeded_urinalysis', {
-                    entity: 'reference-ranges',
-                    entityId: panelId,
-                    note: 'Urinalysis ISO defaults applied: ' + applied + ' parameter(s)'
-                });
-            }
-
+            populateAgeGroupSelect(panelId);
+            document.getElementById('rangeAgeGroup').value = key;
+            document.getElementById('rangeSex').value = sex;
+            showToast('Age group "' + ageGroupDisplay(panelId, key) + '" added — now Edit Ranges', 'success');
+            closeModal('addAgeGroupModal');
             renderRanges();
-            showToast('Loaded Urinalysis defaults for ' + applied + ' parameter(s)', 'success');
         }
 
-        /* =========================================================
-           FLAGS
-        ========================================================= */
+        async function deleteAgeGroup(panelId, ageGroup, sex) {
+            if (ageGroup === 'all' && sex === 'all') {
+                showToast('All Ages / All Sexes is the fallback group and cannot be deleted', 'warning');
+                return;
+            }
+            if (!confirm('Delete this age/sex group? Ranges in it will be removed; patients will fall back to All Ages.')) return;
+            if (referenceRanges[panelId] && referenceRanges[panelId][ageGroup]) {
+                if (sex === 'all') delete referenceRanges[panelId][ageGroup];
+                else {
+                    delete referenceRanges[panelId][ageGroup][sex];
+                    const remaining = Object.keys(referenceRanges[panelId][ageGroup])
+                        .filter(k => k !== '_meta');
+                    if (!remaining.length) delete referenceRanges[panelId][ageGroup];
+                }
+                saveSharedPanelDatabase();
+                if (window.lcApiSaveReferenceRanges && window.lcGetToken && window.lcGetToken()) {
+                    try {
+                        await window.lcApiSaveReferenceRanges(panelId, referenceRanges[panelId]);
+                    } catch (e) {
+                        showToast('Delete was NOT saved on the server: ' + e.message, 'error');
+                        return;
+                    }
+                }
+                populateAgeGroupSelect(panelId);
+                showToast('Age group deleted', 'success');
+                renderRanges();
+            } else {
+                showToast('Age group not found', 'error');
+            }
+        }
 
         function saveFlagSettings() {
             const settings = {
@@ -2304,7 +2236,9 @@ function saveCategory() {
             const ranges = referenceRanges[panelId] || {};
             const data = [];
             Object.entries(ranges).forEach(([ageGroup, ageData]) => {
+                if (ageGroup === '_meta' || !ageData) return;
                 Object.entries(ageData).forEach(([sex, sexData]) => {
+                    if (sex === '_meta' || !sexData) return;
                     Object.entries(sexData).forEach(([testName, range]) => {
                         data.push({
                             'Panel': panel.name, 'Panel Code': panel.code, 'Age Group': ageGroup, 'Sex': sex,
@@ -2317,7 +2251,10 @@ function saveCategory() {
                             'Normal Values': range.normalValues ? range.normalValues.join(', ') : '',
                             'Dual Numeric Min': range.numericRange && range.numericRange.min != null ? range.numericRange.min : '',
                             'Dual Numeric Max': range.numericRange && range.numericRange.max != null ? range.numericRange.max : '',
-                            'Dual Coded Normal': range.codedOptions ? range.codedOptions.filter(o => o.role === 'normal').map(o => o.value).join(', ') : '',
+                            'Allowed Values (with roles)': (range.allowedValues || range.codedOptions || []).map(o => o.value + ':' + (window.lcResultValues ? window.lcResultValues.normalizeRole(o.role) : o.role)).join('; '),
+                            'Age From': ageData._meta && ageData._meta.ageFrom != null ? ageData._meta.ageFrom : '',
+                            'Age To': ageData._meta && ageData._meta.ageTo != null ? ageData._meta.ageTo : '',
+                            'Age Unit': ageData._meta ? ageData._meta.ageUnit : '',
                             'Flag': range.flag || '', 'Interpretation': range.interpretation || ''
                         });
                     });
@@ -2332,6 +2269,211 @@ function saveCategory() {
                     rows: data };
             });
         }
+
+
+        /* =========================================================
+           TEST PANEL IMPORT (CSV / Excel with preview)
+        ========================================================= */
+        let panelImportRows = null;
+        function openPanelImport() {
+            panelImportRows = null;
+            document.getElementById('panelImportFile').value = '';
+            document.getElementById('panelImportPreview').innerHTML = '';
+            document.getElementById('panelImportCommitBtn').disabled = true;
+            document.getElementById('panelImportModal').classList.add('active');
+        }
+        async function downloadPanelImportTemplate(format) {
+            let template = null;
+            try {
+                template = await window.lcApiFetch('/config/panels/import/template');
+            } catch (e) { showToast('Template failed: ' + e.message, 'error'); return; }
+            const rows = template.rows.map(r => {
+                const out = {};
+                template.columns.forEach(c => { out[c] = r[c] == null ? '' : r[c]; });
+                return out;
+            });
+            if (format === 'xlsx' && window.XLSX) {
+                const ws = XLSX.utils.json_to_sheet(rows, { header: template.columns });
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Panels');
+                XLSX.writeFile(wb, 'labcore-panel-import-template.xlsx');
+            } else {
+                const escCsv = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+                const csv = [template.columns.join(',')]
+                    .concat(rows.map(r => template.columns.map(c => escCsv(r[c])).join(',')))
+                    .join('\n');
+                const blob = new Blob(['\ufeff' + csv], { type: 'text/csv' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'labcore-panel-import-template.csv';
+                a.click();
+                URL.revokeObjectURL(a.href);
+            }
+            showToast('Template downloaded — one row per parameter', 'success');
+        }
+        function parsePanelImportFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Could not read the file'));
+                if (/\.xlsx?$/i.test(file.name)) {
+                    reader.onload = ev => {
+                        try {
+                            const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                            const ws = wb.Sheets[wb.SheetNames[0]];
+                            resolve(XLSX.utils.sheet_to_json(ws, { defval: '' }));
+                        } catch (e) { reject(new Error('Excel file could not be read: ' + e.message)); }
+                    };
+                    reader.readAsArrayBuffer(file);
+                } else {
+                    reader.onload = ev => {
+                        try {
+                            const wb = XLSX.read(String(ev.target.result), { type: 'string' });
+                            const ws = wb.Sheets[wb.SheetNames[0]];
+                            resolve(XLSX.utils.sheet_to_json(ws, { defval: '' }));
+                        } catch (e) { reject(new Error('CSV file could not be read: ' + e.message)); }
+                    };
+                    reader.readAsText(file);
+                }
+            });
+        }
+        async function previewPanelImport() {
+            const file = document.getElementById('panelImportFile').files[0];
+            const box = document.getElementById('panelImportPreview');
+            if (!file) { showToast('Choose a CSV or Excel file first', 'warning'); return; }
+            box.innerHTML = '<p style="font-size:12px;color:var(--lc-muted);">Checking rows…</p>';
+            try {
+                panelImportRows = await parsePanelImportFile(file);
+                const mode = document.getElementById('panelImportMode').value;
+                const result = await window.lcApiFetch('/config/panels/import/preview', {
+                    method: 'POST',
+                    body: JSON.stringify({ rows: panelImportRows, mode })
+                });
+                const s = result.summary;
+                let html = '<p style="font-size:13px;"><strong>' + s.rows + ' row(s)</strong> · ' +
+                    s.panels + ' panel(s): ' + s.create + ' new, ' + s.update + ' update, ' +
+                    s.skip + ' skipped · ' + s.parameters + ' parameter(s)</p>';
+                if (result.errors.length) {
+                    html += '<p class="import-error" style="font-size:12px;font-weight:700;">' +
+                        result.errors.length + ' problem(s) — nothing will be saved until you fix them, ' +
+                        'or import only the ' + s.validRows + ' valid row(s):</p>' +
+                        '<table class="import-preview-table"><thead><tr><th>Row</th><th>Problem</th></tr></thead><tbody>' +
+                        result.errors.map(e => '<tr><td>' + e.row + '</td><td class="import-error">' +
+                            escapeHtml(e.message) + '</td></tr>').join('') + '</tbody></table>' +
+                        '<button class="btn btn-sm" style="margin-top:10px;" onclick="commitPanelImport(true)">' +
+                        'Import only valid rows</button>';
+                }
+                if (result.warnings && result.warnings.length) {
+                    html += '<table class="import-preview-table" style="margin-top:10px;"><tbody>' +
+                        result.warnings.map(w => '<tr><td>' + w.row + '</td><td class="import-warning">' +
+                            escapeHtml(w.message) + '</td></tr>').join('') + '</tbody></table>';
+                }
+                if (result.panels.length) {
+                    html += '<table class="import-preview-table" style="margin-top:10px;">' +
+                        '<thead><tr><th>Action</th><th>Panel</th><th>Department</th><th>Parameters</th></tr></thead><tbody>' +
+                        result.panels.map(p => '<tr><td>' + escapeHtml(p.action) + '</td><td><strong>' +
+                            escapeHtml(p.panelName) + '</strong> (' + escapeHtml(p.panelCode) + ')</td><td>' +
+                            escapeHtml(p.department) + '</td><td>' + escapeHtml(p.parameters.join(', ')) +
+                            '</td></tr>').join('') + '</tbody></table>';
+                }
+                box.innerHTML = html;
+                document.getElementById('panelImportCommitBtn').disabled = result.errors.length > 0;
+            } catch (e) {
+                box.innerHTML = '<p class="import-error" style="font-size:12px;">' + escapeHtml(e.message) + '</p>';
+                document.getElementById('panelImportCommitBtn').disabled = true;
+            }
+        }
+        async function commitPanelImport(validOnly) {
+            if (!panelImportRows) { showToast('Preview the file first', 'warning'); return; }
+            const mode = document.getElementById('panelImportMode').value;
+            try {
+                const result = await window.lcApiFetch('/config/panels/import', {
+                    method: 'POST',
+                    body: JSON.stringify({ rows: panelImportRows, mode, confirmValidOnly: Boolean(validOnly) })
+                });
+                const done = result.applied.filter(a => a.action !== 'skip').length;
+                const skipped = result.applied.filter(a => a.action === 'skip').length;
+                showToast('Import complete: ' + done + ' panel(s) saved' +
+                    (skipped ? ', ' + skipped + ' skipped' : '') +
+                    '. New panels need pricing in Price Management.', 'success');
+                closeModal('panelImportModal');
+                if (typeof window.lcReloadPanelsFromServer === 'function') {
+                    await window.lcReloadPanelsFromServer();
+                } else {
+                    location.reload();
+                }
+            } catch (e) {
+                showToast('Import failed: ' + e.message, 'error');
+            }
+        }
+        function panelImportFormatRows() {
+            const rows = [];
+            panels.filter(p => p.status === 'active').forEach(panel => {
+                const cat = categories.find(c => c.id === panel.categoryId);
+                const blob = referenceRanges[panel.id] || {};
+                getUniquePanelTests(panel).forEach(test => {
+                    const cfg = getTestConfigByName(test.name) || test;
+                    const mode = test.resultMode || cfg.resultMode ||
+                        (test.resultType === 'quantitative' ? 'numeric' : 'coded');
+                    const rangeRows = [];
+                    Object.entries(blob).forEach(([ageKey, bySex]) => {
+                        if (ageKey === '_meta' || !bySex) return;
+                        Object.entries(bySex).forEach(([sexKey, byAnalyte]) => {
+                            if (sexKey === '_meta' || !byAnalyte || !byAnalyte[test.name]) return;
+                            rangeRows.push({ ageKey, sexKey, range: byAnalyte[test.name],
+                                meta: bySex._meta || null });
+                        });
+                    });
+                    const emit = (ageKey, sexKey, range, meta) => {
+                        range = range || {};
+                        const nr = range.numericRange || cfg.numericRange || range;
+                        const opts = mode === 'dual'
+                            ? (range.codedOptions || cfg.codedOptions || [])
+                            : codedOptionsOf(range, cfg);
+                        rows.push({
+                            panel_name: panel.name, panel_code: panel.code,
+                            department: cat ? cat.name : (panel.department || ''),
+                            parameter_name: test.name, parameter_code: test.code || '',
+                            result_mode: mode, unit: test.unit || '',
+                            min: nr.min != null ? nr.min : '', max: nr.max != null ? nr.max : '',
+                            critical_low: nr.criticalLow != null ? nr.criticalLow : '',
+                            critical_high: nr.criticalHigh != null ? nr.criticalHigh : '',
+                            age_group: ageKey,
+                            age_from: meta && meta.ageFrom != null ? meta.ageFrom : '',
+                            age_to: meta && meta.ageTo != null ? meta.ageTo : '',
+                            age_unit: meta ? meta.ageUnit : '',
+                            sex: sexKey,
+                            allowed_values: (mode === 'coded' || mode === 'dual')
+                                ? opts.map(o => o.value + ':' +
+                                    (window.lcResultValues ? window.lcResultValues.normalizeRole(o.role) : o.role)).join('; ')
+                                : '',
+                            normal_values: mode === 'freeText'
+                                ? (range.normalValues || cfg.normalValues || []).join(', ') : '',
+                            interpretation: range.interpretation || '',
+                            tat_value: panel.tatValue != null ? panel.tatValue : '',
+                            tat_unit: panel.tatUnit || '',
+                            specimen_type: panel.specimenType || '',
+                            container: panel.container || '',
+                            description: panel.description || ''
+                        });
+                    };
+                    if (rangeRows.length) rangeRows.forEach(r => emit(r.ageKey, r.sexKey, r.range, r.meta));
+                    else emit('all', 'all', null, null);
+                });
+            });
+            return rows;
+        }
+        function exportPanelsForImport(event) {
+            const rows = panelImportFormatRows();
+            if (!rows.length) { showToast('No panels to export', 'warning'); return; }
+            window.lcExportMenu(event, function () {
+                return { title: 'Test Panels (import format)', sheetName: 'Panels',
+                    filename: (window.lcFacilitySlug ? window.lcFacilitySlug() : 'diagnostic-centre') +
+                        '_Panels_Import_Format_' + new Date().toISOString().slice(0, 10),
+                    subtitle: rows.length + ' parameter row(s) — edit and re-import',
+                    rows };
+            });
+        }
+
 
         /* =========================================================
            DARK MODE
@@ -2575,7 +2717,7 @@ function saveCategory() {
             /* =========================================================
        SERVER SYNC — pull panels, ranges, units from backend
     ========================================================= */
-    (async function syncFromServer() {
+    async function syncFromServer() {
       if (!window.lcApiGetPanels || !window.lcGetToken || !window.lcGetToken()) {
         console.log('[config] adapter not ready, using localStorage');
         return;
@@ -2632,5 +2774,6 @@ function saveCategory() {
         if (syncEl) { syncEl.innerHTML = 'Could not load saved panels from the server. <button type="button" class="btn btn-sm" onclick="location.reload()">Retry</button>'; syncEl.className = 'panel-sync err'; }
         renderPanels();
       }
-    })();
-    
+    }
+    window.lcReloadPanelsFromServer = syncFromServer;
+    syncFromServer();
