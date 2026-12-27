@@ -106,13 +106,7 @@ tr:hover{background:#F8F7FB}
         <label for="toDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="toDate" style="height:32px;padding:0 8px;border:1px solid var(--lc-border);border-radius:6px">
       </span>
       <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
-      <select id="exportFormat" class="btn btn-sm" title="Export format" aria-label="Export format">
-        <option value="xlsx">Excel (.xlsx)</option>
-        <option value="csv">CSV (.csv)</option>
-        <option value="docx">Word (.doc)</option>
-        <option value="pdf">PDF (.pdf)</option>
-      </select>
-      <button class="btn btn-sm btn-primary" onclick="exportCurrentTab()">Export</button>
+      <button class="btn btn-sm btn-primary" onclick="exportCurrentTab(event)">Export</button>
     </div>
   </div>
 
@@ -345,7 +339,7 @@ tr:hover{background:#F8F7FB}
       <label for="lgTo">To</label>
       <input type="date" id="lgTo">
       <button class="btn-p" onclick="lgLoad()">Apply</button>
-      <button class="btn-g" onclick="lgExport()">Export Excel</button>
+      <button class="btn-g" onclick="lgExport(event)">Export</button>
       <span id="lgPeriodInfo" style="font-size:11px;color:var(--lc-muted);margin-left:auto"></span>
     </div>
     <nav class="lg-nav" aria-label="Logistics sections">
@@ -382,7 +376,7 @@ tr:hover{background:#F8F7FB}
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script> 
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script> 
 <script>
 (function () {
   'use strict';
@@ -902,99 +896,65 @@ tr:hover{background:#F8F7FB}
   });
 
   // ---------- EXPORT ----------
-  function exportCurrentTab() {
-    var range = getRange();
-    var format = (document.getElementById('exportFormat') || {}).value || 'xlsx';
-    var activePane = document.querySelector('.pane.active');
-
-    function downloadBlob(filename, mime, content) {
-      var blob = content instanceof Blob ? content : new Blob([content], { type: mime });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 500);
-    }
-
-    function paneTableCsv() {
-      var tables = activePane ? activePane.querySelectorAll('table') : [];
-      var lines = [];
-      tables.forEach(function (table) {
-        table.querySelectorAll('tr').forEach(function (tr) {
-          var cells = Array.prototype.map.call(tr.querySelectorAll('th,td'), function (cell) {
-            var value = (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
-            return '"' + value.replace(/"/g, '""') + '"';
-          });
-          if (cells.length) lines.push(cells.join(','));
-        });
-        lines.push('');
+  // One Export button -> PDF/Excel/CSV menu. Every format is built from
+  // the same scoped data for the ACTIVE tab only (never the whole pane
+  // HTML, never another tab).
+  function exportCurrentTab(event) {
+    window.lcExportMenu(event, function () {
+      var range = getRange();
+      var tabBtn = document.querySelector('.tab[data-tab="' + currentTab + '"]');
+      var tabLabel = tabBtn ? tabBtn.textContent.trim() : currentTab;
+      var base = {
+        title: 'Reports & Analytics — ' + tabLabel,
+        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') +
+          '_' + currentTab + '_' + new Date().toISOString().slice(0, 10),
+        subtitle: 'Period: ' + (range.label || '')
+      };
+      function sheet(name, rows) {
+        return { name: name, rows: (rows && rows.length) ? rows : [{ Info: 'No data in this period' }] };
+      }
+      if (currentTab === 'logistics' && typeof window.lgExportData === 'function') {
+        var lg = window.lgExportData();
+        if (!lg) { if (window.lcToast) window.lcToast('Load the tab first', 'warning'); return null; }
+        return Object.assign(base, { sheets: lg.sheets, subtitle: lg.subtitle || base.subtitle });
+      }
+      if (currentTab === 'mine') {
+        if (!mineData) {
+          if (window.lcToast) window.lcToast('Refresh your personal workspace before exporting.', 'warning');
+          return null;
+        }
+        return Object.assign(base, { sheets: [
+          sheet('MySummary', [mineData.totals || {}]),
+          sheet('MyTests', mineData.panels),
+          sheet('MyActivity', mineData.recent)
+        ]});
+      }
+      var analytics = window.lcAnalytics || {};
+      var structured = {
+        tests: function () { return [sheet('Tests', analytics.byTest(range).tests)]; },
+        users: function () { return [sheet('Users', analytics.allUsers(range).users)]; },
+        criticals: function () { return [sheet('Criticals', analytics.criticals(range).criticals)]; },
+        rejections: function () { return [sheet('Rejections', analytics.rejections(range).entries)]; },
+        amendments: function () { return [sheet('Amendments', analytics.amendments(range).entries)]; },
+        overview: function () { return [sheet('Overview', [analytics.overview(range)])]; }
+      };
+      if (structured[currentTab] && analytics.byTest) {
+        return Object.assign(base, { sheets: structured[currentTab]() });
+      }
+      // TAT and any future tab: the active pane's tables only.
+      var activePane = document.querySelector('.pane.active');
+      var data = window.lcExportTablesData(activePane, {
+        title: base.title, filename: base.filename, subtitle: base.subtitle,
+        names: Array.prototype.map.call(
+          activePane ? activePane.querySelectorAll('table') : [],
+          function (_, i) { return tabLabel + (i ? ' ' + (i + 1) : ''); })
       });
-      return lines.join('\n');
-    }
-
-    var stamp = new Date().toISOString().slice(0, 10);
-    if (format === 'csv') {
-      downloadBlob((window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + stamp + '.csv', 'text/csv;charset=utf-8', paneTableCsv());
-      if (window.lcToast) window.lcToast('CSV export downloaded.', 'success');
-      return;
-    }
-    if (format === 'docx') {
-      var docHtml = '<html><head><meta charset="utf-8"><title>LabCore ' + currentTab + '</title>' +
-        '<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}table{border-collapse:collapse;width:100%}' +
-        'th,td{border:1px solid #777;padding:5px}th{background:#eee}</style></head><body>' +
-        '<h1>' + (window.lcFacilityName?window.lcFacilityName():'Diagnostic Centre') + ' — ' + currentTab + '</h1>' +
-        (activePane ? activePane.innerHTML : '') + '</body></html>';
-      downloadBlob((window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + stamp + '.doc', 'application/msword;charset=utf-8', docHtml);
-      if (window.lcToast) window.lcToast('Word-compatible document downloaded.', 'success');
-      return;
-    }
-    if (format === 'pdf') {
-      var w = window.open('', '_blank');
-      if (!w) {
-        if (window.lcToast) window.lcToast('Allow pop-ups to export PDF.', 'warning');
-        return;
+      if (!data.sheets.length) {
+        if (window.lcToast) window.lcToast('Nothing to export on this tab yet.', 'warning');
+        return null;
       }
-      w.document.write('<html><head><meta charset="utf-8"><title>LabCore ' + currentTab + '</title>' +
-        '<style>@page{margin:12mm}body{font-family:Arial,sans-serif;font-size:11px}table{border-collapse:collapse;width:100%}' +
-        'th,td{border:1px solid #777;padding:5px}th{background:#eee}.cards,.lg-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}' +
-        '</style></head><body><h1>LabCore — ' + currentTab + '</h1>' +
-        (activePane ? activePane.innerHTML : '') + '</body></html>');
-      w.document.close();
-      w.focus();
-      setTimeout(function () { w.print(); }, 300);
-      return;
-    }
-
-    var wb = XLSX.utils.book_new();
-    if (currentTab === 'mine') {
-      if (!mineData) {
-        if (window.lcToast) window.lcToast('Refresh your personal workspace before exporting.', 'warning');
-        return;
-      }
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([mineData.totals]), 'MySummary');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mineData.panels.length ? mineData.panels : [{ Info: 'No laboratory results' }]), 'MyTests');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mineData.recent.length ? mineData.recent : [{ Info: 'No recorded activity' }]), 'MyActivity');
-    } else if (currentTab === 'tests') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.byTest(range).tests), 'Tests');
-    } else if (currentTab === 'users') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.allUsers(range).users), 'Users');
-    } else if (currentTab === 'criticals') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.criticals(range).criticals), 'Criticals');
-    } else if (currentTab === 'rejections') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.rejections(range).entries), 'Rejections');
-    } else if (currentTab === 'amendments') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.lcAnalytics.amendments(range).entries), 'Amendments');
-    } else if (currentTab === 'overview') {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([window.lcAnalytics.overview(range)]), 'Overview');
-    } else if (currentTab === 'logistics') {
-      if (typeof window.lgExport === 'function') { window.lgExport(); return; }
-    }
-    var name = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' + currentTab + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-    XLSX.writeFile(wb, name);
-    if (window.lcToast) window.lcToast('Exported ' + name, 'success');
+      return data;
+    });
   }
 
   // ---------- REFRESH ALL ----------
@@ -1784,16 +1744,13 @@ tr:hover{background:#F8F7FB}
     document.getElementById('lgDrillOverlay').classList.remove('active');
   };
 
-  window.lgExport = function () {
-    if (!LG.data) { if (window.lcToast) window.lcToast('Load the tab first', 'warning'); return; }
+  window.lgExportData = function () {
+    if (!LG.data) return null;
     var d = LG.data;
-    var wb = XLSX.utils.book_new();
-
+    var sheets = [];
     function addSheet(name, rows) {
-      if (!rows || !rows.length) return;
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+      if (rows && rows.length) sheets.push({ name: name, rows: rows });
     }
-
     addSheet('Totals', [d.totals]);
     addSheet('ByDay', d.byDay);
     addSheet('ByDoctor', d.byDoctor);
@@ -1811,10 +1768,17 @@ tr:hover{background:#F8F7FB}
     addSheet('ByPayerType', d.byPayerType);
     addSheet('ByPaymentMethod', d.byPaymentMethod);
     addSheet('ByService', d.byService);
-
-    var name = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Logistics_' + d.period.from + '_to_' + d.period.to + '.xlsx';
-    XLSX.writeFile(wb, name);
-    if (window.lcToast) window.lcToast('Exported ' + name, 'success');
+    return {
+      title: 'Logistics',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') +
+        '_Logistics_' + d.period.from + '_to_' + d.period.to,
+      subtitle: 'Period: ' + d.period.from + ' to ' + d.period.to,
+      sheets: sheets
+    };
+  };
+  window.lgExport = function (event) {
+    if (!LG.data) { if (window.lcToast) window.lcToast('Load the tab first', 'warning'); return; }
+    window.lcExportMenu(event, function () { return window.lgExportData(); });
   };
 
   // ---------- INIT ----------

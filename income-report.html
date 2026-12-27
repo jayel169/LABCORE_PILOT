@@ -78,10 +78,8 @@
       <label for="toDate" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">To</label><input type="date" id="toDate" onchange="render()">
     </span>
     <button onclick="render()">Refresh</button>
-    <button class="primary" onclick="exportIncome()">Export Excel (CSV)</button>
-    <button class="commission-only" onclick="exportCommission('csv')">Commission Excel</button>
-    <button class="commission-only" onclick="exportCommission('doc')">Commission Word</button>
-    <button class="commission-only" onclick="exportCommission('pdf')">Commission PDF</button>
+    <button class="primary" onclick="exportIncome(event)">Export</button>
+    <button class="commission-only" onclick="exportCommission(event)">Export commission</button>
     <button onclick="window.print()">Print</button>
   </div>
 
@@ -200,7 +198,7 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script>
 // Income + commission now come from the server (/api/income/summary).
 // Admin sees commission; billing and receptionist (v8.9.11) see income
@@ -495,64 +493,36 @@ function renderWeekChart(daily, range) {
   }).join('') || '<div style="color:#888">No data</div>';
 }
 
-function downloadBlob(text, name, type) {
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: type }));
-  a.download = name;
-  a.click();
-  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
-}
-
 // Exports go through the server so they are audit-logged and always
-// match the figures on screen.
-async function exportIncome() {
+// match the figures on screen. The server returns CSV; the shared
+// export helper re-emits those exact rows as PDF / Excel / CSV.
+function exportIncome(event) {
   var range = getRange();
-  try {
+  window.lcExportMenu(event, async function () {
     var data = await window.lcApiFetch('/income/export', {
       method: 'POST', body: JSON.stringify({ from: range.from, to: range.to })
     });
-    downloadBlob(data.raw || '', 'income-' + range.from + '-to-' + range.to + '.csv', 'text/csv');
-  } catch (e) { if (window.lcToast) window.lcToast('Export failed: ' + e.message, 'error'); }
+    var parsed = window.lcExport.parseCsv(data.raw || '');
+    return { title: 'Income Report', sheetName: 'Income',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Income_' + range.from + '-to-' + range.to,
+      subtitle: 'Period: ' + range.label,
+      columns: parsed.columns, rows: parsed.rows };
+  });
 }
 
-async function exportCommission(kind) {
+function exportCommission(event) {
   if (!isAdmin) return;
   var range = getRange();
-  var data = lastData;
-  if (kind === 'csv') {
-    try {
-      var csv = await window.lcApiFetch('/commission/export', {
-        method: 'POST', body: JSON.stringify({ from: range.from, to: range.to })
-      });
-      downloadBlob(csv.raw || '', 'commission-' + range.from + '-to-' + range.to + '.csv', 'text/csv');
-    } catch (e) { if (window.lcToast) window.lcToast('Export failed: ' + e.message, 'error'); }
-    return;
-  }
-  // Word/PDF are formatted locally from the same server figures; record
-  // the export on the server first so it is audit-logged like the CSV.
-  try {
-    await window.lcApiFetch('/commission/export', {
+  window.lcExportMenu(event, async function () {
+    var data = await window.lcApiFetch('/commission/export', {
       method: 'POST', body: JSON.stringify({ from: range.from, to: range.to })
     });
-  } catch (e) { /* still allow the print view */ }
-  var rows = ((data && data.doctors) || []).map(function (d) {
-    return { name: d.name, phone: d.phone || '', cases: d.cases, amount: d.collected, due: d.due };
+    var parsed = window.lcExport.parseCsv(data.raw || '');
+    return { title: 'Doctor Commission', sheetName: 'Commission',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Commission_' + range.from + '-to-' + range.to,
+      subtitle: 'Period: ' + range.label,
+      columns: parsed.columns, rows: parsed.rows };
   });
-  if (data && data.walkIn) rows.push({ name: 'Walk-in', phone: '', cases: data.walkIn.count, amount: data.walkIn.collected, due: 0 });
-  var table = '<table border="1" cellpadding="6"><tr><th>Doctor</th><th>Phone</th><th>Cases</th><th>Collected brought</th><th>Commission due</th></tr>' +
-    rows.map(function (r) {
-      return '<tr><td>' + esc(r.name) + '</td><td>' + esc(r.phone) + '</td><td>' + r.cases +
-        '</td><td>' + money(r.amount) + '</td><td>' + money(r.due) + '</td></tr>';
-    }).join('') + '</table>';
-  if (kind === 'doc') {
-    downloadBlob('<html><body><h2>Doctor commission — ' + esc(range.label) + '</h2>' + table + '</body></html>',
-      'commission-' + range.from + '-to-' + range.to + '.doc', 'application/msword');
-  } else {
-    var w = window.open('', '_blank');
-    w.document.write('<html><head><title>Commission ' + esc(range.label) + '</title></head><body><h2>Doctor commission — ' +
-      esc(range.label) + '</h2>' + table + '<script>window.print()<\/script></body></html>');
-    w.document.close();
-  }
 }
 
 var incomeRole = currentUser && (currentUser.role || currentUser.id);

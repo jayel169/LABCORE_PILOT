@@ -140,7 +140,7 @@
     host.id = 'lc-notif-toasts';
     host.setAttribute('aria-live', 'polite');
     host.style.cssText =
-      'position:fixed;top:14px;right:14px;z-index:10003;display:flex;' +
+      'position:fixed;top:14px;right:14px;z-index:100020;display:flex;' +
       'flex-direction:column;gap:10px;width:min(360px,calc(100vw - 28px));' +
       'pointer-events:none;font-family:inherit;';
     document.body.appendChild(host);

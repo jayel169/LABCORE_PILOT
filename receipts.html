@@ -153,7 +153,7 @@ tr:hover { background: #F8F7FB; }
       <p>Archive · search · reprint payment receipts</p>
     </div>
     <div>
-      <button class="btn btn-sm btn-primary" onclick="exportReceipts()">Export CSV</button>
+      <button class="btn btn-sm btn-primary" onclick="exportReceipts(event)">Export</button>
     </div>
   </div>
 
@@ -266,7 +266,7 @@ tr:hover { background: #F8F7FB; }
 <script src="shared/labcore-audit.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 
@@ -436,8 +436,17 @@ tr:hover { background: #F8F7FB; }
     render();
   };
 
-  window.exportReceipts = function () {
-    var list = window.lcListReceipts({});
+  window.exportReceipts = function (event) {
+    var search = document.getElementById('search').value.trim().toLowerCase();
+    var from = document.getElementById('dateFrom').value;
+    var to = document.getElementById('dateTo').value;
+    var method = document.getElementById('methodFilter').value;
+    var list = window.lcListReceipts({
+      search: search,
+      dateFrom: from ? new Date(from).toISOString() : null,
+      dateTo: to ? new Date(to + 'T23:59:59').toISOString() : null
+    });
+    if (method) list = list.filter(function (r) { return r.paymentMethod === method; });
     if (!list.length) {
       window.lcToast('No receipts to export', 'warning');
       return;
@@ -456,15 +465,15 @@ tr:hover { background: #F8F7FB; }
         r.paymentMethod
       ]);
     });
-    var csv = rows.map(function (row) {
-      return row.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
-    }).join('\n');
-    var blob = new Blob([csv], { type: 'text/csv' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Receipts_' + new Date().toISOString().slice(0, 10) + '.csv';
-    a.click();
-    window.lcToast('Exported ' + list.length + ' receipt(s)', 'success');
+    window.lcExportMenu(event, function () {
+      var bits = [];
+      if (from || to) bits.push('Period: ' + (from || '…') + ' to ' + (to || '…'));
+      if (method) bits.push('Method: ' + method);
+      if (search) bits.push('Search: ' + search);
+      return { title: 'Receipts', sheetName: 'Receipts',
+        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Receipts_' + new Date().toISOString().slice(0, 10),
+        subtitle: bits.join(' · '), columns: rows[0], rows: rows.slice(1) };
+    });
   };
 
   render();

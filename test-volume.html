@@ -71,9 +71,7 @@ th { color:#6b6864; font-size:12px; }
       </select>
     </div>
     <button onclick="render()">Refresh</button>
-    <button class="secondary" onclick="exportCSV()">Export CSV</button>
-    <button class="secondary" onclick="exportWord()">Export Word</button>
-    <button class="secondary" onclick="window.print()">Print / PDF</button>
+    <button class="secondary" onclick="exportCSV(event)">Export</button>
   </div>
 
   <div class="card" id="report">
@@ -83,7 +81,7 @@ th { color:#6b6864; font-size:12px; }
 
 <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script>
 var ALL = [];
@@ -171,31 +169,19 @@ function render() {
   el.innerHTML = html;
 }
 
-function exportCSV() {
-  var data = compute();
-  var lines = ['Period,Test,Count'];
-  Object.keys(data.groups).forEach(function(g){
-    Object.keys(data.groups[g]).forEach(function(name){
-      lines.push(window.lcCsvCell(g) + ',' + window.lcCsvCell(name) + ',' + data.groups[g][name]);
+function exportCSV(event) {
+  window.lcExportMenu(event, function () {
+    var data = compute();
+    var rows = [];
+    Object.keys(data.groups).forEach(function(g){
+      Object.keys(data.groups[g]).forEach(function(name){
+        rows.push([g, name, data.groups[g][name]]);
+      });
     });
+    return { title: 'Test Volume Report', sheetName: 'Test Volume',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Test-Volume_' + new Date().toISOString().slice(0, 10),
+      columns: ['Period','Test','Count'], rows: rows };
   });
-  var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'test-volume.csv';
-  a.click();
-}
-
-function exportWord() {
-  var data = compute();
-  var body = document.getElementById('report').innerHTML;
-  var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Test Volume</title></head><body>' +
-             '<h1>LabCore — Test Volume Report</h1>' + body + '</body></html>';
-  var blob = new Blob([html], { type: 'application/msword' });
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'test-volume.doc';
-  a.click();
 }
 
 (async function(){

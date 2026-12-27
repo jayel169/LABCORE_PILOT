@@ -299,6 +299,16 @@ function serviceKey(svc) {
   if (t.includes('radio') || t.includes('x-ray') || t.includes('xray') || t.includes('sono') || t.includes('ultra') || t.includes('imaging') || t.includes('scan')) return 'scan';
   return 'other';
 }
+/* v8.9.12: bucket each billing LINE by its own category/department, not the
+   whole encounter by enc.service (which put lab/scan bills under Other). */
+function lineKey(line, enc) {
+  const cat = String(line.category || line.department || line.dept || '').toLowerCase();
+  const key = String(line.key || line.id || line.sourceKey || '').toLowerCase();
+  if (cat === 'labtests' || cat.includes('lab') || cat.includes('haemat') || cat.includes('hemat') || cat.includes('micro') || cat.includes('chem') || cat.includes('serolog') || key.startsWith('order:') || key.startsWith('lab')) return 'lab';
+  if (cat === 'imaging' || cat.includes('radio') || cat.includes('sono') || cat.includes('x-ray') || cat.includes('xray') || cat.includes('ultra') || cat.includes('scan') || key.startsWith('imaging')) return 'scan';
+  if (cat) return 'other';
+  return serviceKey(enc && enc.service);
+}
 function dayKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function periodRange(period) {
   const now = new Date();
@@ -336,7 +346,9 @@ router.get('/money', requireRole('admin', 'billing', 'receptionist'), async (req
       const day = String(enc.date || enc.created_at || enc.createdAt || '').slice(0, 10);
       if (day && day >= fromDay && day <= toDay && (lines.length || total)) {
         billed.total += total; billed.paid += Math.min(paid, total); billed.count++; billed.unpriced += missing;
-        billed[serviceKey(enc.service)] += total;
+        let bucketed = 0;
+        for (const l of lines) { const n = Number(l.amount); if (Number.isFinite(n)) { billed[lineKey(l, enc)] += n; bucketed += n; } }
+        if (total > bucketed) billed[serviceKey(enc.service)] += (total - bucketed);
       }
       const bal = Math.max(0, total - paid);
       if (bal > 0.004 && lines.length) {

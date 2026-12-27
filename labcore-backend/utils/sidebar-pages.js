@@ -69,7 +69,8 @@ const NAV_ROWS = [
   ['settings', 'Go-Live Checklist', 'go-live.html', 'admin', ['admin']],
   ['reports', 'WhatsApp Messages', 'whatsapp.html', 'admin', ['admin', 'receptionist', 'billing']],
   ['mail', 'Email Messages', 'email.html', 'admin', ['admin', 'receptionist', 'billing']],
-  ['reports', 'Management Reports', 'management-reports.html', 'admin', ['admin', 'billing']]
+  ['reports', 'Management Reports', 'management-reports.html', 'admin', ['admin', 'billing']],
+  ['reports', 'Admin Reports', 'activity-reports.html', 'admin', ['admin']]
 ];
 
 const SIDEBAR_PAGES = NAV_ROWS.map(([icon, label, href, group, roles]) => ({

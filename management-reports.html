@@ -94,10 +94,7 @@
     <label>Requesting doctor <select id="fDoctor" onchange="render()"><option value="">All doctors</option><option value="walk-in">Walk-in</option></select></label>
     <label>Payment method <select id="fMethod" onchange="render()"><option value="">All methods</option></select></label>
     <button onclick="render()">Refresh</button>
-    <button class="primary" onclick="exportReport('csv')">CSV</button>
-    <button onclick="exportReport('xls')">Excel</button>
-    <button onclick="exportReport('doc')">Word</button>
-    <button onclick="exportReport('pdf')">PDF (print)</button>
+    <button class="primary" onclick="exportReport(event)">Export</button>
     <button onclick="window.print()">Print page</button>
   </div>
 
@@ -120,7 +117,7 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script>
 // Management reports: admin sees everything; billing sees revenue,
 // ageing and refunds only (the server omits the rest). Every other
@@ -398,10 +395,12 @@ function downloadBlob(text, name, type) {
   a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
 }
-// Exports are generated on the server (audit-logged, role-filtered).
-async function exportReport(format) {
-  var p = filterParams();
-  try {
+// Exports are generated on the server (audit-logged, role-filtered);
+// the menu only chooses which server format to request.
+function exportReport(event) {
+  window.lcExportMenu(event, async function (choice) {
+    var format = choice === 'excel' ? 'xls' : choice; // pdf | csv | xls
+    var p = filterParams();
     var data = await window.lcApiFetch('/management/export', {
       method: 'POST',
       body: JSON.stringify(Object.assign({ format: format }, p))
@@ -409,14 +408,14 @@ async function exportReport(format) {
     var text = data.raw || '';
     if (format === 'pdf') {
       var w = window.open('', '_blank');
-      if (w) { w.document.write(text); w.document.close(); }
+      if (!w) { if (window.lcToast) window.lcToast('Allow pop-ups to open the PDF print view.', 'warning'); return; }
+      w.document.write(text); w.document.close(); w.focus();
+      setTimeout(function () { w.print(); }, 300);
       return;
     }
-    var types = { csv: 'text/csv', xls: 'application/vnd.ms-excel', doc: 'application/msword' };
+    var types = { csv: 'text/csv', xls: 'application/vnd.ms-excel' };
     downloadBlob(text, 'management-report-' + p.from + '-to-' + p.to + '.' + format, types[format]);
-  } catch (e) {
-    if (window.lcToast) window.lcToast('Export failed: ' + e.message, 'error');
-  }
+  });
 }
 
 async function loadFilters() {

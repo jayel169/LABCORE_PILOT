@@ -186,7 +186,7 @@
         <p id="todayLine">Daily control runs, Levey-Jennings charts and Westgard rules.</p>
       </div>
       <div class="head-actions">
-        <button class="btn" id="exportBtn" type="button">Export runs (CSV)</button>
+        <button class="btn" id="exportBtn" type="button">Export</button>
         <button class="btn" id="refreshButton" type="button">Refresh</button>
       </div>
     </header>
@@ -344,7 +344,7 @@
   <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
   <script>
   (function () {
     'use strict';
@@ -662,16 +662,18 @@
       $('histCount').textContent = list.length ? 'Showing ' + Math.min(list.length, 300) + ' of ' + list.length + ' runs. Export for the full list.' : '';
     }
     $('histSearch').addEventListener('input', renderHistory); $('histOutcome').addEventListener('change', renderHistory);
-    $('exportBtn').addEventListener('click', function () {
+    $('exportBtn').addEventListener('click', function (event) {
       if (!state.runs.length) { notice('There are no runs to export.', true); return; }
       var cols = ['Recorded (Africa/Accra)', 'Panel', 'Analyte', 'Instrument', 'Lot', 'Level', 'Value', 'z-score', 'Outcome', 'Rules', 'Recorded by', 'Note', 'Corrective action', 'Reviewed by'];
-      function esc(v) { v = v == null ? '' : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
       var rows = state.runs.map(function (r) {
         return [new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(r.runAt)), r.panel, r.test, r.instrument, r.lot, r.level, r.value, r.z == null ? '' : r.z.toFixed(2), outcome(r).text,
-          (r.rules || []).map(function (x) { return x.rule; }).join(' '), r.runBy, r.note, r.correctiveAction, r.reviewedBy || ''].map(esc).join(',');
+          (r.rules || []).map(function (x) { return x.rule; }).join(' '), r.runBy, r.note, r.correctiveAction, r.reviewedBy || ''];
       });
-      var blob = new Blob(['﻿' + cols.map(esc).join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
-      var a = h('a', { href: URL.createObjectURL(blob), download: 'qc-runs-' + dayKey(new Date().toISOString()) + '.csv' }); document.body.appendChild(a); a.click(); a.remove();
+      window.lcExportMenu(event, function () {
+        return { title: 'Quality Control Runs', sheetName: 'QC Runs',
+          filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_QC-Runs_' + dayKey(new Date().toISOString()),
+          columns: cols, rows: rows };
+      });
     });
 
     /* ---------- Levey-Jennings ---------- */

@@ -34,9 +34,9 @@
       <small>Register patients · Open encounters · View history & billing</small>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
-      <button class="btn btn-sm btn-outline" onclick="exportPatientList()" title="Export patients">Patients</button>
-      <button class="btn btn-sm btn-outline" onclick="exportPatientsWithTests()" title="Patients and requested tests">Tests</button>
-      <button class="btn btn-sm btn-outline" onclick="exportPatientsWithReports()" title="Patients and lab reports">Reports</button>
+      <button class="btn btn-sm btn-outline" onclick="exportPatientList(event)" title="Export patients shown">Export patients</button>
+      <button class="btn btn-sm btn-outline" onclick="exportPatientsWithTests(event)" title="Export requested tests for patients shown">Export tests</button>
+      <button class="btn btn-sm btn-outline" onclick="exportPatientsWithReports(event)" title="Export reports for patients shown">Export reports</button>
       <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()" title="Statistics">Statistics</button>
       <small id="clock"></small>
     </div>
@@ -88,7 +88,7 @@
       </div>
       <div class="toolbar-right">
         <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()">Stats</button>
-        <button class="btn btn-sm btn-outline" onclick="exportPatientList()">Export</button>
+        <button class="btn btn-sm btn-outline" onclick="exportPatientList(event)">Export</button>
         <button class="btn btn-primary" onclick="openNewPatientModal()">+ Register New Patient</button>
         <button class="btn btn-outline" id="btnCreateInvoice" type="button">Create Invoice</button>
         <button class="btn btn-outline" id="btnInvoices" type="button">Invoices</button>
@@ -466,7 +466,7 @@
     <div class="modal-body" id="billingBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('billingModal')">Close</button>
-      <button class="btn btn-primary" onclick="exportBillingData()">Export Billing</button>
+      <button class="btn btn-primary" onclick="exportBillingData(event)">Export</button>
     </div>
   </div>
 </div>
@@ -639,7 +639,7 @@
     <div class="modal-body" id="statsBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('statsModal')">Close</button>
-      <button class="btn btn-primary" onclick="exportStatistics()">Export Stats</button>
+      <button class="btn btn-primary" onclick="exportStatistics(event)">Export</button>
     </div>
   </div>
 </div>
@@ -658,7 +658,7 @@
 <script src="shared/labcore-pricing.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script src="shared/labcore-print-preview.js"></script>

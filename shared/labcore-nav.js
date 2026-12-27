@@ -239,7 +239,8 @@
     ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
     ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
     ['mail',         'Email Messages',      'email.html',                  'admin', ['admin', 'receptionist', 'billing']],
-    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']]
+    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']],
+    ['reports',      'Admin Reports',       'activity-reports.html',       'admin', ['admin']]
     ];
 
   var SECTION_LABELS = {
@@ -1055,119 +1056,17 @@
   }
 })();
 
-/* Shared export format controls for all pages with export/download actions. */
+/* v8.9.12: unified Export helper (PDF/Excel/CSV menu over the caller's
+   filtered rows only). The old injected format selector exported the
+   whole page (document.body.innerHTML) and could disagree with the
+   button label, so it is gone; pages load labcore-export.js explicitly
+   and this is only a fallback for pages that have not. */
 (function () {
-  function csvForPage() {
-    var lines = [];
-    document.querySelectorAll('main table, .main table, .lc-content table, table').forEach(function (table) {
-      table.querySelectorAll('tr').forEach(function (tr) {
-        var visible = Array.from(tr.querySelectorAll('th,td')).filter(function (cell) {
-          return getComputedStyle(cell).display !== 'none';
-        });
-        if (!visible.length) return;
-        lines.push(visible.map(function (cell) {
-          var value = (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
-          return window.lcCsvCell ? window.lcCsvCell(value) : '"' + value.replace(/"/g, '""') + '"';
-        }).join(','));
-      });
-      lines.push('');
-    });
-    return lines.join('\n');
-  }
-
-  function download(filename, mime, content) {
-    var blob = content instanceof Blob ? content : new Blob([content], { type: mime });
-    var url = URL.createObjectURL(blob);
-    var link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 500);
-  }
-
-  function isExportControl(el) {
-    if (el.tagName !== 'BUTTON' && el.tagName !== 'A') return false;
-    var text = (el.innerText || el.textContent || '').toLowerCase();
-    var attr = (el.getAttribute('onclick') || '').toLowerCase();
-    return /export|download|print|xlsx|pdf|csv|doc/.test(text + ' ' + attr);
-  }
-
-  function printPage(title) {
-    var w = window.open('', '_blank');
-    if (!w) return;
-    w.document.write('<html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>' +
-      '<style>@page{margin:12mm}body{font-family:Arial,sans-serif;font-size:11px}table{border-collapse:collapse;width:100%}' +
-      'th,td{border:1px solid #777;padding:5px}th{background:#eee}</style></head><body>' +
-      '<h1>' + escapeHtml(title) + '</h1>' + document.body.innerHTML + '</body></html>');
-    w.document.close();
-    w.focus();
-    setTimeout(function () { w.print(); }, 300);
-  }
-
-  function escapeHtml(value) {
-    return window.lcEsc ? window.lcEsc(value)
-      : String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
-          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-  }
-
-  function initExportFormats() {
-    var stamp = new Date().toISOString().slice(0, 10);
-    var existingMenus = document.querySelectorAll('select[aria-label="Export format"]');
-    if (existingMenus.length > 1) {
-      Array.prototype.slice.call(existingMenus).slice(1).forEach(function (menu) {
-        menu.remove();
-      });
-    }
-    if (existingMenus.length) return;
-    var menuAdded = false;
-    document.querySelectorAll('button,a').forEach(function (control) {
-      if (!isExportControl(control) || control.dataset.lcExportMenu) return;
-      if (menuAdded) return;
-      if (control.textContent && control.textContent.trim().toLowerCase() === 'export' &&
-          control.parentElement && control.parentElement.querySelector('#exportFormat')) return;
-      if (control.parentElement &&
-          control.parentElement.querySelector('select[aria-label="Export format"], #exportFormat')) return;
-      control.dataset.lcExportMenu = '1';
-      var select = document.createElement('select');
-      menuAdded = true;
-      select.setAttribute('aria-label', 'Export format');
-      select.title = 'Choose export format';
-      select.style.cssText = 'height:32px;margin-right:6px;border:1px solid var(--lc-border,#cbd5e1);border-radius:6px;background:#fff;color:var(--lc-text,#1f2937);font-size:12px;';
-      select.innerHTML =
-        '<option value="xlsx">Excel (.xlsx)</option>' +
-        '<option value="csv">CSV (.csv)</option>' +
-        '<option value="docx">Word (.doc)</option>' +
-        '<option value="pdf">PDF (.pdf)</option>';
-      control.parentNode.insertBefore(select, control);
-
-      control.addEventListener('click', function (event) {
-        var format = select.value;
-        if (format === 'xlsx') return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        var title = document.title || 'LabCore export';
-        if (format === 'csv') {
-          download('LabCore_' + stamp + '.csv', 'text/csv;charset=utf-8', csvForPage());
-        } else if (format === 'docx') {
-          download('LabCore_' + stamp + '.doc', 'application/msword;charset=utf-8',
-            '<html><head><meta charset="utf-8"></head><body><h1>' + escapeHtml(title) + '</h1>' +
-            document.body.innerHTML + '</body></html>');
-        } else {
-          printPage(title);
-        }
-        if (window.lcToast) window.lcToast(format === 'pdf' ? 'Opening print dialog for PDF.' : 'Export downloaded.', 'success');
-      }, true);
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { setTimeout(initExportFormats, 500); });
-  } else {
-    setTimeout(initExportFormats, 500);
-  }
+  if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
+  var s = document.createElement('script');
+  s.src = 'shared/labcore-export.js';
+  s.defer = true;
+  document.head.appendChild(s);
 })();
 
 /* Dark mode toggle (stored in localStorage) */

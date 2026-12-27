@@ -46,6 +46,10 @@ const RULES = [
   { pattern: /^\/refunds\/summary$/, methods: ['GET'], pages: ['refunds.html', 'income-report.html'] },
   { prefix: '/refunds', pages: ['refunds.html'] },
   { prefix: '/management', pages: ['management-reports.html'] },
+  // v8.9.12 admin retrieval (Admin Reports page; Management Reports
+  // tick also opens it). The route itself stays admin-only whatever
+  // is ticked.
+  { prefix: '/admin-reports', pages: ['activity-reports.html', 'management-reports.html'] },
   { prefix: '/analytics/logistics', pages: ['reports.html', 'income-report.html'] },
   { prefix: '/activity/money', pages: ['billing.html', 'income-list.html', 'income-report.html'] },
   // Payment status (paid/partial/unpaid, no amounts) stays available to

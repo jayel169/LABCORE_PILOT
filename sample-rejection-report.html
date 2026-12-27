@@ -27,13 +27,13 @@ th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
   <p>See which clinics or collectors send the most rejected samples.</p>
   <div class="tools">
     <button onclick="load()">Refresh</button>
-    <button onclick="exportCSV()">Export CSV</button>
+    <button onclick="exportCSV(event)">Export</button>
   </div>
   <div class="card" id="report">Loading…</div>
 </div>
 <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script>
 async function load(){
@@ -53,11 +53,15 @@ async function load(){
     document.getElementById('report').innerHTML = '<p>Could not load data. Make sure you are logged in.</p>';
   }
 }
-function exportCSV(){
+function exportCSV(event){
   var t = document.querySelector('#report table');
-  if(!t) return;
-  var csv = Array.from(t.rows).map(function(r){ return Array.from(r.cells).map(function(c){ return window.lcCsvCell(c.innerText); }).join(','); }).join('\n');
-  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='sample-rejections.csv'; a.click();
+  if(!t){ if(window.lcToast) window.lcToast('No rejected samples to export', 'warning'); return; }
+  window.lcExportMenu(event, function () {
+    var sheet = window.lcExportTableData(t, { name: 'Sample Rejections' });
+    return { title: 'Sample Rejection Report',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Sample-Rejections_' + new Date().toISOString().slice(0, 10),
+      sheets: [sheet] };
+  });
 }
 load();
 </script>

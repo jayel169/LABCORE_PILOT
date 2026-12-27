@@ -42,7 +42,7 @@
       <div><label for="from">From</label><input id="from" type="date"></div>
       <div><label for="to">To</label><input id="to" type="date"></div>
       <button class="btn btn-primary" id="apply">Apply</button>
-      <button class="btn" id="exportCsv">Export CSV</button>
+      <button class="btn" id="exportCsv">Export</button>
       <button class="btn" id="refresh">Refresh</button>
     </div>
     <section class="cards" id="cards"></section>
@@ -57,7 +57,7 @@
   <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-api.js"></script><script src="shared/labcore-auth.js"></script>
   <script src="shared/labcore-icons.js"></script><script src="shared/labcore-ui.js"></script>
-  <script src="shared/labcore-settings.js"></script><script src="shared/labcore-nav.js"></script>
+  <script src="shared/labcore-settings.js"></script><script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
   <script>
   (function () {
     'use strict';
@@ -126,16 +126,17 @@
     }
     $('apply').addEventListener('click', load);
     $('refresh').addEventListener('click', load);
-    $('exportCsv').addEventListener('click', async function () {
-      try {
+    $('exportCsv').addEventListener('click', function (event) {
+      window.lcExportMenu(event, async function () {
         var res = await fetch(window.LABCORE_API_BASE + '/labpower/tat.csv' + query(), {
           headers: { Authorization: 'Bearer ' + window.lcGetToken() } });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        var blob = await res.blob();
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-tat.csv'; a.click();
-        URL.revokeObjectURL(a.href);
-      } catch (e) { $('notice').textContent = 'CSV export failed: ' + e.message; $('notice').style.display = 'block'; }
+        var parsed = window.lcExport.parseCsv(await res.text());
+        return { title: 'Turnaround Time', sheetName: 'TAT',
+          filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-tat-' + new Date().toISOString().slice(0, 10),
+          subtitle: 'Period: ' + ($('from').value || '…') + ' to ' + ($('to').value || '…'),
+          columns: parsed.columns, rows: parsed.rows };
+      });
     });
     load();
   }());

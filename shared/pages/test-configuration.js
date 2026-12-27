@@ -2294,7 +2294,7 @@ function saveCategory() {
             input.click();
         }
 
-        function exportRanges() {
+        function exportRanges(event) {
             const panelId = document.getElementById('rangePanelSelect').value;
             if (!panelId) { showToast('Please select a panel first', 'warning'); return; }
             const panel = panels.find(p => p.id === panelId);
@@ -2324,13 +2324,12 @@ function saveCategory() {
             });
 
             if (!data.length) { showToast('No ranges defined for this panel', 'warning'); return; }
-            try {
-                const ws = XLSX.utils.json_to_sheet(data);
-                const wb = XLSX.utils.book_new();
-                XLSX.utils.book_append_sheet(wb, ws, 'Ranges');
-                XLSX.writeFile(wb, `Ranges_${panel.code}_${new Date().toISOString().slice(0, 10)}.xlsx`);
-                showToast('Ranges exported successfully', 'success');
-            } catch (e) { showToast('Error exporting ranges', 'error'); }
+            window.lcExportMenu(event, function () {
+                return { title: 'Reference Ranges — ' + panel.name, sheetName: 'Ranges',
+                    filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + `_Ranges_${panel.code}_${new Date().toISOString().slice(0, 10)}`,
+                    subtitle: 'Panel: ' + panel.name + ' (' + panel.code + ')',
+                    rows: data };
+            });
         }
 
         /* =========================================================

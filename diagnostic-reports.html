@@ -91,13 +91,7 @@
   <div class="page-header">
     <h1>Diagnostic Reports</h1>
     <div style="display:flex;gap:8px;align-items:center">
-      <select id="reportExportFormat" aria-label="Export format" style="padding:8px 10px;border:1px solid var(--lc-border);border-radius:6px;background:#fff;font-size:12px">
-        <option value="xlsx">Excel (.xlsx)</option>
-        <option value="csv">CSV (.csv)</option>
-        <option value="doc">Word (.doc)</option>
-        <option value="pdf">PDF (.pdf)</option>
-      </select>
-      <button type="button" class="btn-view" onclick="exportFilteredReports()">Export filtered results</button>
+      <button type="button" class="btn-view" onclick="exportFilteredReports(event)">Export</button>
     </div>
   </div>
 
@@ -177,7 +171,7 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-messaging.js"></script>
 <script src="shared/labcore-print.js"></script>
 <script src="shared/labcore-delivery.js"></script>
@@ -318,13 +312,15 @@
     return filtered.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
   }
 
-  window.exportFilteredReports = async function () {
+  window.exportFilteredReports = function (event) {
     const reports = getFilteredReports();
     if (!reports.length) {
       if (window.lcToast) window.lcToast('No filtered reports to export', 'warning');
       return;
     }
 
+    window.lcExportMenu(event, async function () {
+    const reports = getFilteredReports();
     const imagingDetails = {};
     await Promise.all(reports.filter(r => r.isImaging).map(async function (report) {
       try {
@@ -398,59 +394,11 @@
       }
     });
 
-    const format = document.getElementById('reportExportFormat').value;
     const stamp = new Date().toISOString().slice(0, 10);
-    if (format === 'xlsx') {
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Filtered Results');
-      XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.xlsx');
-    } else if (format === 'csv') {
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const csv = XLSX.utils.sheet_to_csv(ws);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.csv';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 500);
-    } else {
-      const html = '<html><head><meta charset="utf-8"><style>' +
-        'body{font-family:Arial,sans-serif;font-size:11px}@page{margin:12mm}' +
-        'table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:5px;vertical-align:top}' +
-        'th{background:#eee}</style></head><body><h2>Filtered Diagnostic Results</h2><table>' +
-        '<thead><tr>' + Object.keys(rows[0]).map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        rows.map(function (row) {
-          return '<tr>' + Object.keys(rows[0]).map(function (k) { return '<td>' + esc(row[k]) + '</td>'; }).join('') + '</tr>';
-        }).join('') + '</tbody></table></body></html>';
-      const win = window.open('', '_blank');
-      if (!win) {
-        if (window.lcToast) window.lcToast('Allow pop-ups to export this format.', 'warning');
-        return;
-      }
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      if (format === 'doc') {
-        const blob = new Blob([html], { type: 'application/msword;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp + '.doc';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 500);
-        win.close();
-      } else {
-        win.focus();
-        setTimeout(function () { win.print(); }, 300);
-      }
-    }
-    if (window.lcToast) window.lcToast('Filtered diagnostic results exported.', 'success');
+    return { title: 'Filtered Diagnostic Results', sheetName: 'Filtered Results',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Filtered_Diagnostic_Results_' + stamp,
+      rows: rows };
+    });
   };
 
   function renderTable() {

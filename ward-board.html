@@ -81,7 +81,7 @@ tr:hover{background:#F8F7FB}
     </div>
     <div class="toolbar">
       <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
-      <button class="btn btn-sm btn-primary" onclick="exportCensus()">Export census</button>
+      <button class="btn btn-sm btn-primary" onclick="exportCensus(event)">Export</button>
     </div>
   </div>
 
@@ -153,7 +153,7 @@ tr:hover{background:#F8F7FB}
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script>
@@ -332,8 +332,23 @@ tr:hover{background:#F8F7FB}
 
   window.refreshAll=renderAll;
   window.renderAll=renderAll;
-  window.exportCensus=function(){
-    var rows=loadPatients().filter(function(p){return p.admission&&p.admission.status==='Admitted';}).map(function(p){
+  window.exportCensus=function(event){
+    var q=(document.getElementById('filterQ').value||'').toLowerCase().trim();
+    var wardF=document.getElementById('filterWard').value;
+    var rows=loadPatients().filter(function(p){
+      if(!(p.admission&&p.admission.status==='Admitted'))return false;
+      if(wardF){
+        var wid=p.admission.wardId;
+        if(!wid){
+          var wards=(window.lcWardCatalogue&&window.lcWardCatalogue.wards)||[];
+          var m=wards.find(function(w){return w.name===p.admission.ward;});
+          wid=m?m.id:null;
+        }
+        if(wid!==wardF)return false;
+      }
+      if(q && [p.id,p.fullName,p.admission.bed,p.admission.ward].join(' ').toLowerCase().indexOf(q)===-1)return false;
+      return true;
+    }).map(function(p){
       return {
         'Patient ID':p.id,'Name':p.fullName,'Sex':p.sex||'',
         'Ward':p.admission.ward||'','Bed':p.admission.bed||'',
@@ -341,15 +356,13 @@ tr:hover{background:#F8F7FB}
         'Diagnosis':p.admission.admissionDiagnosis||''
       };
     });
-    var csv=[Object.keys(rows[0]||{'Note':'No admissions'}).join(',')]
-      .concat(rows.map(function(r){return Object.values(r).map(function(x){return'"'+String(x||'').replace(/"/g,'""')+'"';}).join(',');}))
-      .join('\n');
-    var blob=new Blob([csv],{type:'text/csv'});
-    var a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);
-    a.download=(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Census_'+new Date().toISOString().slice(0,10)+'.csv';
-    a.click();
-    if(window.lcToast)window.lcToast('Census exported','success');
+    window.lcExportMenu(event,function(){
+      return { title:'Ward Census', sheetName:'Census',
+        filename:(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Census_'+new Date().toISOString().slice(0,10),
+        subtitle:(wardF?'Ward: '+wardF+' · ':'')+(q?'Search: '+q:''),
+        columns:['Patient ID','Name','Sex','Ward','Bed','Admitted','Attending','Diagnosis'],
+        rows:rows };
+    });
   };
 
   populateWardFilter();

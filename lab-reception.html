@@ -45,7 +45,7 @@
 
                     <div class="header-actions">
                         <button class="btn btn-sm" onclick="openScanMode()" title="Scan barcode">Scan</button>
-                        <button class="btn btn-sm" onclick="exportSpecimenList()" title="Export to Excel">Export</button>
+                        <button class="btn btn-sm" onclick="exportSpecimenList(event)" title="Export the specimens shown">Export</button>
                         <a class="btn btn-sm" href="label-designer.html" title="Open Label Designer">Labels</a>
                     </div>
 
@@ -135,7 +135,7 @@
                             <input type="text" id="searchInput" class="search" placeholder="Search patient, ID or visit..."
                                 oninput="window.lcDebounce(renderTable, 300)()">
                             <button class="btn btn-sm btn-outline" onclick="clearSearch()">Clear</button>
-                            <button class="btn btn-sm btn-primary" onclick="exportSpecimenList()">Export</button>
+                            <button class="btn btn-sm btn-primary" onclick="exportSpecimenList(event)">Export</button>
                         </div>
 
                     </div>
@@ -251,7 +251,7 @@
     <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
     <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script src="shared/labcore-print-preview.js"></script>

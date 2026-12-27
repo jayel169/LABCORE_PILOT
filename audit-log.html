@@ -136,7 +136,7 @@
       <h1>Audit Log</h1>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="btn btn-sm lc-btn-outline" onclick="exportFiltered()">Export to Excel</button>
+      <button class="btn btn-sm lc-btn-outline" onclick="exportFiltered(event)">Export</button>
       <button class="btn btn-sm lc-btn-outline" onclick="window.location.reload()">Refresh</button>
     </div>
   </div>
@@ -212,7 +212,7 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 
@@ -361,7 +361,7 @@
     var shown = list.slice(0, MAX_SHOWN);
     $('alTruncInfo').textContent =
       list.length > MAX_SHOWN ? 'Showing first ' + MAX_SHOWN + ' of ' + list.length +
-        ' — narrow the filters or export to Excel for the full set.' : '';
+        ' — narrow the filters or use Export for the full set.' : '';
 
     var tbody = $('alBody');
     if (!shown.length) {
@@ -402,7 +402,7 @@
     renderAll();
   };
 
-  window.exportFiltered = function () {
+  window.exportFiltered = function (event) {
     var list = filtered();
     if (!list.length) {
       if (window.lcToast) window.lcToast('No events to export', 'warning');
@@ -420,15 +420,11 @@
         e.panel || '', e.test || '', e.department || '', e.note || ''
       ]);
     });
-    try {
-      var ws = XLSX.utils.aoa_to_sheet(rows);
-      var wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Audit');
-      XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Audit_' + new Date().toISOString().slice(0, 10) + '.xlsx');
-      if (window.lcToast) window.lcToast('Exported ' + list.length + ' events', 'success');
-    } catch (err) {
-      if (window.lcToast) window.lcToast('Export failed: ' + err.message, 'error');
-    }
+    window.lcExportMenu(event, function () {
+      return { title: 'Audit Log', sheetName: 'Audit',
+        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Audit_' + new Date().toISOString().slice(0, 10),
+        columns: rows[0], rows: rows.slice(1) };
+    });
   };
 
   refreshData();

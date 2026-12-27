@@ -30,14 +30,14 @@
   <label for="day" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">Day</label> <input type="date" id="day" onchange="render()">
   <div class="cards" id="cards"></div>
   <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Reference</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
-  <p><button onclick="exportCsv()">Export Excel</button></p>
+  <p><button onclick="exportCsv(event)">Export</button></p>
 </div>
 <script src="shared/labcore-storage-guard.js"></script>
 <script src="shared/labcore-auth.js"></script>
 <script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script>
 if (window.lcRequireAuth) window.lcRequireAuth();
 document.getElementById('day').value = new Date().toISOString().slice(0,10);
@@ -118,15 +118,16 @@ function render(){
   }).join('') || '<tr><td colspan="6">No payments this day</td></tr>';
 }
 function card(l,v){ return '<div class="card"><div>'+l+'</div><div class="v">GHS '+money(v)+'</div></div>'; }
-function exportCsv(){
+function exportCsv(event){
   var day = document.getElementById('day').value;
   var rows = collect(day);
-  var lines = ['Time,Patient,Method,Reference,Amount,By'];
-  rows.forEach(function(r){ lines.push([r.time,r.patient,r.method,r.reference||'',r.amount.toFixed(2),r.by].map(window.lcCsvCell).join(',')); });
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
-  a.download = 'cash-up-'+day+'.csv';
-  a.click();
+  window.lcExportMenu(event, function () {
+    return { title: 'Cash-up', sheetName: 'Cash-up',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Cash-up_'+day,
+      subtitle: 'Date: ' + day,
+      columns: ['Time','Patient','Method','Reference','Amount','By'],
+      rows: rows.map(function(r){ return [r.time,r.patient,r.method,r.reference||'',r.amount.toFixed(2),r.by]; }) };
+  });
 }
 render();
 loadPatients();

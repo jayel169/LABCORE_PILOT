@@ -392,6 +392,7 @@
             var totalLabOrders = 0;
             visits.forEach(function (v) { totalLabOrders += (v.tests || []).length; });
 
+            window.__lcShownVisits = data;
             document.getElementById("debugInfo").textContent =
                 "Patients: " + visits.length + " visits | Total lab orders: " + totalLabOrders + " | Showing: " + data.length + " (fuzzy search active)";
 
@@ -1346,8 +1347,9 @@
            EXPORT
         ========================================================= */
 
-        function exportSpecimenList() {
-            const data = visits.map(v => ({
+        function exportSpecimenList(event) {
+            const shown = Array.isArray(window.__lcShownVisits) ? window.__lcShownVisits : visits;
+            const data = shown.map(v => ({
                 'Specimen ID': v.tests && v.tests.length > 0 && v.tests[0].specimenId ? v.tests[0].specimenId : '—',
                 'Patient': v.name,
                 'Patient ID': v.patientId,
@@ -1363,15 +1365,11 @@
                 return;
             }
 
-            try {
-                const ws = XLSX.utils.json_to_sheet(data);
-                const wb = XLSX.utils.book_new();
-                XLSX.utils.book_append_sheet(wb, ws, 'Specimens');
-                XLSX.writeFile(wb, `Specimens_${new Date().toISOString().slice(0, 10)}.xlsx`);
-                window.lcToast('Exported specimen list', 'success');
-            } catch (e) {
-                window.lcToast('Error exporting data', 'error');
-            }
+            window.lcExportMenu(event, function () {
+                return { title: 'Specimen List', sheetName: 'Specimens',
+                    filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Specimens_' + new Date().toISOString().slice(0, 10),
+                    rows: data };
+            });
         }
 
         /* =========================================================

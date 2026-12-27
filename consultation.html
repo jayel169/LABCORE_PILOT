@@ -39,7 +39,7 @@
       <small>Patient assessment · Diagnostic review · Clinical planning</small>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
-      <button class="btn btn-sm btn-outline" onclick="exportEncounterToPDF()" title="Export encounter">Export PDF</button>
+      <button class="btn btn-sm btn-outline" onclick="exportEncounterToPDF()" title="Print / save the encounter as PDF">Print encounter</button>
       <button class="btn btn-sm btn-outline" onclick="showConsultationStats()" title="Consultation statistics">Statistics</button>
       <small id="clock"></small>
     </div>
@@ -405,7 +405,7 @@
     </div>
     <div class="modal-box-foot">
       <button class="btn" onclick="document.getElementById('statsModal').classList.remove('active')">Close</button>
-      <button class="btn btn-primary" onclick="exportConsultationStats()">Export Statistics</button>
+      <button class="btn btn-primary" onclick="exportConsultationStats(event)">Export</button>
     </div>
   </div>
 </div>
@@ -420,7 +420,7 @@
 <script src="shared/labcore-pricing.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script src="shared/labcore-timeline.js"></script>

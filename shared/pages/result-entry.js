@@ -1734,7 +1734,7 @@ function openPanelEntry(panelName) {
   const safeName = String(panelName).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   let moreItems =
     '<button type="button" onclick="showAuditTrail(\'' + safeName + '\')">📋 Audit trail</button>' +
-    '<button type="button" onclick="exportResultsToExcel()">📊 Export to Excel</button>' +
+    '<button type="button" onclick="exportResultsToExcel(event)">📊 Export</button>' +
     '<button type="button" onclick="openShareModal()">📤 Share with a doctor</button>';
   if (!locked) {
     moreItems += '<button type="button" onclick="openBatchEntry()">📋 Type every pending test in one grid</button>';
@@ -2483,6 +2483,7 @@ function showHistoryGraph(patientId, testName) {
   results.sort((a, b) => new Date(a.date) - new Date(b.date));
   if (results.length < 2) { window.lcToast('Need at least 2 results for a trend', 'warning'); return; }
   document.getElementById('historyGraphSub').textContent = patient.fullName + ' · ' + testName + ' · ' + results.length + ' results';
+  window.__lcHistoryExport = { patientName: patient.fullName, patientId: patientId, testName: testName, results: results };
   setTimeout(() => {
     const ctx = document.getElementById('historyChart').getContext('2d');
     if (historyChart) historyChart.destroy();
@@ -2519,8 +2520,6 @@ function showHistoryGraph(patientId, testName) {
   });
   document.getElementById('historyGraphModal').classList.add('active');
 }
-function exportHistoryData() { window.lcToast('Exporting history data...', 'info'); }
-
 function validateResultInput(input) {
   const value = input.value.trim();
   const param = input.dataset.param;
@@ -4056,7 +4055,7 @@ function closeAllModals() {
   currentCase = null; currentPanelKey = null; ackedCriticals = {};
 }
 
-function exportResultsToExcel() {
+function exportResultsToExcel(event) {
   if (!currentCase) { window.lcToast('No case selected', 'warning'); return; }
   const data = [];
   currentCase.orders.filter(o => o.resultStatus === RESULT_STAGES.VALIDATED).forEach(o => {
@@ -4067,29 +4066,52 @@ function exportResultsToExcel() {
     });
   });
   if (!data.length) { window.lcToast('No validated results to export', 'warning'); return; }
-  try {
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Results');
-    XLSX.writeFile(wb, `LabResults_${currentCase.patientId}_${new Date().toISOString().slice(0,10)}.xlsx`);
-    window.lcToast('Exported to Excel', 'success');
-  } catch (e) { window.lcToast('Error exporting', 'error'); }
+  window.lcExportMenu(event, function () {
+    return { title: 'Validated Results', sheetName: 'Results',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + `_LabResults_${currentCase.patientId}_${new Date().toISOString().slice(0,10)}`,
+      subtitle: 'Patient: ' + currentCase.patientName + ' (' + currentCase.patientId + ') · Visit ' + currentCase.visitId,
+      rows: data };
+  });
 }
-function exportWorklistToExcel() {
+function exportWorklistToExcel(event) {
   const data = cases.filter(matchesStage).map(c => ({ 'Specimen ID': c.specimenId || '—', 'Patient': c.patientName, 'Patient ID': c.patientId, 'Visit ID': c.visitId, 'Doctor': c.doctor || '—', 'Received': c.receivedAt || '—', 'Status': c.overall || '—', 'Panels': (c.orders || []).map(o => o.item).join(', ') }));
   if (!data.length) { window.lcToast('No data', 'warning'); return; }
-  try {
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Worklist');
-    XLSX.writeFile(wb, `Worklist_${new Date().toISOString().slice(0,10)}.xlsx`);
-    window.lcToast('Worklist exported', 'success');
-  } catch (e) { window.lcToast('Error exporting', 'error'); }
+  window.lcExportMenu(event, function () {
+    return { title: 'Results Worklist', sheetName: 'Worklist',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + `_Worklist_${new Date().toISOString().slice(0,10)}`,
+      subtitle: 'Cases matching the current worklist stage filter',
+      rows: data };
+  });
 }
 function showStatistics() { window.lcToast('Statistics (stub)', 'info'); }
-function exportStatistics() { window.lcToast('Exporting...', 'info'); }
-function exportQCData() { window.lcToast('Exporting QC...', 'info'); }
-function exportHistoryData() { window.lcToast('Exporting history data...', 'info'); }
+function lcExportModalTables(event, containerId, title) {
+  var box = document.getElementById(containerId);
+  var data = window.lcExportTablesData(box, { title: title,
+    filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_' +
+      title.replace(/[^A-Za-z0-9]+/g, '-') + '_' + new Date().toISOString().slice(0, 10) });
+  if (!data.sheets.length || !data.sheets.some(function (s) { return s.rows.length; })) {
+    window.lcToast('No ' + title.toLowerCase() + ' data on screen to export', 'warning');
+    return;
+  }
+  window.lcExportMenu(event, function () { return data; });
+}
+function exportStatistics(event) { lcExportModalTables(event, 'statsContent', 'Result Statistics'); }
+function exportQCData(event) { lcExportModalTables(event, 'qcContent', 'Quality Control'); }
+function exportHistoryData(event) {
+  var h = window.__lcHistoryExport;
+  if (!h || !h.results || !h.results.length) {
+    window.lcToast('Open a result history first, then export it', 'warning');
+    return;
+  }
+  window.lcExportMenu(event, function () {
+    return { title: 'Result History — ' + h.testName, sheetName: 'History',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') +
+        '_History_' + h.patientId + '_' + new Date().toISOString().slice(0, 10),
+      subtitle: 'Patient: ' + h.patientName + ' (' + h.patientId + ') · ' + h.testName,
+      columns: ['Date', 'Value', 'Unit', 'Flag'],
+      rows: h.results.map(function (r) { return [String(r.date || '').slice(0, 10), r.value, r.unit || '', r.flag || '']; }) };
+  });
+}
 
 function openScanMode() {
   if (typeof window.lcScanStart !== 'function') { window.lcToast('Scan module not loaded', 'error'); return; }

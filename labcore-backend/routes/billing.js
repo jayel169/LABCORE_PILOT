@@ -588,11 +588,20 @@ router.post('/visits/:visitId/draft-invoice',
   });
 
 router.get('/payments', async (req, res) => {
+  // v8.9.12: optional visitId/patientId filter so one visit's full
+  // payment history (partial + payoff) is retrievable beyond the
+  // 200-row recent list. Default status stays 'pending' (existing
+  // callers); status=successful returns settled history.
+  const where = ['status = ?'];
+  const args = [req.query.status || 'pending'];
+  if (req.query.visitId) { where.push('visit_id = ?'); args.push(String(req.query.visitId)); }
+  if (req.query.patientId) { where.push('patient_id = ?'); args.push(String(req.query.patientId)); }
   const rows = await db.prepare(
     "SELECT id, patient_id AS patientId, visit_id AS visitId, amount, method, status, reference, " +
     "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy, data_json AS dataJson " +
-    "FROM billing_payments WHERE status = ? ORDER BY created_at DESC LIMIT 200"
-  ).all(req.query.status || 'pending');
+    "FROM billing_payments WHERE " + where.join(' AND ') +
+    " ORDER BY COALESCE(received_at, created_at) DESC LIMIT 200"
+  ).all(...args);
   res.json(rows.map(row => {
     let data = {};
     try { data = JSON.parse(row.dataJson || '{}'); } catch (e) { /* keep empty */ }

@@ -261,9 +261,7 @@
             <div class="topbar-right">
                 <button class="btn btn-sm btn-warning" onclick="refreshPrices()">Refresh</button>
                 <button class="btn btn-sm btn-success" onclick="saveAllPrices()">Save All</button>
-                <button class="btn btn-sm" onclick="exportPrices('xlsx')">Excel</button>
-                <button class="btn btn-sm" onclick="exportPrices('word')">Word</button>
-                <button class="btn btn-sm" onclick="exportPrices('pdf')">PDF</button>
+                <button class="btn btn-sm" onclick="exportPrices(event)">Export</button>
                 <button class="btn btn-sm" onclick="importPrices()">Import</button>
                 <button class="btn btn-sm btn-danger" onclick="resetAllPrices()">↺ Reset</button>
                 <button class="btn btn-sm btn-primary" onclick="openAddModal()">+ Add New</button>
@@ -421,7 +419,7 @@
 <script src="shared/labcore-staff.js"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js"></script>
     <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
     <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 
@@ -1192,37 +1190,18 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             window.lcToast('Prices refreshed', 'info');
         }
 
-        function exportPrices(kind) {
+        function exportPrices(event) {
             var items = (window.allItems || []).filter(function (i) { return i.category !== 'consultation'; });
             if (!items.length && typeof buildAllItems === 'function') { buildAllItems(); items = (window.allItems || []).filter(function (i) { return i.category !== 'consultation'; }); }
             var rows = items.map(function (i) {
               return { Category: i.categoryLabel || i.category || '', Name: i.name || '', Code: i.code || '', Price: i.price || 0, TAT: i.tat || i.tatHours || '' };
             });
             var date = new Date().toISOString().slice(0, 10);
-            if (kind === 'word') {
-              var html = '<html><body><h1>Price list</h1><table border="1"><tr><th>Category</th><th>Name</th><th>Code</th><th>Price</th><th>TAT</th></tr>' +
-                rows.map(function (r) { return '<tr><td>' + window.lcEsc(r.Category) + '</td><td>' + window.lcEsc(r.Name) + '</td><td>' + window.lcEsc(r.Code) + '</td><td>' + window.lcEsc(r.Price) + '</td><td>' + window.lcEsc(r.TAT) + '</td></tr>'; }).join('') +
-                '</table></body></html>';
-              var a = document.createElement('a');
-              a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
-              a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Prices_' + date + '.doc';
-              a.click();
-              return;
-            }
-            if (kind === 'pdf') {
-              var w = window.open('', '_blank');
-              w.document.write('<html><head><title>Price list</title></head><body><h1>Price list</h1><table border="1" cellpadding="6"><tr><th>Category</th><th>Name</th><th>Code</th><th>Price</th><th>TAT</th></tr>' +
-                rows.map(function (r) { return '<tr><td>' + window.lcEsc(r.Category) + '</td><td>' + window.lcEsc(r.Name) + '</td><td>' + window.lcEsc(r.Code) + '</td><td>' + window.lcEsc(r.Price) + '</td><td>' + window.lcEsc(r.TAT) + '</td></tr>'; }).join('') +
-                '</table><script>window.print()<\/script></body></html>');
-              w.document.close();
-              return;
-            }
-            if (window.XLSX) {
-              var wb = XLSX.utils.book_new();
-              XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prices');
-              XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Prices_' + date + '.xlsx');
-              if (window.lcToast) window.lcToast('Price list exported', 'success');
-            }
+            window.lcExportMenu(event, function () {
+              return { title: 'Price List', sheetName: 'Prices',
+                filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Prices_' + date,
+                rows: rows };
+            });
         }
 
         function importPrices() {

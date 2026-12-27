@@ -1,20 +1,218 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Activity Data & Exports | LabCore</title><link rel="stylesheet" href="shared/labcore-nav.css"><link rel="stylesheet" href="shared/labcore-responsive.css"><style>
-:root{--ink:#172334;--muted:#687789;--line:#e1e7ee;--blue:#2463a6;--bg:#f5f8fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Arial,sans-serif}.main{margin-left:260px;padding:28px;max-width:1800px}.head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:20px}.head h1{font-size:24px;margin:0}.head p{margin:6px 0 0;color:var(--muted)}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}.filters{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:12px;align-items:end}.field label{display:block;font-size:12px;font-weight:700;color:#536273;margin-bottom:6px}.field input,.field select{width:100%;padding:10px;border:1px solid #ccd6e1;border-radius:8px;background:#fff;font:inherit}.btn{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:10px 14px;font-weight:700;cursor:pointer}.btn.secondary{background:#eaf0f6;color:#25445f}.exports{display:flex;gap:8px;flex-wrap:wrap}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.stat b{font-size:23px;display:block}.stat span{font-size:12px;color:var(--muted)}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:9px}table{width:100%;border-collapse:collapse;min-width:850px}th,td{padding:11px;border-bottom:1px solid #edf0f4;text-align:left}th{background:#f5f8fb;color:#526174;font-size:11px;text-transform:uppercase}td{font-size:13px}.empty{padding:35px;text-align:center;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:10px}@media(max-width:1000px){.main{margin-left:0;padding:82px 14px 20px}.filters{grid-template-columns:repeat(2,minmax(130px,1fr))}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.filters{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+<script src="shared/labcore-theme-boot.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Reports | LabCore</title><link rel="stylesheet" href="shared/labcore-nav.css"><link rel="stylesheet" href="shared/labcore-responsive.css"><style>
+:root{--ink:#172334;--muted:#687789;--line:#e1e7ee;--blue:#2463a6;--bg:#f5f8fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Arial,sans-serif}.main{margin-left:260px;padding:28px;max-width:1800px}.head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:20px}.head h1{font-size:24px;margin:0}.head p{margin:6px 0 0;color:var(--muted)}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}.panel h2{font-size:16px;margin:0 0 14px}.filters{display:grid;grid-template-columns:repeat(5,minmax(140px,1fr));gap:12px;align-items:end}.field label{display:block;font-size:12px;font-weight:700;color:#536273;margin-bottom:6px}.field input,.field select{width:100%;padding:10px;border:1px solid #ccd6e1;border-radius:8px;background:#fff;font:inherit;min-height:42px}.btn{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:10px 14px;font-weight:700;cursor:pointer;min-height:42px}.btn.secondary{background:#eaf0f6;color:#25445f}.btn:disabled{opacity:.55;cursor:wait}.exports{display:flex;gap:8px;flex-wrap:wrap}.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.preset{border:1px solid #c9d6e4;background:#f2f7fc;color:#25445f;border-radius:999px;padding:8px 13px;font-weight:700;cursor:pointer;font:inherit;font-size:13px}.preset:hover{background:#e3edf7}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.stat b{font-size:23px;display:block}.stat span{font-size:12px;color:var(--muted)}.mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.mini{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:9px}.table-wrap{border:1px solid var(--line);border-radius:9px;overflow:hidden}table{width:100%;border-collapse:collapse}th,td{padding:11px;border-bottom:1px solid #edf0f4;text-align:left;vertical-align:top}th{background:#f5f8fb;color:#526174;font-size:11px;text-transform:uppercase}td{font-size:13px;overflow-wrap:anywhere}.sub{display:block;font-size:11px;color:var(--muted);margin-top:2px}.empty{padding:35px;text-align:center;color:var(--muted)}.hint{font-size:12px;color:var(--muted);margin-top:10px}.banner{border-radius:9px;padding:12px 14px;margin-bottom:16px;font-size:13px}.banner.warn{background:#fff4e0;border:1px solid #ecc987;color:#6b4e12}.banner.error{background:#fdecec;border:1px solid #f0b4b4;color:#7c1d1d}.flag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#e8f2e8;color:#27634a}.flag.abn{background:#fff0d6;color:#8a5a00}.flag.crit{background:#fbdcdc;color:#8f1d1d}.status{font-weight:700;color:#27634a}
+@media(max-width:1100px){.filters{grid-template-columns:repeat(3,minmax(140px,1fr))}}
+@media(max-width:1000px){.main{margin-left:0;padding:82px 14px 20px}.stats{grid-template-columns:repeat(2,1fr)}.mini-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.filters{grid-template-columns:1fr 1fr}.head h1{font-size:20px}
+ /* Stacked cards: no horizontal scrolling on phones. */
+ .table-wrap{border:0;overflow:visible}
+ table.results,table.results tbody,table.results tr{display:block;width:100%;overflow-x:hidden}
+ table.results td{width:100%}
+ table.results thead{display:none}
+ table.results tr{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+ table.results td{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #f0f3f7;padding:7px 0;text-align:right}
+ table.results td:last-child{border-bottom:0}
+ table.results td::before{content:attr(data-label);font-size:11px;font-weight:700;text-transform:uppercase;color:#526174;text-align:left;padding-top:2px}
+ table.results td.empty{display:block;text-align:center}
+ table.results td.empty::before{content:none}
+ .mini table{min-width:0}
+}
+@media(max-width:420px){.filters{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.exports .btn{flex:1}}
 </style>  <link rel="stylesheet" href="shared/labcore-polish.css">
 </head><body><aside class="sidebar"></aside><button class="lc-mobile-toggle" aria-label="Menu">☰</button><div class="lc-sidebar-overlay"></div><main class="main">
-<div class="head"><div><h1>Laboratory & Imaging Activity</h1><p>Retrieve investigations by date range and export the underlying records.</p></div><div class="exports"><button class="btn secondary" onclick="loadData()">↻ Refresh</button><button class="btn" onclick="exportXlsx()">Excel (.xlsx)</button><button class="btn secondary" onclick="exportWord()">Word (.doc)</button><button class="btn secondary" onclick="exportPdf()">PDF / Print</button></div></div>
-<section class="panel"><div class="filters"><div class="field"><label>Quick period</label><select id="period"><option value="today">Today</option><option value="week">This week</option><option value="last7">Last 7 days</option><option value="month" selected>This month</option><option value="last30">Last 30 days</option><option value="custom">Custom dates</option></select></div><div class="field"><label>From date</label><input id="from" type="date"></div><div class="field"><label>To date</label><input id="to" type="date"></div><div class="field"><label>Investigation type</label><select id="category"><option value="all">All investigations</option><option value="Laboratory">Laboratory tests</option><option value="Imaging">Scans</option><option value="X-ray">X-rays</option></select></div><div class="field"><label>Search patient / test</label><input id="q" placeholder="Patient or investigation"></div><button class="btn" onclick="loadData()">Run report</button></div><p class="hint">Date filtering uses the order date for laboratory tests and performed date (or request date when not yet performed) for imaging studies. Cancelled imaging studies are excluded.</p></section>
-<div class="stats"><div class="stat"><b id="total">0</b><span>Total investigations</span></div><div class="stat"><b id="labs">0</b><span>Laboratory tests</span></div><div class="stat"><b id="scans">0</b><span>Scans</span></div><div class="stat"><b id="xrays">0</b><span>X-rays</span></div></div>
-<section class="panel"><h2 style="font-size:16px;margin:0 0 14px">Investigation register</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Patient ID</th><th>Patient</th><th>Category</th><th>Test / study</th><th>Sample / modality</th><th>Status</th><th>Visit ID</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="empty">Choose a date range and run the report.</td></tr></tbody></table></div></section>
+<div class="head"><div><h1>Admin Reports</h1><p>Query laboratory, X-ray and scan results across the centre. Administrators only.</p></div><div class="exports"><button class="btn secondary" onclick="loadData()">↻ Refresh</button><button class="btn" onclick="exportResults(event)">Export</button></div></div>
+<div id="denied" class="banner error" hidden><strong>Administrators only.</strong> Your role cannot open Admin Reports. Ask an administrator if you need these figures.</div>
+<div id="pageBody">
+<section class="panel">
+<div class="presets" aria-label="Example reports">
+<button type="button" class="preset" onclick="applyPreset('urine-culture')">Urine culture results</button>
+<button type="button" class="preset" onclick="applyPreset('lab-month')">Laboratory this month</button>
+<button type="button" class="preset" onclick="applyPreset('xray-month')">X-rays this month</button>
+<button type="button" class="preset" onclick="applyPreset('scan-month')">Scans this month</button>
+<button type="button" class="preset" onclick="applyPreset('all-month')">Everything this month</button>
+</div>
+<div class="filters">
+<div class="field"><label for="period">Quick period</label><select id="period"><option value="today">Today</option><option value="week">This week</option><option value="last7">Last 7 days</option><option value="month" selected>This month</option><option value="last30">Last 30 days</option><option value="custom">Custom dates</option></select></div>
+<div class="field"><label for="from">From date</label><input id="from" type="date"></div>
+<div class="field"><label for="to">To date</label><input id="to" type="date"></div>
+<div class="field"><label for="category">Category</label><select id="category"><option value="all">All — lab, X-ray &amp; scan</option><option value="lab">Laboratory</option><option value="xray">X-ray</option><option value="scan">Scan / ultrasound</option></select></div>
+<div class="field"><label for="department">Department</label><select id="department"><option value="">All departments</option></select></div>
+<div class="field"><label for="test">Test / exam</label><input id="test" list="testOptions" placeholder="e.g. Urine culture" autocomplete="off"><datalist id="testOptions"></datalist></div>
+<div class="field"><label for="analyte">Analyte / parameter</label><input id="analyte" list="analyteOptions" placeholder="e.g. Glucose" autocomplete="off"><datalist id="analyteOptions"></datalist></div>
+<div class="field"><label for="doctor">Requesting doctor</label><input id="doctor" list="doctorOptions" placeholder="Doctor name" autocomplete="off"><datalist id="doctorOptions"></datalist></div>
+<div class="field"><label for="status">Status</label><select id="status"><option value="">All statuses</option></select></div>
+<div class="field"><label for="q">Search</label><input id="q" placeholder="Patient, ID, test or result"></div>
+<button class="btn" id="runBtn" onclick="loadData()">Run report</button>
+<button class="btn secondary" onclick="clearFilters()">Clear filters</button>
+</div>
+<p class="hint">Example: pick <strong>Urine culture results</strong> above, or set Category = Laboratory and Test = Urine culture, choose the period, then Run report. Export downloads exactly the rows shown below.</p>
+</section>
+<div id="notice"></div>
+<div class="stats"><div class="stat"><b id="total">0</b><span>Total results</span></div><div class="stat"><b id="labs">0</b><span>Laboratory</span></div><div class="stat"><b id="xrays">0</b><span>X-rays</span></div><div class="stat"><b id="scans">0</b><span>Scans</span></div></div>
+<section class="panel"><div class="mini-grid">
+<div><h2>By test / exam</h2><div class="mini"><table><thead><tr><th>Test / exam</th><th>Count</th></tr></thead><tbody id="byTest"><tr><td colspan="2" class="empty">Run the report to see counts.</td></tr></tbody></table></div></div>
+<div><h2>By requesting doctor</h2><div class="mini"><table><thead><tr><th>Doctor</th><th>Count</th></tr></thead><tbody id="byDoctor"><tr><td colspan="2" class="empty">Run the report to see counts.</td></tr></tbody></table></div></div>
+</div></section>
+<section class="panel"><h2>Results</h2><div class="table-wrap"><table class="results"><thead><tr><th>Patient</th><th>Date</th><th>Category / department</th><th>Test / analyte</th><th>Result</th><th>Flag</th><th>Doctor</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="empty">Choose filters and run the report.</td></tr></tbody></table></div></section>
+</div>
 </main><script src="shared/labcore-storage-guard.js"></script>
-<script src="shared/vendor/xlsx.full.min.js"></script><script src="shared/labcore-api.js"></script><script src="shared/labcore-utils.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-settings.js"></script><script src="shared/labcore-ui.js"></script><script src="shared/labcore-nav.js"></script><script>
-(function(){'use strict';if(window.lcRequireAuth)window.lcRequireAuth();var rows=[];var $=id=>document.getElementById(id);var today=new Date().toISOString().slice(0,10);function iso(d){return d.toISOString().slice(0,10)}function setPeriod(){var end=new Date();var start=new Date();var p=$('period').value;if(p==='today'){}else if(p==='week'){var day=(start.getDay()+6)%7;start.setDate(start.getDate()-day)}else if(p==='last7')start.setDate(start.getDate()-6);else if(p==='month')start.setDate(1);else if(p==='last30')start.setDate(start.getDate()-29);$('from').value=iso(start);$('to').value=iso(end)}setPeriod();$('period').addEventListener('change',function(){if(this.value!=='custom'){setPeriod();loadData()}});$('from').addEventListener('change',()=>$('period').value='custom');$('to').addEventListener('change',()=>$('period').value='custom');function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-window.loadData=async function(){if(!$('from').value||!$('to').value){alert('Select both dates.');return}if($('from').value>$('to').value){alert('From date cannot be after To date.');return}try{var d=await window.lcApiFetch('/referrals/activity?from='+encodeURIComponent($('from').value)+'&to='+encodeURIComponent($('to').value));rows=d.rows||[];var cat=$('category').value,q=$('q').value.trim().toLowerCase();rows=rows.filter(r=>(cat==='all'||r.category===cat||(cat==='Imaging'&&r.category==='X-ray'))&&(!q||(String(r.patient_name||'').toLowerCase().includes(q)||String(r.description||'').toLowerCase().includes(q)||String(r.patient_id||'').toLowerCase().includes(q))));render()}catch(e){$('rows').innerHTML='<tr><td colspan="8" class="empty">Unable to retrieve activity: '+esc(e.message)+'</td></tr>'}};
-function render(){$('total').textContent=rows.length;$('labs').textContent=rows.filter(r=>r.category==='Laboratory').length;$('scans').textContent=rows.filter(r=>r.category==='Imaging').length;$('xrays').textContent=rows.filter(r=>r.category==='X-ray').length;if(!rows.length){$('rows').innerHTML='<tr><td colspan="8" class="empty">No investigations found for the selected dates and filters.</td></tr>';return}$('rows').innerHTML=rows.map(r=>'<tr><td>'+esc(String(r.activity_date||'').replace('T',' ').slice(0,16))+'</td><td>'+esc(r.patient_id)+'</td><td>'+esc(r.patient_name)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.sample_type)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.visit_id)+'</td></tr>').join('')}
-function exportRows(){return rows.map(r=>({'Date':r.activity_date,'Patient ID':r.patient_id,'Patient':r.patient_name,'Category':r.category,'Test / study':r.description,'Sample / modality':r.sample_type,'Status':r.status,'Visit ID':r.visit_id}))}
-window.exportXlsx=function(){if(!window.XLSX){alert('Excel export library unavailable.');return}var wb=XLSX.utils.book_new();var data=exportRows();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Activity Register');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['From', $('from').value],['To',$('to').value],['Total investigations',rows.length],['Laboratory tests',$('labs').textContent],['Scans',$('scans').textContent],['X-rays',$('xrays').textContent]]),'Summary');XLSX.writeFile(wb,(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Activity_'+$('from').value+'_to_'+$('to').value+'.xlsx')};
-window.exportWord=function(){var html='<html><head><meta charset="utf-8"><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:10pt}td,th{border:1px solid #999;padding:5px}th{background:#eaf0f6}</style></head><body><h1>Investigation Activity Report</h1><p>Period: '+$('from').value+' to '+$('to').value+'</p><p>Total: '+rows.length+' | Laboratory: '+$('labs').textContent+' | Scans: '+$('scans').textContent+' | X-rays: '+$('xrays').textContent+'</p><table><tr><th>Date</th><th>Patient ID</th><th>Patient</th><th>Category</th><th>Test / study</th><th>Sample / modality</th><th>Status</th><th>Visit ID</th></tr>'+rows.map(r=>'<tr>'+[r.activity_date,r.patient_id,r.patient_name,r.category,r.description,r.sample_type,r.status,r.visit_id].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table></body></html>';var blob=new Blob(['\ufeff',html],{type:'application/msword'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Activity_'+$('from').value+'_to_'+$('to').value+'.doc';a.click();URL.revokeObjectURL(a.href)};
-window.exportPdf=function(){var w=window.open('','_blank');if(!w){alert('Allow pop-ups to print the PDF report.');return}var body=$('rows').closest('table').outerHTML;w.document.write('<html><head><title>Activity Report</title><style>body{font:11px Arial;padding:20px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px;text-align:left}th{background:#eee}h1{font-size:20px}</style></head><body><h1>Investigation Activity Report</h1><p>Period: '+$('from').value+' to '+$('to').value+'</p><p>Total: '+rows.length+' | Laboratory: '+$('labs').textContent+' | Scans: '+$('scans').textContent+' | X-rays: '+$('xrays').textContent+'</p>'+body+'</body></html>');w.document.close();w.focus();w.print()};loadData();})();
+<script src="shared/labcore-api.js"></script><script src="shared/labcore-utils.js"></script><script src="shared/labcore-auth.js"></script><script src="shared/labcore-icons.js"></script><script src="shared/labcore-settings.js"></script><script src="shared/labcore-ui.js"></script><script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script><script>
+(function(){'use strict';
+var $=function(id){return document.getElementById(id)};
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+if(window.lcRequireAuth)window.lcRequireAuth();
+var user=window.lcGetUser?window.lcGetUser():null;
+var isAdmin=!!user&&((user.role||user.id)==='admin'||user.hasAdminPower||(user.effectiveRoles||[]).indexOf('admin')!==-1);
+if(!isAdmin){$('denied').hidden=false;$('pageBody').hidden=true;return}
+var rows=[],summary=null,truncated=false,lastFilters='';
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function setPeriod(){var end=new Date(),start=new Date(),p=$('period').value;
+ if(p==='week'){start.setDate(start.getDate()-((start.getDay()+6)%7))}
+ else if(p==='last7')start.setDate(start.getDate()-6);
+ else if(p==='month')start.setDate(1);
+ else if(p==='last30')start.setDate(start.getDate()-29);
+ $('from').value=iso(start);$('to').value=iso(end)}
+setPeriod();
+$('period').addEventListener('change',function(){if(this.value!=='custom'){setPeriod();loadData()}});
+$('from').addEventListener('change',function(){$('period').value='custom'});
+$('to').addEventListener('change',function(){$('period').value='custom'});
+$('q').addEventListener('keydown',function(e){if(e.key==='Enter')loadData()});
+['test','analyte','doctor'].forEach(function(id){$(id).addEventListener('keydown',function(e){if(e.key==='Enter')loadData()})});
+
+function optionItems(list){return(Array.isArray(list)?list:[]).map(function(item){
+ if(item==null)return null;
+ if(typeof item==='object')return{value:String(item.value!=null?item.value:(item.id!=null?item.id:(item.name||item.label||''))),label:String(item.label||item.name||item.value||item.id||'')};
+ return{value:String(item),label:String(item)}}).filter(function(x){return x&&x.value})}
+function fillSelect(id,items,allLabel){var sel=$(id);var current=sel.value;
+ sel.innerHTML='<option value="">'+esc(allLabel)+'</option>'+items.map(function(o){return'<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'}).join('');
+ if(current)sel.value=current}
+function fillDatalist(id,items){$(id).innerHTML=items.map(function(o){return'<option value="'+esc(o.label)+'"></option>'}).join('')}
+async function loadOptions(){
+ var fallbackStatus=['validated','final','reported','completed','pending','in progress','rejected','cancelled']
+   .map(function(s){return{value:s,label:s.charAt(0).toUpperCase()+s.slice(1)}});
+ try{
+  var o=await window.lcApiFetch('/admin-reports/options')||{};
+  fillSelect('department',optionItems(o.departments||o.department),'All departments');
+  fillDatalist('testOptions',optionItems(o.tests||o.test));
+  fillDatalist('analyteOptions',optionItems(o.analytes||o.analyte));
+  fillDatalist('doctorOptions',optionItems(o.doctors||o.doctor||o.requestingDoctors));
+  var statuses=optionItems(o.statuses||o.status);
+  fillSelect('status',statuses.length?statuses:fallbackStatus,'All statuses');
+ }catch(e){fillSelect('status',fallbackStatus,'All statuses')}
+}
+function filterParams(){
+ var p=new URLSearchParams();
+ p.set('from',$('from').value);p.set('to',$('to').value);
+ p.set('category',$('category').value||'all');
+ if($('department').value)p.set('department',$('department').value);
+ if($('test').value.trim())p.set('test',$('test').value.trim());
+ if($('analyte').value.trim())p.set('analyte',$('analyte').value.trim());
+ if($('doctor').value.trim())p.set('doctor',$('doctor').value.trim());
+ if($('status').value)p.set('status',$('status').value);
+ if($('q').value.trim())p.set('q',$('q').value.trim());
+ return p}
+function filterSummary(){
+ var bits=['Period: '+$('from').value+' to '+$('to').value,
+  'Category: '+$('category').options[$('category').selectedIndex].text];
+ if($('department').value)bits.push('Department: '+$('department').value);
+ if($('test').value.trim())bits.push('Test: '+$('test').value.trim());
+ if($('analyte').value.trim())bits.push('Analyte: '+$('analyte').value.trim());
+ if($('doctor').value.trim())bits.push('Doctor: '+$('doctor').value.trim());
+ if($('status').value)bits.push('Status: '+$('status').value);
+ if($('q').value.trim())bits.push('Search: '+$('q').value.trim());
+ if(truncated)bits.push('Note: result list was truncated by the server — narrow the filters for a complete export');
+ return bits.join(' · ')}
+function notice(html,kind){$('notice').innerHTML=html?'<div class="banner '+(kind||'warn')+'">'+html+'</div>':''}
+window.loadData=async function(){
+ if(!$('from').value||!$('to').value){notice('Select both dates.','error');return}
+ if($('from').value>$('to').value){notice('From date cannot be after To date.','error');return}
+ notice('');$('runBtn').disabled=true;$('runBtn').textContent='Running…';
+ $('rows').innerHTML='<tr><td colspan="8" class="empty">Loading results…</td></tr>';
+ try{
+  var d=await window.lcApiFetch('/admin-reports/query?'+filterParams().toString())||{};
+  rows=Array.isArray(d.rows)?d.rows:[];
+  summary=d.summary||null;truncated=!!d.truncated;
+  lastFilters=filterSummary();
+  if(truncated)notice('<strong>Truncated:</strong> only the first '+rows.length+' matching results are shown. Narrow the date range or filters to see (and export) everything.','warn');
+  render();
+ }catch(e){
+  rows=[];summary=null;truncated=false;render();
+  $('rows').innerHTML='<tr><td colspan="8" class="empty">Unable to run this report: '+esc(e.message||e)+'</td></tr>';
+  notice('<strong>Report failed.</strong> '+esc(e.message||e),'error');
+ }finally{$('runBtn').disabled=false;$('runBtn').textContent='Run report'}};
+function countOf(value,fallback){var n=Number(value);return isFinite(n)&&value!=null?n:fallback}
+function normCounts(list){
+ if(Array.isArray(list))return list.map(function(x){
+   if(x&&typeof x==='object')return{name:String(x.test||x.doctor||x.name||x.label||x.key||'—'),count:Number(x.count!=null?x.count:(x.total!=null?x.total:0))||0};
+   return{name:String(x),count:0}}).filter(function(x){return x.name});
+ if(list&&typeof list==='object')return Object.keys(list).map(function(k){return{name:k,count:Number(list[k])||0}});
+ return[]}
+function renderMini(id,list,emptyText){
+ var items=normCounts(list).sort(function(a,b){return b.count-a.count||a.name.localeCompare(b.name)});
+ $(id).innerHTML=items.length?items.map(function(x){return'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.count)+'</td></tr>'}).join('')
+  :'<tr><td colspan="2" class="empty">'+esc(emptyText)+'</td></tr>'}
+function catLabel(c){c=String(c||'').toLowerCase();
+ if(c==='lab'||c==='laboratory')return'Laboratory';
+ if(c==='xray'||c==='x-ray')return'X-ray';
+ if(c==='scan'||c==='ultrasound')return'Scan';
+ return c?c.charAt(0).toUpperCase()+c.slice(1):'—'}
+function flagPill(flag){if(!flag)return'—';var f=String(flag);
+ var cls=/crit|panic/i.test(f)?'crit':(/^(h|l|high|low|abnormal|positive|reactive)/i.test(f)?'abn':'');
+ return'<span class="flag '+cls+'">'+esc(f)+'</span>'}
+function render(){
+ var s=summary||{};
+ $('total').textContent=countOf(s.total,rows.length);
+ $('labs').textContent=countOf(s.lab,rows.filter(function(r){return catLabel(r.category)==='Laboratory'}).length);
+ $('xrays').textContent=countOf(s.xray,rows.filter(function(r){return catLabel(r.category)==='X-ray'}).length);
+ $('scans').textContent=countOf(s.scan,rows.filter(function(r){return catLabel(r.category)==='Scan'}).length);
+ renderMini('byTest',s.byTest,'No tests in this result set.');
+ renderMini('byDoctor',s.byDoctor,'No requesting doctors in this result set.');
+ if(!rows.length){$('rows').innerHTML='<tr><td colspan="8" class="empty">No results match these filters. Widen the dates or clear a filter and run again.</td></tr>';return}
+ $('rows').innerHTML=rows.map(function(r){
+  var testAnalyte=esc(r.test||'—')+(r.analyte?'<span class="sub">'+esc(r.analyte)+'</span>':'');
+  var patient=esc(r.patient_name||'—')+(r.patient_id?'<span class="sub">'+esc(r.patient_id)+'</span>':'');
+  var cat=esc(catLabel(r.category))+(r.department?'<span class="sub">'+esc(r.department)+'</span>':'');
+  var doctor=esc(r.doctor||'—')+(r.visit_id?'<span class="sub">Visit '+esc(r.visit_id)+'</span>':'');
+  return'<tr>'+
+   '<td data-label="Patient">'+patient+'</td>'+
+   '<td data-label="Date">'+esc(String(r.date||'').replace('T',' ').slice(0,16)||'—')+'</td>'+
+   '<td data-label="Category">'+cat+'</td>'+
+   '<td data-label="Test / analyte">'+testAnalyte+'</td>'+
+   '<td data-label="Result">'+esc(r.result==null||r.result===''?'—':r.result)+'</td>'+
+   '<td data-label="Flag">'+flagPill(r.flag)+'</td>'+
+   '<td data-label="Doctor">'+doctor+'</td>'+
+   '<td data-label="Status"><span class="status">'+esc(r.status||'—')+'</span></td></tr>'}).join('')}
+window.clearFilters=function(){
+ $('period').value='month';setPeriod();$('category').value='all';
+ ['department','status'].forEach(function(id){$(id).value=''});
+ ['test','analyte','doctor','q'].forEach(function(id){$(id).value=''});
+ loadData()};
+window.applyPreset=function(name){
+ $('period').value='month';setPeriod();
+ ['department','status'].forEach(function(id){$(id).value=''});
+ ['test','analyte','doctor','q'].forEach(function(id){$(id).value=''});
+ if(name==='urine-culture'){$('category').value='lab';$('test').value='Urine culture'}
+ else if(name==='lab-month')$('category').value='lab';
+ else if(name==='xray-month')$('category').value='xray';
+ else if(name==='scan-month')$('category').value='scan';
+ else $('category').value='all';
+ loadData()};
+window.exportResults=function(event){
+ window.lcExportMenu(event,function(){return{
+  title:'Admin Reports',
+  filename:(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Admin-Reports_'+$('from').value+'_to_'+$('to').value,
+  subtitle:lastFilters||filterSummary(),
+  sheetName:'Admin Reports',
+  columns:[
+   {key:'date',label:'Date'},{key:'patient_id',label:'Patient ID'},
+   {key:'patient_name',label:'Patient'},{key:'category',label:'Category'},
+   {key:'department',label:'Department'},{key:'test',label:'Test / exam'},
+   {key:'analyte',label:'Analyte'},{key:'result',label:'Result'},
+   {key:'flag',label:'Flag'},{key:'status',label:'Status'},
+   {key:'doctor',label:'Requesting doctor'},{key:'visit_id',label:'Visit ID'}],
+  rows:rows.map(function(r){return Object.assign({},r,{category:catLabel(r.category)})})
+ }})};
+loadOptions().then(loadData);
+})();
 </script><script src="shared/labcore-animations.js"></script>
 </body></html>

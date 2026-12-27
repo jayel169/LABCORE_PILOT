@@ -215,7 +215,16 @@ router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async 
 
 /* ---------- RECEIPTS ---------- */
 router.get('/receipts', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
-  const rows = await db.prepare('SELECT * FROM receipts ORDER BY printed_at DESC LIMIT 500').all();
+  // v8.9.12: optional visitId/patientId filter (partial + payoff
+  // receipts for one visit, beyond the 500-row recent list).
+  const where = [];
+  const args = [];
+  if (req.query.visitId) { where.push('visit_id = ?'); args.push(String(req.query.visitId)); }
+  if (req.query.patientId) { where.push('patient_id = ?'); args.push(String(req.query.patientId)); }
+  const rows = await db.prepare(
+    'SELECT * FROM receipts' +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+    ' ORDER BY printed_at DESC LIMIT 500').all(...args);
   res.json(rows.map(r => Object.assign({}, JSON.parse(r.data_json || '{}'), {
     // Stored columns win over the JSON blob (no forged overrides).
     receiptNumber: r.receipt_number,

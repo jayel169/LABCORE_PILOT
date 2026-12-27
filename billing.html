@@ -99,7 +99,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     <div>
       <button class="btn" onclick="window.location.href='receipts.html'">View Receipt Archive</button>
       <button class="btn" onclick="loadReceipts()">Reprint receipts</button>
-      <button class="btn" onclick="exportBilling()">Export Excel</button>
+      <button class="btn" onclick="exportBilling(event)">Export</button>
       <button class="btn btn-primary" onclick="loadBilling()">Refresh</button>
     </div>
   </div>
@@ -240,7 +240,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
 <script src="shared/labcore-staff.js"></script>   <!-- NEW -->
 <script src="shared/labcore-audit.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
@@ -1037,36 +1037,20 @@ window.addEventListener('lc-audit-appended', function (ev) {
   }
 });
 
-function exportBilling() {
+function exportBilling(event) {
   var exportBills = getFilteredBills();
-  if (typeof XLSX === 'undefined') {
-    var lines = ['Patient,Patient ID,Visit,Service,Date,Total,Paid,Balance,Status,Payment Methods,Insurance Claims'];
-    exportBills.forEach(function (b) {
+  window.lcExportMenu(event, function () {
+    var rows = exportBills.map(function (b) {
       var methods = Array.from(new Set((b.encounter.payments || []).map(function (payment) { return payment.method; }))).join('; ');
       var claims = insuranceClaims.filter(function (claim) { return claim.visitId === b.visitId; })
         .map(function (claim) { return claim.payer + ' ' + claim.status + ' GHS ' + Number(claim.amount).toFixed(2); }).join('; ');
-      lines.push([b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims].map(window.lcCsvCell).join(','));
+      return [b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims];
     });
-    var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Billing_' + new Date().toISOString().slice(0, 10) + '.csv';
-    a.click();
-    if (window.lcToast) window.lcToast('Exported CSV', 'success');
-    return;
-  }
-  var rows = [['Patient','Patient ID','Visit','Service','Date','Total','Paid','Balance','Status','Payment Methods','Insurance Claims']];
-  exportBills.forEach(function (b) {
-    var methods = Array.from(new Set((b.encounter.payments || []).map(function (payment) { return payment.method; }))).join('; ');
-    var claims = insuranceClaims.filter(function (claim) { return claim.visitId === b.visitId; })
-      .map(function (claim) { return claim.payer + ' ' + claim.status + ' GHS ' + Number(claim.amount).toFixed(2); }).join('; ');
-    rows.push([b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims]);
+    return { title: 'Billing', sheetName: 'Billing',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Billing_' + new Date().toISOString().slice(0, 10),
+      columns: ['Patient','Patient ID','Visit','Service','Date','Total','Paid','Balance','Status','Payment Methods','Insurance Claims'],
+      rows: rows };
   });
-  var ws = XLSX.utils.aoa_to_sheet(rows);
-  var wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Billing');
-  XLSX.writeFile(wb, (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_Billing_' + new Date().toISOString().slice(0, 10) + '.xlsx');
-  if (window.lcToast) window.lcToast('Exported Excel', 'success');
 }
 
 

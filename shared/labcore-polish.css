@@ -627,9 +627,9 @@ main.content :where(div, section, article, form, fieldset, ul, ol, li) {
   overflow-wrap: anywhere;
 }
 
-/* v8.4 follow-up: toasts/panels never cover the sidebar Logout */
-.lc-toast-container, .toast-container, #toastContainer {
-  z-index: 90 !important;
+/* v8.9.12: toasts/alerts always above modal windows (Jacob: error popped behind modal) */
+.lc-toast-container, .toast-container, #toastContainer, #lc-notif-toasts {
+  z-index: 100020 !important;
   right: 12px !important;
   left: 12px !important;
   max-width: calc(100vw - 24px) !important;
@@ -645,7 +645,8 @@ main.content :where(div, section, article, form, fieldset, ul, ol, li) {
 }
 body.lc-nav-open .lc-toast-container,
 body.lc-nav-open .toast-container,
-body.lc-nav-open #toastContainer { display: none !important; }
+body.lc-nav-open #toastContainer,
+body.lc-nav-open #lc-notif-toasts { display: none !important; }
 #lc-notif-panel { max-width: calc(100vw - 24px) !important; }
 
 /* Imaging workbench columns shrink fully on phones */

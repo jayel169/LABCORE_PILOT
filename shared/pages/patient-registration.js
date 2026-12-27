@@ -713,6 +713,7 @@ function filterPatients() {
     });
   }
 
+  window.__lcFilteredPatients = filtered;
   renderPatients(filtered);
 }
 
@@ -2416,7 +2417,12 @@ function openBilling(patientId) {
   document.getElementById("billingModal").classList.add("show");
 }
 
-function exportBillingData() {
+function lcShownPatients() {
+  return Array.isArray(window.__lcFilteredPatients)
+    ? window.__lcFilteredPatients
+    : patients.filter(function (p) { return p.status !== 'merged'; });
+}
+function exportBillingData(event) {
   if (!currentProfilePatient) {
     showToast('No patient selected', 'warning');
     return;
@@ -2438,22 +2444,19 @@ function exportBillingData() {
     showToast('No billing data to export', 'warning');
     return;
   }
-  try {
-    var ws = XLSX.utils.json_to_sheet(data);
-    var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Billing');
-    XLSX.writeFile(wb, 'Billing_' + p.id + '_' + new Date().toISOString().slice(0,10) + '.xlsx');
-    showToast('Billing data exported', 'success');
-  } catch (e) {
-    showToast('Error exporting data', 'error');
-  }
+  window.lcExportMenu(event, function () {
+    return { title: 'Patient Billing', sheetName: 'Billing',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Billing_' + p.id + '_' + new Date().toISOString().slice(0,10),
+      subtitle: 'Patient: ' + (p.fullName || '') + ' (' + p.id + ')',
+      rows: data };
+  });
 }
 
 /* =========================================================
    EXPORT PATIENT LIST
 ========================================================= */
-function exportPatientList() {
-  var data = patients.map(function(p) {
+function exportPatientList(event) {
+  var data = lcShownPatients().map(function(p) {
     var totalBilled = 0;
     (p.encounters || []).forEach(function(e) {
       (e.billing || []).forEach(function(b) {
@@ -2476,20 +2479,17 @@ function exportPatientList() {
       'Total Billed': totalBilled
     };
   });
-  try {
-    var ws = XLSX.utils.json_to_sheet(data);
-    var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Patients');
-    XLSX.writeFile(wb, 'Patients_' + new Date().toISOString().slice(0,10) + '.xlsx');
-    showToast('Patient list exported', 'success');
-  } catch (e) {
-    showToast('Error exporting data', 'error');
-  }
+  window.lcExportMenu(event, function () {
+    return { title: 'Patients', sheetName: 'Patients',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Patients_' + new Date().toISOString().slice(0,10),
+      subtitle: 'Patients matching the current list filters',
+      rows: data };
+  });
 }
 
-function exportPatientsWithTests() {
+function exportPatientsWithTests(event) {
   var data = [];
-  patients.forEach(function (p) {
+  lcShownPatients().forEach(function (p) {
     (p.encounters || []).forEach(function (e) {
       var orders = (e.orders || []).filter(function (o) { return isLabType(o.type) || isImagingType(o.type) || !o.type; });
       if (!orders.length) {
@@ -2518,17 +2518,20 @@ function exportPatientsWithTests() {
     });
   });
   if (!data.length) { showToast('No requested tests to export', 'warning'); return; }
-  try {
-    var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Requested tests');
-    XLSX.writeFile(wb, 'Patients_Requested_Tests_' + new Date().toISOString().slice(0,10) + '.xlsx');
-    showToast('Patients and requested tests exported', 'success');
-  } catch (e) { showToast('Error exporting tests', 'error'); }
+  window.lcExportMenu(event, function () {
+    return { title: 'Patients and Requested Tests', sheetName: 'Requested tests',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Patients_Requested_Tests_' + new Date().toISOString().slice(0,10),
+      subtitle: 'Patients matching the current list filters',
+      rows: data };
+  });
 }
 
-async function exportPatientsWithReports() {
+function exportPatientsWithReports(event) {
+  window.lcExportMenu(event, async function () {
+  var shownIds = {};
+  lcShownPatients().forEach(function (p) { shownIds[p.id] = true; });
   var data = [];
-  patients.forEach(function (p) {
+  lcShownPatients().forEach(function (p) {
     (p.encounters || []).forEach(function (e) {
       (e.orders || []).forEach(function (o) {
         if (o.type && !isLabType(o.type)) return;
@@ -2556,7 +2559,7 @@ async function exportPatientsWithReports() {
 
   try {
     var studies = await window.lcApiFetch('/imaging/studies/all');
-    (Array.isArray(studies) ? studies : []).forEach(function (s) {
+    (Array.isArray(studies) ? studies : []).filter(function (s) { return shownIds[s.patientId]; }).forEach(function (s) {
       var st = s.status || '';
       if (['Reported', 'Verified', 'Released', 'Amended'].indexOf(st) < 0) return;
       var mod = (s.modality || '').toUpperCase();
@@ -2581,13 +2584,12 @@ async function exportPatientsWithReports() {
     });
   } catch (e) { console.warn('imaging export skipped', e); }
 
-  if (!data.length) { showToast('No lab, scan or x-ray reports to export', 'warning'); return; }
-  try {
-    var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Reports');
-    XLSX.writeFile(wb, 'Patients_Reports_' + new Date().toISOString().slice(0,10) + '.xlsx');
-    showToast('Patients, lab, scan and x-ray reports exported', 'success');
-  } catch (e) { showToast('Error exporting reports', 'error'); }
+  if (!data.length) { showToast('No lab, scan or x-ray reports to export', 'warning'); return null; }
+  return { title: 'Patients and Reports', sheetName: 'Reports',
+    filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Patients_Reports_' + new Date().toISOString().slice(0,10),
+    subtitle: 'Patients matching the current list filters',
+    rows: data };
+  });
 }
 
 /* =========================================================
@@ -2650,8 +2652,31 @@ function showPatientStatistics() {
   modal.classList.add("show");
 }
 
-function exportStatistics() {
-  showToast('Exporting statistics...', 'info');
+function exportStatistics(event) {
+  var shown = lcShownPatients();
+  var rows = [['Total patients shown', shown.length]];
+  var sexes = {}, blood = {}, pay = {}, encounters = 0, labOrders = 0;
+  shown.forEach(function (p) {
+    sexes[p.sex || 'Unknown'] = (sexes[p.sex || 'Unknown'] || 0) + 1;
+    blood[p.bloodGroup || 'Unknown'] = (blood[p.bloodGroup || 'Unknown'] || 0) + 1;
+    pay[p.paymentType || 'Unknown'] = (pay[p.paymentType || 'Unknown'] || 0) + 1;
+    encounters += (p.encounters || []).length;
+    (p.encounters || []).forEach(function (e) {
+      (e.orders || []).forEach(function (o) { if (isLabType(o.type)) labOrders++; });
+    });
+  });
+  rows.push(['Encounters', encounters], ['Lab orders', labOrders]);
+  [['Sex', sexes], ['Blood group', blood], ['Payment type', pay]].forEach(function (pair) {
+    Object.keys(pair[1]).sort().forEach(function (k) {
+      rows.push([pair[0] + ': ' + k, pair[1][k]]);
+    });
+  });
+  window.lcExportMenu(event, function () {
+    return { title: 'Patient Statistics', sheetName: 'Statistics',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') + '_Patient-Statistics_' + new Date().toISOString().slice(0,10),
+      subtitle: 'Patients matching the current list filters',
+      columns: ['Metric', 'Count'], rows: rows };
+  });
 }
 
 /* =========================================================

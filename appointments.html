@@ -109,7 +109,7 @@
           </select>
         </div>
         <button class="btn" id="clearFiltersButton" type="button">Clear dates</button>
-        <button class="btn" id="exportButton" type="button">Export CSV</button>
+        <button class="btn" id="exportButton" type="button">Export</button>
       </div>
       <div class="table-wrap">
         <table>
@@ -156,7 +156,7 @@
   <script src="shared/labcore-icons.js"></script>
   <script src="shared/labcore-ui.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
   <script>
     (function () {
       'use strict';
@@ -413,23 +413,24 @@
         await changeStatus(appointment, 'Cancelled');
       }
 
-      function exportCsv() {
-        var rows = [['Date/time (Africa/Accra)', 'Patient', 'Patient ID', 'Mobile', 'Clinician', 'Department', 'Type', 'Duration minutes', 'Status', 'Reason', 'Notes']];
-        appointments.forEach(function (item) {
-          rows.push([
-            facilityDateTimeLabel(item.appointmentAt), item.patientName, item.patientNumber,
-            item.patientMobile, item.staffName, item.department, item.type, item.durationMinutes,
-            item.status, item.reason, item.notes
-          ]);
+      function exportCsv(event) {
+        window.lcExportMenu(event, function () {
+          var cols = ['Date/time (Africa/Accra)', 'Patient', 'Patient ID', 'Mobile', 'Clinician', 'Department', 'Type', 'Duration minutes', 'Status', 'Reason', 'Notes'];
+          var rows = appointments.map(function (item) {
+            return [
+              facilityDateTimeLabel(item.appointmentAt), item.patientName, item.patientNumber,
+              item.patientMobile, item.staffName, item.department, item.type, item.durationMinutes,
+              item.status, item.reason, item.notes
+            ];
+          });
+          var bits = [];
+          if ($('filterFrom').value || $('filterTo').value) bits.push('Period: ' + ($('filterFrom').value || '…') + ' to ' + ($('filterTo').value || '…'));
+          if ($('filterStatus').value) bits.push('Status: ' + $('filterStatus').value);
+          if ($('filterQuery').value.trim()) bits.push('Search: ' + $('filterQuery').value.trim());
+          return { title: 'Appointments', sheetName: 'Appointments',
+            filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-appointments-' + facilityDateValue(new Date()),
+            subtitle: bits.join(' · '), columns: cols, rows: rows };
         });
-        var csv = rows.map(function (row) {
-          return row.map(function (cell) { return window.lcCsvCell(cell); }).join(',');
-        }).join('\r\n');
-        var link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-        link.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-appointments-' + facilityDateValue(new Date()) + '.csv';
-        link.click();
-        URL.revokeObjectURL(link.href);
       }
 
       $('appointmentForm').addEventListener('submit', async function (event) {

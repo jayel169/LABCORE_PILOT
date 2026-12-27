@@ -1206,8 +1206,35 @@ function showConsultationStats() {
   modal.classList.add('active');
 }
 
-function exportConsultationStats() {
-  window.lcToast('Exporting statistics...', 'info');
+function exportConsultationStats(event) {
+  let totalEncounters = 0, totalOrders = 0, completedEncounters = 0;
+  let serviceCounts = {}, doctorCounts = {};
+  patients.forEach(p => {
+    (p.encounters || []).forEach(e => {
+      const isClinical = ["Consultation", "OPD", "Review", "ER", "Emergency"].includes(e.service);
+      if (!isClinical) return;
+      totalEncounters++;
+      if (e.status === "Completed") completedEncounters++;
+      serviceCounts[e.service] = (serviceCounts[e.service] || 0) + 1;
+      if (e.consultant) doctorCounts[e.consultant] = (doctorCounts[e.consultant] || 0) + 1;
+      (e.orders || []).forEach(o => {
+        if (["Laboratory", "Radiology", "Imaging", "Sonography"].includes(o.type)) totalOrders++;
+      });
+    });
+  });
+  const rows = [['Total encounters', totalEncounters],
+    ['Completed encounters', completedEncounters],
+    ['Diagnostic orders', totalOrders]];
+  Object.entries(serviceCounts).sort((a, b) => b[1] - a[1])
+    .forEach(([k, v]) => rows.push(['Service: ' + k, v]));
+  Object.entries(doctorCounts).sort((a, b) => b[1] - a[1])
+    .forEach(([k, v]) => rows.push(['Doctor: ' + k, v]));
+  window.lcExportMenu(event, function () {
+    return { title: 'Consultation Statistics', sheetName: 'Statistics',
+      filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre') +
+        '_Consultation-Statistics_' + new Date().toISOString().slice(0, 10),
+      columns: ['Metric', 'Count'], rows: rows };
+  });
 }
 
 /* =========================================================

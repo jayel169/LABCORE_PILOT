@@ -1,9 +1,10 @@
-const CACHE_NAME = 'labcore-v8.9.11';
+const CACHE_NAME = 'labcore-v8.9.12';
 const ASSETS = [
   '/shared/labcore-theme-boot.js',
   '/shared/labcore-animations.js',
   '/shared/labcore-nav.css',
   '/shared/labcore-nav.js',
+  '/shared/labcore-export.js',
   '/shared/labcore-responsive.css',
   '/shared/labcore-polish.css',
   '/shared/labcore-api.js',

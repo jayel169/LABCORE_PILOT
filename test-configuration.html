@@ -40,9 +40,9 @@
                 <div class="header-right">
                     <div class="header-actions">
                         <button class="btn btn-sm" onclick="toggleDarkMode()" title="Toggle Dark Mode">Dark mode</button>
-                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Export configuration">Export</button>
+                        <button class="btn btn-sm" onclick="exportConfiguration()" title="Download configuration backup (JSON, for re-import)">Export config (JSON)</button>
                         <button class="btn btn-sm" onclick="importConfiguration()" title="Import Configuration">Import</button>
-                        <button class="btn btn-sm" onclick="exportRanges()" title="Export ranges">Ranges</button>
+                        <button class="btn btn-sm" onclick="exportRanges(event)" title="Export reference ranges for the selected panel">Export ranges</button>
                     </div>
                     <div class="header-date" id="currentDate"></div>
                 </div>
@@ -131,7 +131,7 @@
                         </select>
                         <button class="btn btn-primary btn-sm" onclick="addAgeGroupRange()">+ Add Age Group</button>
                         <button class="btn btn-sm" onclick="loadUrinalysisDefaults()" title="Populate the reference ranges for this panel with ISO-compliant urinalysis defaults (dual-mode where appropriate)">Load Urinalysis defaults</button>
-                        <button class="btn btn-sm" onclick="exportRanges()" title="Export Ranges to Excel">Export</button>
+                        <button class="btn btn-sm" onclick="exportRanges(event)" title="Export reference ranges for the selected panel">Export</button>
                     </div>
                     <div id="rangesContainer">
                         <div class="empty-state">
@@ -225,7 +225,7 @@
                         </div>
                         <div class="toolbar-right">
                             <button class="btn btn-success btn-sm" onclick="saveAllPrices()">Save All Prices</button>
-                            <button class="btn btn-sm" onclick="exportPrices()">Export</button>
+                            <button class="btn btn-sm" onclick="exportPrices()" title="Download prices backup (JSON, for re-import)">Export prices (JSON)</button>
                             <button class="btn btn-sm" onclick="importPrices()">Import</button>
                             <button class="btn btn-sm btn-danger" onclick="resetAllPrices()">↺ Reset Defaults</button>
                         </div>
@@ -724,7 +724,7 @@
 <script src="shared/labcore-settings.js"></script>
 <script src="shared/labcore-icons.js"></script>
 <script src="shared/labcore-ui.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script src="shared/labcore-search.js"></script>
 <script src="shared/labcore-notifications.js"></script>
 <script src="shared/labcore-print-preview.js"></script>

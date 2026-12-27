@@ -52,7 +52,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="btn" href="income-report.html">Full income report</a>
       <a class="btn" href="billing.html">Billing desk</a>
-      <button class="btn btn-primary" onclick="exportExcel()">Export Excel</button>
+      <button class="btn btn-primary" onclick="exportExcel(event)">Export</button>
     </div>
   </div>
 
@@ -106,7 +106,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 <script src="shared/labcore-api.js"></script>
 <script src="shared/labcore-pricing.js"></script>
 <script src="shared/labcore-settings.js"></script>
-<script src="shared/labcore-nav.js"></script>
+<script src="shared/labcore-export.js"></script><script src="shared/labcore-nav.js"></script>
 <script>
 (function () {
   var ROWS = [];
@@ -438,7 +438,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     }).join('');
   }
 
-  function exportExcel() {
+  function exportExcel(event) {
     var range = getRange();
     var q = (document.getElementById('q').value || '').toLowerCase().trim();
     var pf = document.getElementById('payFilter').value;
@@ -463,20 +463,13 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         Status: r.status
       };
     });
-    if (window.XLSX) {
-      var wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Income');
-      XLSX.writeFile(wb, 'labcore-income-list.xlsx');
-    } else {
-      var csv = 'Timestamp,VisitId,PatientId,PatientName,Tests,Billed,AmountPaid,Status\n' +
-        data.map(function (d) {
-          return [d.Timestamp, d.VisitId, d.PatientId, d.PatientName, d.Tests, d.Billed, d.AmountPaid, d.Status].map(window.lcCsvCell).join(',');
-        }).join('\n');
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-income-list.csv';
-      a.click();
-    }
+    window.lcExportMenu(event, function () {
+      return { title: 'Income & Payments', sheetName: 'Income',
+        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-income-list-' + new Date().toISOString().slice(0, 10),
+        subtitle: 'Period: ' + range.from.toISOString().slice(0, 10) + ' to ' + range.to.toISOString().slice(0, 10) +
+          (pf && pf !== 'all' ? ' · Status: ' + pf : '') + (q ? ' · Search: ' + q : ''),
+        rows: data };
+    });
   }
 
   window.onRangeChange = onRangeChange;

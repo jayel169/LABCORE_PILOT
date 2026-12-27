@@ -236,6 +236,7 @@ app.use('/api/email',        require('./routes/email'));
 app.use('/api/labpower',     require('./routes/labpower'));
 app.use('/api/dicom',        require('./routes/dicom'));
 app.use('/api/management',   require('./routes/management-reports'));
+app.use('/api/admin-reports', require('./routes/admin-reports')); // v8.9.12 admin retrieval
 app.use('/api/security',     require('./routes/security'));
 app.use('/api',              require('./routes/misc'));
 
