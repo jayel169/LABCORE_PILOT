@@ -7,7 +7,7 @@ const { writeAudit } = require('../utils/audit');
 const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
-const TRACKING_ROLES = ['admin', 'scientist', 'receptionist', 'nurse'];
+const TRACKING_ROLES = ['admin', 'scientist', 'nurse']; // v8.9.10 receptionist: referrals, not specimen tracking
 const NEXT_STATUSES = {
   received: ['processing', 'rejected'],
   processing: ['completed', 'rejected'],
@@ -38,7 +38,7 @@ function rowToSpecimen(row) {
   };
 }
 
-router.get('/', requireRole('admin', 'scientist', 'receptionist', 'nurse', 'doctor'), async (req, res) => {
+router.get('/', requireRole('admin', 'scientist', 'nurse', 'doctor'), async (req, res) => {
   const rows = await db.prepare(`
     SELECT s.*,
       (SELECT e.status FROM specimen_events e WHERE e.specimen_id=s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1) AS status,

@@ -394,8 +394,8 @@ tr:hover{background:#F8F7FB}
 
   // ---------- ROLE GATE ----------
   // Admin sees everything. Scientist / radiographer / sonographer see department
-  // analytics (tests, TAT, criticals, etc). Receptionist & billing only see
-  // personal + logistics-style desk metrics — never "lab" KPIs as if they worked the bench.
+  // analytics (tests, TAT, criticals, etc). Receptionist & billing see
+  // personal + logistics desk/revenue metrics (commission admin-only) — never "lab" KPIs as if they worked the bench.
   function currentRole() {
     var u = window.lcGetUser();
     return (u && u.role) || '';
@@ -410,7 +410,7 @@ tr:hover{background:#F8F7FB}
     radiographer: ['mine', 'tests'],
     sonographer: ['mine', 'tests'],
     billing: ['mine', 'logistics'],
-    receptionist: ['mine']
+    receptionist: ['mine', 'logistics']
   };
   function canOpen(tab) { return (ROLE_TABS[currentRole()] || ['mine']).indexOf(tab) !== -1; }
 

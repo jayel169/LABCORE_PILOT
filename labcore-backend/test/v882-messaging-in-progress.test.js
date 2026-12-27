@@ -89,7 +89,8 @@ test('patient sends blocked in_progress; admin test sends still enqueue', async 
   assert.equal(wt.queued, true);
   const manual = await req('POST', '/api/email/send', 'receptionist',
     { template: 'sample_received', patientId: 'PAT-DEMO' });
-  assert.equal(manual.body.reason, 'in_progress');
+  // v8.9.10: receptionist blocked from messaging until channel live
+  assert.equal(manual.status, 403);
   assert.match(manual.body.message, /in progress/);
 });
 

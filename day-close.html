@@ -77,9 +77,9 @@ var isAdmin = role === 'admin';
 var GROUPS = [['cash','Cash'],['momo','Mobile Money'],['card','Card'],['insurance','Insurance'],['other','Other (bank / online)']];
 var current = null;
 document.getElementById('date').value = new Date().toISOString().slice(0,10);
-if (!['admin','billing'].includes(role)) {
+if (!['admin','billing','receptionist'].includes(role)) {
   document.querySelector('.main').innerHTML =
-    '<h1>End-of-day close</h1><p class="err">The day close is available to billing and administrators.</p>';
+    '<h1>End-of-day close</h1><p class="err">The day close is available to reception, billing and administrators.</p>';
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function money(n){return 'GHS '+(Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}

@@ -62,7 +62,7 @@
         'dashboard.html', 'my-account.html', 'patient-registration.html',
         'appointments.html', 'billing.html', 'receipts.html',
         'income-list.html', 'income-report.html', 'refunds.html', 'day-close.html',
-        'management-reports.html', 'tat-dashboard.html', 'cash-up.html', 'daily-summary.html',
+        'tat-dashboard.html', 'cash-up.html', 'daily-summary.html', 'referral-tracking.html',
         'results-ready.html', 'price-management.html',
         'diagnostic-reports.html', 'reports.html', 'whatsapp.html', 'email.html'
       ],
@@ -548,6 +548,17 @@
       return user;
     }
 
+    // v8.9.10: receptionist messaging pages only after channel live
+    if ((page === 'whatsapp.html' || page === 'email.html') &&
+        (user.role || user.id) === 'receptionist' && window.lcApiFetch) {
+      var ch = page === 'whatsapp.html' ? 'whatsapp' : 'email';
+      window.lcApiFetch('/settings/messaging-status').then(function (st) {
+        if (!st || !st[ch] || !st[ch].live) {
+          if (typeof window.lcToast === 'function') window.lcToast('Messaging is still in progress', 'warning');
+          window.location.href = 'dashboard.html';
+        }
+      }).catch(function () { window.location.href = 'dashboard.html'; });
+    }
     const navLinks = window.lcNavLinks;
     if (Array.isArray(navLinks) && navLinks.length) {
       const pageLink = navLinks.find(function (link) {

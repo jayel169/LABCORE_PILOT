@@ -219,10 +219,10 @@
     ['requests',     'Stock Requests',      'stock-requests.html',         'lab',  ['scientist', 'radiographer', 'sonographer', 'radiologist', 'admin']],
     ['reports',      'Turnaround Time',     'turnaround-monitor.html',     'lab',  ['scientist', 'admin']],
     ['reports',      'Lab Workload',        'lab-workload.html',           'lab',  ['scientist', 'admin']],
-    ['reports',      'Referral Tracking',   'referral-tracking.html',      'lab',  ['scientist', 'admin']],
+    ['reports',      'Referral Tracking',   'referral-tracking.html',      'lab',  ['scientist', 'receptionist', 'admin']],
     ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer']],
     ['results',      'Analyser Integration','analyser.html',               'lab',  ['scientist', 'admin']],
-    ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'receptionist', 'admin']],
+    ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'admin']],
     ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'admin']], // v8.9.8: sonographer does not see DICOM Viewer
     ['reports',      'TAT Dashboard',       'tat-dashboard.html',          'lab',  ['scientist', 'admin', 'billing', 'receptionist']],
     ['imaging',      'Radiographer',        'radiographer.html',           'lab',  ['radiographer', 'admin']],
@@ -239,7 +239,7 @@
     ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
     ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
     ['mail',         'Email Messages',      'email.html',                  'admin', ['admin', 'receptionist', 'billing']],
-    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing', 'receptionist']]
+    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']]
     ];
 
   var SECTION_LABELS = {
@@ -483,6 +483,11 @@
       a.href = href;
       a.setAttribute('data-label', label);
       a.title = label;
+      if ((href === 'whatsapp.html' || href === 'email.html') && roleId === 'receptionist') {
+        // v8.9.10: receptionist sees messaging only once channel marked live
+        a.style.display = 'none';
+        a.setAttribute('data-messaging-link', href === 'whatsapp.html' ? 'whatsapp' : 'email');
+      }
       a.innerHTML =
         (window.lcIcon ? window.lcIcon(iconName, 18, 'lc-icon') : '<span class="lc-icon"></span>') +
         '<span>' + label + '</span>' +
@@ -498,6 +503,10 @@
         nav.querySelectorAll('[data-messaging-badge]').forEach(function (b) {
           var ch = b.getAttribute('data-messaging-badge');
           if (st && st[ch] && st[ch].inProgress) b.style.display = '';
+        });
+        nav.querySelectorAll('[data-messaging-link]').forEach(function (a) {
+          var ch = a.getAttribute('data-messaging-link');
+          if (st && st[ch] && st[ch].live) a.style.display = '';
         });
       }).catch(function () {
         nav.querySelectorAll('[data-messaging-badge]').forEach(function (b) { b.style.display = ''; });
@@ -850,4 +859,36 @@
     btn.onclick = function(){ window.lcToggleDark(); btn.textContent = localStorage.getItem(KEY)==='1' ? '◐' : '◐'; };
     document.body.appendChild(btn);
   });
+})();
+
+/* v8.9.10: label table cells from their column headers so phone
+   stacked-card tables (labcore-polish.css) stay readable. */
+(function () {
+  function labelTables(root) {
+    (root || document).querySelectorAll('table').forEach(function (table) {
+      var heads = Array.prototype.map.call(
+        table.querySelectorAll('thead th'),
+        function (th) { return (th.textContent || '').trim(); });
+      if (!heads.length) return;
+      table.querySelectorAll('tbody tr').forEach(function (tr) {
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          if (td.tagName === 'TD' && heads[i] && !td.hasAttribute('data-label')) {
+            td.setAttribute('data-label', heads[i]);
+          }
+        });
+      });
+    });
+  }
+  function start() {
+    labelTables(document);
+    if (window.MutationObserver) {
+      var pending = false;
+      new MutationObserver(function () {
+        if (pending) return; pending = true;
+        setTimeout(function () { pending = false; labelTables(document); }, 250);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();

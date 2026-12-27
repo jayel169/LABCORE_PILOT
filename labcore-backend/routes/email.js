@@ -25,7 +25,15 @@ const QUEUE_ROLES = ['admin', 'receptionist', 'billing'];
 router.use(requireAuth, requireRole(...QUEUE_ROLES));
 // v8.9.5: custom roles need the ticked messaging permission (their
 // receptionist/billing mapping alone must not open the message queues).
-router.use((req, res, next) => {
+router.use(async (req, res, next) => {
+  // v8.9.10: receptionist gets messaging only after channel marked live
+  if (req.user.role === 'receptionist') {
+    try {
+      const cfg = await email.publicConfig(false);
+      if (!cfg.live) return res.status(403).json({ error: 'forbidden',
+        message: 'Messaging is still in progress. It will appear for reception once an administrator marks it live.' });
+    } catch (e) { return res.status(403).json({ error: 'forbidden', message: 'Messaging is still in progress.' }); }
+  }
   if (customRoles.isCustomRole(req.user.role) && !req.user.hasAdminPower &&
       !customRoles.hasPermission(req.user, 'patients.messaging')) {
     return res.status(403).json({

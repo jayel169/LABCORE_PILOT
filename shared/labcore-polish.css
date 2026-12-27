@@ -1307,3 +1307,82 @@ input.lc-search-anim:focus{outline:none;border-color:var(--lc-brand-primary,#0E6
   #roleActions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
   #roleActions .btn { white-space: normal !important; }
 }
+
+/* ============================================================
+   v8.9.10 — no horizontal scrolling anywhere (Jacob).
+   Phone/tablet tables become labelled stacked cards instead of
+   sideways-scrolling tables; tab bars wrap instead of scroll.
+   Labels come from data-label set by labcore-nav.js from <th>.
+   ============================================================ */
+@media screen and (max-width: 960px) {
+  .tabs, .lc-tabs, .tab-bar, .worklist-tabs, .wtabs, .tabs-row,
+  .income-tabs, .mgmt-tabs, .rad-tabs, .sono-tabs, .lg-nav {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+  .table-wrap, .table-responsive, .data-table-wrap {
+    overflow-x: visible !important;
+  }
+  table:not(.lc-keep-table) {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: visible !important;
+    border: 0 !important;
+  }
+  table:not(.lc-keep-table) thead { display: none !important; }
+  table:not(.lc-keep-table) tbody,
+  table:not(.lc-keep-table) tfoot { display: block !important; width: 100%; }
+  table:not(.lc-keep-table) tr {
+    display: block !important;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--lc-ds-line, #e2e8f0);
+    border-radius: 10px;
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    background: var(--lc-ds-surface, #fff);
+  }
+  table:not(.lc-keep-table) td {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    width: 100% !important;
+    box-sizing: border-box;
+    border: 0 !important;
+    border-bottom: 1px solid var(--lc-ds-line, #eef2f7) !important;
+    padding: 7px 0 !important;
+    text-align: right;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    min-width: 0 !important;
+  }
+  table:not(.lc-keep-table) td:last-child { border-bottom: 0 !important; }
+  table:not(.lc-keep-table) td::before {
+    content: attr(data-label);
+    flex: 0 0 38%;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--lc-ds-muted, #64748b);
+    padding-top: 2px;
+  }
+  table:not(.lc-keep-table) td:not([data-label])::before,
+  table:not(.lc-keep-table) td[data-label=""]::before { content: none; }
+  table:not(.lc-keep-table) td[colspan] {
+    display: block !important;
+    text-align: left;
+  }
+  table:not(.lc-keep-table) td[colspan]::before { content: none; }
+  table:not(.lc-keep-table) td .btn,
+  table:not(.lc-keep-table) td button { white-space: normal; }
+}
+@media screen and (max-width: 960px) {
+  .rail { flex-wrap: wrap !important; overflow-x: visible !important; }
+  pre { white-space: pre-wrap !important; overflow-wrap: anywhere; max-width: 100%; overflow-x: visible !important; }
+  .preview-stage { overflow-x: visible !important; max-width: 100%; }
+  .preview-stage > * { max-width: 100%; }
+}
