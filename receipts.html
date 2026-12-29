@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
-<script src="shared/labcore-messages.js?v=8.9.15"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
+<script src="shared/labcore-messages.js?v=8.9.16"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -104,30 +104,17 @@ tr:hover { background: #F8F7FB; }
 .modal-box {
   background: #fff;
   border-radius: 10px;
-  max-width: 480px;
+  max-width: 640px;
   width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 22px;
   box-shadow: 0 20px 60px rgba(0,0,0,0.3);
 }
 .modal-box h3 { font-size: 16px; margin-bottom: 6px; }
 .modal-box p { font-size: 12px; color: #5F5B75; margin-bottom: 16px; }
-.size-choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-.size-choice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 2px solid var(--lc-border);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.size-choice:hover { border-color: var(--lc-blue); background: #f5f9fc; }
-.size-choice.selected { border-color: var(--lc-blue); background: #e8f4fc; }
-.size-choice .icon { font-size: 22px; }
-.size-choice .name { font-weight: 700; font-size: 13px; }
-.size-choice .desc { font-size: 11px; color: #5F5B75; margin-top: 2px; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 
 @media (max-width: 1000px) {
   .main { margin-left: 0; padding-top: 60px; }
@@ -139,7 +126,7 @@ tr:hover { background: #F8F7FB; }
   .filters input, .filters select { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
 </head>
 <body>
 
@@ -226,28 +213,14 @@ tr:hover { background: #F8F7FB; }
 <div class="modal-overlay" id="reprintModal">
   <div class="modal-box">
     <h3>Print Receipt</h3>
-    <p id="reprintSub">Select printer size</p>
+    <p id="reprintSub">Select paper size</p>
 
-    <div class="size-choices" id="sizeChoices">
-      <div class="size-choice selected" data-size="a4">
-        <div>
-          <div class="name">A4 Paper</div>
-          <div class="desc">Standard office printer — full-page receipt</div>
-        </div>
-      </div>
-      <div class="size-choice" data-size="58mm">
-        <div>
-          <div class="name">Thermal 58mm</div>
-          <div class="desc">Small POS receipt printer</div>
-        </div>
-      </div>
-      <div class="size-choice" data-size="80mm">
-        <div>
-          <div class="name">Thermal 80mm</div>
-          <div class="desc">Wider POS receipt printer</div>
-        </div>
-      </div>
-    </div>
+    <!-- Paper controls (A4 half page / A4 / A5 / A5 two-on-A4 /
+         A6 / Thermal 58mm / Thermal 80mm / Custom) are rendered
+         by lcReceiptPaperControlsHTML; the chosen size persists
+         as a harmless preference. -->
+    <div id="reprintPaperControls"></div>
+    <div id="reprintPreview" class="lc-paper-preview"></div>
 
     <div class="modal-foot">
       <button class="btn" onclick="closeReprintModal()">Cancel</button>
@@ -256,20 +229,20 @@ tr:hover { background: #F8F7FB; }
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
-<script src="shared/labcore-api.js?v=8.9.15"></script>
-<script src="shared/labcore-utils.js?v=8.9.15"></script>
-<script src="shared/labcore-ward.js?v=8.9.15"></script>
-<script src="shared/labcore-settings.js?v=8.9.15"></script>
-<script src="shared/labcore-receipts.js?v=8.9.15"></script>
-<script src="shared/labcore-auth.js?v=8.9.15"></script>
-<script src="shared/labcore-staff.js?v=8.9.15"></script>
-<script src="shared/labcore-audit.js?v=8.9.15"></script>
-<script src="shared/labcore-icons.js?v=8.9.15"></script>
-<script src="shared/labcore-ui.js?v=8.9.15"></script>
-<script src="shared/labcore-export.js?v=8.9.15"></script><script src="shared/labcore-nav.js?v=8.9.15"></script>
-<script src="shared/labcore-search.js?v=8.9.15"></script>
-<script src="shared/labcore-notifications.js?v=8.9.15"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
+<script src="shared/labcore-api.js?v=8.9.16"></script>
+<script src="shared/labcore-utils.js?v=8.9.16"></script>
+<script src="shared/labcore-ward.js?v=8.9.16"></script>
+<script src="shared/labcore-settings.js?v=8.9.16"></script>
+<script src="shared/labcore-receipts.js?v=8.9.16"></script>
+<script src="shared/labcore-auth.js?v=8.9.16"></script>
+<script src="shared/labcore-staff.js?v=8.9.16"></script>
+<script src="shared/labcore-audit.js?v=8.9.16"></script>
+<script src="shared/labcore-icons.js?v=8.9.16"></script>
+<script src="shared/labcore-ui.js?v=8.9.16"></script>
+<script src="shared/labcore-export.js?v=8.9.16"></script><script src="shared/labcore-nav.js?v=8.9.16"></script>
+<script src="shared/labcore-search.js?v=8.9.16"></script>
+<script src="shared/labcore-notifications.js?v=8.9.16"></script>
 
 <script>
 (function () {
@@ -278,7 +251,17 @@ tr:hover { background: #F8F7FB; }
   (function () { if (window.lcRequireAuth) window.lcRequireAuth(); })();
 
   var pendingReceiptNumber = null;
-  var pendingSize = 'a4';
+  var reprintPaper = null;
+
+  function renderReprintPreview(opts) {
+    var box = document.getElementById('reprintPreview');
+    if (!box || !window.lcRenderReceiptPreview) return;
+    var record = pendingReceiptNumber && window.lcGetReceipt
+      ? window.lcGetReceipt(pendingReceiptNumber) : null;
+    window.lcRenderReceiptPreview(box,
+      record ? Object.assign({}, record, { isReprint: true }) : null,
+      opts || { paper: 'custom' });
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -390,12 +373,14 @@ tr:hover { background: #F8F7FB; }
 
   window.openReprint = function (receiptNumber) {
     pendingReceiptNumber = receiptNumber;
-    pendingSize = 'a4';
-    document.querySelectorAll('#sizeChoices .size-choice').forEach(function (el) {
-      el.classList.toggle('selected', el.dataset.size === 'a4');
-    });
-    document.getElementById('reprintSub').textContent = 'Receipt ' + receiptNumber;
+    document.getElementById('reprintSub').textContent =
+      'Receipt ' + receiptNumber + ' — choose the paper size, check the preview, then print.';
     document.getElementById('reprintModal').classList.add('active');
+    // Start from the size last chosen (A4 half page by default).
+    var opts = reprintPaper
+      ? reprintPaper.set(window.lcReceiptPaperPref ? window.lcReceiptPaperPref() : null)
+      : null;
+    renderReprintPreview(opts);
   };
 
   window.closeReprintModal = function () {
@@ -405,24 +390,24 @@ tr:hover { background: #F8F7FB; }
 
   window.doReprint = function () {
     if (!pendingReceiptNumber) return;
-    var ok = window.lcReprintReceipt(pendingReceiptNumber, pendingSize);
+    var opts = reprintPaper ? reprintPaper.get(true) : null;
+    if (reprintPaper && !opts) return; // invalid custom size — toast shown, keep modal open
+    var ok = window.lcReprintReceipt(pendingReceiptNumber, opts || undefined);
     if (ok) {
       window.lcToast('Sent to print: ' + pendingReceiptNumber, 'success');
+      closeReprintModal();
+      render();
     }
-    closeReprintModal();
-    render();
   };
 
-  // Size choice clicking
-  document.querySelectorAll('#sizeChoices .size-choice').forEach(function (el) {
-    el.addEventListener('click', function () {
-      document.querySelectorAll('#sizeChoices .size-choice').forEach(function (x) {
-        x.classList.remove('selected');
-      });
-      el.classList.add('selected');
-      pendingSize = el.dataset.size;
+  // Paper size controls + live preview for the reprint modal.
+  var controlsHost = document.getElementById('reprintPaperControls');
+  if (controlsHost && window.lcReceiptPaperControlsHTML) {
+    controlsHost.innerHTML = window.lcReceiptPaperControlsHTML('reprintPaper');
+    reprintPaper = window.lcBindReceiptPaperControls('reprintPaper', function (opts) {
+      renderReprintPreview(opts);
     });
-  });
+  }
 
   // Overlay click closes modal
   document.getElementById('reprintModal').addEventListener('click', function (e) {
@@ -483,6 +468,6 @@ tr:hover { background: #F8F7FB; }
 })();
 </script>
 
-<script src="shared/labcore-animations.js?v=8.9.15"></script>
+<script src="shared/labcore-animations.js?v=8.9.16"></script>
 </body>
 </html>

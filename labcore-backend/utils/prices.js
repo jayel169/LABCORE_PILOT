@@ -23,22 +23,18 @@ const DEPT_BY_ROLE = {
   sonographer: 'Sonography'
 };
 
+const departments = require('./departments');
+
 function isUltrasound(key, entry) {
-  const e = entry || {};
-  const sub = String(e.category || e.modality || '').trim().toUpperCase();
-  if (sub === 'US' || sub === 'ULTRASOUND' || sub === 'SONOGRAPHY') return true;
-  const code = String(e.code || '').trim().toUpperCase();
-  if (code.startsWith('US-') || code.startsWith('US_')) return true;
-  const name = String(e.name || key || '').toLowerCase();
-  return /ultrasound|sonograph|echocardiogram|doppler/.test(name);
+  return departments.imagingDepartment(key, entry) === 'Sonography';
 }
 
-/** Department that owns a price entry (audit/labelling). */
+/** Department that owns a price entry (audit/labelling). v8.9.16:
+ *  imaging is Radiography or Sonography by modality/code/name; a
+ *  genuinely ambiguous legacy imaging row returns null (Needs
+ *  sorting) instead of being guessed into Radiography. */
 function priceDepartment(category, key, entry) {
-  if (category === 'labTests') return 'Laboratory';
-  if (category === 'imaging') return isUltrasound(key, entry) ? 'Sonography' : 'Radiography';
-  if (category === 'pharmacy') return 'Pharmacy';
-  return 'Administration'; // services
+  return departments.priceDepartment(category, key, entry);
 }
 
 /** Literal-role check: only admin/receptionist may write any price. */

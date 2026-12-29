@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
-<script src="shared/labcore-messages.js?v=8.9.15"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
+<script src="shared/labcore-messages.js?v=8.9.16"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -65,10 +65,10 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div class="card"><table><thead><tr><th>Requested</th><th>Patient</th><th colspan="2">Tests / Exams</th><th>Requesting doctor</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="8" class="hint">Loading…</td></tr></tbody></table></div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
-<script src="shared/labcore-api.js?v=8.9.15"></script><script src="shared/labcore-auth.js?v=8.9.15"></script><script src="shared/labcore-icons.js?v=8.9.15"></script><script src="shared/labcore-ui.js?v=8.9.15"></script>
-<script src="shared/labcore-settings.js?v=8.9.15"></script>
-<script src="shared/labcore-nav.js?v=8.9.15"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
+<script src="shared/labcore-api.js?v=8.9.16"></script><script src="shared/labcore-auth.js?v=8.9.16"></script><script src="shared/labcore-icons.js?v=8.9.16"></script><script src="shared/labcore-ui.js?v=8.9.16"></script>
+<script src="shared/labcore-settings.js?v=8.9.16"></script>
+<script src="shared/labcore-nav.js?v=8.9.16"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
@@ -176,6 +176,11 @@ function render(){
       if (x._paid === false) go += '<span class="pill bad">Imaging blocked — payment required</span> ';
       else go += imagingButton(x, role) + ' ';
     });
+  }
+  if ((role === 'admin' || role === 'receptionist') &&
+      list.some(function (x) { return !isImaging(x); })) {
+    go += ' <button class="btn btn-sm" data-edit-tests="' +
+      esc(o.encounterId || o.visitId || '') + '">Edit tests</button>';
   }
   go += ' <a class="btn btn-sm" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">View patient</a>';
   var doctor = o.requestingDoctor || o.consultant || (list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {}).requestingDoctor || '';
@@ -346,7 +351,143 @@ document.getElementById('win').addEventListener('change', loadRequests);
 })();
 
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
-<script src="shared/labcore-animations.js?v=8.9.15"></script>
+
+<!-- v8.9.16 (Jacob point 1): receptionist/admin edit tests before validation -->
+<div id="editTestsModal" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.55);z-index:9000;overflow:auto;padding:18px">
+  <div style="background:#fff;border-radius:14px;max-width:640px;margin:24px auto;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><h2 style="margin:0;font-size:19px">Edit tests</h2>
+      <p id="editTestsSub" style="margin:4px 0 0;color:#666;font-size:13px"></p></div>
+      <button class="btn btn-sm" id="editTestsClose" type="button">Close</button>
+    </div>
+    <p style="font-size:13px;color:#444">Tests can be added, changed or removed any time <strong>before validation</strong>.
+    If the specimen was already collected or typing has started, you will confirm with a reason and the lab is notified.
+    A <strong>validated</strong> test cannot be changed or deleted.</p>
+    <div id="editTestsList"></div>
+    <div style="border-top:1px solid #eee;margin-top:14px;padding-top:14px">
+      <label style="font-size:13px;font-weight:600">Add a test
+        <input id="editTestsAddItem" list="editTestsCatalogue" placeholder="Type or choose a test"
+          style="display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #ccc;border-radius:8px">
+      </label>
+      <datalist id="editTestsCatalogue"></datalist>
+      <button class="btn btn-primary" id="editTestsAddBtn" type="button" style="margin-top:10px">Add test</button>
+    </div>
+  </div>
+</div>
+<script>
+var EDIT_VISIT = null;
+function editStageOf(o) {
+  if (o.resultStatus === 'Validated' || o.status === 'Completed') return 'validated';
+  if (o.status === 'Cancelled' || o.resultStatus === 'Cancelled') return 'cancelled';
+  if (o.specimenId || ['Draft','Preliminary','Awaiting Validation','Rejected'].indexOf(o.resultStatus) >= 0 ||
+      ['Specimen Received','In Progress'].indexOf(o.status) >= 0) return 'in-progress';
+  return 'requested';
+}
+function editStageLabel(stage) {
+  return stage === 'validated' ? 'Validated — locked'
+    : stage === 'in-progress' ? 'Work started (specimen/result)'
+    : stage === 'cancelled' ? 'Cancelled' : 'Requested — specimen not collected';
+}
+async function openEditTests(visitId) {
+  EDIT_VISIT = visitId;
+  var list = ALL.filter(function (o) {
+    return !isImaging(o) && (o.encounterId || o.visitId) === visitId;
+  });
+  var first = list[0] || {};
+  document.getElementById('editTestsSub').textContent =
+    (first.patientName || '') + ' · ' + visitId;
+  document.getElementById('editTestsList').innerHTML = list.length ? list.map(function (o) {
+    var stage = editStageOf(o);
+    var actions = stage === 'validated'
+      ? '<span class="pill ok">Validated — cannot change or delete</span>'
+      : stage === 'cancelled' ? '<span class="pill bad">Cancelled</span>'
+      : '<button class="btn btn-sm" data-replace-order="' + esc(o.id) + '">Replace</button> ' +
+        '<button class="btn btn-sm" data-remove-order="' + esc(o.id) + '">Remove</button>';
+    return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;' +
+      'padding:10px 0;border-bottom:1px solid #f0f0f0;flex-wrap:wrap">' +
+      '<span><strong>' + esc(o.item) + '</strong><div style="font-size:12px;color:#777">' +
+      esc(editStageLabel(stage)) + (o.specimenId ? ' · ' + esc(o.specimenId) : '') +
+      '</div></span><span>' + actions + '</span></div>';
+  }).join('') : '<p>No laboratory tests on this visit yet — add one below.</p>';
+  document.getElementById('editTestsModal').style.display = 'block';
+  try {
+    var prices = await window.lcApiFetch('/prices');
+    var names = Object.keys((prices && prices.labTests) || {});
+    document.getElementById('editTestsCatalogue').innerHTML = names.map(function (n) {
+      return '<option value="' + esc(n) + '"></option>';
+    }).join('');
+  } catch (e) { /* free typing still works */ }
+}
+async function changeTest(orderId, action) {
+  var order = ALL.find(function (o) { return o.id === orderId; });
+  if (!order) return;
+  var stage = editStageOf(order);
+  var newItem = '';
+  if (action === 'replace') {
+    newItem = window.prompt('Replace "' + order.item + '" with which test?', '');
+    if (newItem === null) return;
+    newItem = newItem.trim();
+    if (!newItem) { if (window.lcToast) window.lcToast('Choose the replacement test.', 'error'); return; }
+  }
+  var reason = '';
+  var confirm = false;
+  if (stage === 'in-progress') {
+    reason = window.prompt(
+      'Work has already started on "' + order.item + '" (specimen collected or typing begun).\n' +
+      'Give a short reason — the lab will be notified and the old request kept as cancelled:');
+    if (reason === null) return;
+    reason = reason.trim();
+    if (reason.length < 3) {
+      if (window.lcToast) window.lcToast('Please give a short reason.', 'error');
+      return;
+    }
+    confirm = true;
+  } else if (!window.confirm((action === 'replace'
+      ? 'Replace "' + order.item + '" with "' + newItem + '"?'
+      : 'Remove "' + order.item + '" from this visit?'))) {
+    return;
+  }
+  try {
+    var out = await window.lcApiFetch(
+      '/encounters/' + encodeURIComponent(EDIT_VISIT) + '/orders/' +
+      encodeURIComponent(orderId) + '/change',
+      { method: 'POST', body: JSON.stringify({ action: action, newItem: newItem, reason: reason, confirm: confirm }) });
+    if (window.lcToast) window.lcToast(out.message || 'Test updated.', 'success');
+    document.getElementById('editTestsModal').style.display = 'none';
+    await loadRequests();
+  } catch (e) {
+    if (window.lcToast) window.lcToast(e.message || 'Could not change the test.', 'error');
+  }
+}
+document.addEventListener('click', function (e) {
+  var edit = e.target.closest('[data-edit-tests]');
+  if (edit) { openEditTests(edit.getAttribute('data-edit-tests')); return; }
+  var rem = e.target.closest('[data-remove-order]');
+  if (rem) { changeTest(rem.getAttribute('data-remove-order'), 'remove'); return; }
+  var rep = e.target.closest('[data-replace-order]');
+  if (rep) { changeTest(rep.getAttribute('data-replace-order'), 'replace'); return; }
+  if (e.target.id === 'editTestsClose' || e.target.id === 'editTestsModal') {
+    document.getElementById('editTestsModal').style.display = 'none';
+  }
+});
+document.getElementById('editTestsAddBtn').addEventListener('click', async function () {
+  var input = document.getElementById('editTestsAddItem');
+  var item = input.value.trim();
+  if (!item) { if (window.lcToast) window.lcToast('Choose the test to add.', 'error'); return; }
+  try {
+    var out = await window.lcApiFetch(
+      '/encounters/' + encodeURIComponent(EDIT_VISIT) + '/orders',
+      { method: 'POST', body: JSON.stringify({ item: item }) });
+    if (window.lcToast) window.lcToast(out.message || 'Test added.', 'success');
+    input.value = '';
+    document.getElementById('editTestsModal').style.display = 'none';
+    await loadRequests();
+  } catch (e) {
+    if (window.lcToast) window.lcToast(e.message || 'Could not add the test.', 'error');
+  }
+});
+</script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
+<script src="shared/labcore-animations.js?v=8.9.16"></script>
 </body>
 </html>

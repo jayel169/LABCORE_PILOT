@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
-<script src="shared/labcore-messages.js?v=8.9.15"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
+<script src="shared/labcore-messages.js?v=8.9.16"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Patients | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
-<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.15"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
+<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.16"></script>
 
 <!-- Export Libraries -->
 
 
-<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
+<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
 </head>
 <body>
 
@@ -160,17 +160,31 @@
 <!-- NEW PATIENT MODAL -->
 <div class="modal-bg" id="newPatientModal">
   <div class="modal full-window">
-    <div class="modal-head">
+    <div class="modal-head rq-head">
       <div>
         <strong>Register New Patient</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px">Creates the Patient ID and opens today's encounter</div>
       </div>
       <button class="close" onclick="closeModal('newPatientModal')">×</button>
+      <!-- v8.9.16: diagnostic-request progress, like Result Entry -->
+      <div class="rq-progress" id="np_requestProgress">
+        <div class="rq-steps" aria-label="Diagnostic request progress">
+        <button type="button" class="rq-step now" data-rq-step="patient" onclick="jumpToRequestStep('np','patient')"><i aria-hidden="true">1</i><span class="rq-label">Patient</span><span class="rq-label-short" aria-hidden="true">Patient</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step " data-rq-step="tests" onclick="jumpToRequestStep('np','tests')"><i aria-hidden="true">2</i><span class="rq-label">Tests / Exams</span><span class="rq-label-short" aria-hidden="true">Tests</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step " data-rq-step="visit" onclick="jumpToRequestStep('np','visit')"><i aria-hidden="true">3</i><span class="rq-label">Visit details</span><span class="rq-label-short" aria-hidden="true">Visit</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step " data-rq-step="save" onclick="jumpToRequestStep('np','save')"><i aria-hidden="true">4</i><span class="rq-label">Review &amp; save</span><span class="rq-label-short" aria-hidden="true">Save</span></button>
+        </div>
+        <div class="rq-bar" id="np_requestBar" role="progressbar" aria-label="Required details completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="np_requestBarFill"></span></div>
+        <div class="rq-hint" id="np_requestHint" aria-live="polite">Step 1 of 4 — Patient: full name, age, sex and mobile number.</div>
+      </div>
     </div>
     <div class="modal-body">
       <div style="margin:0 0 12px;padding:9px 12px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12px;line-height:1.5;color:#5c4a12"><strong>Patient and visit numbers are provisional until saved.</strong> If that number was already issued, the server gives the next permanent number instead and tells you — IDs once issued are never reused, so reprint any label or receipt with the new number.</div>
       <div id="newPatientAlert"></div>
-      <div class="section-title">Patient Information</div>
+      <div class="section-title" id="np_stepPatient">Patient Information</div>
       <div class="grid">
         <div><label>Full Legal Name <span class="req">*</span></label><input id="np_fullName"></div>
         <div style="display:none"><label>Preferred Name</label><input id="np_preferredName"></div>
@@ -219,7 +233,7 @@
         <div style="display:none" ><label>Insurance / Scheme Name</label><input id="np_insName"></div>
         <div style="display:none" ><label>Policy / Membership No.</label><input id="np_insNumber"></div>
       </div>
-      <div class="section-title">Today's Encounter</div>
+      <div class="section-title" id="np_stepTests">Today's Encounter</div>
       <div id="np_serviceContainer" style="display:none"></div>
       <div id="np_procedurePicker" style="margin-top:6px;background:#f8faf9;border:1px solid #e6e4e0;border-radius:12px;padding:12px;">
         <label>Tests / Exams <span class="req">*</span></label>
@@ -231,7 +245,7 @@
         <div id="np_procedureTotal" class="lc-money" style="margin-top:8px;font-weight:700;font-size:16px;">Total: GHS 0.00</div>
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px" onclick="saveInvoiceFrom('np')">Save invoice</button>
       </div>
-      <div style="margin-top:14px; position:relative;">
+      <div id="np_stepVisit" style="margin-top:14px; position:relative;">
         <label>Requesting Doctor <span style="color:#888;font-weight:400">(who sent the patient)</span></label>
         <input id="np_referringDoctor" placeholder="Type doctor name or phone…" autocomplete="off" oninput="searchReferringDoctors('np')">
         <input type="hidden" id="np_referringDoctorId">
@@ -336,13 +350,13 @@
         <div style="font-size:11px;color:var(--lc-muted);margin-top:6px" id="np_imagingHint">This visit will appear on the matching worklist.</div>
       </div>
       <div style="margin-top:12px;display:none"><label>Reason for Visit / Chief Complaint</label><input id="np_complaint"></div>
-      <div style="margin-top:10px"><label>Priority</label>
+      <div id="np_stepSave" style="margin-top:10px"><label>Priority</label>
         <select id="np_priority"><option value="Routine">Routine</option><option value="Urgent">Urgent</option></select>
       </div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('newPatientModal')">Cancel</button>
-      <button class="btn btn-success" onclick="saveNewPatient()">Create Patient & Open Encounter</button>
+      <button class="btn btn-success" id="np_saveBtn" onclick="saveNewPatient()">Create Patient & Open Encounter</button>
     </div>
   </div>
 </div>
@@ -350,17 +364,31 @@
 <!-- OPEN ENCOUNTER MODAL -->
 <div class="modal-bg" id="encounterModal">
   <div class="modal">
-    <div class="modal-head">
+    <div class="modal-head rq-head">
       <div>
         <strong>Open Today's Encounter</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px" id="encSubTitle">—</div>
       </div>
       <button class="close" onclick="closeModal('encounterModal')">×</button>
+      <!-- v8.9.16: diagnostic-request progress, like Result Entry -->
+      <div class="rq-progress" id="enc_requestProgress">
+        <div class="rq-steps" aria-label="Diagnostic request progress">
+        <button type="button" class="rq-step done" data-rq-step="patient" onclick="jumpToRequestStep('enc','patient')"><i aria-hidden="true">✓</i><span class="rq-label">Patient</span><span class="rq-label-short" aria-hidden="true">Patient</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step now" data-rq-step="tests" onclick="jumpToRequestStep('enc','tests')"><i aria-hidden="true">2</i><span class="rq-label">Tests / Exams</span><span class="rq-label-short" aria-hidden="true">Tests</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step " data-rq-step="visit" onclick="jumpToRequestStep('enc','visit')"><i aria-hidden="true">3</i><span class="rq-label">Visit details</span><span class="rq-label-short" aria-hidden="true">Visit</span></button>
+        <span class="rq-step-sep" aria-hidden="true"></span>
+        <button type="button" class="rq-step " data-rq-step="save" onclick="jumpToRequestStep('enc','save')"><i aria-hidden="true">4</i><span class="rq-label">Review &amp; save</span><span class="rq-label-short" aria-hidden="true">Save</span></button>
+        </div>
+        <div class="rq-bar" id="enc_requestBar" role="progressbar" aria-label="Required details completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="enc_requestBarFill"></span></div>
+        <div class="rq-hint" id="enc_requestHint" aria-live="polite">Step 2 of 4 — add at least one test or exam.</div>
+      </div>
     </div>
     <div class="modal-body">
-      <div style="margin:0 0 12px;padding:9px 12px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12px;line-height:1.5;color:#5c4a12"><strong>The visit number is provisional until saved.</strong> If that number was already issued, the server gives the next permanent number instead and tells you — IDs once issued are never reused, so reprint any label or receipt with the new number.</div>
+      <div id="enc_stepPatient" style="margin:0 0 12px;padding:9px 12px;background:#fff8e6;border:1px solid #e8d9a8;border-radius:8px;font-size:12px;line-height:1.5;color:#5c4a12"><strong>The visit number is provisional until saved.</strong> If that number was already issued, the server gives the next permanent number instead and tells you — IDs once issued are never reused, so reprint any label or receipt with the new number.</div>
       <div id="encAlert"></div>
-      <div class="section-title">What is the patient here for today?</div>
+      <div class="section-title" id="enc_stepTests">What is the patient here for today?</div>
       <div id="enc_serviceContainer" style="display:none"></div>
       <div id="enc_procedurePicker" style="margin-top:6px;">
         <label>Tests / Exams <span class="req">*</span></label>
@@ -371,7 +399,7 @@
         <div id="enc_procedureChips" class="lab-chip-list" style="margin-top:8px;"></div>
         <div id="enc_procedureTotal" class="lc-money" style="margin-top:8px;font-weight:700;font-size:15px;">Total: GHS 0.00</div>
       </div>
-      <div style="margin-top:14px; position:relative;">
+      <div id="enc_stepVisit" style="margin-top:14px; position:relative;">
         <label>Requesting Doctor</label>
         <input id="enc_referringDoctor" placeholder="Type doctor name or phone…" autocomplete="off" oninput="searchReferringDoctors('enc')">
         <input type="hidden" id="enc_referringDoctorId">
@@ -402,13 +430,13 @@
         <div style="font-size:11px;color:var(--lc-muted);margin-top:6px" id="enc_imagingHint">This visit will appear on the matching worklist.</div>
       </div>
       <div style="margin-top:14px;display:none"><label>Reason for Visit / Chief Complaint</label><input id="enc_complaint"></div>
-      <div style="margin-top:10px"><label>Priority</label>
+      <div id="enc_stepSave" style="margin-top:10px"><label>Priority</label>
         <select id="enc_priority"><option value="Routine">Routine</option><option value="Urgent">Urgent</option></select>
       </div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('encounterModal')">Cancel</button>
-      <button class="btn btn-success" onclick="createEncounter()">Create Encounter</button>
+      <button class="btn btn-success" id="enc_saveBtn" onclick="createEncounter()">Create Encounter</button>
     </div>
   </div>
 </div>
@@ -648,26 +676,26 @@
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-api.js?v=8.9.15"></script>
-<script src="shared/labcore-ids.js?v=8.9.15"></script>
-<script src="shared/labcore-utils.js?v=8.9.15"></script>
-<script src="shared/labcore-ward.js?v=8.9.15"></script>
-<script src="shared/labcore-auth.js?v=8.9.15"></script>
-<script src="shared/labcore-staff.js?v=8.9.15"></script>
-<script src="shared/labcore-audit.js?v=8.9.15"></script>
-<script src="shared/labcore-settings.js?v=8.9.15"></script>
-<script src="shared/labcore-pricing.js?v=8.9.15"></script>
-<script src="shared/labcore-icons.js?v=8.9.15"></script>
-<script src="shared/labcore-ui.js?v=8.9.15"></script>
-<script src="shared/labcore-export.js?v=8.9.15"></script><script src="shared/labcore-nav.js?v=8.9.15"></script>
-<script src="shared/labcore-search.js?v=8.9.15"></script>
-<script src="shared/labcore-notifications.js?v=8.9.15"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.15"></script>
-<script src="shared/labcore-timeline.js?v=8.9.15"></script>
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.15">
-<script src="shared/labcore-imaging-sync.js?v=8.9.15"></script>
-<script src="shared/pages/patient-registration.js?v=8.9.15"></script>
-<script src="shared/labcore-lively.js?v=8.9.15"></script>
+<script src="shared/labcore-api.js?v=8.9.16"></script>
+<script src="shared/labcore-ids.js?v=8.9.16"></script>
+<script src="shared/labcore-utils.js?v=8.9.16"></script>
+<script src="shared/labcore-ward.js?v=8.9.16"></script>
+<script src="shared/labcore-auth.js?v=8.9.16"></script>
+<script src="shared/labcore-staff.js?v=8.9.16"></script>
+<script src="shared/labcore-audit.js?v=8.9.16"></script>
+<script src="shared/labcore-settings.js?v=8.9.16"></script>
+<script src="shared/labcore-pricing.js?v=8.9.16"></script>
+<script src="shared/labcore-icons.js?v=8.9.16"></script>
+<script src="shared/labcore-ui.js?v=8.9.16"></script>
+<script src="shared/labcore-export.js?v=8.9.16"></script><script src="shared/labcore-nav.js?v=8.9.16"></script>
+<script src="shared/labcore-search.js?v=8.9.16"></script>
+<script src="shared/labcore-notifications.js?v=8.9.16"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.16"></script>
+<script src="shared/labcore-timeline.js?v=8.9.16"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.16">
+<script src="shared/labcore-imaging-sync.js?v=8.9.16"></script>
+<script src="shared/pages/patient-registration.js?v=8.9.16"></script>
+<script src="shared/labcore-lively.js?v=8.9.16"></script>
 
 <div class="modal-bg" id="referringDoctorsModal">
   <div class="modal" style="max-width:520px">
@@ -739,6 +767,6 @@
     <div class="modal-foot"><button class="btn btn-outline" type="button" onclick="closeModal('invoiceModal')">Close</button></div>
   </div>
 </div>
-<script src="shared/labcore-animations.js?v=8.9.15"></script>
+<script src="shared/labcore-animations.js?v=8.9.16"></script>
 </body>
 </html>

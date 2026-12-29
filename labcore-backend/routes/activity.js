@@ -7,6 +7,7 @@ const { requestingDoctorName } = require('../utils/encounter-status');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const imagingSync = require('../utils/imaging-sync');
 const { buildNeedsAttention } = require('../utils/needs-attention');
+const departments = require('../utils/departments');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'nurse', 'billing', 'radiographer', 'radiologist', 'sonographer', 'doctor'));
@@ -332,7 +333,9 @@ router.get('/money', requireRole('admin', 'billing', 'receptionist'), async (req
 
   /* ---- bills ---- */
   const patients = await db.prepare('SELECT id, full_name, data_json FROM patients').all();
-  const billed = { total: 0, paid: 0, count: 0, lab: 0, scan: 0, other: 0, unpriced: 0 };
+  const billed = { total: 0, paid: 0, count: 0, lab: 0, scan: 0, other: 0, unpriced: 0,
+    radiography: 0, sonography: 0 };
+  const billedByDept = {};
   const outstanding = [];
   let outstandingTotal = 0;
   for (const row of patients) {
@@ -348,8 +351,22 @@ router.get('/money', requireRole('admin', 'billing', 'receptionist'), async (req
       if (day && day >= fromDay && day <= toDay && (lines.length || total)) {
         billed.total += total; billed.paid += Math.min(paid, total); billed.count++; billed.unpriced += missing;
         let bucketed = 0;
-        for (const l of lines) { const n = Number(l.amount); if (Number.isFinite(n)) { billed[lineKey(l, enc)] += n; bucketed += n; } }
-        if (total > bucketed) billed[serviceKey(enc.service)] += (total - bucketed);
+        for (const l of lines) {
+          const n = Number(l.amount);
+          if (!Number.isFinite(n)) continue;
+          billed[lineKey(l, enc)] += n; bucketed += n;
+          // v8.9.16: every department, Radiography/Sonography split.
+          const dept = departments.lineDepartment(l, enc, null);
+          billedByDept[dept] = (billedByDept[dept] || 0) + n;
+          if (dept === 'Radiography') billed.radiography += n;
+          if (dept === 'Sonography') billed.sonography += n;
+        }
+        if (total > bucketed) {
+          billed[serviceKey(enc.service)] += (total - bucketed);
+          const dept = departments.lineDepartment(
+            { item: enc.service || '' }, enc, null);
+          billedByDept[dept] = (billedByDept[dept] || 0) + (total - bucketed);
+        }
       }
       const bal = Math.max(0, total - paid);
       if (bal > 0.004 && lines.length) {
@@ -396,7 +413,11 @@ router.get('/money', requireRole('admin', 'billing', 'receptionist'), async (req
   res.json({
     period, label: range.label,
     billed: { total: billed.total, count: billed.count, paid: billed.paid, unpaid: Math.max(0, billed.total - billed.paid),
-      lab: billed.lab, scan: billed.scan, other: billed.other, unpriced: billed.unpriced },
+      lab: billed.lab, scan: billed.scan, other: billed.other, unpriced: billed.unpriced,
+      radiography: billed.radiography, sonography: billed.sonography,
+      byDepartment: Object.entries(billedByDept)
+        .map(([department, amount]) => ({ department, amount }))
+        .sort((a, b) => b.amount - a.amount) },
     received: { total: received, count: receivedCount, byMethod: Object.entries(methods).map(([method, amount]) => ({ method, amount })).sort((a, b) => b.amount - a.amount) },
     outstanding: { total: outstandingTotal, count: outstanding.length, top: outstanding.slice(0, 8) },
     waiting: { transfers: { count: pendingTransfers.n || 0, amount: pendingTransfers.amt || 0 }, claims: { count: openClaims.n || 0, amount: openClaims.amt || 0 } },

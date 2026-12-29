@@ -100,6 +100,379 @@
   }
 
   /* =========================================================
+     PAPER SIZES (v8.9.16, Jacob point 7)
+     A4, A5, A6, Thermal 58mm, Thermal 80mm and Custom W×H mm,
+     plus the established A4 half-page option (two different
+     patients on one A4 sheet, cut apart) and A5 two-on-A4.
+     Portrait/landscape applies to sheet presets; thermal rolls
+     and the two-up sheets have a fixed orientation, and custom
+     width/height are exact (orientation follows the numbers).
+
+     The chosen size persists as a harmless UI preference only:
+     paper id, orientation and custom millimetres — no patient,
+     receipt or payment data. The storage key deliberately
+     avoids the sensitive-key patterns in labcore-storage-guard
+     (which would otherwise keep it memory-only), because this
+     preference contains nothing sensitive and must survive
+     page changes and reloads.
+  ========================================================= */
+  var PAPER_PREF_KEY = 'printPaperPreference';
+  var PAPER_MIN_MM = 40;
+  var PAPER_MAX_MM = 420;
+  var PAPER_PRESETS = {
+    'a4-2up': { label: 'A4 — half page (two patients per sheet)', widthMm: 210, heightMm: 297, layout: 'a4-2up' },
+    'a4':     { label: 'A4', widthMm: 210, heightMm: 297, layout: 'sheet' },
+    'a5':     { label: 'A5', widthMm: 148, heightMm: 210, layout: 'sheet' },
+    'a5-2up': { label: 'A5, two on A4', widthMm: 297, heightMm: 210, layout: 'a5-2up' },
+    'a6':     { label: 'A6', widthMm: 105, heightMm: 148, layout: 'sheet' },
+    '58mm':   { label: 'Thermal 58mm', widthMm: 58, heightMm: null, layout: 'thermal' },
+    '80mm':   { label: 'Thermal 80mm', widthMm: 80, heightMm: null, layout: 'thermal' },
+    'custom': { label: 'Custom size', widthMm: null, heightMm: null, layout: 'custom' }
+  };
+  window.lcReceiptPaperPresets = PAPER_PRESETS;
+  window.lcReceiptPaperBounds = { minMm: PAPER_MIN_MM, maxMm: PAPER_MAX_MM };
+
+  function parseMm(v) {
+    if (v == null || v === '') return null;
+    var n = parseFloat(String(v).replace(/mm\s*$/i, '').trim());
+    return isFinite(n) ? Math.round(n * 10) / 10 : null;
+  }
+
+  // Normalise a size argument — a preset id string ('a5', '80mm', …)
+  // or an options object { paper, orientation, customWidthMm,
+  // customHeightMm } — into a full spec with millimetre dimensions.
+  // Invalid custom dimensions set valid:false with a plain error;
+  // width/height then fall back to A5 so previews never crash, but
+  // the print path refuses until the numbers are fixed.
+  function normalizePaper(input) {
+    var opts = {};
+    if (typeof input === 'string') opts = { paper: input };
+    else if (input && typeof input === 'object') opts = input;
+    var id = String(opts.paper || opts.size || opts.id || 'a4-2up').toLowerCase();
+    if (id === 'thermal-58' || id === 'thermal58') id = '58mm';
+    if (id === 'thermal-80' || id === 'thermal80') id = '80mm';
+    if (!PAPER_PRESETS[id]) id = 'a4-2up';
+    var preset = PAPER_PRESETS[id];
+    var orientation = String(opts.orientation || 'portrait').toLowerCase() === 'landscape'
+      ? 'landscape' : 'portrait';
+    var spec = {
+      id: id, label: preset.label, layout: preset.layout,
+      orientation: orientation, thermal: preset.layout === 'thermal',
+      twoUp: preset.layout === 'a4-2up' || preset.layout === 'a5-2up',
+      widthMm: preset.widthMm, heightMm: preset.heightMm,
+      customWidthMm: parseMm(opts.customWidthMm != null ? opts.customWidthMm : opts.widthMm),
+      customHeightMm: parseMm(opts.customHeightMm != null ? opts.customHeightMm : opts.heightMm),
+      valid: true, error: ''
+    };
+    if (id === 'custom') {
+      var w = spec.customWidthMm, h = spec.customHeightMm;
+      if (w == null || h == null) {
+        spec.valid = false;
+        spec.error = 'Enter a custom width and height in millimetres.';
+      } else if (w < PAPER_MIN_MM || w > PAPER_MAX_MM ||
+                 h < PAPER_MIN_MM || h > PAPER_MAX_MM) {
+        spec.valid = false;
+        spec.error = 'Custom paper must be between ' + PAPER_MIN_MM +
+          'mm and ' + PAPER_MAX_MM + 'mm on each side.';
+      }
+      spec.widthMm = spec.valid ? w : 148;
+      spec.heightMm = spec.valid ? h : 210;
+      spec.orientation = spec.widthMm > spec.heightMm ? 'landscape' : 'portrait';
+      // A narrow custom roll prints like a thermal receipt:
+      // single column, cut-friendly. Wider custom paper uses
+      // the sheet layout, compacted to fit its width.
+      spec.layout = spec.widthMm < 100 ? 'thermal' : 'sheet';
+      spec.thermal = spec.layout === 'thermal';
+      spec.label = 'Custom ' + spec.widthMm + ' × ' + spec.heightMm + 'mm';
+    } else if (preset.layout === 'sheet' && orientation === 'landscape') {
+      spec.widthMm = preset.heightMm;
+      spec.heightMm = preset.widthMm;
+    } else if (preset.layout === 'a4-2up') {
+      spec.orientation = 'portrait';
+    } else if (preset.layout === 'a5-2up') {
+      spec.orientation = 'landscape';
+    } else if (spec.thermal) {
+      spec.orientation = 'portrait';
+    }
+    spec.pageSizeCss = spec.heightMm == null
+      ? spec.widthMm + 'mm auto'
+      : spec.widthMm + 'mm ' + spec.heightMm + 'mm';
+    return spec;
+  }
+  window.lcReceiptPaperSpec = normalizePaper;
+
+  function paperOptsFromSpec(spec) {
+    return {
+      paper: spec.id, orientation: spec.orientation,
+      customWidthMm: spec.customWidthMm, customHeightMm: spec.customHeightMm
+    };
+  }
+
+  // Last chosen size (harmless preference), else the facility
+  // setting from Settings, else the established A4 half page.
+  window.lcReceiptPaperPref = function () {
+    try {
+      var raw = localStorage.getItem(PAPER_PREF_KEY);
+      if (raw) {
+        var saved = JSON.parse(raw);
+        var spec = normalizePaper(saved);
+        if (spec.valid) return paperOptsFromSpec(spec);
+      }
+    } catch (e) {}
+    try {
+      var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+      if (s && s.receiptPaper) {
+        var fromSettings = normalizePaper({
+          paper: s.receiptPaper,
+          customWidthMm: parseMm(s.receiptWidth),
+          customHeightMm: parseMm(s.receiptHeight)
+        });
+        if (fromSettings.valid) return paperOptsFromSpec(fromSettings);
+      }
+    } catch (e) {}
+    return { paper: 'a4-2up', orientation: 'portrait',
+      customWidthMm: 148, customHeightMm: 210 };
+  };
+
+  window.lcSaveReceiptPaperPref = function (input) {
+    var spec = normalizePaper(input);
+    if (!spec.valid) return false;
+    try {
+      // Only the paper choice is stored — nothing about any
+      // patient, receipt or payment.
+      localStorage.setItem(PAPER_PREF_KEY, JSON.stringify(paperOptsFromSpec(spec)));
+      return true;
+    } catch (e) { return false; }
+  };
+
+  // Resolve a caller-supplied size; no size means "the size the
+  // user last chose" (which defaults to A4 half page).
+  function resolvePaper(input) {
+    if (input == null || input === '') input = window.lcReceiptPaperPref();
+    return normalizePaper(input);
+  }
+
+  /* ---------------------------------------------------------
+     PAPER CONTROLS + LIVE PREVIEW (shared by Billing + Receipts)
+     Markup: paper select, orientation select, custom W/H mm
+     inputs and a hint line. Controls wrap on phone widths —
+     no sideways scrolling. Errors go through window.lcToast
+     (top layer, above modals).
+  --------------------------------------------------------- */
+  function injectPaperControlStyles() {
+    if (document.getElementById('lcPaperControlStyles')) return;
+    var style = document.createElement('style');
+    style.id = 'lcPaperControlStyles';
+    style.textContent =
+      '.lc-paper-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;max-width:100%}' +
+      '.lc-paper-controls label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:#555;min-width:0}' +
+      '.lc-paper-controls select,.lc-paper-controls input[type=number]{height:36px;border:1px solid #d8dde3;border-radius:6px;padding:0 8px;font-size:12px;background:#fff;color:#1a1a2e;max-width:100%}' +
+      '.lc-paper-controls .lc-paper-pick{flex:1 1 180px;min-width:0}' +
+      '.lc-paper-controls .lc-paper-orient{flex:0 1 130px;min-width:0}' +
+      '.lc-paper-custom{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}' +
+      '.lc-paper-custom input[type=number]{width:86px}' +
+      '.lc-paper-hint{flex:1 1 100%;font-size:11px;color:#666}' +
+      '.lc-paper-hint.lc-paper-error{color:#b3261e;font-weight:600}' +
+      '.lc-paper-preview{margin-top:12px;max-width:100%}' +
+      '.lc-paper-preview-viewport{margin:0 auto;overflow:hidden;background:#fff;border:1px solid #d8dde3;border-radius:4px;box-shadow:0 2px 10px rgba(0,0,0,.12);max-width:100%}' +
+      '.lc-paper-preview-page{transform-origin:top left;background:#fff}' +
+      '.lc-paper-preview-caption{text-align:center;font-size:11px;color:#666;margin-top:6px}' +
+      '.lc-paper-preview-empty{border:1px dashed #c9d2dc;border-radius:6px;padding:18px;text-align:center;font-size:12px;color:#666}' +
+      '@media (max-width:600px){.lc-paper-controls .lc-paper-pick,.lc-paper-controls .lc-paper-orient{flex:1 1 140px}' +
+      '.lc-paper-custom{flex:1 1 100%}.lc-paper-custom label{flex:1 1 110px}.lc-paper-custom input[type=number]{width:100%}}';
+    document.head.appendChild(style);
+  }
+
+  function paperOptionsHTML() {
+    return Object.keys(PAPER_PRESETS).map(function (id) {
+      var label = PAPER_PRESETS[id].label;
+      if (id === '58mm') label = 'Thermal 58mm';
+      if (id === '80mm') label = 'Thermal 80mm';
+      if (id === 'custom') label = 'Custom size…';
+      return '<option value="' + id + '">' + label + '</option>';
+    }).join('');
+  }
+
+  // Full controls markup. The select id is prefix + 'Pick', so
+  // Billing keeps its established #receiptPaperPick.
+  window.lcReceiptPaperControlsHTML = function (prefix) {
+    return '<div class="lc-paper-controls">' +
+      '<label class="lc-paper-pick">Paper' +
+        '<select id="' + prefix + 'Pick" aria-label="Receipt paper size">' +
+          paperOptionsHTML() + '</select></label>' +
+      '<label class="lc-paper-orient">Orientation' +
+        '<select id="' + prefix + 'Orientation" aria-label="Paper orientation">' +
+          '<option value="portrait">Portrait</option>' +
+          '<option value="landscape">Landscape</option></select></label>' +
+      '<span class="lc-paper-custom" id="' + prefix + 'CustomWrap" style="display:none">' +
+        '<label>Width (mm)<input type="number" id="' + prefix + 'CustomW" min="' +
+          PAPER_MIN_MM + '" max="' + PAPER_MAX_MM + '" step="1" inputmode="decimal"></label>' +
+        '<label>Height (mm)<input type="number" id="' + prefix + 'CustomH" min="' +
+          PAPER_MIN_MM + '" max="' + PAPER_MAX_MM + '" step="1" inputmode="decimal"></label>' +
+      '</span>' +
+      '<span class="lc-paper-hint" id="' + prefix + 'Hint"></span>' +
+    '</div>';
+  };
+
+  // Wire controls created by lcReceiptPaperControlsHTML — or adopt
+  // an existing select (Billing's #receiptPaperPick) by inserting
+  // the orientation/custom controls beside it. Initialises from
+  // the saved preference, saves every valid change, and calls
+  // onChange(opts) for valid choices, onChange(null, error) for
+  // invalid custom numbers. Returns { get, set } or null.
+  window.lcBindReceiptPaperControls = function (prefix, onChange) {
+    injectPaperControlStyles();
+    var pick = document.getElementById(prefix + 'Pick');
+    if (!pick) return null;
+    if (!document.getElementById(prefix + 'Orientation')) {
+      var extra = document.createElement('span');
+      extra.innerHTML =
+        '<label class="lc-paper-orient">Orientation' +
+          '<select id="' + prefix + 'Orientation" aria-label="Paper orientation">' +
+            '<option value="portrait">Portrait</option>' +
+            '<option value="landscape">Landscape</option></select></label>' +
+        '<span class="lc-paper-custom" id="' + prefix + 'CustomWrap" style="display:none">' +
+          '<label>Width (mm)<input type="number" id="' + prefix + 'CustomW" min="' +
+            PAPER_MIN_MM + '" max="' + PAPER_MAX_MM + '" step="1" inputmode="decimal"></label>' +
+          '<label>Height (mm)<input type="number" id="' + prefix + 'CustomH" min="' +
+            PAPER_MIN_MM + '" max="' + PAPER_MAX_MM + '" step="1" inputmode="decimal"></label>' +
+        '</span>' +
+        '<span class="lc-paper-hint" id="' + prefix + 'Hint"></span>';
+      var host = pick.parentNode;
+      if (host && host.tagName === 'LABEL') host = host.parentNode;
+      host.classList.add('lc-paper-controls');
+      while (extra.firstChild) host.appendChild(extra.firstChild);
+    }
+    var orient = document.getElementById(prefix + 'Orientation');
+    var customWrap = document.getElementById(prefix + 'CustomWrap');
+    var customW = document.getElementById(prefix + 'CustomW');
+    var customH = document.getElementById(prefix + 'CustomH');
+    var hint = document.getElementById(prefix + 'Hint');
+
+    function readOpts() {
+      return {
+        paper: pick.value,
+        orientation: orient ? orient.value : 'portrait',
+        customWidthMm: customW && customW.value !== '' ? Number(customW.value) : null,
+        customHeightMm: customH && customH.value !== '' ? Number(customH.value) : null
+      };
+    }
+    function refresh(notify, toastIfInvalid, savePref) {
+      var opts = readOpts();
+      var spec = normalizePaper(opts);
+      var isCustom = spec.id === 'custom';
+      if (customWrap) customWrap.style.display = isCustom ? 'flex' : 'none';
+      // Orientation only where it makes sense: sheet presets.
+      var orientApplies = PAPER_PRESETS[spec.id].layout === 'sheet';
+      if (orient) {
+        orient.disabled = !orientApplies;
+        orient.title = orientApplies ? '' :
+          'Orientation is fixed for thermal rolls, two-up sheets and custom sizes';
+      }
+      if (hint) {
+        hint.classList.toggle('lc-paper-error', !spec.valid);
+        hint.textContent = !spec.valid ? spec.error
+          : spec.heightMm == null
+            ? spec.label + ' · ' + spec.widthMm + 'mm wide roll — single column, cut at the dashed line.'
+            : spec.label + ' · ' + spec.widthMm + ' × ' + spec.heightMm + 'mm · ' + spec.orientation + '.';
+      }
+      if (!spec.valid) {
+        if (toastIfInvalid && window.lcToast) window.lcToast(spec.error, 'warning');
+        if (notify && onChange) onChange(null, spec.error);
+        return null;
+      }
+      // Only an explicit user change (or printing) saves the
+      // preference — merely opening a page must not freeze the
+      // Settings default into a personal preference.
+      if (savePref) window.lcSaveReceiptPaperPref(opts);
+      if (notify && onChange) onChange(opts, '');
+      return opts;
+    }
+    function set(opts) {
+      opts = opts || window.lcReceiptPaperPref();
+      var spec = normalizePaper(opts);
+      pick.value = spec.id;
+      if (orient) orient.value = spec.orientation;
+      if (customW) customW.value = spec.customWidthMm != null ? spec.customWidthMm : 148;
+      if (customH) customH.value = spec.customHeightMm != null ? spec.customHeightMm : 210;
+      return refresh(false, false);
+    }
+    [pick, orient].forEach(function (el) {
+      if (el) el.addEventListener('change', function () { refresh(true, true, true); });
+    });
+    [customW, customH].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener('input', function () { refresh(true, false, true); });
+      el.addEventListener('change', function () { refresh(true, true, true); });
+    });
+    set(window.lcReceiptPaperPref());
+    return {
+      get: function (toastIfInvalid) { return refresh(false, !!toastIfInvalid); },
+      set: set
+    };
+  };
+
+  // Live preview: renders the real receipt HTML at the real paper
+  // width, scaled down (never up) to fit its container, so what
+  // is seen matches what prints at every size.
+  var previewResizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(previewResizeTimer);
+    previewResizeTimer = setTimeout(function () {
+      document.querySelectorAll('[data-lc-paper-preview]').forEach(function (el) {
+        if (el._lcPreviewArgs && el.offsetParent !== null) {
+          window.lcRenderReceiptPreview(el, el._lcPreviewArgs[0], el._lcPreviewArgs[1]);
+        }
+      });
+    }, 150);
+  });
+
+  window.lcRenderReceiptPreview = function (container, receipt, input) {
+    if (!container) return;
+    injectPaperControlStyles();
+    container.setAttribute('data-lc-paper-preview', '1');
+    container._lcPreviewArgs = [receipt, input];
+    var spec = resolvePaper(input);
+    if (!spec.valid) {
+      container.innerHTML = '<div class="lc-paper-preview-empty">' +
+        String(spec.error).replace(/</g, '&lt;') + '</div>';
+      return;
+    }
+    if (!receipt) {
+      container.innerHTML = '<div class="lc-paper-preview-empty">' +
+        'Select a receipt to preview it at ' + spec.label + ' size.</div>';
+      return;
+    }
+    var pxPerMm = 96 / 25.4;
+    var pageWidthPx = Math.round(spec.widthMm * pxPerMm);
+    // Screen styles only in the preview: the @media print block
+    // (with its @page size) must not leak into the host page.
+    var previewCss = window.lcReceiptStyles(spec)
+      .replace(/@media print \{[\s\S]*\}$/, '');
+    container.innerHTML =
+      '<div class="lc-paper-preview-viewport">' +
+        '<div class="lc-paper-preview-page"><style>' +
+          previewCss + '</style>' +
+          window.lcBuildReceiptHTML(receipt, spec) +
+        '</div></div>' +
+      '<div class="lc-paper-preview-caption">Preview · ' + spec.label +
+        (spec.heightMm == null ? ' · ' + spec.widthMm + 'mm roll'
+          : ' · ' + spec.widthMm + ' × ' + spec.heightMm + 'mm · ' + spec.orientation) +
+      '</div>';
+    var viewport = container.querySelector('.lc-paper-preview-viewport');
+    var page = container.querySelector('.lc-paper-preview-page');
+    page.style.width = pageWidthPx + 'px';
+    if (spec.heightMm != null) {
+      page.style.minHeight = Math.round(spec.heightMm * pxPerMm) + 'px';
+    }
+    var available = container.clientWidth || pageWidthPx;
+    var scale = Math.min(1, Math.max(0.1, (available - 2) / pageWidthPx));
+    page.style.transform = 'scale(' + scale + ')';
+    viewport.style.width = Math.ceil(pageWidthPx * scale) + 'px';
+    viewport.style.height = Math.ceil(page.scrollHeight * scale) + 'px';
+  };
+
+  /* =========================================================
      RECEIPT NUMBER (v8.9.6: server-issued only)
      Receipt numbers are issued by the server — with the payment
      (billing) or by saving the receipt without a number
@@ -341,14 +714,14 @@
   }
 
   window.lcBuildReceiptHTML = function (receipt, size) {
-    size = size || 'a4-2up';
+    var spec = resolvePaper(size);
     var r = receipt;
     var f = buildFacilityForReceipt(r);
 
-    if (size === '58mm' || size === '80mm') {
-      return buildThermalReceipt(r, size, f);
+    if (spec.layout === 'thermal') {
+      return buildThermalReceipt(r, spec, f);
     }
-    if (size === 'a4-2up') {
+    if (spec.layout === 'a4-2up') {
       // Two DIFFERENT patients' receipts on ONE A4 sheet, cut apart.
       // A single receipt occupies the top half; the bottom half stays
       // blank so the sheet can be reused for the next patient.
@@ -360,13 +733,42 @@
                 : '<div class="lc-receipt lc-receipt-a4 lc-receipt-half lc-receipt-blank"></div>') +
         '</div>';
     }
-    return buildA4Receipt(r, f);
+    if (spec.layout === 'a5-2up') {
+      // Two A5 receipts side by side on one A4 landscape sheet,
+      // cut apart. With no second patient, the second half is a
+      // clearly labelled copy of the same receipt.
+      var mate = r.secondReceipt || null;
+      return '<div class="lc-a5-2up-sheet">' +
+        buildSheetReceipt(r, f, { spec: spec, cellWidthMm: 148.5 }) +
+        '<div class="lc-cut-line-v"><span>✂</span></div>' +
+        (mate ? buildSheetReceipt(mate, buildFacilityForReceipt(mate),
+                  { spec: spec, cellWidthMm: 148.5 })
+              : buildSheetReceipt(r, f,
+                  { spec: spec, cellWidthMm: 148.5, copyLabel: 'COPY' })) +
+        '</div>';
+    }
+    return buildSheetReceipt(r, f, { spec: spec });
   };
 
   /* ---------------------------------------------------------
-     A4 LAYOUT
+     SHEET LAYOUT (A4 / A5 / A6 / custom, portrait or landscape)
+     One layout, compacted by paper width so facility branding,
+     receipt number, amounts, balance and payment method stay
+     clear at every size.
   --------------------------------------------------------- */
-  function buildA4Receipt(r, f, halfPage) {
+  function buildSheetReceipt(r, f, opts) {
+    opts = opts || {};
+    var spec = opts.spec || normalizePaper('a4');
+    var widthMm = opts.cellWidthMm || spec.widthMm;
+    var compact = widthMm <= 160 ? ' lc-receipt-compact' : '';
+    var narrow = widthMm <= 120 ? ' lc-receipt-narrow' : '';
+    return buildA4Receipt(r, f, !!opts.halfPage,
+      ' lc-receipt-sheet lc-receipt-' + spec.id + compact + narrow +
+      (spec.orientation === 'landscape' ? ' lc-receipt-landscape' : ''),
+      opts.copyLabel);
+  }
+
+  function buildA4Receipt(r, f, halfPage, extraClass, copyLabel) {
     f = f || buildFacilityForReceipt(r);
     var itemRows = (r.items || []).map(function (it, i) {
       return '<tr>' +
@@ -395,7 +797,9 @@
     var many = (r.items || []).length > 14 ? ' lc-many-items lc-very-many-items'
       : (r.items || []).length > 8 ? ' lc-many-items' : '';
     return '' +
-    '<div class="lc-receipt lc-receipt-a4' + (halfPage ? ' lc-receipt-half' : '') + many + '">' +
+    '<div class="lc-receipt lc-receipt-a4' + (halfPage ? ' lc-receipt-half' : '') +
+      (extraClass || '') + many + '">' +
+      (copyLabel ? '<div class="lc-copy-label">' + esc(copyLabel) + '</div>' : '') +
       // Header
       '<div class="lc-rcpt-header">' +
         '<div class="lc-rcpt-brand">' +
@@ -474,11 +878,14 @@
   }
 
   /* ---------------------------------------------------------
-     THERMAL LAYOUT (58mm / 80mm)
+     THERMAL LAYOUT (58mm / 80mm / narrow custom roll)
+     Single column, cut-friendly: dashed cut line and feed
+     space at the end so the receipt tears off cleanly.
   --------------------------------------------------------- */
   function buildThermalReceipt(r, size, f) {
     f = f || buildFacilityForReceipt(r);
-    var wide = size === '80mm';
+    var spec = normalizePaper(size);
+    var wide = spec.widthMm >= 72;
 
     var itemRows = (r.items || []).map(function (it) {
       var name = it.item || it.name || '';
@@ -496,13 +903,16 @@
     var logoSnippet = f.logoDataUrl
       ? '<div class="lc-th-center" style="margin-bottom:3px">' +
           '<img src="' + esc(f.logoDataUrl) + '" alt="logo" style="max-height:' +
-            (wide ? '22mm' : '14mm') + ';max-width:' + (wide ? '68mm' : '48mm') +
-            ';object-fit:contain">' +
+            (wide ? '22mm' : '14mm') + ';max-width:' +
+            Math.max(30, spec.widthMm - 12) + 'mm;object-fit:contain">' +
         '</div>'
       : '';
 
     return '' +
-    '<div class="lc-receipt lc-receipt-thermal ' + (wide ? 'lc-receipt-80mm' : 'lc-receipt-58mm') + '">' +
+    '<div class="lc-receipt lc-receipt-thermal ' +
+      (spec.id === 'custom' ? 'lc-receipt-custom-thermal'
+        : wide ? 'lc-receipt-80mm' : 'lc-receipt-58mm') +
+      '" style="width:' + spec.widthMm + 'mm">' +
       logoSnippet +
       '<div class="lc-th-center lc-th-facility">' + esc(f.name) + '</div>' +
       (f.address ? '<div class="lc-th-center lc-th-addr">' + esc(f.address) + '</div>' : '') +
@@ -521,6 +931,8 @@
       '<div class="lc-th-row"><span>Patient ID:</span><strong>' + esc(r.patientId) + '</strong></div>' +
       '<div class="lc-th-row"><span>Encounter:</span><strong>' + esc(r.visitId) + '</strong></div>' +
       (r.patientSex ? '<div class="lc-th-row"><span>Sex:</span><strong>' + esc(r.patientSex) + '</strong></div>' : '') +
+      (r.patientMobile ? '<div class="lc-th-row"><span>Mobile:</span><strong>' + esc(r.patientMobile) + '</strong></div>' : '') +
+      (r.service ? '<div class="lc-th-row"><span>Service:</span><strong>' + esc(r.service) + '</strong></div>' : '') +
 
       '<div class="lc-th-divider">--------------------------------</div>' +
 
@@ -543,7 +955,8 @@
 
       '<div class="lc-th-center lc-th-thanks">Thank you!</div>' +
       '<div class="lc-th-center lc-th-footer">' + esc(f.footer) + '</div>' +
-      '<div style="height:24px;"></div>' +
+      '<div class="lc-th-cut">✂ - - - - - - - - - - - - - - - -</div>' +
+      '<div style="height:6mm;"></div>' +
     '</div>';
   }
 
@@ -551,7 +964,7 @@
      PRINT STYLES
   ========================================================= */
   window.lcReceiptStyles = function (size) {
-    size = size || 'a4-2up';
+    var spec = resolvePaper(size);
     var base = '' +
       '.lc-receipt { color: #111; background: #fff; font-family: "Segoe UI", Arial, sans-serif; box-sizing: border-box; }' +
       '.lc-receipt * { box-sizing: border-box; }' +
@@ -641,29 +1054,95 @@
       '.lc-th-paid { font-weight: 800; font-size: 12px; padding-top: 3px; }' +
       '.lc-th-balance { font-weight: 800; font-size: 12px; }' +
       '.lc-th-thanks { font-weight: 800; margin-top: 3px; font-size: 12px; }' +
-      '.lc-th-footer { font-size: 9px; margin-top: 2px; }';
+      '.lc-th-footer { font-size: 9px; margin-top: 2px; }' +
+      '.lc-th-cut { text-align: center; font-size: 9px; color: #444; margin-top: 6px; overflow: hidden; white-space: nowrap; }' +
 
-    var print = '';
-    if (size === '58mm') {
-      print = '@page { size: 58mm auto; margin: 0; } body { margin: 0; }';
-    } else if (size === '80mm') {
-      print = '@page { size: 80mm auto; margin: 0; } body { margin: 0; }';
-    } else {
-      print = '@page { size: A4 portrait; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; width: 210mm !important; height: 297mm !important; overflow: hidden !important; } .lc-a4-sheet { width: 210mm !important; height: 297mm !important; } .lc-receipt-a4 { width: 100% !important; max-width: none !important; margin: 0 !important; } .lc-receipt-half { height: 141mm !important; max-height: 141mm !important; padding: 4mm 9mm 3mm !important; }';
+      /* Sheet sizes — compact (A5 / two-on-A4 cells / small custom)
+         and narrow (A6 / narrow custom) keep branding, receipt
+         number, totals, balance and method readable. */
+      '.lc-receipt-sheet { position: relative; }' +
+      '.lc-a5-2up-sheet { width: 297mm; height: 210mm; display: flex; align-items: stretch; margin: 0 auto; box-sizing: border-box; overflow: hidden; background: #fff; }' +
+      '.lc-a5-2up-sheet .lc-receipt-sheet { width: 148.5mm; height: 210mm; max-height: 210mm; overflow: hidden; flex: none; }' +
+      '.lc-cut-line-v { width: 0; border-left: 1.5px dashed #666; position: relative; flex: none; }' +
+      '.lc-cut-line-v span { position: absolute; top: 50%; left: -7px; background: #fff; padding: 4px 0; font-size: 9px; color: #555; }' +
+      '.lc-receipt-compact { padding: 6mm 7mm 10px; font-size: 11px; }' +
+      '.lc-receipt-compact .lc-rcpt-logo { width: 38px; height: 38px; font-size: 16px; }' +
+      '.lc-receipt-compact .lc-rcpt-facility { font-size: 14px; }' +
+      '.lc-receipt-compact .lc-rcpt-header { gap: 10px; flex-wrap: wrap; }' +
+      '.lc-receipt-compact .lc-rcpt-rule { margin: 8px 0 10px; }' +
+      '.lc-receipt-compact .lc-rcpt-patient { padding: 8px 10px; gap: 6px 12px; margin-bottom: 10px; font-size: 11px; }' +
+      '.lc-receipt-compact .lc-rcpt-items { margin-bottom: 10px; font-size: 11px; }' +
+      '.lc-receipt-compact .lc-rcpt-items th { padding: 5px 7px; }' +
+      '.lc-receipt-compact .lc-rcpt-items td { padding: 4px 7px; }' +
+      '.lc-receipt-compact .lc-rcpt-row { padding: 3px 0; font-size: 11px; }' +
+      '.lc-receipt-compact .lc-rcpt-highlight, .lc-receipt-compact .lc-rcpt-balance { padding: 6px 8px; font-size: 12px; }' +
+      '.lc-receipt-compact .lc-rcpt-paymethod { margin-top: 10px; padding: 6px 10px; }' +
+      '.lc-receipt-compact .lc-rcpt-signatures { margin-top: 22px; gap: 24px; }' +
+      '.lc-receipt-compact .lc-rcpt-sign-line { height: 18px; }' +
+      '.lc-receipt-compact .lc-rcpt-footer { margin-top: 14px; padding-top: 7px; }' +
+      '.lc-receipt-narrow { padding: 4mm 5mm 8px; font-size: 10.5px; }' +
+      '.lc-receipt-narrow .lc-rcpt-header { flex-direction: column; gap: 6px; }' +
+      '.lc-receipt-narrow .lc-rcpt-meta { text-align: left; }' +
+      '.lc-receipt-narrow .lc-rcpt-logo { width: 32px; height: 32px; font-size: 14px; }' +
+      '.lc-receipt-narrow .lc-rcpt-facility { font-size: 13px; }' +
+      '.lc-receipt-narrow .lc-rcpt-patient { grid-template-columns: repeat(2, 1fr); }' +
+      '.lc-receipt-narrow .lc-rcpt-totals { width: 100%; }' +
+      '.lc-receipt-narrow .lc-rcpt-signatures { flex-direction: column; gap: 14px; }';
+
+    // Screen/preview sizing for the chosen paper (the print rules
+    // below pin the same dimensions with @page).
+    var screen = '';
+    if (spec.layout === 'sheet') {
+      screen = '.lc-receipt-sheet { width: ' + spec.widthMm + 'mm; min-height: ' +
+        Math.max(0, spec.heightMm - 1) + 'mm; margin: 0 auto; }';
+    } else if (spec.layout === 'thermal') {
+      screen = '.lc-receipt-thermal { width: ' + spec.widthMm + 'mm; }';
     }
 
-    return base + '@media print { ' + print + ' .no-print { display: none !important; } }';
+    var print = '';
+    if (spec.layout === 'thermal') {
+      // Thermal roll: fixed width, length follows the receipt.
+      print = '@page { size: ' + spec.pageSizeCss + '; margin: 0; }' +
+        ' html, body { margin: 0 !important; padding: 0 !important; width: ' +
+        spec.widthMm + 'mm !important; }' +
+        ' .lc-receipt-thermal { width: ' + spec.widthMm + 'mm !important; margin: 0 !important; }';
+    } else if (spec.layout === 'a4-2up') {
+      print = '@page { size: A4 portrait; margin: 0; } html, body { margin: 0 !important; padding: 0 !important; width: 210mm !important; height: 297mm !important; overflow: hidden !important; } .lc-a4-sheet { width: 210mm !important; height: 297mm !important; } .lc-receipt-a4 { width: 100% !important; max-width: none !important; margin: 0 !important; } .lc-receipt-half { height: 141mm !important; max-height: 141mm !important; padding: 4mm 9mm 3mm !important; }';
+    } else if (spec.layout === 'a5-2up') {
+      print = '@page { size: 297mm 210mm; margin: 0; }' +
+        ' html, body { margin: 0 !important; padding: 0 !important; width: 297mm !important; height: 210mm !important; overflow: hidden !important; }' +
+        ' .lc-a5-2up-sheet { width: 297mm !important; height: 210mm !important; }';
+    } else {
+      // A4 / A5 / A6 / custom sheet, portrait or landscape —
+      // exact millimetres so the printer driver gets the size
+      // the user picked.
+      print = '@page { size: ' + spec.pageSizeCss + '; margin: 0; }' +
+        ' html, body { margin: 0 !important; padding: 0 !important; width: ' +
+        spec.widthMm + 'mm !important; }' +
+        ' .lc-receipt-sheet { width: ' + spec.widthMm + 'mm !important; max-width: none !important; margin: 0 !important; }';
+    }
+
+    return base + screen + '@media print { ' + print + ' .no-print { display: none !important; } }';
   };
 
   /* =========================================================
      PRINT OPEN
   ========================================================= */
  window.lcPrintReceipt = function (receipt, size) {
-  size = size || 'a4-2up';
-  var html = window.lcBuildReceiptHTML(receipt, size);
-  var css = window.lcReceiptStyles(size);
+  var spec = resolvePaper(size);
+  if (!spec.valid) {
+    if (window.lcToast) window.lcToast(spec.error, 'warning');
+    return false;
+  }
+  // Remember the chosen size — except for one-off actions like
+  // the two-patients-on-A4 button, which pass keepPaperPref so
+  // they do not overwrite the user's usual size.
+  if (!(size && size.keepPaperPref)) window.lcSaveReceiptPaperPref(spec);
+  var html = window.lcBuildReceiptHTML(receipt, spec);
+  var css = window.lcReceiptStyles(spec);
 
-  var win = window.open('', '_blank', 'width=' + ((size === 'a4' || size === 'a4-2up') ? 900 : 400) + ',height=800');
+  var popupWidth = Math.min(950, Math.max(360, Math.round(spec.widthMm * 96 / 25.4) + 40));
+  var win = window.open('', '_blank', 'width=' + popupWidth + ',height=800');
   if (!win) {
     if (window.lcToast) window.lcToast('Popup blocked — allow popups for printing', 'warning');
     return false;
@@ -697,7 +1176,8 @@
     }
     var copy = Object.assign({}, r, { isReprint: true });
     window.lcRecordReceiptReprint(receiptNumber);
-    return window.lcPrintReceipt(copy, size || 'a4-2up');
+    // No size given: the size last chosen (A4 half page by default).
+    return window.lcPrintReceipt(copy, size);
   };
 
   // Print TWO different patients' receipts together on one A4 sheet.
@@ -717,7 +1197,7 @@
     });
     var top = Object.assign({}, a, { isReprint: true,
       secondReceipt: Object.assign({}, b, { isReprint: true }) });
-    return window.lcPrintReceipt(top, 'a4-2up');
+    return window.lcPrintReceipt(top, { paper: 'a4-2up', keepPaperPref: true });
   };
 
   console.log('🧾 LabCore Receipts Engine loaded');

@@ -77,8 +77,71 @@ async function archiveGenericServices() {
   return { archived };
 }
 
+// v8.9.16 (Jacob point 3): sort existing imaging price rows into
+// Radiography / Sonography by modality, exam-catalogue match, code or
+// name. Rows that cannot be classified are flagged needsSorting for
+// admin/receptionist — never guessed, prices never changed, historical
+// bills untouched. Idempotent; runs every startup like the generic
+// service archive above.
+async function backfillImagingDepartments() {
+  const departments = require('./departments');
+  let rows = [];
+  try {
+    rows = await db.prepare(
+      "SELECT key, data_json FROM prices WHERE category = 'imaging'").all();
+  } catch (e) { return { sorted: 0, needsSorting: 0 }; }
+  let exams = [];
+  try {
+    exams = await db.prepare('SELECT name, modality FROM imaging_exams').all();
+  } catch (e) { exams = []; }
+  const modalityByName = new Map(exams.map(e =>
+    [String(e.name || '').trim().toLowerCase(), e.modality]));
+  let sorted = 0, needsSorting = 0;
+  for (const row of rows) {
+    let data;
+    try { data = JSON.parse(row.data_json || '{}'); } catch (e) { continue; }
+    if (data.archived) continue;
+    const probe = Object.assign({}, data, {
+      modality: data.modality ||
+        modalityByName.get(String(row.key || '').trim().toLowerCase()) || null
+    });
+    const dept = departments.imagingDepartment(row.key, probe);
+    const flag = !dept;
+    if (data.department === dept && !!data.needsSorting === flag &&
+        (probe.modality ? data.modality === probe.modality : true)) continue;
+    const before = { department: data.department || null,
+      needsSorting: !!data.needsSorting };
+    data.department = dept;
+    data.needsSorting = flag;
+    if (probe.modality && !data.modality) data.modality = probe.modality;
+    await db.prepare(
+      "UPDATE prices SET data_json = ? WHERE category = 'imaging' AND key = ?")
+      .run(JSON.stringify(data), row.key);
+    if (dept) sorted++; else needsSorting++;
+    try {
+      const { writeAudit } = require('./audit');
+      await writeAudit({ id: 'system', name: 'System', role: 'system' },
+        'price.migrated', {
+        entity: 'price', entityId: 'imaging:' + row.key,
+        department: dept || '',
+        before, after: { department: dept, needsSorting: flag },
+        note: dept
+          ? 'Imaging price ' + row.key + ' sorted into ' + dept + ' (v8.9.16)'
+          : 'Imaging price ' + row.key + ' flagged Needs sorting — ' +
+            'admin/receptionist to place it in Radiography or Sonography (v8.9.16)'
+      });
+    } catch (e) { /* audit best-effort; stamp already applied */ }
+  }
+  if (sorted || needsSorting) {
+    console.log('[seed] Imaging prices sorted into departments: ' + sorted +
+      ' sorted, ' + needsSorting + ' needs sorting.');
+  }
+  return { sorted, needsSorting };
+}
+
 async function seedDefaultCatalogue() {
   await archiveGenericServices();
+  await backfillImagingDepartments();
   if (process.env.DISABLE_DEFAULT_CATALOGUE_SEED === 'true') return { seeded: [] };
   const seeded = [];
   const now = new Date().toISOString();
@@ -136,9 +199,14 @@ async function seedDefaultCatalogue() {
     for (const category of priceCategories) {
       const entries = Object.entries(catalogue.PRICES[category]);
       for (const [key, value] of entries) {
+        const dept = require('./departments').priceDepartment(category, key, value);
+        const stamped = Object.assign({}, value, {
+          department: dept,
+          needsSorting: category === 'imaging' && !dept
+        });
         await db.prepare(
           'INSERT INTO prices (category, key, data_json) VALUES (?, ?, ?)'
-        ).run(category, key, JSON.stringify(value));
+        ).run(category, key, JSON.stringify(stamped));
       }
       seeded.push('prices.' + category + ':' + entries.length);
     }
@@ -155,4 +223,4 @@ async function seedDefaultCatalogue() {
   return { seeded };
 }
 
-module.exports = { seedDefaultCatalogue, archiveGenericServices, GENERIC_SERVICES };
+module.exports = { seedDefaultCatalogue, archiveGenericServices, backfillImagingDepartments, GENERIC_SERVICES };

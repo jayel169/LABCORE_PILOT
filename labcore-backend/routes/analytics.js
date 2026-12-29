@@ -22,6 +22,7 @@
 
 const express = require('express');
 const db = require('../db');
+const departments = require('../utils/departments');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const commissionUtil = require('../utils/commission');
 
@@ -256,7 +257,9 @@ async function getLogistics(fromStr, toStr) {
   // ---- Per-DEPARTMENT buckets ------------------------------------------
   const deptBuckets = {};
   function ensureDept(name) {
-    const key = name || '—';
+    // v8.9.16: canonical departments (Radiology -> Radiography,
+    // ultrasound -> Sonography); blank stays visible, not hidden.
+    const key = departments.canonicalDepartment(name) || name || 'Needs sorting';
     if (!deptBuckets[key]) {
       deptBuckets[key] = {
         department: key,
@@ -308,7 +311,8 @@ async function getLogistics(fromStr, toStr) {
     const collected = encounterCollected[e.visit_id] || 0;
     const patient = patientById[e.patient_id] || {};
     const doc = ensureDoctor(e.consultant, e.department);
-    const dep = ensureDept(e.department);
+    const dep = ensureDept(e.department ||
+      departments.lineDepartment({ item: e.service || '' }, e, null));
     const dayKey = String(e.date || e.created_at || '').slice(0, 10);
     const day = dayBuckets[dayKey];
 
@@ -408,7 +412,9 @@ async function getLogistics(fromStr, toStr) {
     const dayKey = String(e.date || e.created_at || '').slice(0, 10);
     const day = dayBuckets[dayKey];
     const doc = ensureDoctor(e.consultant, e.department);
-    const dep = ensureDept(e.department);
+    // Order's own department: lab / Radiography / Sonography split.
+    const dep = ensureDept(departments.lineDepartment(
+      { item: o.item || '' }, e, o.type));
 
     if (o.type === 'Laboratory') {
       const validated = o.result_status === 'Validated' || o.status === 'Validated' || o.status === 'Completed';

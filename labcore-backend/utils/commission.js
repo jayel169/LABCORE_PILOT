@@ -37,6 +37,7 @@
 'use strict';
 
 const db = require('../db');
+const departments = require('./departments');
 
 const SERVICES = ['lab', 'rad', 'sono'];
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -114,10 +115,12 @@ function effectiveLines(encounter, orderTypeById) {
     if (key.startsWith('order:') && orderTypeById) {
       orderType = orderTypeById.get(key.slice('order:'.length)) || null;
     }
+    const department = departments.lineDepartment(line, encounter, orderType);
     out.push({
       item: line.item || 'Service',
       amount: Math.max(0, Number(line.amount) || 0),
-      service: classifyLine(line, encounter, orderType),
+      department,
+      service: departments.serviceBucket(department),
       chargeKey: key || null,
       category: line.category || line.type || null
     });
@@ -232,6 +235,18 @@ async function computeIncome({ from, to }) {
   const inPeriod = day => day && day >= from && day <= to;
   const emptySvc = () => ({ count: 0, billed: 0, collected: 0, commissionAccrued: 0 });
   const totals = { lab: emptySvc(), rad: emptySvc(), sono: emptySvc(), other: emptySvc() };
+  // v8.9.16 (Jacob point 2): EVERY department present gets its own
+  // bucket — Laboratory, Radiography, Sonography, Pharmacy and any
+  // facility department on a bill line. Nothing hides in Other.
+  const deptBuckets = new Map();
+  const deptBucket = name => {
+    if (!deptBuckets.has(name)) {
+      deptBuckets.set(name, { department: name, count: 0, billed: 0,
+        grossCollected: 0, refunds: 0, collected: 0 });
+    }
+    return deptBuckets.get(name);
+  };
+  ['Laboratory', 'Radiography', 'Sonography'].forEach(deptBucket);
   const daily = {};
   const dayBucket = day => {
     if (!daily[day]) {
@@ -270,10 +285,14 @@ async function computeIncome({ from, to }) {
       encountersInPeriod++;
       const day = dayBucket(encDay);
       const seenSvc = new Set();
+      const seenDept = new Set();
       lines.forEach(l => {
         totals[l.service].billed += l.amount;
         day[l.service].billed += l.amount;
         if (!seenSvc.has(l.service)) { totals[l.service].count++; day[l.service].count++; seenSvc.add(l.service); }
+        const bucket = deptBucket(l.department);
+        bucket.billed += l.amount;
+        if (!seenDept.has(l.department)) { bucket.count++; seenDept.add(l.department); }
       });
       if (doc) {
         const b = doctorBucket(doc);
@@ -334,6 +353,10 @@ async function computeIncome({ from, to }) {
         if (period) {
           totals[l.service].collected += allocated;
           if (day) day[l.service].collected += allocated;
+          const bucket = deptBucket(l.department);
+          bucket.collected += allocated;
+          if (c.refund) bucket.refunds += -allocated;
+          else bucket.grossCollected += allocated;
         }
         if (doc && SERVICES.includes(l.service)) {
           const accrued = allocated * (rates[l.service] / 100);
@@ -473,6 +496,23 @@ async function computeIncome({ from, to }) {
     },
     rates,
     totals: svcOut,
+    // Every department, reconciling to grandBilled/grandCollected.
+    byDepartment: Array.from(deptBuckets.values()).map(b => ({
+      department: b.department,
+      count: b.count,
+      billed: round2(b.billed),
+      grossCollected: round2(b.grossCollected),
+      refunds: round2(b.refunds),
+      collected: round2(b.collected),
+      net: round2(b.collected),
+      needsSorting: b.department === 'Needs sorting'
+    })).sort((a, b) => {
+      const rank = d => ['Laboratory', 'Radiography', 'Sonography', 'Pharmacy']
+        .indexOf(d.department);
+      const ra = rank(a), rb = rank(b);
+      if (ra !== -1 || rb !== -1) return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb);
+      return b.billed - a.billed || a.department.localeCompare(b.department);
+    }),
     grandBilled: round2(svcOut.lab.billed + svcOut.rad.billed + svcOut.sono.billed + svcOut.other.billed),
     grandCollected: round2(svcOut.lab.collected + svcOut.rad.collected + svcOut.sono.collected + svcOut.other.collected),
     encounters: encountersInPeriod,

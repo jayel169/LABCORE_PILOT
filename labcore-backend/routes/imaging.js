@@ -47,9 +47,51 @@ const imagingSync = require('../utils/imaging-sync');
 const customRoles = require('../utils/custom-roles');
 const pricePolicy = require('../utils/prices');
 const { notifyPriceNeeded } = require('../utils/needs-pricing');
-const { buildLink } = require('../utils/notify');
+const { buildLink, notifyStaff } = require('../utils/notify');
 
 const router = express.Router();
+
+// v8.9.16 (Jacob point 5): a radiologist's submitted/signed (or
+// amended) report notifies reception AND the radiographer who
+// acquired/assigned the study — the sonographer for ultrasound.
+// Receptionists get the results-ready link; the performer gets a
+// deep link to their own worklist page. Deduped per signed version,
+// actor excluded by the notify layer, custom roles sidebar-scoped.
+async function notifyReportReady(req, study, { amending, version }) {
+  const isUS = String(study.modality || '').toUpperCase() === 'US';
+  const dedupeKey = 'imaging:' + (amending ? 'amended' : 'signed') + ':' +
+    study.id + ':v' + version;
+  const title = amending ? 'Imaging report amended and re-released'
+    : 'Imaging report signed and ready';
+  const meta = { studyId: study.id,
+    event: amending ? 'imaging.amended' : 'imaging.signed',
+    version, patientId: study.patient_id, visitId: study.visit_id };
+  await imagingSync.notifyRoles(req, ['receptionist'], {
+    kind: 'imaging', type: 'success', icon: '🩻', title,
+    body: imagingSync.studyLabel(study),
+    link: buildLink('results-ready.html', {
+      patientId: study.patient_id, visitId: study.visit_id, studyId: study.id
+    }),
+    dedupeKey, entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id, meta
+  });
+  const performerIds = [...new Set([
+    study.performed_by_id, study.submitted_by_id, study.assigned_by_id
+  ].filter(Boolean))];
+  if (performerIds.length) {
+    await notifyStaff(req, performerIds, {
+      kind: 'imaging', type: 'success', icon: '🩻',
+      title: amending ? 'Report amended for your study'
+        : 'Radiologist report submitted for your study',
+      body: imagingSync.studyLabel(study),
+      link: buildLink(isUS ? 'sonographer.html' : 'radiographer.html',
+        { study: study.id }),
+      dedupeKey, entity: 'imaging_study', entityId: study.id,
+      patientId: study.patient_id, visitId: study.visit_id, meta
+    });
+  }
+}
+
 
 const IMAGING_ROLES = ['radiographer', 'sonographer', 'radiologist', 'doctor', 'admin', 'receptionist']; // v8: scientist/billing removed
 const PERFORMER_ROLES = ['radiographer', 'sonographer', 'admin'];
@@ -1304,20 +1346,9 @@ router.patch('/studies/:id/status', async (req, res) => {
     const current = await db.prepare(
       'SELECT version FROM imaging_reports WHERE study_id = ? AND is_current = 1'
     ).get(study.id).catch(() => null);
-    await imagingSync.notifyRoles(req, ['receptionist'], {
-      kind: 'imaging', type: 'success', icon: '🩻',
-      title: 'Imaging report signed and ready',
-      body: imagingSync.studyLabel(study),
-      link: buildLink('results-ready.html', {
-        patientId: study.patient_id, visitId: study.visit_id, studyId: study.id
-      }),
-      dedupeKey: 'imaging:signed:' + study.id + ':' +
-        (current && current.version != null ? 'v' + current.version : now),
-      entity: 'imaging_study', entityId: study.id,
-      patientId: study.patient_id, visitId: study.visit_id,
-      meta: { studyId: study.id, event: 'imaging.signed',
-        version: current ? Number(current.version) : null,
-        patientId: study.patient_id, visitId: study.visit_id }
+    await notifyReportReady(req, study, {
+      amending: false,
+      version: current && current.version != null ? Number(current.version) : now
     });
   }
 
@@ -1942,23 +1973,9 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
     });
   }
   if (release) {
-    await imagingSync.notifyRoles(req, ['receptionist'], {
-      kind: 'imaging', type: 'success', icon: '🩻',
-      title: amending ? 'Imaging report amended and re-released'
-        : 'Imaging report signed and ready',
-      body: imagingSync.studyLabel(study),
-      link: buildLink('results-ready.html', {
-        patientId: study.patient_id, visitId: study.visit_id, studyId: study.id
-      }),
-      // Same key as the status-sign path: one ping per signed version;
-      // an amendment is a new version and pings again.
-      dedupeKey: 'imaging:' + (amending ? 'amended' : 'signed') + ':' +
-        study.id + ':v' + version,
-      entity: 'imaging_study', entityId: study.id,
-      patientId: study.patient_id, visitId: study.visit_id,
-      meta: { studyId: study.id, event: amending ? 'imaging.amended' : 'imaging.signed',
-        version, patientId: study.patient_id, visitId: study.visit_id }
-    });
+    // Same dedupe key as the status-sign path: one ping per signed
+    // version; an amendment is a new version and pings again.
+    await notifyReportReady(req, study, { amending, version });
   }
   const row = await db.prepare('SELECT * FROM imaging_reports WHERE id = ?').get(id);
   const fresh = await loadStudyForUser(study.id, req.user);
@@ -2064,7 +2081,8 @@ async function imagingPriceMap() {
 async function upsertImagingPrice(req, name, modality, code, price) {
   if (price == null) return null;
   if (!pricePolicy.canEditPricesForUser(req.user)) return null; // v8.9.8
-  const clean = { price: Number(price), code: code || '', category: modality, modality, name };
+  const clean = { price: Number(price), code: code || '', category: modality, modality, name,
+    department: modality === 'US' ? 'Sonography' : 'Radiography', needsSorting: false };
   const beforeRow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
   await db.prepare(`INSERT INTO prices (category, key, data_json) VALUES ('imaging',?,?)
@@ -2100,6 +2118,7 @@ router.get('/procedures', async (req, res) => {
       bodyPart: r.body_part,
       code: r.code,
       price: priced ? Number(priced.price) : null,
+      department: r.modality === 'US' ? 'Sonography' : 'Radiography',
       needsPricing: !priced || !(Number(priced.price) > 0),
       active: !!r.active,
       sortOrder: r.sort_order,
@@ -2178,6 +2197,7 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
       id: kept.id, name: kept.name, modality: kept.modality,
       bodyPart: kept.body_part, code: kept.code, active: !!kept.active,
       price: currentPrice, needsPricing, priceIgnored,
+      department: modality === 'US' ? 'Sonography' : 'Radiography',
       alreadyExisted: true
     });
   }
@@ -2217,7 +2237,8 @@ router.post('/procedures', requireRole('radiographer', 'radiologist', 'sonograph
   res.status(201).json({
     id: row.id, name: row.name, modality: row.modality,
     bodyPart: row.body_part, code: row.code, active: !!row.active,
-    price: currentPrice, needsPricing, priceIgnored
+    price: currentPrice, needsPricing, priceIgnored,
+    department: modality === 'US' ? 'Sonography' : 'Radiography'
   });
 });
 

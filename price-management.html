@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
-<script src="shared/labcore-messages.js?v=8.9.15"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
+<script src="shared/labcore-messages.js?v=8.9.16"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Price Management | LabCore</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -245,7 +245,7 @@
             .sync-banner { flex-direction: column; align-items: stretch; text-align: center; }
         }
     </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
 </head>
 <body>
 
@@ -257,7 +257,7 @@
         <div class="topbar">
             <div>
                 <h1>Price Management</h1>
-                <p>Configure prices for all services, lab tests, imaging, and pharmacy items</p>
+                <p>Configure prices by department — Laboratory, Radiography, Sonography, Pharmacy</p>
             </div>
             <div class="topbar-right">
                 <button class="btn btn-sm btn-warning" onclick="refreshPrices()">Refresh</button>
@@ -305,7 +305,9 @@
             <button class="filter-tab active" data-filter="all" onclick="setFilter('all')">All <span class="count" id="countAll">0</span></button>
             <button class="filter-tab" data-filter="consultation" onclick="setFilter('consultation')" style="display:none">Consultation</button>
             <button class="filter-tab" data-filter="lab" onclick="setFilter('lab')">Lab Tests <span class="count" id="countLab">0</span></button>
-            <button class="filter-tab" data-filter="imaging" onclick="setFilter('imaging')">Imaging <span class="count" id="countImaging">0</span></button>
+            <button class="filter-tab" data-filter="radiography" onclick="setFilter('radiography')">Radiography <span class="count" id="countRadiography">0</span></button>
+            <button class="filter-tab" data-filter="sonography" onclick="setFilter('sonography')">Sonography <span class="count" id="countSonography">0</span></button>
+            <button class="filter-tab" data-filter="needs-sorting" onclick="setFilter('needs-sorting')">Needs sorting <span class="count" id="countNeedsSorting">0</span></button>
             <button class="filter-tab" data-filter="pharmacy" onclick="setFilter('pharmacy')">Pharmacy <span class="count" id="countPharmacy">0</span></button>
             <button class="filter-tab" data-filter="missing" onclick="setFilter('missing')">Missing Prices <span class="count" id="countMissing">0</span></button>
             <button class="filter-tab" data-filter="analytes" onclick="setFilter('analytes')">Analytes (optional) <span class="count" id="countAnalytes">0</span></button>
@@ -382,7 +384,7 @@
                     <select id="modalCategory" onchange="toggleModalFields()">
                         <option value="consultation">Consultation Services</option>
                         <option value="lab">Laboratory Tests</option>
-                        <option value="imaging">Imaging / Radiology</option>
+                        <option value="imaging">Imaging (Radiography / Sonography)</option>
                         <option value="pharmacy">Pharmacy / Medications</option>
                     </select>
                 </div>
@@ -402,7 +404,14 @@
                 </div>
                 <div class="form-group" id="modalSubCategoryGroup" style="display:none;">
                     <label>Sub-Category (optional)</label>
-                    <input type="text" id="modalSubCategory" placeholder="e.g., Hematology, Radiology, Antibiotics">
+                    <input type="text" id="modalSubCategory" placeholder="e.g., Hematology, XR, US, Antibiotics">
+                </div>
+                <div class="form-group" id="modalDepartmentGroup" style="display:none;">
+                    <label>Imaging department <span class="required">*</span></label>
+                    <select id="modalDepartment">
+                        <option value="Radiography">Radiography (X-ray, CT, MRI, mammography, fluoroscopy)</option>
+                        <option value="Sonography">Sonography (ultrasound scans)</option>
+                    </select>
                 </div>
             </div>
             <div class="modal-footer">
@@ -411,21 +420,21 @@
             </div>
         </div>
     </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
-<script src="shared/labcore-api.js?v=8.9.15"></script>
-    <script src="shared/labcore-utils.js?v=8.9.15"></script>
-    <script src="shared/labcore-ward.js?v=8.9.15"></script>
-    <script src="shared/labcore-audit.js?v=8.9.15"></script>
-<script src="shared/labcore-auth.js?v=8.9.15"></script>
-<script src="shared/labcore-staff.js?v=8.9.15"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js?v=8.9.15"></script>
-    <script src="shared/labcore-ui.js?v=8.9.15"></script>
-<script src="shared/labcore-settings.js?v=8.9.15"></script>
-<script src="shared/labcore-export.js?v=8.9.15"></script><script src="shared/labcore-nav.js?v=8.9.15"></script>
-    <script src="shared/labcore-search.js?v=8.9.15"></script>
-<script src="shared/labcore-notifications.js?v=8.9.15"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
+<script src="shared/labcore-api.js?v=8.9.16"></script>
+    <script src="shared/labcore-utils.js?v=8.9.16"></script>
+    <script src="shared/labcore-ward.js?v=8.9.16"></script>
+    <script src="shared/labcore-audit.js?v=8.9.16"></script>
+<script src="shared/labcore-auth.js?v=8.9.16"></script>
+<script src="shared/labcore-staff.js?v=8.9.16"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js?v=8.9.16"></script>
+    <script src="shared/labcore-ui.js?v=8.9.16"></script>
+<script src="shared/labcore-settings.js?v=8.9.16"></script>
+<script src="shared/labcore-export.js?v=8.9.16"></script><script src="shared/labcore-nav.js?v=8.9.16"></script>
+    <script src="shared/labcore-search.js?v=8.9.16"></script>
+<script src="shared/labcore-notifications.js?v=8.9.16"></script>
 
-<script src="shared/labcore-timeline.js?v=8.9.15"></script>
-    <script src="shared/labcore-pricing.js?v=8.9.15"></script>
+<script src="shared/labcore-timeline.js?v=8.9.16"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.16"></script>
 
     <script>
         // FIX #21: enforce auth + role gate.
@@ -460,17 +469,41 @@
         // view = all staff; edit/delete/create/clear = admin + receptionist only.
         const PRICE_READONLY_MSG = 'View only — admin and receptionist can edit prices';
         function priceRole() { const u = window.lcGetUser && window.lcGetUser(); return u ? (u.role || u.id) : ''; }
+        // v8.9.16: mirror of server utils/departments.js — imaging is
+        // Radiography or Sonography; ambiguous rows are Needs sorting.
         function itemDepartment(item) {
             if (item.category === 'lab') return 'Laboratory';
             if (item.category === 'pharmacy') return 'Pharmacy';
             if (item.category === 'imaging') {
-                const sub = String(item.subCategory || '').toUpperCase();
+                if (item.department === 'Radiography' || item.department === 'Sonography') {
+                    return item.department;
+                }
+                const sub = String(item.modality || item.subCategory || '').toUpperCase();
                 const code = String(item.code || '').toUpperCase();
-                if (sub === 'US' || sub === 'ULTRASOUND' || code.startsWith('US-') ||
-                    /ultrasound|sonograph|echocardiogram|doppler/i.test(item.name || '')) return 'Sonography';
-                return 'Radiography';
+                if (sub === 'US' || sub === 'ULTRASOUND' || sub === 'SONOGRAPHY' ||
+                    code.startsWith('US-') || code.startsWith('US_') ||
+                    /ultrasound|sonograph|echocardiogram|doppler|transvaginal/i.test(item.name || '')) return 'Sonography';
+                if (['XR','CT','MRI','MG','FL','X-RAY','XRAY','RADIOGRAPHY','RADIOLOGY'].includes(sub) ||
+                    /^(XR|CT|MRI|MG|FL)[-_]/.test(code) ||
+                    /x-?ray|radiograph|\bct\b|computed tomography|\bmri\b|magnetic resonance|mammogra|fluoroscop|barium/i.test(item.name || '')) return 'Radiography';
+                return 'Needs sorting';
             }
             return 'Administration';
+        }
+        function matchesFilter(item) {
+            if (currentFilter === 'missing') return isMissingPrice(item);
+            if (currentFilter === 'analytes') return isAnalyte(item);
+            if (currentFilter === 'all') return isPrimaryItem(item);
+            if (currentFilter === 'radiography') {
+                return item.category === 'imaging' && itemDepartment(item) === 'Radiography' && isPrimaryItem(item);
+            }
+            if (currentFilter === 'sonography') {
+                return item.category === 'imaging' && itemDepartment(item) === 'Sonography' && isPrimaryItem(item);
+            }
+            if (currentFilter === 'needs-sorting') {
+                return item.category === 'imaging' && itemDepartment(item) === 'Needs sorting' && isPrimaryItem(item);
+            }
+            return item.category === currentFilter && isPrimaryItem(item);
         }
         function canEditAnyPrice() {
             if (window.lcCanEditPrices) return window.lcCanEditPrices();
@@ -712,19 +745,22 @@
             // ---------- Imaging ----------
             Object.keys(imagingPrices).forEach(function(key) {
                 const pricedImg = imagingPrices[key];
-                allItems.push({
+                const imgItem = {
                     key: key,
                     name: key,
                     category: 'imaging',
-                    categoryLabel: 'Imaging',
                     kind: 'imaging',
                     categoryClass: 'imaging',
                     code: (pricedImg && pricedImg.code) || '',
                     price: (pricedImg && pricedImg.price != null) ? pricedImg.price : 0,
                     subCategory: (pricedImg && pricedImg.category) || '',
+                    modality: (pricedImg && pricedImg.modality) || '',
+                    department: (pricedImg && pricedImg.department) || null,
                     source: 'pricing',
                     fromConfig: false
-                });
+                };
+                imgItem.categoryLabel = itemDepartment(imgItem);
+                allItems.push(imgItem);
             });
 
             // ---------- Pharmacy ----------
@@ -758,12 +794,16 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
       // Never write a zero price over a real one.
       var existing = allItems.some(function (i) { return i.category === 'imaging' && i.name.toLowerCase() === proc.name.toLowerCase(); });
       if (existing) return;
-      allItems.push({
-        key: proc.name, name: proc.name, category: 'imaging', categoryLabel: 'Imaging',
+      const procItem = {
+        key: proc.name, name: proc.name, category: 'imaging',
         kind: 'imaging', categoryClass: 'imaging',
         code: proc.code || '', price: proc.price != null ? Number(proc.price) : 0,
-        subCategory: proc.modality || '', source: 'catalogue', fromConfig: false
-      });
+        subCategory: proc.modality || '', modality: proc.modality || '',
+        department: proc.department || null,
+        source: 'catalogue', fromConfig: false
+      };
+      procItem.categoryLabel = itemDepartment(procItem);
+      allItems.push(procItem);
       addedCount++;
     });
     if (addedCount > 0) {
@@ -866,6 +906,9 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             setText('countConsultation', services.length);
             setText('countLab', lab.length);
             setText('countImaging', imaging.length);
+            setText('countRadiography', imaging.filter(function(i){return itemDepartment(i)==='Radiography';}).length);
+            setText('countSonography', imaging.filter(function(i){return itemDepartment(i)==='Sonography';}).length);
+            setText('countNeedsSorting', imaging.filter(function(i){return itemDepartment(i)==='Needs sorting';}).length);
             setText('countPharmacy', pharmacy.length);
             setText('countMissing', missing.length);
             setText('totalItems', primary.length + ' items');
@@ -902,24 +945,15 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             const tbody = document.getElementById('priceTableBody');
             let filtered = allItems;
 
-            if (currentFilter === 'missing') {
-                filtered = filtered.filter(isMissingPrice);
-            } else if (currentFilter === 'analytes') {
-                filtered = filtered.filter(isAnalyte);
-            } else if (currentFilter !== 'all') {
-                filtered = filtered.filter(function(item) {
-                    return item.category === currentFilter && isPrimaryItem(item);
-                });
-            } else {
-                filtered = filtered.filter(isPrimaryItem);
-            }
+            filtered = filtered.filter(matchesFilter);
 
             if (currentSearch) {
                 filtered = filtered.filter(function(item) {
                     return item.name.toLowerCase().includes(currentSearch) ||
                         (item.code || '').toLowerCase().includes(currentSearch) ||
                         (item.categoryLabel || '').toLowerCase().includes(currentSearch) ||
-                        (item.subCategory || '').toLowerCase().includes(currentSearch);
+                        (item.subCategory || '').toLowerCase().includes(currentSearch) ||
+                        itemDepartment(item).toLowerCase().includes(currentSearch);
                 });
             }
 
@@ -983,23 +1017,14 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         function bulkTargets() {
             // Same filter logic used by renderTable — reuse currentFilter + currentSearch
             let filtered = allItems.slice();
-            if (currentFilter === 'missing') {
-                filtered = filtered.filter(isMissingPrice);
-            } else if (currentFilter === 'analytes') {
-                filtered = filtered.filter(isAnalyte);
-            } else if (currentFilter !== 'all') {
-                filtered = filtered.filter(function(item) {
-                    return item.category === currentFilter && isPrimaryItem(item);
-                });
-            } else {
-                filtered = filtered.filter(isPrimaryItem);
-            }
+            filtered = filtered.filter(matchesFilter);
             if (currentSearch) {
                 filtered = filtered.filter(function(item) {
                     return item.name.toLowerCase().includes(currentSearch) ||
                         (item.code || '').toLowerCase().includes(currentSearch) ||
                         (item.categoryLabel || '').toLowerCase().includes(currentSearch) ||
-                        (item.subCategory || '').toLowerCase().includes(currentSearch);
+                        (item.subCategory || '').toLowerCase().includes(currentSearch) ||
+                        itemDepartment(item).toLowerCase().includes(currentSearch);
                 });
             }
             return filtered.filter(canEditItem);
@@ -1289,6 +1314,9 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             document.getElementById('modalPrice').value = item.price || '';
             document.getElementById('modalSubCategory').value = item.subCategory || '';
             document.getElementById('modalCategory').value = category;
+            const dept = itemDepartment(item);
+            document.getElementById('modalDepartment').value =
+                dept === 'Sonography' ? 'Sonography' : 'Radiography';
             toggleModalFields();
             document.getElementById('priceModal').classList.add('active');
         }
@@ -1297,6 +1325,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             const category = document.getElementById('modalCategory').value;
             const subGroup = document.getElementById('modalSubCategoryGroup');
             subGroup.style.display = (category === 'lab' || category === 'imaging') ? 'block' : 'none';
+            document.getElementById('modalDepartmentGroup').style.display =
+                category === 'imaging' ? 'block' : 'none';
         }
 
         async function saveModalItem() {
@@ -1331,6 +1361,13 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                 category: subCategory || 'General',
                 name: name
             };
+            if (category === 'imaging') {
+                data.department = document.getElementById('modalDepartment').value;
+                if (!subCategory) {
+                    data.modality = data.department === 'Sonography' ? 'US' : 'XR';
+                    data.category = data.modality;
+                }
+            }
 
             let beforePrice = null;
             let saveKey = editingKey && editingCategory === category ? editingKey : name;
@@ -1511,8 +1548,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
         console.log('💰 Price Management loaded — auth-gated, audit-logged');
     </script>
-    <script src="shared/labcore-connectivity.js?v=8.9.15"></script>
-<script src="shared/labcore-animations.js?v=8.9.15"></script>
+    <script src="shared/labcore-connectivity.js?v=8.9.16"></script>
+<script src="shared/labcore-animations.js?v=8.9.16"></script>
 <script>
 window.clearAllPrices = async function(){
   if (!(window.lcCanEditPrices && window.lcCanEditPrices())) {

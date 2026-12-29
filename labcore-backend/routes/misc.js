@@ -18,7 +18,17 @@ const router = express.Router();
 router.get('/prices', requireAuth, async (req, res) => {
   const rows = await db.prepare('SELECT * FROM prices').all();
   const out = { services: {}, labTests: {}, imaging: {}, pharmacy: {} };
-  rows.forEach(r => { const d = JSON.parse(r.data_json); if (out[r.category] && !d.archived) out[r.category][r.key] = d; });
+  rows.forEach(r => {
+    const d = JSON.parse(r.data_json);
+    if (!out[r.category] || d.archived) return;
+    // v8.9.16: every price carries its department; imaging splits into
+    // Radiography / Sonography, ambiguous legacy rows are flagged
+    // needsSorting for admin/receptionist instead of guessed.
+    const dept = pricePolicy.priceDepartment(r.category, r.key, d);
+    d.department = dept;
+    d.needsSorting = r.category === 'imaging' && !dept;
+    out[r.category][r.key] = d;
+  });
   res.json(out);
 });
 
@@ -82,13 +92,27 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   for (const k of ['name', 'label', 'unit', 'code', 'placeholder', 'category', 'modality']) {
     if (body[k] != null) clean[k] = typeof body[k] === 'boolean' ? body[k] : String(body[k]).slice(0, 200);
   }
+  // v8.9.16: admin/receptionist may explicitly sort an imaging price
+  // into Radiography or Sonography (the fix for a Needs-sorting row).
+  if (category === 'imaging' && body.department != null) {
+    const dept = require('../utils/departments').canonicalDepartment(body.department);
+    if (dept !== 'Radiography' && dept !== 'Sonography') {
+      return res.status(400).json({ error: 'invalid_department',
+        message: 'Imaging prices belong to Radiography or Sonography — choose one of those departments.' });
+    }
+    clean.department = dept;
+    if (!clean.modality) clean.modality = dept === 'Sonography' ? 'US' : 'XR';
+  }
   const beforeRow = await db.prepare('SELECT data_json FROM prices WHERE category=? AND key=?').get(category, key);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
   // Scope is judged on the EXISTING entry first, so re-labelling an
   // ultrasound as X-Ray (or vice versa) cannot steal edit rights.
   const scopeEntry = before || clean;
   if (!canEditPriceForUser(req.user)) return priceDenied(res);
-  const department = pricePolicy.priceDepartment(category, key, scopeEntry);
+  const department = pricePolicy.priceDepartment(category, key,
+    Object.assign({}, scopeEntry, clean.department ? { department: clean.department } : {}));
+  clean.department = department;
+  clean.needsSorting = category === 'imaging' && !department;
   await db.prepare(`
     INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json = excluded.data_json
@@ -96,15 +120,18 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   await writeAudit(req, 'price.changed', {
     entity: 'price', entityId: `${category}:${key}`, department,
     before, after: clean,
-    note: `${before ? 'Updated' : 'Created'} ${key} (${department})` +
+    note: `${before ? 'Updated' : 'Created'} ${key} (${department || 'Needs sorting'})` +
       (before ? ` GHS ${Number(before.price).toFixed(2)} -> GHS ${price.toFixed(2)}` : ` at GHS ${price.toFixed(2)}`)
   });
   // v8.9.7: editing an imaging price in Price Management also creates/
   // reactivates the imaging catalogue entry, so both sides stay one record.
   if (category === 'imaging') {
     const sub = String(clean.modality || clean.category || '').trim().toUpperCase();
+    // Ambiguous (Needs sorting) rows do not invent a catalogue exam
+    // until an admin/receptionist sorts them into a department.
     const modality = ['XR','US','CT','MRI','MG','FL'].includes(sub) ? sub
-      : (department === 'Sonography' ? 'US' : 'XR');
+      : (department === 'Sonography' ? 'US' : department === 'Radiography' ? 'XR' : null);
+    if (modality) {
     const now = new Date().toISOString();
     const exam = await db.prepare('SELECT * FROM imaging_exams WHERE LOWER(name)=LOWER(?) AND modality=?').get(key, modality);
     if (exam) {
@@ -115,8 +142,10 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
         VALUES (?,?,?,?,?,1,0,?,?)`)
         .run('PROC-' + uuid(), key, modality, null, clean.code || null, now, now);
     }
+    }
   }
-  res.json({ ok: true, category, key, department, price });
+  res.json({ ok: true, category, key, department,
+    needsSorting: category === 'imaging' && !department, price });
 });
 
 router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
@@ -132,7 +161,7 @@ router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
   await writeAudit(req, 'price.deleted', {
     entity: 'price', entityId: `${category}:${key}`, department,
-    before, after: null, note: `Deleted ${key} (${department})`
+    before, after: null, note: `Deleted ${key} (${department || 'Needs sorting'})`
   });
   res.json({ ok: true });
 });
@@ -156,10 +185,15 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
       if (!canEditPriceForUser(req.user)) { skippedCount++; continue; }
+      const stamped = Object.assign({}, value, {
+        department: pricePolicy.priceDepartment(category, key, value),
+        needsSorting: category === 'imaging' &&
+          !pricePolicy.priceDepartment(category, key, value)
+      });
       const result = await db.prepare(`
         INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
         ON CONFLICT(category,key) DO NOTHING
-      `).run(category, key, JSON.stringify(value));
+      `).run(category, key, JSON.stringify(stamped));
       if (result.changes) {
         insertedCount++;
         inserted.push({ category, key, department: pricePolicy.priceDepartment(category, key, value), price: Number(value.price) });
@@ -170,7 +204,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
     await writeAudit(req, 'price.changed', {
       entity: 'price', entityId: `${item.category}:${item.key}`, department: item.department,
       before: null, after: { price: item.price },
-      note: `Created ${item.key} (${item.department}) at GHS ${item.price.toFixed(2)} via price sync`
+      note: `Created ${item.key} (${item.department || 'Needs sorting'}) at GHS ${item.price.toFixed(2)} via price sync`
     });
   }
   res.json({ ok: true, inserted: insertedCount, skipped: skippedCount });

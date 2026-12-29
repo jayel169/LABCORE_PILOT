@@ -268,6 +268,7 @@ openNewPatientModal = function () {
   var loc = document.getElementById('np_locationType');
   if (loc) loc.value = '';
   onLocationChange('np');
+  resetRequestProgress('np');
 };
 var currentPatientForEncounter = null;
 var currentProfilePatient = null;
@@ -1170,6 +1171,12 @@ function openNewPatientModal() {
   // Reset age
   var age = document.getElementById("np_age");
   if (age) age.value = "";
+  var ageInput = document.getElementById("np_ageInput");
+  if (ageInput) ageInput.value = "";
+  var ageMode = document.getElementById("np_ageMode");
+  if (ageMode) { ageMode.value = "age"; toggleAgeMode("np"); }
+  var procedureInput = document.getElementById("np_procedureInput");
+  if (procedureInput) procedureInput.value = "";
   
   // Reset selects
   var selectFields = ["sex","emgRelation","bloodGroup","paymentType","priority"];
@@ -1515,7 +1522,10 @@ function openEncounterModal(patientId) {
   selectedLabTests.enc = [];
   selectedImagingExams.enc = [];
   document.getElementById("encAlert").innerHTML = "";
+  var encProcedureInput = document.getElementById("enc_procedureInput");
+  if (encProcedureInput) encProcedureInput.value = "";
   document.getElementById("encounterModal").classList.add("show");
+  resetRequestProgress('enc');
 }
 
 function createEncounter() {
@@ -2946,6 +2956,7 @@ function renderProcedureChips(prefix) {
     return '<span class="lab-chip">' + esc(p.name) + ' <small>(' + badge + (moneyOK() ? ' · GHS ' + moneyFmt(p.price) : '') + ')</small> <button type="button" onclick="removeProcedure(\'' + prefix + '\', ' + i + ')">✕</button></span>';
   }).join('');
   if (totalEl) totalEl.textContent = 'Total: GHS ' + moneyFmt(total);
+  if (prefix === 'np' || prefix === 'enc') updateRequestProgress(prefix);
 }
 
 function syncProceduresToLegacy(prefix) {
@@ -3151,3 +3162,267 @@ function deleteReferringDoctor(id) {
       .catch(function () {});
   }
 }
+
+/* =========================================================
+   v8.9.16 — DIAGNOSTIC-REQUEST PROGRESS STEPPER
+   Jacob: "In diagnostic request, can we have that progress
+   bar like we do have for the result entry."
+   One-scroll form stays one scroll: the stepper in the
+   sticky modal head mirrors Result Entry (numbered circles,
+   teal current, green tick done), fills as required
+   sections are completed, underlines the section in view,
+   and each step jumps to its section. Nothing is stored
+   in the browser; state is read live from the form.
+   Steps: Patient -> Tests / Exams -> Visit details ->
+   Review & save (the real order in both request modals;
+   for an existing patient the Patient step starts done).
+========================================================= */
+/* rq-progress-pure:start — pure step logic, unit-tested in
+   labcore-backend/test/v8916-request-progress.test.js */
+function computeRequestProgress(input) {
+  var patientMissing = input.patientMissing || [];
+  var visitMissing = input.visitMissing || [];
+  var patientDone = !!input.existingPatient || patientMissing.length === 0;
+  var testsDone = (input.testsCount || 0) > 0;
+  /* Visit details are mostly optional (requesting doctor, priority),
+     so the step only ticks once Patient + Tests are done and any
+     conditional location requirement (triage / ward / bed) is met —
+     it must not show done on a blank form. */
+  var visitDone = patientDone && testsDone && visitMissing.length === 0;
+  var ready = patientDone && testsDone && visitMissing.length === 0;
+
+  var doneByStep = { patient: patientDone, tests: testsDone, visit: visitDone, save: false };
+  var order = ['patient', 'tests', 'visit', 'save'];
+  var current = 'save';
+  for (var i = 0; i < order.length; i++) {
+    if (!doneByStep[order[i]]) { current = order[i]; break; }
+  }
+  var steps = {};
+  order.forEach(function (key) {
+    steps[key] = doneByStep[key] ? 'done' : (key === current ? 'now' : 'upcoming');
+  });
+
+  var requiredTotal = (input.patientTotal || 0) + 1 + (input.visitTotal || 0);
+  var requiredDone = (input.patientDoneCount || 0) + (testsDone ? 1 : 0) +
+    (input.visitDoneCount || 0);
+  var percent = ready ? 100
+    : (requiredTotal > 0 ? Math.round(requiredDone / requiredTotal * 100) : 0);
+  if (percent > 100) percent = 100;
+
+  var hint;
+  if (ready) {
+    hint = 'Ready — check the tests and total, then ' + (input.saveLabel || 'save') + '.';
+  } else if (patientMissing.length) {
+    hint = 'Step 1 of 4 — Patient: still needed: ' + patientMissing.join(', ') + '.';
+  } else if (!testsDone) {
+    hint = 'Step 2 of 4 — add at least one test or exam.';
+  } else {
+    hint = 'Step 3 of 4 — Visit details: still needed: ' + visitMissing.join(', ') + '.';
+  }
+  return { steps: steps, current: current, percent: percent, ready: ready, hint: hint };
+}
+/* rq-progress-pure:end */
+
+var rqViewing = { np: 'patient', enc: 'patient' };
+var RQ_STEP_ORDER = ['patient', 'tests', 'visit', 'save'];
+var RQ_STEP_LABELS = {
+  patient: 'Patient', tests: 'Tests / Exams',
+  visit: 'Visit details', save: 'Review and save'
+};
+
+function rqValue(id) {
+  var el = document.getElementById(id);
+  return el ? String(el.value || '').trim() : '';
+}
+
+/* Read the live form, mirroring exactly what save validates —
+   the stepper never demands more than saving does. */
+function requestProgressSnapshot(prefix) {
+  var testsCount = (typeof selectedProcedures !== 'undefined' &&
+    selectedProcedures[prefix]) ? selectedProcedures[prefix].length : 0;
+  if (prefix === 'enc') {
+    return {
+      existingPatient: true, patientMissing: [], patientDoneCount: 0, patientTotal: 0,
+      testsCount: testsCount, visitMissing: [], visitDoneCount: 0, visitTotal: 0,
+      saveLabel: 'Create Encounter'
+    };
+  }
+  var ageMode = rqValue('np_ageMode') || 'age';
+  var ageOk;
+  if (ageMode === 'dob') {
+    ageOk = !!rqValue('np_dob');
+  } else {
+    var ageText = rqValue('np_ageInput');
+    var ageNum = parseInt(ageText, 10);
+    ageOk = ageText !== '' && !isNaN(ageNum) && ageNum >= 0 && ageNum <= 130;
+  }
+  var checks = [
+    [!!rqValue('np_fullName'), 'full name'],
+    [ageOk, 'age / date of birth'],
+    [!!rqValue('np_sex'), 'sex'],
+    [!!rqValue('np_mobile'), 'mobile number']
+  ];
+  var emailOptIn = document.getElementById('np_emailOptIn');
+  if (emailOptIn && emailOptIn.checked) {
+    var emailOk = typeof looksLikeEmailAddress === 'function'
+      ? looksLikeEmailAddress(rqValue('np_email'))
+      : /.+@.+\..+/.test(rqValue('np_email'));
+    checks.push([emailOk, 'a valid email for notifications']);
+  }
+  /* Conditional location requirements, same rules as save. */
+  var loc = rqValue('np_locationType');
+  var visitChecks = [];
+  if (loc === 'Emergency') {
+    visitChecks.push([!!rqValue('np_triageLevel'), 'triage level']);
+  } else if (['Ward', 'ICU', 'HDU', 'Theatre', 'DayCase'].indexOf(loc) >= 0) {
+    visitChecks.push([!!rqValue('np_wardId'), 'ward / unit']);
+    visitChecks.push([!!rqValue('np_bedNumber'), 'bed number']);
+  }
+  function missing(list) {
+    return list.filter(function (c) { return !c[0]; })
+      .map(function (c) { return c[1]; });
+  }
+  function doneCount(list) {
+    return list.filter(function (c) { return c[0]; }).length;
+  }
+  return {
+    existingPatient: false,
+    patientMissing: missing(checks),
+    patientDoneCount: doneCount(checks),
+    patientTotal: checks.length,
+    testsCount: testsCount,
+    visitMissing: missing(visitChecks),
+    visitDoneCount: doneCount(visitChecks),
+    visitTotal: visitChecks.length,
+    saveLabel: 'Create Patient & Open Encounter'
+  };
+}
+
+function updateRequestProgress(prefix) {
+  var host = document.getElementById(prefix + '_requestProgress');
+  if (!host) return;
+  var state = computeRequestProgress(requestProgressSnapshot(prefix));
+  RQ_STEP_ORDER.forEach(function (key, i) {
+    var btn = host.querySelector('[data-rq-step="' + key + '"]');
+    if (!btn) return;
+    var stepState = state.steps[key];
+    btn.classList.toggle('done', stepState === 'done');
+    btn.classList.toggle('now', stepState === 'now');
+    btn.classList.toggle('viewing', rqViewing[prefix] === key);
+    var circle = btn.querySelector('i');
+    if (circle) circle.textContent = stepState === 'done' ? '✓' : String(i + 1);
+    if (stepState === 'now') btn.setAttribute('aria-current', 'step');
+    else btn.removeAttribute('aria-current');
+    btn.setAttribute('aria-label', RQ_STEP_LABELS[key] +
+      (stepState === 'done' ? ' (done)' : stepState === 'now' ? ' (current step)' : '') +
+      '. Go to this section.');
+  });
+  var seps = host.querySelectorAll('.rq-step-sep');
+  Array.prototype.forEach.call(seps, function (sep, i) {
+    sep.classList.toggle('done', state.steps[RQ_STEP_ORDER[i]] === 'done');
+  });
+  var bar = document.getElementById(prefix + '_requestBar');
+  var fill = document.getElementById(prefix + '_requestBarFill');
+  if (fill) fill.style.width = state.percent + '%';
+  if (bar) {
+    bar.setAttribute('aria-valuenow', String(state.percent));
+    bar.classList.toggle('ready', state.ready);
+  }
+  var hint = document.getElementById(prefix + '_requestHint');
+  if (hint && hint.textContent !== state.hint) hint.textContent = state.hint;
+}
+
+/* Fresh open (new or existing patient): back to the top, stepper
+   re-read from the just-reset form. */
+function resetRequestProgress(prefix) {
+  rqViewing[prefix] = 'patient';
+  var bg = document.getElementById(prefix === 'np' ? 'newPatientModal' : 'encounterModal');
+  var modal = bg ? bg.querySelector('.modal') : null;
+  if (modal) modal.scrollTop = 0;
+  updateRequestProgress(prefix);
+}
+
+/* Steps are jump links within the one-scroll form, never a wizard:
+   tapping any step scrolls to its section and focuses its first field. */
+function jumpToRequestStep(prefix, step) {
+  var bg = document.getElementById(prefix === 'np' ? 'newPatientModal' : 'encounterModal');
+  if (!bg) return;
+  var modal = bg.querySelector('.modal');
+  var smooth = !(window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var behavior = smooth ? 'smooth' : 'auto';
+  rqViewing[prefix] = step;
+  if (step === 'save' && modal) {
+    modal.scrollTo({ top: modal.scrollHeight, behavior: behavior });
+  } else if (step === 'patient' && prefix === 'enc' && modal) {
+    modal.scrollTo({ top: 0, behavior: behavior });
+  } else {
+    var anchor = document.getElementById(
+      prefix + '_step' + step.charAt(0).toUpperCase() + step.slice(1));
+    if (anchor) anchor.scrollIntoView({ behavior: behavior, block: 'start' });
+  }
+  updateRequestProgress(prefix);
+  var focusIds = {
+    np: { patient: 'np_fullName', tests: 'np_procedureInput', visit: 'np_referringDoctor', save: 'np_saveBtn' },
+    enc: { patient: null, tests: 'enc_procedureInput', visit: 'enc_referringDoctor', save: 'enc_saveBtn' }
+  };
+  var focusId = focusIds[prefix] && focusIds[prefix][step];
+  if (focusId) {
+    setTimeout(function () {
+      var el = document.getElementById(focusId);
+      if (el) el.focus({ preventScroll: true });
+    }, smooth ? 350 : 0);
+  }
+}
+
+/* Live updates: typing, selecting, ticking, picking a doctor or a
+   test chip anywhere in either request modal re-reads the form.
+   (Chip add/remove also call updateRequestProgress via
+   renderProcedureChips, since those change state programmatically.) */
+function rqPrefixForEvent(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return null;
+  if (t.closest('#newPatientModal')) return 'np';
+  if (t.closest('#encounterModal')) return 'enc';
+  return null;
+}
+['input', 'change', 'click'].forEach(function (type) {
+  document.addEventListener(type, function (e) {
+    var prefix = rqPrefixForEvent(e);
+    if (prefix) updateRequestProgress(prefix);
+  });
+});
+
+/* Scrollspy: underline the section currently under the sticky head. */
+var rqScrollTicking = {};
+document.addEventListener('scroll', function (e) {
+  var modal = e.target;
+  if (!modal || !modal.classList || !modal.classList.contains('modal')) return;
+  var bg = modal.closest ? modal.closest('.modal-bg') : null;
+  var prefix = bg && bg.id === 'newPatientModal' ? 'np'
+    : bg && bg.id === 'encounterModal' ? 'enc' : null;
+  if (!prefix || rqScrollTicking[prefix]) return;
+  rqScrollTicking[prefix] = true;
+  requestAnimationFrame(function () {
+    rqScrollTicking[prefix] = false;
+    var head = modal.querySelector('.modal-head');
+    var threshold = modal.getBoundingClientRect().top +
+      (head ? head.offsetHeight : 0) + 16;
+    var viewing = 'patient';
+    RQ_STEP_ORDER.forEach(function (key) {
+      var anchor = document.getElementById(
+        prefix + '_step' + key.charAt(0).toUpperCase() + key.slice(1));
+      if (anchor && anchor.getBoundingClientRect().top <= threshold) viewing = key;
+    });
+    if (modal.scrollTop + modal.clientHeight >= modal.scrollHeight - 4) {
+      viewing = 'save';
+    }
+    if (rqViewing[prefix] !== viewing) {
+      rqViewing[prefix] = viewing;
+      updateRequestProgress(prefix);
+    }
+  });
+}, true);
+
+updateRequestProgress('np');
+updateRequestProgress('enc');

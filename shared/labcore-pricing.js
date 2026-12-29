@@ -154,6 +154,9 @@
             category: data.category || 'General',
             name: data.name || key
         };
+        // v8.9.16: imaging department sorting travels with the price.
+        if (data.department) entry.department = data.department;
+        if (data.modality) entry.modality = data.modality;
         await window.lcApiSetPrice(category, key, entry);
         ensureLoaded();
         if (!priceData[category]) priceData[category] = {};

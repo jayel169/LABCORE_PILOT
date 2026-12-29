@@ -268,19 +268,92 @@
      CSS
      ========================================================= */
   var chosenPaper = null;
+  var chosenPaperOpts = null;
+
+  // Receipt paper sizes (v8.9.16): A4, A5, A6, Thermal 58mm,
+  // Thermal 80mm, Custom W×H mm, plus A4 half page (two
+  // patients per sheet) and A5 two-on-A4. The spec comes from
+  // the receipt engine when it is loaded; the fallback below
+  // keeps this template correct on pages without it. The last
+  // chosen size persists as a harmless preference (paper id,
+  // orientation, custom millimetres only — no patient data).
+  function receiptPaperSpec(input) {
+    if (window.lcReceiptPaperSpec) return window.lcReceiptPaperSpec(input);
+    var opts = typeof input === 'string' ? { paper: input } : (input || {});
+    var presets = {
+      'a4-2up': [210, 297, 'a4-2up'], 'a4': [210, 297, 'sheet'],
+      'a5': [148, 210, 'sheet'], 'a5-2up': [297, 210, 'a5-2up'],
+      'a6': [105, 148, 'sheet'], '58mm': [58, null, 'thermal'],
+      '80mm': [80, null, 'thermal'], 'custom': [null, null, 'custom']
+    };
+    var id = String(opts.paper || opts.size || opts.id || 'a4-2up').toLowerCase();
+    if (!presets[id]) id = 'a4-2up';
+    var spec = {
+      id: id, widthMm: presets[id][0], heightMm: presets[id][1],
+      layout: presets[id][2], orientation: opts.orientation === 'landscape' ? 'landscape' : 'portrait',
+      customWidthMm: parseFloat(opts.customWidthMm != null ? opts.customWidthMm : opts.widthMm) || null,
+      customHeightMm: parseFloat(opts.customHeightMm != null ? opts.customHeightMm : opts.heightMm) || null,
+      valid: true, error: ''
+    };
+    if (id === 'custom') {
+      var w = spec.customWidthMm, h = spec.customHeightMm;
+      if (!w || !h || w < 40 || w > 420 || h < 40 || h > 420) {
+        spec.valid = false;
+        spec.error = 'Custom paper must be between 40mm and 420mm on each side.';
+        w = 148; h = 210;
+      }
+      spec.widthMm = w; spec.heightMm = h;
+      spec.orientation = w > h ? 'landscape' : 'portrait';
+      spec.layout = w < 100 ? 'thermal' : 'sheet';
+    } else if (spec.layout === 'sheet' && spec.orientation === 'landscape') {
+      var t = spec.widthMm; spec.widthMm = spec.heightMm; spec.heightMm = t;
+    }
+    spec.thermal = spec.layout === 'thermal';
+    spec.pageSizeCss = spec.heightMm == null
+      ? spec.widthMm + 'mm auto' : spec.widthMm + 'mm ' + spec.heightMm + 'mm';
+    return spec;
+  }
+
+  function currentReceiptSpec() {
+    var input = chosenPaper;
+    if (!input) {
+      try {
+        var saved = localStorage.getItem('printPaperPreference');
+        if (saved) input = JSON.parse(saved);
+      } catch (e) {}
+    }
+    if (!input) {
+      input = {
+        paper: setting('receiptPaper', 'a4-2up'),
+        customWidthMm: parseFloat(setting('receiptWidth', '148mm')) || 148,
+        customHeightMm: parseFloat(setting('receiptHeight', '210mm')) || 210
+      };
+    }
+    if (typeof input === 'string' && chosenPaperOpts) {
+      input = Object.assign({ paper: input }, chosenPaperOpts);
+    } else if (input && typeof input === 'object' && chosenPaperOpts) {
+      input = Object.assign({}, input, chosenPaperOpts);
+    }
+    return receiptPaperSpec(input);
+  }
+
+  function setChosenPaper(ctx) {
+    chosenPaper = (ctx && ctx.paper) || null;
+    chosenPaperOpts = ctx ? {
+      orientation: ctx.orientation,
+      customWidthMm: ctx.customWidthMm,
+      customHeightMm: ctx.customHeightMm
+    } : null;
+    if (chosenPaperOpts && !chosenPaperOpts.orientation &&
+        chosenPaperOpts.customWidthMm == null &&
+        chosenPaperOpts.customHeightMm == null) chosenPaperOpts = null;
+  }
+
   function baseStyles(templateId, accent) {
-    var paper = chosenPaper || setting('receiptPaper', 'a4-2up');
     var isReceipt = templateId === 'receipt' || templateId === 'invoice';
+    var spec = isReceipt ? currentReceiptSpec() : null;
     var page = isReceipt
-      ? (paper === '80mm'
-          ? '@page { size: 80mm auto; margin: 4mm; }\n'
-          : paper === 'a6'
-            ? '@page { size: A6; margin: 5mm; }\n'
-            : paper === 'a5' || paper === 'a5-2up'
-              ? '@page { size: A5; margin: 5mm; }\n'
-              : paper === 'custom'
-                ? '@page { size: ' + safeDim(setting('receiptWidth', '148mm'), '148mm') + ' ' + safeDim(setting('receiptHeight', '210mm'), '210mm') + '; margin: 5mm; }\n'
-                : '@page { size: A4; margin: 5mm; }\n')
+      ? '@page { size: ' + spec.pageSizeCss + '; margin: 0; }\n'
       : '@page { size: A4; margin: 14mm 14mm 16mm 14mm;\n' +
         '  @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #7d8a95; } }\n';
 
@@ -307,32 +380,52 @@
       '.draft-mark { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 110px; font-weight: 800; letter-spacing: 10px; color: rgba(179,38,30,.10); transform: rotate(-30deg); pointer-events: none; }\n';
 
     if (isReceipt) {
+      var padMm = spec.thermal ? 3 : spec.widthMm <= 120 ? 5 : spec.widthMm <= 160 ? 7 : 10;
       return page + base +
-        'body { font-size: 11px; width: 72mm; margin: 0 auto; font-family: "Courier New", ui-monospace, monospace; }\n' +
+        'body { font-size: ' + (spec.widthMm <= 120 ? 10.5 : 11.5) + 'px; width: ' +
+          spec.widthMm + 'mm; margin: 0 auto; font-family: ' +
+          (spec.thermal ? '"Courier New", ui-monospace, monospace' : '"Segoe UI", Arial, sans-serif') + '; }\n' +
         '.r-center { text-align: center; }\n' +
-        '.r-fac { font-size: 14px; font-weight: 700; text-transform: uppercase; }\n' +
+        '.r-fac { font-size: ' + (spec.widthMm >= 160 ? 17 : 14) + 'px; font-weight: 800; text-transform: uppercase; color: #1a3a5c; }\n' +
+        '.r-logo { max-height: 16mm; max-width: 60%; object-fit: contain; }\n' +
+        '.r-sheet { width: 100%; box-sizing: border-box; padding: ' + padMm + 'mm; position: relative;' +
+          (spec.heightMm != null && spec.layout === 'sheet'
+            ? ' min-height: ' + Math.max(0, spec.heightMm - 1) + 'mm;' : '') + ' }\n' +
+        '.r-thermal { width: 100%; box-sizing: border-box; padding: 2mm 3mm 4mm; }\n' +
+        '.r-thermal-cut { text-align: center; font-size: 9px; color: #444; margin-top: 6px; overflow: hidden; white-space: nowrap; }\n' +
         '.a5-sheet { display: flex; flex-direction: column; gap: 4mm; }\n' +
         '.a5 { width: 100%; min-height: 140mm; max-height: 145mm; overflow: hidden; border: 1px dashed #ccc; padding: 4mm; box-sizing: border-box; }\n' +
         '@media print { .a5 { border: none; } }\n' +
-        (paper === 'a4-2up' ?
-          'body { width: 210mm; height: 297mm; overflow: hidden; font-family: "Segoe UI", Arial, sans-serif; }\n' +
+        (spec.layout === 'a4-2up' ?
+          'body { width: 210mm; height: 297mm; overflow: hidden; }\n' +
           '.a4-sheet { height: 297mm; padding: 5mm 0; box-sizing: border-box; overflow: hidden; }\n' +
           '.a4-half { height: 141mm; max-height: 141mm; overflow: hidden; padding: 4mm 9mm 3mm; box-sizing: border-box; position: relative; font-size: 11.5px; }\n' +
           '.r-copy { position: absolute; top: 3mm; right: 9mm; font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: #245b86; border: 1px solid #245b86; border-radius: 3px; padding: 2px 7px; }\n' +
           '.r-cut { height: 5mm; margin: 0 8mm; border-top: 1.5px dashed #666; text-align: center; font-size: 9px; color: #555; }\n' +
           '.a4-half .r-items td { padding: 3px 0; font-size: 11.5px; }\n'
           : '') +
+        (spec.layout === 'a5-2up' ?
+          'body { width: 297mm; height: 210mm; overflow: hidden; }\n' +
+          '.a5-2up-sheet { width: 297mm; height: 210mm; display: flex; align-items: stretch; overflow: hidden; box-sizing: border-box; }\n' +
+          '.a5-2up-sheet .r-sheet { width: 148.5mm; height: 210mm; max-height: 210mm; overflow: hidden; flex: none; padding: 6mm 7mm; }\n' +
+          '.r-cut-v { width: 0; border-left: 1.5px dashed #666; position: relative; flex: none; }\n' +
+          '.r-cut-v span { position: absolute; top: 50%; left: -7px; background: #fff; padding: 4px 0; font-size: 9px; color: #555; }\n' +
+          '.r-copy { position: absolute; top: 3mm; right: 7mm; font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: #245b86; border: 1px solid #245b86; border-radius: 3px; padding: 2px 7px; }\n'
+          : '') +
         '.r-sub { font-size: 10px; color: #444; }\n' +
         '.r-rule { border-top: 1px dashed #000; margin: 6px 0; }\n' +
-        '.r-title { font-weight: 700; letter-spacing: 2px; text-align: center; margin: 4px 0; }\n' +
-        '.r-row { display: flex; justify-content: space-between; gap: 6px; }\n' +
+        '.r-title { font-weight: 800; letter-spacing: 2px; text-align: center; margin: 4px 0; color: #1a3a5c; }\n' +
+        '.r-reprint { text-align: center; font-weight: 800; color: #b74b43; letter-spacing: 1px; font-size: 10px; }\n' +
+        '.r-row { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }\n' +
+        '.r-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; word-break: break-word; }\n' +
         '.r-items td { padding: 2px 0; font-size: 11px; }\n' +
         '.r-items td.num { text-align: right; white-space: nowrap; }\n' +
-        '.r-total { font-size: 13px; font-weight: 700; }\n' +
+        '.r-total { font-size: 13px; font-weight: 800; }\n' +
+        '.r-balance { font-size: 13px; font-weight: 800; }\n' +
         '.r-paid { text-align: center; font-weight: 800; font-size: 14px; border: 2px solid #000; padding: 3px; margin: 6px 0; letter-spacing: 3px; }\n' +
         '.r-foot { text-align: center; font-size: 10px; margin-top: 8px; }\n' +
         '.no-print { display: none !important; }\n' +
-        '@media print { body { background: #fff; } .no-print { display: none !important; } }\n';
+        '@media print { body { background: #fff; margin: 0; } .no-print { display: none !important; } }\n';
     }
 
     return page + base +
@@ -708,6 +801,9 @@
     var accent = /^#[0-9a-fA-F]{3,8}$/.test(String(setting('printAccent', theme.accent))) ? setting('printAccent', theme.accent) : theme.accent;
     var css = baseStyles(templateId, accent);
     if (templateId !== 'receipt') css += theme.css;
+    // labcore-print-preview.js reads the current print styles
+    // from here so its modal preview matches the printed page.
+    window.__lcPrintStyles = css;
     return css;
   }
 
@@ -1357,7 +1453,7 @@
     return html;
   }
 
-  /* ---------- Receipt (80mm thermal-friendly) ---------- */
+  /* ---------- Receipt (A4/A5/A6/thermal/custom paper) ---------- */
   function renderReceipt(ctx) {
     ctx = ctx || {};
     var patient = ctx.patient || {};
@@ -1384,17 +1480,24 @@
 
     var facility = setting('facilityName', 'Laboratory');
     var addr = setting('facilityAddress', '') || setting('addressLine1', '');
-    var phone = setting('facilityPhone', '') || setting('phonePrimary', '');
+    var phone = [setting('facilityPhone', '') || setting('phonePrimary', ''),
+      setting('phoneSecondary', '')].filter(Boolean).join(' / ');
+    var email = setting('email', '');
+    var logo = setting('logoDataUrl', '');
 
     function row(l, r, cls) {
       return '<div class="r-row ' + (cls || '') + '"><span>' + esc(l) + '</span><span>' + esc(r) + '</span></div>';
     }
 
-    var html = '<div class="r-center"><div class="r-fac">' + esc(facility) + '</div>';
+    var html = '<div class="r-center">';
+    if (logo) html += '<div><img class="r-logo" src="' + esc(logo) + '" alt="logo"></div>';
+    html += '<div class="r-fac">' + esc(facility) + '</div>';
     if (addr) html += '<div class="r-sub">' + esc(addr) + '</div>';
     if (phone) html += '<div class="r-sub">Tel: ' + esc(phone) + '</div>';
+    if (email) html += '<div class="r-sub">' + esc(email) + '</div>';
     html += '</div><div class="r-rule"></div>';
     html += '<div class="r-title">PAYMENT RECEIPT</div>';
+    if (ctx.isReprint) html += '<div class="r-reprint">REPRINT</div>';
     html += row('Receipt #', ctx.receiptNo || '—');
     html += row('Date', fmtDate(ctx.date || new Date(), true));
     html += row('Patient', patient.fullName || '—');
@@ -1411,27 +1514,49 @@
     });
     html += '</tbody></table><div class="r-rule"></div>';
 
+    // Server-issued totals win when supplied; otherwise the
+    // totals are derived from items/payments as before. Amount
+    // paid, balance and payment method are always shown, at
+    // every paper size.
+    var totalCharged = ctx.totalCharged != null ? Number(ctx.totalCharged) || 0 : total;
+    var previousPaid = ctx.previousPaid != null ? Number(ctx.previousPaid) || 0 : null;
+    var paidNow = ctx.amountPaid != null ? Number(ctx.amountPaid) || 0 : paid;
+    var balanceDue = ctx.balanceRemaining != null
+      ? Number(ctx.balanceRemaining) || 0
+      : totalCharged - (previousPaid || 0) - paidNow;
+
     html += row('Subtotal', money(subtotal, cur));
     if (discount) html += row('Discount', '- ' + money(discount, cur));
     if (tax) html += row('Tax', money(tax, cur));
-    html += row('TOTAL', money(total, cur), 'r-total');
+    html += row('TOTAL CHARGED', money(totalCharged, cur), 'r-total');
+    if (previousPaid != null) html += row('Previously Paid', money(previousPaid, cur));
     html += '<div class="r-rule"></div>';
 
-    payments.forEach(function (p) {
-      html += row((p.method || 'Payment') + (p.ref ? ' (' + p.ref + ')' : ''), money(p.amount, cur));
-    });
-    html += row('Paid', money(paid, cur));
-    if (balance > 0.004) html += row('BALANCE DUE', money(balance, cur), 'r-total');
-    else if (paid > total + 0.004) html += row('Change', money(paid - total, cur));
+    if (payments.length) {
+      payments.forEach(function (p) {
+        html += row('Method: ' + (p.method || 'Payment') + (p.ref ? ' (' + p.ref + ')' : ''), money(p.amount, cur));
+      });
+    } else {
+      html += row('Payment Method', ctx.paymentMethod || '—');
+    }
+    html += row(previousPaid != null ? 'Amount Paid Now' : 'Paid', money(paidNow, cur), 'r-total');
+    if (balanceDue > 0.004) html += row('BALANCE DUE', money(balanceDue, cur), 'r-balance');
+    else {
+      html += row('Balance Remaining', money(Math.max(0, balanceDue), cur), 'r-balance');
+      if (paidNow > totalCharged + 0.004 && previousPaid == null) {
+        html += row('Change', money(paidNow - totalCharged, cur));
+      }
+    }
 
-    if (balance <= 0.004 && total > 0) html += '<div class="r-paid">PAID</div>';
+    if (balanceDue <= 0.004 && totalCharged > 0) html += '<div class="r-paid">PAID</div>';
 
     if (ctx.cashier) html += '<div class="r-sub" style="margin-top:6px;">Served by: ' + esc(ctx.cashier) + '</div>';
     html += '<div class="r-rule"></div>';
     if (ctx.receiptNo) html += '<div style="display:flex;justify-content:center;margin-top:8px;">' + barcodeSVG(ctx.receiptNo, 34) + '</div>';
     html += '<div class="r-foot">Thank you. Please keep this receipt.<br>Results are released on presentation of this receipt or patient ID.</div>';
-    var paper = chosenPaper || setting('receiptPaper', 'a4-2up');
-    if (paper === 'a4-2up') {
+
+    var spec = currentReceiptSpec();
+    if (spec.layout === 'a4-2up') {
       // One receipt = top half of A4; two-patient sheets are printed
       // from Billing (lcPrintTwoReceipts) with a second patient's receipt.
       return '<div class="a4-sheet">' +
@@ -1439,10 +1564,20 @@
         '<div class="r-cut">✂ Cut here</div>' +
         '<div class="a4-half"></div></div>';
     }
-    if (paper === 'a5-2up') {
-      return '<div class="a5-sheet"><div class="a5">' + html + '</div><div class="a5">' + html + '</div></div>';
+    if (spec.layout === 'a5-2up') {
+      // Two A5 receipts side by side on one A4 landscape sheet.
+      return '<div class="a5-2up-sheet">' +
+        '<div class="r-sheet">' + html + '</div>' +
+        '<div class="r-cut-v"><span>✂</span></div>' +
+        '<div class="r-sheet"><div class="r-copy">COPY</div>' + html + '</div></div>';
     }
-    return '<div class="a5">' + html + '</div>';
+    if (spec.layout === 'thermal') {
+      // Single column, cut-friendly end for the roll.
+      return '<div class="r-thermal">' + html +
+        '<div class="r-thermal-cut">✂ - - - - - - - - - - - - - - - -</div>' +
+        '<div style="height:6mm"></div></div>';
+    }
+    return '<div class="r-sheet">' + html + '</div>';
   }
 
   /* =========================================================
@@ -1473,6 +1608,7 @@
   }
 
   function lcPrintPreviewHTML(templateId, ctx) {
+    setChosenPaper(ctx || {});
     var body = render(templateId, ctx || {});
     return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
            '<title>Print Preview — ' + esc(setting('facilityName', 'Laboratory')) + '</title>' +
@@ -1484,8 +1620,28 @@
      Public entry: lcPrintOpen
      ========================================================= */
   function lcPrintOpen(templateId, ctx) {
-    chosenPaper = (ctx && ctx.paper) || null;
     ctx = ctx || {};
+    setChosenPaper(ctx);
+    if (templateId === 'receipt' || templateId === 'invoice') {
+      var spec = currentReceiptSpec();
+      if (!spec.valid) {
+        try { window.lcToast && window.lcToast(spec.error, 'warning'); } catch (e) {}
+        return false;
+      }
+      // Remember an explicitly chosen size as the harmless
+      // paper preference for the next receipt.
+      if (ctx.paper && !ctx.keepPaperPref) {
+        if (window.lcSaveReceiptPaperPref) window.lcSaveReceiptPaperPref(spec);
+        else {
+          try {
+            localStorage.setItem('printPaperPreference', JSON.stringify({
+              paper: spec.id, orientation: spec.orientation,
+              customWidthMm: spec.customWidthMm, customHeightMm: spec.customHeightMm
+            }));
+          } catch (e) {}
+        }
+      }
+    }
     if (templateId === 'standard' && ctx.reportUrl && !window.qrcode) {
       var preparingWindow = ctx.printWindow || window.open('', '_blank', 'width=900,height=800');
       if (!preparingWindow) {
@@ -1536,7 +1692,10 @@
     parts.push(typeLabel);
     var docTitle = parts.join('_');
 
-    var size = templateId === 'receipt' ? 'width=380,height=700' : 'width=900,height=800';
+    var size = templateId === 'receipt'
+      ? 'width=' + Math.min(950, Math.max(360,
+          Math.round(currentReceiptSpec().widthMm * 96 / 25.4) + 40)) + ',height=800'
+      : 'width=900,height=800';
     var w = ctx.printWindow || window.open('', '_blank', size);
     if (!w) {
       try { window.lcToast && window.lcToast('Allow popups to open the print preview.', 'warning'); } catch (e) {}
@@ -1556,10 +1715,17 @@
      Expose on window
      ========================================================= */
   window.lcPrintOpen          = lcPrintOpen;
+  // Alias: older callers (invoice printing) call window.lcPrint.
+  window.lcPrint              = lcPrintOpen;
   window.lcPrintTemplates     = lcPrintTemplates;
   window.lcPrintThemes        = lcPrintThemes;
   window.lcPrintPreviewHTML   = lcPrintPreviewHTML;
-  window.lcPrintBuildHtml     = function (id, ctx) { return render(id, ctx || {}); };
+  window.lcPrintBuildHtml     = function (id, ctx) {
+    setChosenPaper(ctx || {});
+    var html = render(id, ctx || {});
+    buildStyles(id, currentTheme(ctx || {}));
+    return html;
+  };
   window.lcParametersForOrder = parametersForOrder;
 
   // Print an imaging report in the lab's report layout.

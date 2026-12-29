@@ -55,6 +55,9 @@ function incomeView(data, includeCommission) {
     grandCollected: data.grandCollected,
     encounters: data.encounters,
     daily: data.daily,
+    // v8.9.16: every department (no commission fields in these rows,
+    // so receptionist sees departments without doctor commission).
+    byDepartment: data.byDepartment || [],
     walkIn: data.walkIn,
     refunds: data.refunds
   };
@@ -227,6 +230,14 @@ router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), a
     data.totals.rad.count, data.totals.rad.billed.toFixed(2), data.totals.rad.collected.toFixed(2),
     data.totals.sono.count, data.totals.sono.billed.toFixed(2), data.totals.sono.collected.toFixed(2),
     data.totals.other.collected.toFixed(2), data.grandCollected.toFixed(2)]);
+  rows.push([]);
+  rows.push(['BY DEPARTMENT (every department)']);
+  rows.push(['Department', 'Cases', 'Billed', 'Collected (gross)', 'Refunds', 'Net collected']);
+  (data.byDepartment || []).forEach(d => rows.push([
+    d.department, d.count, d.billed.toFixed(2), d.grossCollected.toFixed(2),
+    d.refunds.toFixed(2), d.net.toFixed(2)
+  ]));
+  rows.push(['TOTAL', '', data.grandBilled.toFixed(2), '', '', data.grandCollected.toFixed(2)]);
   if (includeCommission) {
     rows.push([]);
     rows.push(['SERVICE COMMISSION (accrued on collected, referred only)']);

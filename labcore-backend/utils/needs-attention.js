@@ -148,7 +148,7 @@ async function buildNeedsAttention(user, opts) {
           const lines = enc.billing || [];
           if (!lines.length) continue;
           let total = 0;
-          for (const l of lines) { const n = Number(l.amount); if (Number.isFinite(n)) total += n; }
+          for (const l of lines) { if (l.voided) continue; const n = Number(l.amount); if (Number.isFinite(n)) total += n; }
           if (!total && Number(enc.totalAmount)) total = Number(enc.totalAmount);
           const paid = Number(enc.amountPaid) || 0;
           const balance = Math.max(0, total - paid);
@@ -199,7 +199,11 @@ async function buildNeedsAttention(user, opts) {
       ? 'sonographer.html'
       : (roles.has('radiologist') && !isAdmin && !roles.has('radiographer')
         ? 'radiologist-console.html' : 'radiographer.html');
-    finish('imaging-report', 'Imaging awaiting report', 'radiographer.html',
+    const categoryPage = !isAdmin && roles.has('sonographer') && !roles.has('radiographer')
+      ? 'sonographer.html'
+      : (!isAdmin && roles.has('radiologist') && !roles.has('radiographer')
+        ? 'radiologist-console.html' : 'radiographer.html');
+    finish('imaging-report', 'Imaging awaiting report', categoryPage,
       visible.map(r => {
         const since = r.updated_at || r.created_at;
         const mins = ageMinutes(since, now);

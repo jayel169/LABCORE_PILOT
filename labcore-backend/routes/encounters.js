@@ -294,6 +294,406 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
 });
 
 /* =========================================================
+   v8.9.16 (Jacob point 1): flexible test editing before validation.
+   POST /api/encounters/:visitId/orders            add a lab test
+   POST /api/encounters/:visitId/orders/:orderId/change
+        { action: 'remove'|'replace', newItem, reason, confirm }
+   Receptionist/admin may add/change/remove/replace a patient's
+   requested lab tests any time BEFORE validation:
+     - before specimen collection: straightforward;
+     - after specimen collected/received or result entry started:
+       still allowed, but needs confirm + reason, the old order is
+       cancelled (never hard-deleted, IDs stay reserved), its bill
+       line is voided, and lab scientists are notified;
+     - once validated (or a signed imaging report): cannot be
+       changed or deleted — plain message, server blocks.
+   Money: paid amounts are never lost; if the new billed total drops
+   below what was paid, the difference shows as overpayment/refund
+   due on the encounter for the existing refund flow.
+   ========================================================= */
+const { ensureEncounterCharges } = require('../utils/encounter-charges');
+
+function orderStage(row, saved) {
+  const status = String(row.status || '');
+  const resultStatus = String(row.result_status || (saved && saved.resultStatus) || '');
+  if (row.deleted_at || status === 'Deleted' || status === 'deleted') return 'deleted';
+  if (status === 'Cancelled') return 'cancelled';
+  if (row.validated_at || resultStatus === 'Validated' || status === 'Completed') {
+    return 'validated';
+  }
+  const results = (saved && saved.results) || {};
+  const hasResults = results && typeof results === 'object' &&
+    Object.keys(results).some(k => {
+      const v = results[k];
+      return v != null && String(typeof v === 'object' ? (v.value ?? '') : v).trim() !== '';
+    });
+  if (row.specimen_id || row.entered_at || hasResults ||
+      ['Specimen Received', 'In Progress', 'Awaiting Validation', 'Preliminary']
+        .includes(status) ||
+      ['Draft', 'Preliminary', 'Awaiting Validation', 'Rejected'].includes(resultStatus)) {
+    return 'in-progress';
+  }
+  return 'requested';
+}
+
+async function loadVisitSnapshots(visitId, patientId) {
+  const patient = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(patientId);
+  const encounter = await db.prepare(
+    'SELECT data_json, deleted_at FROM encounters WHERE visit_id = ? AND patient_id = ?'
+  ).get(visitId, patientId);
+  if (!patient || !encounter) return null;
+  return {
+    patientData: patient.data_json ? JSON.parse(patient.data_json) : {},
+    encounterData: encounter.data_json ? JSON.parse(encounter.data_json) : {},
+    encounterDeleted: !!encounter.deleted_at
+  };
+}
+
+function syncVisitSnapshots(patientData, encounterData, visitId, encounter) {
+  encounterData.orders = encounter.orders;
+  encounterData.billing = encounter.billing;
+  for (const key of ['amountPaid', 'paymentStatus', 'overpayment',
+    'billingAdjustments', 'totalAmount']) {
+    if (encounter[key] != null) encounterData[key] = encounter[key];
+    else delete encounterData[key];
+  }
+  const patientEncounter = (patientData.encounters || [])
+    .find(item => item.visitId === visitId);
+  if (patientEncounter) {
+    patientEncounter.orders = encounter.orders;
+    patientEncounter.billing = encounter.billing;
+    for (const key of ['amountPaid', 'paymentStatus', 'overpayment',
+      'billingAdjustments', 'totalAmount']) {
+      if (encounter[key] != null) patientEncounter[key] = encounter[key];
+      else delete patientEncounter[key];
+    }
+  } else {
+    patientData.encounters = (patientData.encounters || []).concat([encounter]);
+  }
+  if (Array.isArray(patientData.orders)) {
+    const ids = new Set(encounter.orders.map(o => o.id));
+    patientData.orders = patientData.orders
+      .filter(o => !ids.has(o.id)).concat(encounter.orders);
+  }
+}
+
+function recomputeEncounterMoney(encounter) {
+  const total = (encounter.billing || []).filter(l => !l.voided)
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const paid = Number(encounter.amountPaid) || 0;
+  encounter.totalAmount = Math.round(total * 100) / 100;
+  if (paid > total + 0.001) {
+    encounter.overpayment = Math.round((paid - total) * 100) / 100;
+    encounter.paymentStatus = 'paid';
+  } else {
+    delete encounter.overpayment;
+    encounter.paymentStatus = total > 0 && paid >= total - 0.001 ? 'paid'
+      : paid > 0 ? 'partial' : 'unpaid';
+  }
+  return { total: encounter.totalAmount, paid,
+    balance: Math.max(0, Math.round((total - paid) * 100) / 100),
+    overpayment: encounter.overpayment || 0 };
+}
+
+router.post('/:visitId/orders/:orderId/change',
+  requireRole('admin', 'receptionist'), async (req, res) => {
+  const body = req.body || {};
+  const action = String(body.action || '').trim().toLowerCase();
+  const reason = String(body.reason || '').trim().slice(0, 500);
+  const newItem = String(body.newItem || '').trim().slice(0, 200);
+  if (!['remove', 'replace'].includes(action)) {
+    return res.status(400).json({ error: 'invalid_action',
+      message: 'Choose Remove test or Replace test.' });
+  }
+  if (action === 'replace' && !newItem) {
+    return res.status(400).json({ error: 'new_item_required',
+      message: 'Choose the replacement test.' });
+  }
+  const row = await db.prepare(
+    'SELECT * FROM orders WHERE id = ? AND encounter_id = ?'
+  ).get(req.params.orderId, req.params.visitId);
+  if (!row) return res.status(404).json({ error: 'order_not_found',
+    message: 'That test request was not found on this visit.' });
+  const saved = row.data_json ? JSON.parse(row.data_json) : {};
+  const stage = orderStage(row, saved);
+  if (stage === 'validated') {
+    return res.status(409).json({ error: 'validated_test_locked', stage,
+      message: 'This test has been validated, so it cannot be changed or ' +
+        'deleted. The validated result stays on the record. If it is wrong, ' +
+        'use the result amendment flow instead.' });
+  }
+  if (stage === 'deleted' || stage === 'cancelled') {
+    return res.status(409).json({ error: 'order_already_' + stage, stage,
+      message: 'This test was already ' + stage + ' and cannot be changed again.' });
+  }
+  const isLab = String(row.type || '').toLowerCase() === 'laboratory';
+  if (!isLab) {
+    // Signed imaging is locked the same way as a validated lab test.
+    const study = await db.prepare(
+      'SELECT id, status FROM imaging_studies WHERE order_id = ?').get(row.id)
+      .catch(() => null);
+    if (study && ['Reported', 'Verified', 'Released', 'Amended'].includes(study.status)) {
+      return res.status(409).json({ error: 'signed_report_locked', stage: 'validated',
+        message: 'This exam already has a signed report, so it cannot be ' +
+          'changed or deleted. Amend the report instead.' });
+    }
+    if (action === 'replace') {
+      return res.status(400).json({ error: 'replace_imaging_unsupported',
+        message: 'To change an X-ray/scan exam, remove this request and add ' +
+          'the new exam from Radiography/Sonography.' });
+    }
+  }
+  if (stage === 'in-progress' && (!body.confirm || reason.length < 3)) {
+    return res.status(400).json({ error: 'confirmation_required', stage,
+      needsConfirmation: true,
+      message: 'Work has already started on this test (specimen collected ' +
+        'or result entry begun). Confirm the change and give a short reason; ' +
+        'the lab will be notified and the old request kept as cancelled.' });
+  }
+
+  const snapshots = await loadVisitSnapshots(req.params.visitId, row.patient_id);
+  if (!snapshots || snapshots.encounterDeleted) {
+    return res.status(404).json({ error: 'patient_or_encounter_not_found',
+      message: 'That visit was not found.' });
+  }
+  const { patientData, encounterData } = snapshots;
+  const encounter = (patientData.encounters || [])
+    .find(item => item.visitId === req.params.visitId) || encounterData;
+  encounter.orders = Array.isArray(encounter.orders) ? encounter.orders : [];
+  encounter.billing = Array.isArray(encounter.billing) ? encounter.billing : [];
+  const now = new Date().toISOString();
+
+  const oldSnapshot = Object.assign({}, saved, {
+    id: row.id, encounterId: row.encounter_id, patientId: row.patient_id,
+    type: row.type, item: row.item, status: 'Cancelled',
+    resultStatus: 'Cancelled',
+    specimenId: row.specimen_id || saved.specimenId || null,
+    cancelledAt: now, cancelledBy: req.user.name,
+    cancelReason: reason || (action === 'replace'
+      ? 'Replaced with ' + newItem : 'Removed before validation'),
+    previousStatus: row.status, previousResultStatus: row.result_status || null,
+    changedStage: stage
+  });
+
+  let newOrder = null;
+  if (action === 'replace') {
+    const allocated = await reservedIds.allocateId('order', {
+      ownerRef: row.patient_id + '|' + req.params.visitId,
+      source: 'order-change'
+    });
+    newOrder = {
+      id: allocated.id, encounterId: req.params.visitId,
+      patientId: row.patient_id, type: 'Laboratory', item: newItem,
+      priority: row.priority || 'Routine', status: 'Pending',
+      resultStatus: 'Pending', specimenId: null, orderedAt: now,
+      replacesOrderId: row.id, changeReason: reason || null
+    };
+    oldSnapshot.replacedByOrderId = newOrder.id;
+  }
+
+  // Cancel old in snapshot, add replacement, void old bill line.
+  encounter.orders = encounter.orders.filter(o => o.id !== row.id);
+  encounter.orders.push(oldSnapshot);
+  if (newOrder) encounter.orders.push(newOrder);
+  let voidedAmount = 0;
+  for (const line of encounter.billing) {
+    if (line.chargeKey === 'order:' + row.id && !line.voided) {
+      line.voided = true;
+      line.voidedAt = now;
+      line.voidedBy = req.user.name;
+      line.voidReason = 'Test ' + (action === 'replace'
+        ? 'replaced with ' + newItem : 'removed') + ' before validation' +
+        (reason ? ': ' + reason : '');
+      voidedAmount += Number(line.amount) || 0;
+    }
+  }
+  encounter.billingAdjustments = (Array.isArray(encounter.billingAdjustments)
+    ? encounter.billingAdjustments : []).concat([{
+    type: action === 'replace' ? 'test-replaced' : 'test-removed',
+    orderId: row.id, item: row.item,
+    newOrderId: newOrder ? newOrder.id : null,
+    newItem: newOrder ? newItem : null,
+    voidedAmount, stage, reason: reason || null,
+    at: now, by: req.user.name
+  }]);
+  if (newOrder) await ensureEncounterCharges(encounter, encounter);
+  const money = recomputeEncounterMoney(encounter);
+  syncVisitSnapshots(patientData, encounterData, req.params.visitId, encounter);
+
+  await db.exec('BEGIN IMMEDIATE');
+  try {
+    await db.prepare(
+      'UPDATE orders SET status = ?, result_status = ?, data_json = ?, updated_at = ? WHERE id = ?'
+    ).run('Cancelled', 'Cancelled', JSON.stringify(oldSnapshot), now, row.id);
+    if (newOrder) {
+      await db.prepare(
+        'INSERT INTO orders (id, encounter_id, patient_id, type, item, priority, ' +
+        'status, result_status, specimen_id, ordered_at, data_json) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(newOrder.id, req.params.visitId, row.patient_id, 'Laboratory',
+        newItem, newOrder.priority, 'Pending', 'Pending', null, now,
+        JSON.stringify(newOrder));
+    }
+    if (!isLab) {
+      await db.prepare(
+        "UPDATE imaging_studies SET status = 'Cancelled', updated_at = ? " +
+        "WHERE order_id = ? AND status NOT IN ('Reported', 'Verified', 'Released', 'Amended')"
+      ).run(now, row.id).catch(() => {});
+    }
+    if (row.specimen_id) {
+      const others = await db.prepare(
+        "SELECT COUNT(*) AS n FROM orders WHERE specimen_id = ? AND id <> ? " +
+        "AND status <> 'Cancelled'").get(row.specimen_id, row.id);
+      if (!others || !others.n) {
+        await db.prepare(
+          'INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note) ' +
+          'VALUES (?, ?, ?, ?, ?, ?)'
+        ).run('SEV-' + uuid(), row.specimen_id, 'Cancelled', now, req.user.name,
+          'Test ' + row.item + ' ' + (action === 'replace' ? 'replaced' : 'removed') +
+          ' before validation' + (reason ? ': ' + reason : '')).catch(() => {});
+      }
+    }
+    await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ? AND patient_id = ?')
+      .run(JSON.stringify(encounterData), req.params.visitId, row.patient_id);
+    await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(patientData), now, row.patient_id);
+    await syncEncounterStatus(req.params.visitId, now);
+    await db.exec('COMMIT');
+  } catch (error) {
+    await db.exec('ROLLBACK').catch(() => {});
+    console.error('[encounters] order change failed:', error);
+    return res.status(500).json({ error: 'order_change_failed',
+      message: 'The test could not be changed. Nothing was saved — try again.' });
+  }
+
+  await writeAudit(req, action === 'replace' ? 'order.replaced' : 'order.removed', {
+    entity: 'order', entityId: row.id,
+    patientId: row.patient_id, visitId: req.params.visitId,
+    specimenId: row.specimen_id || undefined, panel: row.item,
+    before: { item: row.item, status: row.status,
+      resultStatus: row.result_status, stage },
+    after: { status: 'Cancelled',
+      newOrderId: newOrder ? newOrder.id : null, newItem: newItem || null,
+      voidedAmount, billedTotal: money.total, balance: money.balance,
+      overpayment: money.overpayment },
+    note: (action === 'replace'
+      ? 'Replaced ' + row.item + ' with ' + newItem
+      : 'Removed ' + row.item) + ' before validation (' + stage + ')' +
+      (reason ? ': ' + reason : '') +
+      (money.overpayment > 0
+        ? ' — GHS ' + money.overpayment.toFixed(2) + ' now overpaid/refund due'
+        : '')
+  });
+  await notifyRoles(req, ['scientist'], {
+    kind: 'lab-order-change', type: 'warning', icon: '🧪',
+    title: action === 'replace' ? 'Test changed by reception' : 'Test removed by reception',
+    body: row.item + (action === 'replace' ? ' → ' + newItem : '') +
+      ' (visit ' + req.params.visitId + ')' +
+      (stage === 'in-progress' ? ' — work had already started.' : '.') +
+      (reason ? ' Reason: ' + reason : ''),
+    link: buildLink('lab-reception.html',
+      { patientId: row.patient_id, visitId: req.params.visitId }),
+    dedupeKey: 'order-change:' + row.id + ':' + now,
+    entity: 'order', entityId: row.id,
+    patientId: row.patient_id, visitId: req.params.visitId,
+    meta: { event: 'order.' + action, orderId: row.id,
+      newOrderId: newOrder ? newOrder.id : null, stage }
+  });
+
+  res.json({ ok: true, action, stage,
+    cancelledOrder: { id: row.id, item: row.item, status: 'Cancelled' },
+    newOrder: newOrder ? { id: newOrder.id, item: newItem, status: 'Pending' } : null,
+    money,
+    message: action === 'replace'
+      ? row.item + ' replaced with ' + newItem + '. The lab has been notified' +
+        (stage === 'in-progress' ? '; a new specimen is needed for the new test.' : '.')
+      : row.item + ' removed. The lab has been notified.' +
+        (money.overpayment > 0
+          ? ' GHS ' + money.overpayment.toFixed(2) + ' is now overpaid — refund due.'
+          : '')
+  });
+});
+
+router.post('/:visitId/orders', requireRole('admin', 'receptionist'),
+  async (req, res) => {
+  const item = String((req.body || {}).item || '').trim().slice(0, 200);
+  if (!item) return res.status(400).json({ error: 'item_required',
+    message: 'Choose the test to add.' });
+  const encounterRow = await db.prepare(
+    'SELECT patient_id, deleted_at FROM encounters WHERE visit_id = ?'
+  ).get(req.params.visitId);
+  if (!encounterRow || encounterRow.deleted_at) {
+    return res.status(404).json({ error: 'visit_not_found',
+      message: 'That visit was not found.' });
+  }
+  const snapshots = await loadVisitSnapshots(req.params.visitId, encounterRow.patient_id);
+  if (!snapshots) return res.status(404).json({ error: 'visit_not_found',
+    message: 'That visit was not found.' });
+  const { patientData, encounterData } = snapshots;
+  const encounter = (patientData.encounters || [])
+    .find(entry => entry.visitId === req.params.visitId) || encounterData;
+  encounter.orders = Array.isArray(encounter.orders) ? encounter.orders : [];
+  encounter.billing = Array.isArray(encounter.billing) ? encounter.billing : [];
+  const now = new Date().toISOString();
+  const allocated = await reservedIds.allocateId('order', {
+    ownerRef: encounterRow.patient_id + '|' + req.params.visitId,
+    source: 'order-add'
+  });
+  const newOrder = {
+    id: allocated.id, encounterId: req.params.visitId,
+    patientId: encounterRow.patient_id, type: 'Laboratory', item,
+    priority: String((req.body || {}).priority || 'Routine').slice(0, 30),
+    status: 'Pending', resultStatus: 'Pending', specimenId: null,
+    orderedAt: now
+  };
+  encounter.orders.push(newOrder);
+  await ensureEncounterCharges(encounter, encounter);
+  const money = recomputeEncounterMoney(encounter);
+  syncVisitSnapshots(patientData, encounterData, req.params.visitId, encounter);
+  await db.exec('BEGIN IMMEDIATE');
+  try {
+    await db.prepare(
+      'INSERT INTO orders (id, encounter_id, patient_id, type, item, priority, ' +
+      'status, result_status, specimen_id, ordered_at, data_json) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(newOrder.id, req.params.visitId, encounterRow.patient_id,
+      'Laboratory', item, newOrder.priority, 'Pending', 'Pending', null,
+      now, JSON.stringify(newOrder));
+    await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ? AND patient_id = ?')
+      .run(JSON.stringify(encounterData), req.params.visitId, encounterRow.patient_id);
+    await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(patientData), now, encounterRow.patient_id);
+    await syncEncounterStatus(req.params.visitId, now);
+    await db.exec('COMMIT');
+  } catch (error) {
+    await db.exec('ROLLBACK').catch(() => {});
+    console.error('[encounters] order add failed:', error);
+    return res.status(500).json({ error: 'order_add_failed',
+      message: 'The test could not be added. Nothing was saved — try again.' });
+  }
+  await writeAudit(req, 'order.added', {
+    entity: 'order', entityId: newOrder.id,
+    patientId: encounterRow.patient_id, visitId: req.params.visitId,
+    panel: item, after: { item, status: 'Pending', billedTotal: money.total },
+    note: 'Added ' + item + ' to visit ' + req.params.visitId
+  });
+  await notifyRoles(req, ['scientist'], {
+    kind: 'lab-order', type: 'info', icon: '🧪',
+    title: 'Specimen to take',
+    body: item + ' added (visit ' + req.params.visitId + ').',
+    link: buildLink('lab-reception.html',
+      { patientId: encounterRow.patient_id, visitId: req.params.visitId }),
+    dedupeKey: 'order-added:' + newOrder.id,
+    entity: 'order', entityId: newOrder.id,
+    patientId: encounterRow.patient_id, visitId: req.params.visitId,
+    meta: { event: 'order.added', orderId: newOrder.id }
+  });
+  res.status(201).json({ ok: true,
+    order: { id: newOrder.id, item, status: 'Pending' }, money,
+    message: item + ' added. The lab has been notified.' });
+});
+
+/* =========================================================
    PUT /api/encounters/:visitId/orders/:orderId
    Persist a result-entry order and its patient/encounter snapshots.
    ========================================================= */

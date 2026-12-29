@@ -15,6 +15,7 @@
 'use strict';
 
 const { getConfiguredPrice } = require('./pricing');
+const departments = require('./departments');
 
 function findUnlinkedBillingLine(billing, item) {
   const normalized = String(item || '').trim().toLowerCase();
@@ -119,6 +120,11 @@ async function ensureEncounterCharges(encounter, previousEncounter, opts) {
       item,
       chargeKey,
       category,
+      // v8.9.16: stamp the department on the bill line itself so
+      // Income Report / billing / analytics agree (Laboratory /
+      // Radiography / Sonography / Pharmacy / facility department).
+      department: departments.lineDepartment(
+        { item, category, chargeKey }, encounter, null),
       amount: price == null ? 0 : price,
       unitPrice: price == null ? 0 : price,
       needsPricing: price == null || price <= 0

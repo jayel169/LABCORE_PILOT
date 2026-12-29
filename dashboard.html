@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
-<script src="shared/labcore-messages.js?v=8.9.15"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
+<script src="shared/labcore-messages.js?v=8.9.16"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -355,13 +355,31 @@ body { background:#f4f6fb; }
 @media (max-width:900px) { .fd-mgrid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:560px) { .fd-mc .v { font-size:22px; } .fd-meth { grid-template-columns:90px 1fr auto; } }
 
+/* v8.9.16 role dashboards: each work section is hidden until the
+   signed-in user's scope is known, so a radiographer never even
+   flashes the laboratory dashboard (Jacob: "Why is radiographer
+   seeing dashboard for lab etc"). JS sets body[data-dashboard-scopes]
+   from the effective roles / custom permissions + sidebar ticks. */
+[data-dashboard-scope] { display: none !important; }
+body[data-dashboard-scopes~="lab"] [data-dashboard-scope="lab"],
+body[data-dashboard-scopes~="radiography"] [data-dashboard-scope="radiography"],
+body[data-dashboard-scopes~="sonography"] [data-dashboard-scope="sonography"],
+body[data-dashboard-scopes~="reporting"] [data-dashboard-scope="reporting"],
+body[data-dashboard-scopes~="frontdesk"] [data-dashboard-scope="frontdesk"] { display: block !important; }
+.stats, .grid-2 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+.list-row > div { min-width: 0; overflow-wrap: anywhere; }
+
 /* Hide hospital widgets for lab-only roles */
 .hospital-only { display: none !important; }
 body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -406,12 +424,13 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.15</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.16</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
-      <li>Custom-role staff now get role notifications for the work their permissions cover.</li>
-      <li>This dashboard shows a <strong>Needs attention</strong> queue: specimens waiting, results awaiting validation, balances to follow up and imaging awaiting report — oldest first.</li>
-      <li>Registering a patient who may already exist shows a duplicate warning first.</li>
-      <li>Result Entry and the Test Panel / Reference Range editors warn before you leave with unsaved changes.</li>
+      <li>Dashboards are now strictly role-based: radiographer sees radiography only, sonographer sonography only, radiologist the reporting queue, scientist the laboratory, reception the front desk — no lab cards on imaging dashboards.</li>
+      <li>Reception can edit a patient's tests flexibly before validation; only a validated test cannot be deleted.</li>
+      <li>Income Report picks up every department, and imaging is sorted into Radiography and Sonography for prices and reports.</li>
+      <li>A radiologist's submitted report notifies reception and the radiographer.</li>
+      <li>Diagnostic Request has a progress bar like Result Entry, and receipt printing offers A4/A5/A6, thermal and custom sizes.</li>
     </ul>
   </details>
 
@@ -420,7 +439,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <section id="goliveWidget" hidden style="margin-bottom:16px"></section>
 
   <!-- FRONT DESK (receptionist): lab and scan activity only -->
-  <section class="fd" id="frontDesk" aria-label="Lab and scan activity">
+  <section class="fd" id="frontDesk" data-dashboard-scope="frontdesk" aria-label="Lab and scan activity">
     <div class="fd-kpis" id="fdKpis"></div>
 
     <section class="fd-money" id="fdMoney" aria-label="Bills and payments">
@@ -547,7 +566,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="census-grid" id="censusGrid"></div>
   </div>
 
-  <!-- LAB STATS -->
+  <!-- LAB STATS (scientist / admin / lab custom roles only) -->
+  <section id="labDashboard" data-dashboard-scope="lab" aria-label="Laboratory">
   <div class="section-title">Laboratory</div>
   <div class="stats">
     <div class="stat-card awaiting">
@@ -626,23 +646,63 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     </div>
   </div>
 
+  </section>
+
+  <!-- RADIOGRAPHY (radiographer / admin only — no lab content) -->
+  <section id="radiographyDashboard" data-dashboard-scope="radiography" aria-label="Radiography">
+    <div class="section-title">Radiography</div>
+    <div class="stats">
+      <a class="stat-card awaiting" href="radiographer.html" style="text-decoration:none;color:inherit"><div class="label">Requested</div><div class="number" id="radRequested">0</div><div class="sub">New X-ray / CT / MRI requests</div></a>
+      <a class="stat-card pending" href="radiographer.html" style="text-decoration:none;color:inherit"><div class="label">Acquired / in progress</div><div class="number" id="radAcquired">0</div><div class="sub">Images being taken or taken</div></a>
+      <a class="stat-card critical" href="radiographer.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting assignment</div><div class="number" id="radUnassigned">0</div><div class="sub">Acquired, no radiologist assigned</div></a>
+      <a class="stat-card" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="radAwaitingReport">0</div><div class="sub">With the radiologist</div></a>
+      <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="radSigned">0</div><div class="sub">Completed radiography reports</div></a>
+    </div>
+    <div class="card"><div class="card-head"><span>Radiography worklist</span><a href="radiographer.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open worklist →</a></div><div class="card-body" id="listRadiography"></div></div>
+  </section>
+
+  <!-- SONOGRAPHY (sonographer / admin only — no DICOM viewer, no lab) -->
+  <section id="sonographyDashboard" data-dashboard-scope="sonography" aria-label="Sonography">
+    <div class="section-title">Sonography</div>
+    <div class="stats">
+      <a class="stat-card awaiting" href="sonographer.html" style="text-decoration:none;color:inherit"><div class="label">Requested</div><div class="number" id="sonoRequested">0</div><div class="sub">New ultrasound requests</div></a>
+      <a class="stat-card pending" href="sonographer.html" style="text-decoration:none;color:inherit"><div class="label">Acquired / in progress</div><div class="number" id="sonoAcquired">0</div><div class="sub">Scans being done or done</div></a>
+      <a class="stat-card critical" href="sonographer.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting assignment / report</div><div class="number" id="sonoUnassigned">0</div><div class="sub">Scanned, report not started</div></a>
+      <a class="stat-card" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="sonoAwaitingReport">0</div><div class="sub">With the reporting clinician</div></a>
+      <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="sonoSigned">0</div><div class="sub">Completed ultrasound reports</div></a>
+    </div>
+    <div class="card"><div class="card-head"><span>Sonography worklist</span><a href="sonographer.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open worklist →</a></div><div class="card-body" id="listSonography"></div></div>
+  </section>
+
+  <!-- REPORTING (radiologist / admin only — reporting queue, no lab) -->
+  <section id="reportingDashboard" data-dashboard-scope="reporting" aria-label="Reporting queue">
+    <div class="section-title">Reporting queue</div>
+    <div class="stats">
+      <a class="stat-card critical" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting assignment</div><div class="number" id="repUnassigned">0</div><div class="sub">Acquired, nobody assigned yet</div></a>
+      <a class="stat-card awaiting" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="repAwaiting">0</div><div class="sub">Submitted for reporting</div></a>
+      <a class="stat-card pending" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">Reporting</div><div class="number" id="repReporting">0</div><div class="sub">Draft report in progress</div></a>
+      <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="repSigned">0</div><div class="sub">Completed reports</div></a>
+    </div>
+    <div class="card"><div class="card-head"><span>Studies awaiting your report</span><a href="radiologist-console.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open reporting console →</a></div><div class="card-body" id="listReporting"></div></div>
+  </section>
+
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
-<script src="shared/labcore-api.js?v=8.9.15"></script>
-<script src="shared/labcore-utils.js?v=8.9.15"></script>
-<script src="shared/labcore-ward.js?v=8.9.15"></script>
-<script src="shared/labcore-nursing.js?v=8.9.15"></script>
-<script src="shared/labcore-settings.js?v=8.9.15"></script><script src="shared/labcore-nursing.js?v=8.9.15"></script>
-<script src="shared/labcore-audit.js?v=8.9.15"></script>
-<script src="shared/labcore-auth.js?v=8.9.15"></script>
-<script src="shared/labcore-staff.js?v=8.9.15"></script>
-<script src="shared/labcore-icons.js?v=8.9.15"></script>
-<script src="shared/labcore-ui.js?v=8.9.15"></script>
-<script src="shared/labcore-nav.js?v=8.9.15"></script>
-<script src="shared/labcore-search.js?v=8.9.15"></script>
-<script src="shared/labcore-notifications.js?v=8.9.15"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
+<script src="shared/labcore-api.js?v=8.9.16"></script>
+<script src="shared/labcore-utils.js?v=8.9.16"></script>
+<script src="shared/labcore-ward.js?v=8.9.16"></script>
+<script src="shared/labcore-nursing.js?v=8.9.16"></script>
+<script src="shared/labcore-settings.js?v=8.9.16"></script><script src="shared/labcore-nursing.js?v=8.9.16"></script>
+<script src="shared/labcore-audit.js?v=8.9.16"></script>
+<script src="shared/labcore-auth.js?v=8.9.16"></script>
+<script src="shared/labcore-staff.js?v=8.9.16"></script>
+<script src="shared/labcore-icons.js?v=8.9.16"></script>
+<script src="shared/labcore-ui.js?v=8.9.16"></script>
+<script src="shared/labcore-nav.js?v=8.9.16"></script>
+<script src="shared/labcore-search.js?v=8.9.16"></script>
+<script src="shared/labcore-notifications.js?v=8.9.16"></script>
 
 <script>
 (function () {
@@ -656,6 +716,73 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
         weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
       });
   }
+
+  /* =========================================================
+     v8.9.16 ROLE DASHBOARD SCOPE (Jacob point 4)
+     One scope per kind of work. Standard roles map to their own
+     work only; custom roles derive from their ticked permissions
+     (not just effective base roles, so e.g. a stock-only custom
+     role whose effective role is radiographer gets no radiography
+     dashboard); a sidebar tick list only ever takes sections away.
+     Admin sees everything. Reuses lcEffectiveRoles /
+     lcIsCustomRole / lcUserSidebarPages from labcore-auth.js.
+  ========================================================= */
+  var dashUser = user || (window.lcGetUser && window.lcGetUser()) || {};
+  var dashRole = dashUser.role || dashUser.id || '';
+  var effRoles = window.lcEffectiveRoles ? window.lcEffectiveRoles(dashUser)
+    : (dashRole ? [dashRole] : []);
+  var dashPerms = Array.isArray(dashUser.permissions) ? dashUser.permissions : [];
+  var isCustomRole = window.lcIsCustomRole ? window.lcIsCustomRole(dashRole)
+    : dashRole.indexOf('custom:') === 0;
+  var sidebarPages = window.lcUserSidebarPages
+    ? window.lcUserSidebarPages(dashUser) : null;
+  function ticked(pages) {
+    return !Array.isArray(sidebarPages) ||
+      pages.some(function (pg) { return sidebarPages.indexOf(pg) >= 0; });
+  }
+  function hasPerm() {
+    return Array.prototype.some.call(arguments, function (perm) {
+      return dashPerms.indexOf(perm) >= 0;
+    });
+  }
+  var scope = { admin: false, lab: false, radiography: false,
+    sonography: false, reporting: false, frontdesk: false, money: false };
+  if (effRoles.indexOf('admin') >= 0 || dashUser.hasAdminPower) {
+    scope = { admin: true, lab: true, radiography: true, sonography: true,
+      reporting: true, frontdesk: true, money: true };
+  } else if (isCustomRole && dashPerms.length) {
+    scope.lab = hasPerm('lab.view', 'lab.results', 'lab.specimens');
+    scope.radiography = hasPerm('imaging.upload');
+    scope.sonography = hasPerm('imaging.upload', 'imaging.report');
+    scope.reporting = hasPerm('imaging.view', 'imaging.report');
+    scope.frontdesk = hasPerm('patients.view', 'patients.register',
+      'patients.appointments', 'billing.view', 'billing.payments',
+      'billing.refunds', 'reports.operational');
+    scope.money = hasPerm('billing.view', 'billing.payments', 'billing.refunds');
+  } else {
+    scope.lab = ['scientist', 'doctor', 'nurse'].indexOf(dashRole) >= 0;
+    scope.radiography = dashRole === 'radiographer';
+    scope.sonography = dashRole === 'sonographer';
+    scope.reporting = dashRole === 'radiologist' || dashRole === 'doctor';
+    scope.frontdesk = dashRole === 'receptionist' || dashRole === 'billing';
+    scope.money = scope.frontdesk;
+  }
+  if (!scope.admin) {
+    if (scope.lab && !ticked(['result-entry.html', 'lab-reception.html'])) scope.lab = false;
+    if (scope.radiography && !ticked(['radiographer.html'])) scope.radiography = false;
+    if (scope.sonography && !ticked(['sonographer.html'])) scope.sonography = false;
+    if (scope.reporting && !ticked(['radiologist-console.html'])) scope.reporting = false;
+    if (scope.frontdesk && !ticked(['patient-registration.html', 'billing.html',
+        'results-ready.html', 'referral-tracking.html'])) scope.frontdesk = false;
+    if (scope.money && !ticked(['billing.html', 'income-report.html',
+        'income-list.html'])) scope.money = false;
+  }
+  window.lcDashboardScope = scope;
+  window.lcDashboardEffectiveRoles = effRoles;
+  document.body.setAttribute('data-dashboard-role', dashRole);
+  document.body.setAttribute('data-dashboard-scopes',
+    ['lab', 'radiography', 'sonography', 'reporting', 'frontdesk']
+      .filter(function (k) { return scope[k]; }).join(' '));
 
   function isToday(iso) {
     if (!iso) return false;
@@ -680,7 +807,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   var patientsLoading = false;
   function loadPatients() { return patientsCache; }
   async function refreshPatients() {
-    if (patientsLoading || !window.lcApiGetPatients) return;
+    // Imaging / front-desk roles never fetch the lab patient queue.
+    if (!scope.lab || patientsLoading || !window.lcApiGetPatients) return;
     patientsLoading = true;
     try {
       var rows = await window.lcApiGetPatients(5000);
@@ -688,7 +816,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     } catch (e) { console.warn('dashboard patients', e); }
     finally { patientsLoading = false; }
   }
-  window.lcDashboardRefresh = refreshPatients;
+  window.lcDashboardRefresh = function () { refreshPatients(); refreshImaging(); };
 
   /* =========================================================
      WARD STATS
@@ -1027,27 +1155,182 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   }
 
   /* =========================================================
+     IMAGING DASHBOARDS (v8.9.16) — radiography / sonography /
+     reporting counts + worklists, fetched only for imaging scopes.
+     Radiography = non-ultrasound modalities (same list as
+     radiographer.html); sonography = US only; reporting = all.
+  ========================================================= */
+  var RADIOGRAPHY_MODALITIES = ['XR', 'CT', 'MRI', 'MG', 'FL'];
+  var imagingCache = [];
+  var imagingLoading = false;
+  function hasImagingScope() {
+    return scope.radiography || scope.sonography || scope.reporting;
+  }
+  async function refreshImaging() {
+    if (!hasImagingScope() || imagingLoading) return;
+    imagingLoading = true;
+    try {
+      var sonoOnlyScope = scope.sonography && !scope.radiography && !scope.reporting;
+      var studies = window.lcApiGetImagingStudies
+        ? await window.lcApiGetImagingStudies(sonoOnlyScope
+            ? { limit: 500, modality: 'US' } : { limit: 500 }) : [];
+      if (!Array.isArray(studies)) studies = [];
+      var pending = [];
+      if (window.lcApiGetPendingImaging) {
+        var mods = [];
+        if (scope.radiography) mods = mods.concat(RADIOGRAPHY_MODALITIES);
+        if (scope.sonography) mods.push('US');
+        // Reporting/admin need every modality's pending requests too.
+        pending = await window.lcApiGetPendingImaging(
+          (scope.admin || scope.reporting) ? {} : { modality: mods.join(',') })
+          .catch(function () { return []; });
+      }
+      if (!Array.isArray(pending)) pending = [];
+      var studyIds = {}, studyOrderIds = {};
+      studies.forEach(function (st) {
+        if (st.id) studyIds[st.id] = true;
+        if (st.orderId) studyOrderIds[st.orderId] = true;
+      });
+      var stubs = pending.filter(function (x) {
+        return !studyIds[x.id] && !(x.orderId && studyOrderIds[x.orderId]);
+      }).map(function (x) {
+        return Object.assign({}, x, {
+          kind: 'pending',
+          pendingId: x.pendingId || x.id || x.orderId,
+          studyDescription: x.studyName || x.studyDescription || 'Imaging study',
+          status: 'Requested',
+          createdAt: x.orderedAt || x.createdAt
+        });
+      });
+      imagingCache = studies.concat(stubs);
+      renderImaging();
+    } catch (e) { console.warn('dashboard imaging', e); }
+    finally { imagingLoading = false; }
+  }
+  function imagingBucket(st) {
+    var lc = String(st.lifecycle || st.lifecycleStatus || '').toLowerCase();
+    var status = String(st.status || '').toLowerCase();
+    if (lc === 'cancelled' || status === 'cancelled' || status === 'canceled') return 'cancelled';
+    if (lc === 'signed' || lc === 'amended' || status === 'verified' ||
+        status === 'released' || st.signedAt || st.verifiedAt) return 'signed';
+    if (lc === 'reporting' || status === 'reported' || status === 'reporting') return 'reporting';
+    if (lc === 'submitted' || status === 'with radiologist' || status === 'submitted') return 'awaitingReport';
+    if (lc === 'acquired' || status === 'acquired' || status === 'in progress') return 'acquired';
+    return 'requested';
+  }
+  function imagingUnassigned(st) {
+    var b = imagingBucket(st);
+    return (b === 'acquired' || b === 'awaitingReport') &&
+      !(st.assignedToId || st.assigned_to_id || st.claimedById || st.claimed_by_id);
+  }
+  function renderImagingSection(kind, page, ids, listId, emptyText) {
+    var rows = imagingCache.filter(function (st) {
+      var mod = String(st.modality || '').toUpperCase();
+      if (kind === 'radiography') return mod !== 'US';
+      if (kind === 'sonography') return mod === 'US';
+      return true; // reporting: every modality
+    });
+    var counts = { requested: 0, acquired: 0, unassigned: 0,
+      awaitingReport: 0, reporting: 0, signed: 0 };
+    rows.forEach(function (st) {
+      var b = imagingBucket(st);
+      if (counts[b] != null) counts[b]++;
+      if (imagingUnassigned(st)) counts.unassigned++;
+    });
+    Object.keys(ids).forEach(function (key) {
+      var el = document.getElementById(ids[key]);
+      if (el) el.textContent = counts[key] || 0;
+    });
+    var active = rows.filter(function (st) {
+      var b = imagingBucket(st);
+      if (b === 'signed' || b === 'cancelled') return false;
+      // Reporting queue starts once images exist, not at request.
+      if (kind === 'reporting' && b === 'requested') return false;
+      return true;
+    }).sort(function (a, b2) {
+      return String(a.createdAt || '').localeCompare(String(b2.createdAt || ''));
+    });
+    var list = document.getElementById(listId);
+    if (!list) return;
+    if (!active.length) { list.innerHTML = '<div class="empty">' + emptyText + '</div>'; return; }
+    list.innerHTML = active.slice(0, 10).map(function (st) {
+      var href = st.kind === 'pending'
+        ? page + '?pending=' + encodeURIComponent(st.pendingId || '')
+        : page + '?study=' + encodeURIComponent(st.id || '');
+      var who = st.patientName || st.fullName || st.patient_name || 'Patient';
+      var exam = [st.modality, st.studyDescription || st.studyName || st.item]
+        .filter(Boolean).join(' ');
+      var assigned = st.assignedToName || st.assigned_to_name || '';
+      return '<div class="list-row"><div><strong>' + esc(who) + '</strong>' +
+        '<div class="meta">' + esc(exam) + ' · ' + esc(st.status || 'Requested') +
+        (imagingUnassigned(st) ? ' · not assigned' : assigned ? ' · ' + esc(assigned) : '') +
+        '</div></div><a href="' + href + '">Open</a></div>';
+    }).join('');
+  }
+  function renderImaging() {
+    if (scope.radiography) renderImagingSection('radiography', 'radiographer.html',
+      { requested: 'radRequested', acquired: 'radAcquired', unassigned: 'radUnassigned',
+        awaitingReport: 'radAwaitingReport', signed: 'radSigned' },
+      'listRadiography', 'No radiography studies waiting');
+    if (scope.sonography) renderImagingSection('sonography', 'sonographer.html',
+      { requested: 'sonoRequested', acquired: 'sonoAcquired', unassigned: 'sonoUnassigned',
+        awaitingReport: 'sonoAwaitingReport', signed: 'sonoSigned' },
+      'listSonography', 'No ultrasound studies waiting');
+    if (scope.reporting) renderImagingSection('reporting', 'radiologist-console.html',
+      { unassigned: 'repUnassigned', awaitingReport: 'repAwaiting',
+        reporting: 'repReporting', signed: 'repSigned' },
+      'listReporting', 'Nothing awaiting your report');
+  }
+
+  /* =========================================================
      QUICK LINKS
   ========================================================= */
   function renderQuickLinks() {
-    var u = window.lcGetUser();
-    var all = [
-      { href: 'patient-registration.html', icon: '♙', label: 'Patients', roles: null },
-      { href: 'consultation.html', icon: '✚', label: 'Consultation', roles: ['doctor', 'nurse'] },
-      { href: 'nursing-station.html', icon: '✚', label: 'Nursing Station', roles: ['nurse'] },
-      { href: 'ward-board.html', icon: '▦', label: 'Ward Board', roles: ['nurse', 'doctor'] },
-      { href: 'triage-board.html', icon: '⚠', label: 'Triage Board', roles: ['nurse', 'doctor'] },
-      { href: 'lab-reception.html', icon: '▤', label: 'Sample Registration', roles: ['scientist', 'receptionist', 'admin'] },
-      { href: 'result-entry.html', icon: '✓', label: 'Result Entry', roles: ['scientist', 'doctor', 'admin'] },
-      { href: 'reports.html', icon: '▥', label: 'Reports & Audit', roles: ['scientist', 'doctor', 'admin'] },
-      { href: 'test-configuration.html', icon: '⚙', label: 'Test Panels', roles: ['scientist', 'admin'] },
-      { href: 'scan-results.html', icon: '◎', label: 'Scan Results', roles: ['doctor', 'admin'] }
-    ];
+    // v8.9.16: shortcuts follow the same scope as the cards — an
+    // imaging role gets no Sample Registration / Result Entry links,
+    // and nobody gets a DICOM-viewer shortcut here (sonographer
+    // must never see one). Sidebar ticks narrow the list further.
+    var all = [];
+    function add(href, icon, label) {
+      if (!all.some(function (l) { return l.href === href; })) {
+        all.push({ href: href, icon: icon, label: label });
+      }
+    }
+    if (scope.frontdesk) {
+      add('patient-registration.html', '♙', 'Register Patient');
+      add('billing.html', '▤', 'Billing');
+      add('results-ready.html', '✓', 'Results Ready');
+      add('referral-tracking.html', '◎', 'Referrals');
+    }
+    if (scope.lab) {
+      add('lab-reception.html', '▤', 'Sample Registration');
+      add('result-entry.html', '✓', 'Result Entry');
+      add('reports.html', '▥', 'Reports & Audit');
+      if (scope.admin || effRoles.indexOf('scientist') >= 0) {
+        add('test-configuration.html', '⚙', 'Test Panels');
+      }
+    }
+    if (scope.radiography) {
+      add('radiographer.html', '◎', 'Radiography Worklist');
+      add('diagnostic-reports.html', '▥', 'Diagnostic Reports');
+    }
+    if (scope.sonography) {
+      add('sonographer.html', '◎', 'Sonography Worklist');
+      add('diagnostic-reports.html', '▥', 'Diagnostic Reports');
+    }
+    if (scope.reporting) {
+      add('radiologist-console.html', '◎', 'Reporting Console');
+      add('diagnostic-reports.html', '▥', 'Diagnostic Reports');
+    }
+    if (!scope.frontdesk) add('patient-registration.html', '♙', 'Patients');
+    add('price-management.html', '⚙', 'Price Management');
+    if (Array.isArray(sidebarPages) && !scope.admin) {
+      all = all.filter(function (l) {
+        return sidebarPages.indexOf(l.href.split('?')[0]) >= 0;
+      });
+    }
     var box = document.getElementById('quickLinks');
-    box.innerHTML = all.filter(function (l) {
-      if (!l.roles) return true;
-      return u && l.roles.indexOf(u.id) >= 0;
-    }).map(function (l) {
+    box.innerHTML = all.map(function (l) {
       return '<a class="quick-link" href="' + l.href + '"><span class="icon">' + l.icon + '</span>' + l.label + '</a>';
     }).join('');
   }
@@ -1056,19 +1339,23 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
      INIT
   ========================================================= */
   function renderAll() {
-    try { renderWardStats(); } catch (e) { console.warn('ward stats', e); }
-    try { renderTriageRow(); } catch (e) { console.warn('triage', e); }
-    try { renderCensus(); } catch (e) { console.warn('census', e); }
-    try { renderLabStats(); } catch (e) { console.warn('lab', e); }
+    if (scope.lab) {
+      try { renderWardStats(); } catch (e) { console.warn('ward stats', e); }
+      try { renderTriageRow(); } catch (e) { console.warn('triage', e); }
+      try { renderCensus(); } catch (e) { console.warn('census', e); }
+      try { renderLabStats(); } catch (e) { console.warn('lab', e); }
+    }
+    try { renderImaging(); } catch (e) { console.warn('imaging', e); }
     try { renderQuickLinks(); } catch (e) { console.warn('quicklinks', e); }
   }
 
   var criticalStatsLoading = false;
   async function refreshCriticalStats() {
-    var user = window.lcGetUser && window.lcGetUser();
-    var role = user && (user.role || user.id);
     var cards = [document.getElementById('critical24Card'), document.getElementById('criticalPendingCard')];
-    if (!['admin', 'scientist', 'doctor'].includes(role)) {
+    var canCritical = scope.lab && ['admin', 'scientist', 'doctor'].some(function (r) {
+      return effRoles.indexOf(r) >= 0;
+    });
+    if (!canCritical) {
       cards.forEach(function (card) { if (card) card.hidden = true; });
       return;
     }
@@ -1130,15 +1417,17 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
   renderAll();
   refreshPatients();
+  refreshImaging();
   refreshCriticalStats();
   setInterval(refreshPatients, 30000);
+  setInterval(refreshImaging, 30000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) refreshPatients();
+    if (!document.hidden) { refreshPatients(); refreshImaging(); }
   });
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.15"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.16"></script>
 
 <script>
 (function () {
@@ -1161,26 +1450,32 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   function renderRoleActions() {
     var u = (window.lcGetUser && window.lcGetUser()) || {};
     var role = u.role || '';
+    var scope = window.lcDashboardScope || {};
     var host = document.getElementById('roleActions');
     if (!host) return;
-    var links = {
-      sonographer: [{ href: 'sonographer.html', label: 'My Worklist' }, { href: 'diagnostic-reports.html', label: 'Reports' }],
-      radiographer: [{ href: 'radiographer.html', label: 'My Worklist' }, { href: 'radiologist-console.html', label: 'Reports' }],
-      radiologist: [{ href: 'radiologist-console.html', label: 'Reporting Console' }, { href: 'diagnostic-reports.html', label: 'All Reports' }],
-      doctor: [{ href: 'consultation.html', label: 'Consultation' }, { href: 'diagnostic-reports.html', label: 'Reports' }],
-      scientist: [{ href: 'result-entry.html', label: 'Result Entry' }, { href: 'lab-reception.html', label: 'Sample Registration' }],
-      nurse: [{ href: 'nursing-station.html', label: 'Nursing Station' }, { href: 'ward-board.html', label: 'Ward Board' }],
-      receptionist: [{ href: 'patient-registration.html', label: 'Register Patient' }, { href: 'lab-reception.html', label: 'Sample Registration' }, { href: 'referral-tracking.html', label: 'Referrals' }, { href: 'results-ready.html', label: 'Results Ready' }, { href: 'billing.html', label: 'Billing' }],
-      admin: [{ href: 'dashboard.html', label: 'Overview' }, { href: 'staff-accounts.html', label: 'Staff' }, { href: 'billing.html', label: 'Billing' }]
-    };
-    var items = links[role] || [{ href: 'patient-registration.html', label: 'Patients' }, { href: 'diagnostic-reports.html', label: 'Reports' }];
+    var items = [];
+    function add(href, label) {
+      if (!items.some(function (l) { return l.href === href; })) items.push({ href: href, label: label });
+    }
+    if (scope.admin) { add('dashboard.html', 'Overview'); add('staff-accounts.html', 'Staff'); }
+    if (scope.frontdesk) {
+      add('patient-registration.html', 'Register Patient');
+      add('results-ready.html', 'Results Ready');
+      add('referral-tracking.html', 'Referrals');
+      if (scope.money) add('billing.html', 'Billing');
+    }
+    if (scope.lab) { add('result-entry.html', 'Result Entry'); add('lab-reception.html', 'Sample Registration'); }
+    if (scope.radiography) { add('radiographer.html', 'My Worklist'); add('diagnostic-reports.html', 'Reports'); }
+    if (scope.sonography) { add('sonographer.html', 'My Worklist'); add('diagnostic-reports.html', 'Reports'); }
+    if (scope.reporting) { add('radiologist-console.html', 'Reporting Console'); add('diagnostic-reports.html', 'All Reports'); }
+    if (!items.length) add('patient-registration.html', 'Patients');
     host.innerHTML = items.map(function (l) {
       return '<a class="role-action" href="' + l.href + '">' + l.label + '</a>';
     }).join('');
     var sub = document.getElementById('liveSub');
     if (sub) {
       var labels = { sonographer: 'Sonographer', radiographer: 'Radiographer', radiologist: 'Radiologist', doctor: 'Doctor', scientist: 'Scientist', nurse: 'Nurse', receptionist: 'Reception', admin: 'Administrator' };
-      sub.textContent = (labels[role] || 'Staff') + ' · Live view · numbers refresh automatically';
+      sub.textContent = (labels[role] || u.label || 'Staff') + ' · Live view · numbers refresh automatically';
     }
   }
   renderRoleActions();
@@ -1198,16 +1493,26 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 (function () {
   var u = (window.lcGetUser && window.lcGetUser()) || {};
   var role = u.role || u.id || '';
-  if (role !== 'receptionist') return;
+  var scope = window.lcDashboardScope || {};
+  if (!scope.frontdesk) return;
+  var soleScope = !scope.lab && !scope.radiography && !scope.sonography && !scope.reporting;
 
-  /* Reception works with lab and scan results only: hide the ward / triage / census content. */
-  var main = document.querySelector('.main');
-  Array.prototype.forEach.call(main.children, function (el) {
-    if (el.classList.contains('topbar') || el.classList.contains('live-bar') || el.id === 'roleActions' || el.id === 'frontDesk' || el.id === 'needsAttention' || el.id === 'whatsNew') return;
-    el.hidden = true; el.style.setProperty('display', 'none', 'important');
-  });
+  /* Pure front desk (receptionist / front-desk custom role): hide every
+     other work section. Mixed roles and admin keep their other sections
+     below the front desk instead of losing them. */
+  if (soleScope) {
+    var main = document.querySelector('.main');
+    Array.prototype.forEach.call(main.children, function (el) {
+      if (el.classList.contains('topbar') || el.classList.contains('live-bar') || el.id === 'roleActions' || el.id === 'frontDesk' || el.id === 'needsAttention' || el.id === 'whatsNew') return;
+      el.hidden = true; el.style.setProperty('display', 'none', 'important');
+    });
+    var lw = document.getElementById('welcomeLine'); if (lw) lw.textContent = 'Lab and scan activity';
+  }
   var fd = document.getElementById('frontDesk'); fd.classList.add('on');
-  var lw = document.getElementById('welcomeLine'); if (lw) lw.textContent = 'Lab and scan activity';
+  if (!scope.money) {
+    var moneySection = document.getElementById('fdMoney');
+    if (moneySection) moneySection.hidden = true;
+  }
 
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ago(iso) {
@@ -1346,7 +1651,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     }
     finally { moneyBusy = false; }
   }
-  loadMoney(); setInterval(loadMoney, 30000);
+  if (scope.money) { loadMoney(); setInterval(loadMoney, 30000); }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
@@ -1354,7 +1659,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 (function () {
   var user = window.lcGetUser ? window.lcGetUser() : null;
   var role = user && (user.role || user.id);
-  if (!['admin', 'billing'].includes(role) || !window.lcApiFetch) return;
+  var isAdminScope = !!(window.lcDashboardScope && window.lcDashboardScope.admin);
+  if ((!isAdminScope && role !== 'billing') || !window.lcApiFetch) return;
   var host = document.getElementById('goliveWidget');
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   async function load() {
@@ -1367,14 +1673,14 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
           (!b.lastSuccess ? 'no successful backup is recorded yet.'
             : b.lastRun && b.lastRun.status === 'failed' ? 'the last backup run failed.'
             : 'the last successful backup is more than 48 hours old.') +
-          (role === 'admin' ? ' <a href="go-live.html#backups">Open backups</a>' : '') + '</div>');
+          (isAdminScope ? ' <a href="go-live.html#backups">Open backups</a>' : '') + '</div>');
       } else if (b.lastSuccess) {
         parts.push('<div style="background:#fff;border:1px solid #e6e4e0;border-radius:12px;padding:12px 16px;margin-bottom:8px">' +
           'Last successful backup: <strong>' + esc(String(b.lastSuccess.finishedAt || '').slice(0, 16).replace('T', ' ')) +
           '</strong> (' + Number(b.lastSuccess.sizeBytes || 0).toLocaleString() + ' bytes)</div>');
       }
     } catch (e) { /* backup widget is best-effort */ }
-    if (role === 'admin') {
+    if (isAdminScope) {
       try {
         var c = await window.lcApiFetch('/golive/checklist');
         if (!c.mode.live) {
@@ -1391,8 +1697,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.15"></script>
-<script src="shared/labcore-animations.js?v=8.9.15"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.16"></script>
+<script src="shared/labcore-animations.js?v=8.9.16"></script>
 
 <script>
 (function () {
@@ -1401,7 +1707,34 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function render(d) {
-    var cats = (d && d.categories) || [];
+    var scope = window.lcDashboardScope || null;
+    var cats = ((d && d.categories) || []).filter(function (c) {
+      if (!scope) return true; // server already role-filters
+      if (c.key === 'specimen-waiting' || c.key === 'awaiting-validation') return !!scope.lab;
+      if (c.key === 'unpaid-balance') return !!scope.money;
+      if (c.key === 'imaging-report') return !!(scope.radiography || scope.sonography || scope.reporting);
+      return !!scope.admin;
+    });
+    // Sonographer-only never gets a DICOM-viewer link, even if a
+    // category/item link ever pointed there.
+    var sonoOnly = window.lcIsSonographerOnly && window.lcIsSonographerOnly();
+    // Category header link follows the viewer's own worklist page
+    // (server sends radiographer.html as the imaging category link).
+    if (scope && !scope.admin) {
+      cats.forEach(function (c) {
+        if (c.key !== 'imaging-report') return;
+        if (scope.sonography && !scope.radiography && !scope.reporting) c.link = 'sonographer.html';
+        else if (scope.reporting && !scope.radiography && !scope.sonography) c.link = 'radiologist-console.html';
+      });
+    }
+    if (sonoOnly) {
+      cats.forEach(function (c) {
+        if (/dicom-viewer/.test(c.link || '')) c.link = 'sonographer.html';
+        (c.items || []).forEach(function (i) {
+          if (/dicom-viewer/.test(i.link || '')) i.link = 'sonographer.html';
+        });
+      });
+    }
     if (!cats.length) { host.hidden = true; return; }
     host.hidden = false;
     var cards = cats.map(function (c) {

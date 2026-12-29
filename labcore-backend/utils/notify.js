@@ -260,9 +260,22 @@ async function notifyStaff(req, staff, note) {
     if (!ids.length) return { sent: 0, skippedDuplicates: 0, recipientIds: [] };
     const marks = ids.map(() => '?').join(',');
     const rows = await db.prepare(
-      "SELECT id, name, role FROM staff WHERE id IN (" + marks + ") AND status = 'active'"
+      "SELECT id, name, role, sidebar_permissions_json FROM staff WHERE id IN (" + marks + ") AND status = 'active'"
     ).all(...ids);
-    return await send(req, rows, note);
+    // v8.9.16: a custom-role person is only pinged about a page their
+    // sidebar tick list lets them open (same rule as notifyRoles).
+    const page = linkPageOf(note && note.link);
+    const pageInCatalogue = page && sidebarPagesUtil.SIDEBAR_HREFS.includes(page);
+    const targets = [];
+    for (const row of rows) {
+      if (String(row.role || '').startsWith('custom:') && pageInCatalogue &&
+          page !== 'dashboard.html' && page !== 'my-account.html') {
+        await customRoles.attachCustomRole(db, row);
+        if (Array.isArray(row.sidebarPages) && !row.sidebarPages.includes(page)) continue;
+      }
+      targets.push(row);
+    }
+    return await send(req, targets, note);
   } catch (e) {
     console.warn('[notify] notifyStaff failed:', e.message);
     return { sent: 0, skippedDuplicates: 0, recipientIds: [] };
