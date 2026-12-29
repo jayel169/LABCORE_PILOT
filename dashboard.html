@@ -2,12 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
-<script src="shared/labcore-messages.js?v=8.9.16"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
+<script src="shared/labcore-messages.js?v=8.9.17"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -355,7 +354,7 @@ body { background:#f4f6fb; }
 @media (max-width:900px) { .fd-mgrid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:560px) { .fd-mc .v { font-size:22px; } .fd-meth { grid-template-columns:90px 1fr auto; } }
 
-/* v8.9.16 role dashboards: each work section is hidden until the
+/* v8.9.17 role dashboards: each work section is hidden until the
    signed-in user's scope is known, so a radiographer never even
    flashes the laboratory dashboard (Jacob: "Why is radiographer
    seeing dashboard for lab etc"). JS sets body[data-dashboard-scopes]
@@ -379,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -424,13 +423,13 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.16</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.17</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
-      <li>Dashboards are now strictly role-based: radiographer sees radiography only, sonographer sonography only, radiologist the reporting queue, scientist the laboratory, reception the front desk — no lab cards on imaging dashboards.</li>
-      <li>Reception can edit a patient's tests flexibly before validation; only a validated test cannot be deleted.</li>
-      <li>Income Report picks up every department, and imaging is sorted into Radiography and Sonography for prices and reports.</li>
-      <li>A radiologist's submitted report notifies reception and the radiographer.</li>
-      <li>Diagnostic Request has a progress bar like Result Entry, and receipt printing offers A4/A5/A6, thermal and custom sizes.</li>
+      <li>Responsive overhaul: every page now fits phone, tablet, laptop and desktop properly — no clipped buttons, squeezed tables or floating controls covering your work.</li>
+      <li>Diagnostic Requests shows each patient's progress bar with test chips, completed/total and stage, plus an Open patient button.</li>
+      <li>Dashboards stay strictly role-based: radiographer sees radiography only, sonographer sonography only.</li>
+      <li>Critical values: once you acknowledge one, it stays acknowledged — no repeat popups after refresh or re-login. A changed value alerts again.</li>
+      <li>Result comments: panels can carry a default comment, and the comment you type prints on the result report.</li>
     </ul>
   </details>
 
@@ -689,20 +688,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
-<script src="shared/labcore-api.js?v=8.9.16"></script>
-<script src="shared/labcore-utils.js?v=8.9.16"></script>
-<script src="shared/labcore-ward.js?v=8.9.16"></script>
-<script src="shared/labcore-nursing.js?v=8.9.16"></script>
-<script src="shared/labcore-settings.js?v=8.9.16"></script><script src="shared/labcore-nursing.js?v=8.9.16"></script>
-<script src="shared/labcore-audit.js?v=8.9.16"></script>
-<script src="shared/labcore-auth.js?v=8.9.16"></script>
-<script src="shared/labcore-staff.js?v=8.9.16"></script>
-<script src="shared/labcore-icons.js?v=8.9.16"></script>
-<script src="shared/labcore-ui.js?v=8.9.16"></script>
-<script src="shared/labcore-nav.js?v=8.9.16"></script>
-<script src="shared/labcore-search.js?v=8.9.16"></script>
-<script src="shared/labcore-notifications.js?v=8.9.16"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
+<script src="shared/labcore-api.js?v=8.9.17"></script>
+<script src="shared/labcore-utils.js?v=8.9.17"></script>
+<script src="shared/labcore-ward.js?v=8.9.17"></script>
+<script src="shared/labcore-nursing.js?v=8.9.17"></script>
+<script src="shared/labcore-settings.js?v=8.9.17"></script><script src="shared/labcore-nursing.js?v=8.9.17"></script>
+<script src="shared/labcore-audit.js?v=8.9.17"></script>
+<script src="shared/labcore-auth.js?v=8.9.17"></script>
+<script src="shared/labcore-staff.js?v=8.9.17"></script>
+<script src="shared/labcore-icons.js?v=8.9.17"></script>
+<script src="shared/labcore-ui.js?v=8.9.17"></script>
+<script src="shared/labcore-nav.js?v=8.9.17"></script>
+<script src="shared/labcore-search.js?v=8.9.17"></script>
+<script src="shared/labcore-notifications.js?v=8.9.17"></script>
 
 <script>
 (function () {
@@ -718,7 +717,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   }
 
   /* =========================================================
-     v8.9.16 ROLE DASHBOARD SCOPE (Jacob point 4)
+     v8.9.17 ROLE DASHBOARD SCOPE (Jacob point 4)
      One scope per kind of work. Standard roles map to their own
      work only; custom roles derive from their ticked permissions
      (not just effective base roles, so e.g. a stock-only custom
@@ -1155,7 +1154,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   }
 
   /* =========================================================
-     IMAGING DASHBOARDS (v8.9.16) — radiography / sonography /
+     IMAGING DASHBOARDS (v8.9.17) — radiography / sonography /
      reporting counts + worklists, fetched only for imaging scopes.
      Radiography = non-ultrasound modalities (same list as
      radiographer.html); sonography = US only; reporting = all.
@@ -1286,7 +1285,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
      QUICK LINKS
   ========================================================= */
   function renderQuickLinks() {
-    // v8.9.16: shortcuts follow the same scope as the cards — an
+    // v8.9.17: shortcuts follow the same scope as the cards — an
     // imaging role gets no Sample Registration / Result Entry links,
     // and nobody gets a DICOM-viewer shortcut here (sonographer
     // must never see one). Sidebar ticks narrow the list further.
@@ -1427,7 +1426,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.16"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.17"></script>
 
 <script>
 (function () {
@@ -1697,8 +1696,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.16"></script>
-<script src="shared/labcore-animations.js?v=8.9.16"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.17"></script>
+<script src="shared/labcore-animations.js?v=8.9.17"></script>
 
 <script>
 (function () {
@@ -1768,5 +1767,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
 </body>
 </html>

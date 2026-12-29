@@ -788,7 +788,7 @@ function buildReportHtmlForOrders(orderList, titleNote) {
         <td>${esc(r.refText || "—")}</td>
       </tr>`;
     }).join("");
-    const cmt = o.panelComment ? `<div style="margin-top:6px;font-size:12px;background:#F8F7FB;padding:8px 12px;border-radius:4px;"><strong>Comment:</strong> ${esc(o.panelComment)}</div>` : '';
+    const cmt = (o.panelComment && String(o.panelComment).trim() !== '-') ? `<div style="margin-top:6px;font-size:12px;background:#F8F7FB;padding:8px 12px;border-radius:4px;"><strong>Comment:</strong> ${esc(o.panelComment)}</div>` : '';
     return `<div class="report-panel-title">${esc(o.item)}</div>
       <table>
         <thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Reference</th></tr></thead>

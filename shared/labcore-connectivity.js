@@ -76,13 +76,14 @@
       text = 'Server unreachable — retrying' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
     } else {
       var queues = [];
-      if (data && data.whatsappQueued != null) queues.push('WhatsApp queue ' + data.whatsappQueued);
+      if (data && data.whatsappQueued > 0) queues.push('WhatsApp queue ' + data.whatsappQueued);
       if (data && data.analyserPending != null && data.analyserPending > 0) {
         queues.push('analyser waiting ' + data.analyserPending);
       }
       if (data && data.backupAlert) queues.push('backup warning');
-      text = 'Online · synced ' + timeOf(lastSyncAt || new Date()) +
-        (queues.length ? ' · ' + queues.join(' · ') : '');
+      text = 'Online' + (queues.length ? ' · ' + queues.join(' · ') : '');
+      el.title = 'Online · synced ' + timeOf(lastSyncAt || new Date()) +
+        ' — drag to move, double-tap to reset';
     }
     el.innerHTML = '<span class="lc-drag-grip" aria-hidden="true">⠿</span>' +
       '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' +

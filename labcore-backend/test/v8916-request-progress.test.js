@@ -217,9 +217,9 @@ test('existing behaviour untouched: save, duplicate warning, versions', () => {
   assert.match(html, /onclick="saveNewPatient\(\)"/);
   assert.match(html, /onclick="createEncounter\(\)"/);
   /* Global version bump applied. */
-  assert.match(html, /patient-registration\.js\?v=8\.9\.16/);
-  assert.match(html, /patient-registration\.css\?v=8\.9\.16/);
-  assert.ok(!/\?v=8\.9\.15/.test(html), 'no stale v8.9.15 asset versions');
+  assert.match(html, /patient-registration\.js\?v=8\.9\.17/);
+  assert.match(html, /patient-registration\.css\?v=8\.9\.17/);
+  assert.ok(!/\?v=8\.9\.16/.test(html), 'no stale v8.9.16 asset versions');
   /* The stepper module stores nothing in the browser. */
   const moduleBlock = js.slice(js.indexOf('DIAGNOSTIC-REQUEST PROGRESS STEPPER'));
   assert.ok(!/localStorage|sessionStorage/.test(moduleBlock),

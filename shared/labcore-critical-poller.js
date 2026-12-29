@@ -44,7 +44,7 @@
         var id = String(a.id);
         var status = String(a.status || '').toLowerCase();
         // Already handled on server or previously notified/acknowledged on this device
-        if (status === 'acknowledged' || status === 'superseded' || a.acknowledged || a.acknowledgedAt) {
+        if (status === 'acknowledged' || status === 'superseded' || status === 'prompted' || a.acknowledged || a.acknowledgedAt || a.contactedAt) {
           if (!seen[id]) {
             seen[id] = Date.now();
             persistSeen();

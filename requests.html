@@ -2,12 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
-<script src="shared/labcore-messages.js?v=8.9.16"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
+<script src="shared/labcore-messages.js?v=8.9.17"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -45,6 +44,24 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 .seg button{border:0;background:none;padding:0 14px;height:36px;font:600 13px var(--lc-font);color:var(--lc-text-muted);cursor:pointer}
 .seg button.on{background:#0E6B61;color:#fff}
 .hint{color:var(--lc-text-muted);font-size:13px;padding:30px;text-align:center}
+.req-list{display:grid;gap:12px}
+.req-row{display:grid;grid-template-columns:minmax(180px,1.1fr) minmax(220px,1.6fr) minmax(190px,1fr) auto;gap:16px;align-items:center;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:16px 18px;box-shadow:var(--lc-shadow-sm)}
+.req-who strong{font-size:15.5px}.req-meta{font-size:12px;color:var(--lc-text-subtle);margin-top:2px;overflow-wrap:anywhere}
+.req-chips{display:flex;flex-wrap:wrap;gap:6px}
+.req-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--lc-border-strong);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600;background:#fff;max-width:100%}
+.req-chip .dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.req-prog{min-width:0}
+.req-bar{display:flex;gap:3px;height:10px}
+.req-bar i{flex:1;border-radius:99px;background:#E3E7E5;min-width:14px}
+.req-bar i.final{background:#2B7A4B}.req-bar i.validation{background:#2F6FA3}.req-bar i.progress{background:#C98A12}.req-bar i.specimen{background:#8A869C}.req-bar i.rejected{background:#B3261E}
+.req-count{font-weight:700;margin-top:7px;font-variant-numeric:tabular-nums}
+.req-stage{color:var(--lc-text-muted);font-size:13px;text-transform:lowercase}
+.req-actions{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.req-actions .req-open{background:#111827;color:#fff;border-color:#111827;white-space:nowrap;min-height:44px;padding:10px 18px;border-radius:10px;font-weight:700}
+.req-sub{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+@media(max-width:1100px){.req-row{grid-template-columns:minmax(160px,1fr) minmax(200px,1.4fr) auto}.req-prog{grid-column:1/-1;order:4}}
+@media(max-width:700px){.req-row{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px}.req-actions{align-items:stretch}.req-open{width:100%}.req-sub{justify-content:flex-start}.req-bar{width:100%}}
+
 </style>
 </head>
 <body>
@@ -62,13 +79,13 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
   <span class="seg" id="seg"></span>
 </div>
 <div id="capNote" class="hint" style="display:none;background:#FBF0DA;color:#8A5600;border-radius:10px;padding:10px 14px;margin-bottom:12px;text-align:left"></div>
-<div class="card"><table><thead><tr><th>Requested</th><th>Patient</th><th colspan="2">Tests / Exams</th><th>Requesting doctor</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="8" class="hint">Loading…</td></tr></tbody></table></div>
+<div id="rows" class="req-list"><div class="hint">Loading…</div></div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
-<script src="shared/labcore-api.js?v=8.9.16"></script><script src="shared/labcore-auth.js?v=8.9.16"></script><script src="shared/labcore-icons.js?v=8.9.16"></script><script src="shared/labcore-ui.js?v=8.9.16"></script>
-<script src="shared/labcore-settings.js?v=8.9.16"></script>
-<script src="shared/labcore-nav.js?v=8.9.16"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
+<script src="shared/labcore-api.js?v=8.9.17"></script><script src="shared/labcore-auth.js?v=8.9.17"></script><script src="shared/labcore-icons.js?v=8.9.17"></script><script src="shared/labcore-ui.js?v=8.9.17"></script>
+<script src="shared/labcore-settings.js?v=8.9.17"></script>
+<script src="shared/labcore-nav.js?v=8.9.17"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
@@ -117,6 +134,33 @@ function imagingButton(x, role) {
   }
   return '<a class="btn btn-sm" href="' + page + qs + '">Open ' + (isScan ? 'scan' : 'X-ray') + '</a>';
 }
+
+function itemStage(o){
+  var st=String(o.status||'').toLowerCase(), r=o.resultStatus;
+  if(st==='cancelled'||r==='Cancelled')return'cancelled';
+  if(isImaging(o)){
+    if(['verified','released','reported','signed'].indexOf(st)>=0)return'final';
+    if(['with radiologist','acquired','in progress','reporting'].indexOf(st)>=0)return'progress';
+    return'requested';
+  }
+  if(r==='Validated'||o.status==='Completed')return'final';
+  if(r==='Awaiting Validation')return'validation';
+  if(r==='Preliminary'||r==='Draft')return'progress';
+  if(r==='Rejected'||o.status==='Specimen Rejected')return'rejected';
+  if(o.specimenId)return'specimen';
+  return'requested';
+}
+function progressOf(list){
+  var active=list.filter(function(x){return itemStage(x)!=='cancelled';});
+  var done=active.filter(function(x){return itemStage(x)==='final';}).length;
+  var stages=active.map(itemStage);
+  var stage=!active.length?'cancelled':done===active.length?'final'
+    :stages.indexOf('validation')>=0?'awaiting validation'
+    :stages.indexOf('progress')>=0?'in progress'
+    :stages.indexOf('specimen')>=0?'specimen collected'
+    :stages.indexOf('rejected')>=0?'specimen rejected':'requested';
+  return{active:active,done:done,total:active.length,stage:stage};
+}
 function render(){
  var note=document.getElementById('capNote');
  if (LIMIT_HIT) { note.style.display='block'; note.textContent='Showing the newest 2000 requests for this period. Choose a shorter period to see the rest.'; }
@@ -158,9 +202,15 @@ function render(){
     : (why === 'override' ? '<span class="pill urgent">Allowed (override)</span>'
     : (['stat', 'emergency', 'insured'].indexOf(why) >= 0 ? '<span class="pill urgent">Allowed (' + why + ')</span>'
     : '<span class="pill ok">Paid</span>'));
-  var items = list.map(function (x) {
-    return typeBadge(x) + esc(x.item || x._type);
-  }).join('<br>');
+  var prog = progressOf(list);
+  var dotColors={final:'#2B7A4B',validation:'#2F6FA3',progress:'#C98A12',specimen:'#8A869C',requested:'#C9CFD4',rejected:'#B3261E'};
+  var items = prog.active.map(function (x) {
+    var sg=itemStage(x);
+    return '<span class="req-chip"><span class="dot" style="background:'+dotColors[sg]+'"></span>'+esc(x.item || x._type)+'</span>';
+  }).join('') || '<span class="req-chip">Cancelled</span>';
+  var bar = prog.active.map(function(x){return '<i class="'+itemStage(x)+'"></i>';}).join('');
+  var progHtml = '<div class="req-prog"><div class="req-bar" role="progressbar" aria-valuenow="'+prog.done+'" aria-valuemax="'+prog.total+'" aria-label="'+prog.done+' of '+prog.total+' complete">'+bar+'</div>'
+    + '<div class="req-count">'+prog.done+' of '+prog.total+'</div><div class="req-stage">'+esc(prog.stage)+'</div></div>';
   var role = (window.lcGetUser && window.lcGetUser() || {}).role || '';
   var isDesk = role === 'receptionist' || role === 'billing';
   var go = '';
@@ -182,10 +232,14 @@ function render(){
     go += ' <button class="btn btn-sm" data-edit-tests="' +
       esc(o.encounterId || o.visitId || '') + '">Edit tests</button>';
   }
-  go += ' <a class="btn btn-sm" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">View patient</a>';
+  var openBtn = '<a class="btn req-open" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">Open patient (' + prog.total + ')</a>';
   var doctor = o.requestingDoctor || o.consultant || (list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {}).requestingDoctor || '';
-  return '<tr><td>' + ago(o.orderedAt) + '</td><td><strong>' + esc(o.patientName) + '</strong><div style="font-size:12px;color:var(--lc-text-subtle)">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + '</div></td><td colspan="2">' + items + '</td><td>' + esc(doctor || '—') + '</td><td>' + pay + '</td><td><span class="pill ' + st[2] + '">' + st[1] + '</span></td><td style="text-align:right">' + go + '</td></tr>';
- }).join('') : '<tr><td colspan="8" class="hint">No diagnostic requests match.</td></tr>';
+  return '<article class="req-row"><div class="req-who"><strong>' + esc(o.patientName) + '</strong>'
+    + '<div class="req-meta">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + ' · ' + ago(o.orderedAt) + '</div>'
+    + '<div class="req-meta">' + (doctor ? 'Dr ' + esc(doctor) + ' · ' : '') + pay + '</div></div>'
+    + '<div class="req-chips">' + items + '</div>' + progHtml
+    + '<div class="req-actions">' + openBtn + (go ? '<div class="req-sub">' + go + '</div>' : '') + '</div></article>';
+ }).join('') : '<div class="hint">No diagnostic requests match.</div>';
 }
 document.getElementById('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(b){FILTER=b.dataset.k;render();}});
 document.getElementById('q').addEventListener('input',render);
@@ -272,7 +326,7 @@ async function loadRequests() {
     });
     await loadPayState();
   } catch(e) {
-    document.getElementById('rows').innerHTML='<tr><td colspan="8" class="hint">Could not load requests: '+esc(e.message)+'</td></tr>';
+    document.getElementById('rows').innerHTML='<div class="hint">Could not load requests: '+esc(e.message)+'</div>';
     return;
   }
   render();
@@ -352,7 +406,7 @@ document.getElementById('win').addEventListener('change', loadRequests);
 
 </script>
 
-<!-- v8.9.16 (Jacob point 1): receptionist/admin edit tests before validation -->
+<!-- v8.9.17 (Jacob point 1): receptionist/admin edit tests before validation -->
 <div id="editTestsModal" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.55);z-index:9000;overflow:auto;padding:18px">
   <div style="background:#fff;border-radius:14px;max-width:640px;margin:24px auto;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.25)">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
@@ -487,7 +541,8 @@ document.getElementById('editTestsAddBtn').addEventListener('click', async funct
   }
 });
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
-<script src="shared/labcore-animations.js?v=8.9.16"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.17"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
 </body>
 </html>

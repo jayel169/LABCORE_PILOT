@@ -2,23 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.16"></script>
-<script src="shared/labcore-messages.js?v=8.9.16"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
+<script src="shared/labcore-messages.js?v=8.9.17"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Result Entry | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.16">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.16">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
 
-<script src="shared/labcore-storage-guard.js?v=8.9.16"></script>
-<script src="shared/vendor/chart.umd.js?v=8.9.16"></script>
-<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.16"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.16"></script>
-<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.16"></script>
-<script src="shared/vendor/fuse.min.js?v=8.9.16"></script>
-<script src="shared/vendor/qrcode.min.js?v=8.9.16"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
+<script src="shared/vendor/chart.umd.js?v=8.9.17"></script>
+<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.17"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.17"></script>
+<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.17"></script>
+<script src="shared/vendor/fuse.min.js?v=8.9.17"></script>
+<script src="shared/vendor/qrcode.min.js?v=8.9.17"></script>
 
-<link rel="stylesheet" href="shared/pages/result-entry.css?v=8.9.16">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.16">
+<link rel="stylesheet" href="shared/pages/result-entry.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
 </head>
 <body>
 
@@ -221,8 +220,8 @@
 <div class="re-extras">
     <div class="comment-box" id="panelCommentBox">
     <label>Comment for this panel <span style="font-weight:400;color:#8A869C">(optional)</span></label>
-    <textarea id="panelComment" placeholder="Enter clinical/technical comment, or click a template above. Use &quot;-&quot; if no comment."></textarea>
-    <div class="hint">Must be filled before save (use "-" if no comment). Confirms the scientist reviewed the panel.</div>
+    <textarea id="panelComment" placeholder="Enter clinical/technical comment, or click a template above. Leave blank if none — blank comments do not print."></textarea>
+    <div class="hint">Optional. A default comment from Test Panels pre-fills here; edit it for this patient. It prints on the result report.</div>
 </div>
 <div class="attach-box" id="panelAttachBox">
     <label>Attachments for this panel (image, PDF, document)</label>
@@ -635,34 +634,35 @@
 <div id="autoSaveIndicator">Auto-save active</div>
 <div id="printReportContainer" class="print-report-container" style="display:none"></div>
 <div class="toast-container" id="toastContainer"></div>
-<script src="shared/labcore-api.js?v=8.9.16"></script>
-<script src="shared/labcore-utils.js?v=8.9.16"></script>
-<script src="shared/labcore-ward.js?v=8.9.16"></script>
-<script src="shared/labcore-audit.js?v=8.9.16"></script>
-<script src="shared/labcore-auth.js?v=8.9.16"></script>
-<script src="shared/labcore-staff.js?v=8.9.16"></script>
-<script src="shared/labcore-settings.js?v=8.9.16"></script><script src="shared/labcore-icons.js?v=8.9.16"></script>
-<script src="shared/labcore-ui.js?v=8.9.16"></script>
-<script src="shared/labcore-export.js?v=8.9.16"></script><script src="shared/labcore-nav.js?v=8.9.16"></script>
-<script src="shared/labcore-messaging.js?v=8.9.16"></script>
-<script src="shared/labcore-search.js?v=8.9.16"></script>
-<script src="shared/labcore-notifications.js?v=8.9.16"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.16"></script>
-<script src="shared/labcore-timeline.js?v=8.9.16"></script>
-<script src="shared/labcore-result-values.js?v=8.9.16"></script>
-<script src="shared/labcore-dual-mode.js?v=8.9.16"></script>
-<script src="shared/labcore-dual-mode-ui.js?v=8.9.16"></script>
-<script src="shared/labcore-settings.js?v=8.9.16"></script>
-<script src="shared/labcore-filename.js?v=8.9.16"></script>
-<script src="shared/labcore-print.js?v=8.9.16"></script>
-<script src="shared/labcore-delivery.js?v=8.9.16"></script>
-<script src="shared/labcore-scan.js?v=8.9.16"></script>
-<script src="shared/labcore-unsaved.js?v=8.9.16"></script>
-<script src="shared/pages/result-entry.js?v=8.9.16"></script>
+<script src="shared/labcore-api.js?v=8.9.17"></script>
+<script src="shared/labcore-utils.js?v=8.9.17"></script>
+<script src="shared/labcore-ward.js?v=8.9.17"></script>
+<script src="shared/labcore-audit.js?v=8.9.17"></script>
+<script src="shared/labcore-auth.js?v=8.9.17"></script>
+<script src="shared/labcore-staff.js?v=8.9.17"></script>
+<script src="shared/labcore-settings.js?v=8.9.17"></script><script src="shared/labcore-icons.js?v=8.9.17"></script>
+<script src="shared/labcore-ui.js?v=8.9.17"></script>
+<script src="shared/labcore-export.js?v=8.9.17"></script><script src="shared/labcore-nav.js?v=8.9.17"></script>
+<script src="shared/labcore-messaging.js?v=8.9.17"></script>
+<script src="shared/labcore-search.js?v=8.9.17"></script>
+<script src="shared/labcore-notifications.js?v=8.9.17"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.17"></script>
+<script src="shared/labcore-timeline.js?v=8.9.17"></script>
+<script src="shared/labcore-result-values.js?v=8.9.17"></script>
+<script src="shared/labcore-dual-mode.js?v=8.9.17"></script>
+<script src="shared/labcore-dual-mode-ui.js?v=8.9.17"></script>
+<script src="shared/labcore-settings.js?v=8.9.17"></script>
+<script src="shared/labcore-filename.js?v=8.9.17"></script>
+<script src="shared/labcore-print.js?v=8.9.17"></script>
+<script src="shared/labcore-delivery.js?v=8.9.17"></script>
+<script src="shared/labcore-scan.js?v=8.9.17"></script>
+<script src="shared/labcore-unsaved.js?v=8.9.17"></script>
+<script src="shared/pages/result-entry.js?v=8.9.17"></script>
 
-<script src="shared/labcore-connectivity.js?v=8.9.16"></script>
-<script src="shared/labcore-lively.js?v=8.9.16"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.16"></script>
-<script src="shared/labcore-animations.js?v=8.9.16"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.17"></script>
+<script src="shared/labcore-lively.js?v=8.9.17"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.17"></script>
+<script src="shared/labcore-animations.js?v=8.9.17"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
 </body>
 </html>

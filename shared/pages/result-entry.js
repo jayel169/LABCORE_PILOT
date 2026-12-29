@@ -1400,7 +1400,13 @@ function openPanelEntry(panelName) {
     });
   }
   const cmt = document.getElementById("panelComment");
-  if (cmt) { cmt.value = order.panelComment || (locked ? "" : "-"); cmt.disabled = locked; }
+  if (cmt) {
+    const savedComment = String(order.panelComment || "").trim();
+    const panelCfg = findPanelConfig(panelName);
+    cmt.value = (savedComment && savedComment !== "-") ? savedComment
+      : (locked ? "" : ((panelCfg && panelCfg.defaultComment) || ""));
+    cmt.disabled = locked;
+  }
   currentPanelAttachments = Array.isArray(order.attachments) ? order.attachments.slice() : [];
   currentParamAttachments = order.paramAttachments ? JSON.parse(JSON.stringify(order.paramAttachments)) : {};
   renderPanelAttachments(locked);
@@ -2854,21 +2860,32 @@ function displayCritical(entry) {
   pendingCriticalQueue = [entry];
   document.getElementById("criticalOverlay").classList.add("active");
 }
-function acknowledgeCritical() {
-  const item = pendingCriticalQueue.shift();
+async function acknowledgeCritical() {
+  const item = pendingCriticalQueue[0];
   if (item) {
-    ackedCriticals[item.param] = { value: item.value, by: CURRENT_USER, at: new Date().toISOString() };
-
-    if (currentCase && currentPanelKey) {
-      const order = currentCase.orders.find(o => o.item === currentPanelKey);
-      if (order) {
-        order.criticalAcks = Object.assign({}, order.criticalAcks || {}, {
-          [item.param]: ackedCriticals[item.param]
-        });
-        persistOrderUpdate(o => {
-          o.criticalAcks = order.criticalAcks;
-        }).catch(() => {});
+    // Persist server-side first: the popup must not return after refresh,
+    // navigation or re-login. Only the exact value is acknowledged; a
+    // changed value re-alerts. If saving fails, keep the popup open.
+    const order = currentCase && currentPanelKey
+      ? currentCase.orders.find(o => o.item === currentPanelKey) : null;
+    if (order && order.id && window.lcApiFetch) {
+      try {
+        const saved = await window.lcApiFetch(
+          '/encounters/' + encodeURIComponent(currentCase.visitId) +
+          '/orders/' + encodeURIComponent(order.id) + '/critical-ack',
+          { method: 'POST', body: JSON.stringify({ param: item.param, value: item.value }) });
+        if (saved && saved.criticalAcks) order.criticalAcks = saved.criticalAcks;
+      } catch (e) {
+        window.lcToast('Could not save the acknowledgement. Check the connection and try again.', 'error');
+        return;
       }
+    }
+    pendingCriticalQueue.shift();
+    ackedCriticals[item.param] = { value: item.value, by: CURRENT_USER, at: new Date().toISOString() };
+    if (order) {
+      order.criticalAcks = Object.assign({}, order.criticalAcks || {}, {
+        [item.param]: ackedCriticals[item.param]
+      });
     }
 
     if (window.auditLog) {
@@ -2886,7 +2903,7 @@ function acknowledgeCritical() {
 function collectResultsFromForm() {
   const commentEl = document.getElementById("panelComment");
   let panelComment = commentEl ? String(commentEl.value || "").trim() : "";
-  if (!panelComment) { panelComment = "-"; if (commentEl) commentEl.value = "-"; }
+  if (panelComment === "-") panelComment = "";
   const instrument = getCurrentInstrument();
   const params = getParametersForOrder(currentPanelKey);
   const results = {};

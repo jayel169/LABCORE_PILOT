@@ -124,11 +124,20 @@ async function createCriticalAlert(req, opts) {
       const assignedDoctor = requestedDoctor || currentDoctor || await findAvailableDoctor();
       const requestingStaffId = assignedDoctor ? assignedDoctor.id : null;
       const requestingName = assignedDoctor ? assignedDoctor.name : null;
-      if (existing.result_value === resultValue &&
-          (existing.result_unit || '') === resultUnit &&
-          existing.result_flag === resultFlag &&
-          (existing.critical_reason || '') === criticalReason &&
-          (existing.requesting_staff_id || null) === requestingStaffId) {
+      const sameClinical = existing.result_value === resultValue &&
+        String(existing.result_unit || '').trim().toLowerCase() === resultUnit.trim().toLowerCase() &&
+        existing.result_flag === resultFlag &&
+        (existing.critical_reason || '') === criticalReason;
+      if (sameClinical && (existing.requesting_staff_id || null) === requestingStaffId) {
+        result.skipped++;
+        continue;
+      }
+      if (sameClinical) {
+        // Assignment-only change: keep acknowledgement/contact/escalation
+        // state so an already-handled alert does not pop up again.
+        await db.prepare(
+          'UPDATE critical_alerts SET requesting_staff_id = ?, requesting_name = ? WHERE id = ?'
+        ).run(requestingStaffId, requestingName, existing.id);
         result.skipped++;
         continue;
       }
@@ -175,13 +184,14 @@ async function createCriticalAlert(req, opts) {
 
     // Re-saving an acknowledged result must be idempotent, but a different
     // critical value is a new clinical event and needs a fresh alert.
-    const acked = await db.prepare(`
-      SELECT id FROM critical_alerts
+    const ackedRows = await db.prepare(`
+      SELECT id, result_unit FROM critical_alerts
       WHERE order_id = ? AND test = ? AND status = 'acknowledged'
-        AND result_value = ? AND COALESCE(result_unit, '') = ?
-        AND result_flag = ?
-      ORDER BY created_at DESC LIMIT 1
-    `).get(opts.id, test, resultValue, resultUnit, resultFlag);
+        AND result_value = ? AND result_flag = ?
+      ORDER BY created_at DESC LIMIT 5
+    `).all(opts.id, test, resultValue, resultFlag);
+    const acked = ackedRows.find(r =>
+      String(r.result_unit || '').trim().toLowerCase() === resultUnit.trim().toLowerCase());
     if (acked) { result.skipped++; continue; }
 
     const alertId = 'CRIT-' + uuid();

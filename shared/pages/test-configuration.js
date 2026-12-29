@@ -526,6 +526,7 @@ function saveCategory() {
             document.getElementById('panelName').value = '';
             document.getElementById('panelCode').value = '';
             document.getElementById('panelDesc').value = '';
+            document.getElementById('panelDefaultComment').value = '';
             document.getElementById('panelResultType').value = 'quantitative';
             document.getElementById('panelSpecimen').value = 'Whole Blood';
             document.getElementById('panelContainer').value = 'EDTA Tube';
@@ -568,6 +569,7 @@ function saveCategory() {
             document.getElementById('panelName').value = p.name;
             document.getElementById('panelCode').value = p.code;
             document.getElementById('panelDesc').value = p.description || '';
+            document.getElementById('panelDefaultComment').value = p.defaultComment || '';
             document.getElementById('panelResultType').value = p.resultType;
             document.getElementById('panelSpecimen').value = p.specimenType;
             document.getElementById('panelContainer').value = p.container;
@@ -1277,6 +1279,7 @@ function saveCategory() {
             const code = document.getElementById('panelCode').value.trim().toUpperCase();
             const categoryId = document.getElementById('panelCategory').value;
             const description = document.getElementById('panelDesc').value.trim();
+            const defaultComment = document.getElementById('panelDefaultComment').value.trim().slice(0, 1000);
             const resultType = document.getElementById('panelResultType').value;
             const specimenType = document.getElementById('panelSpecimen').value;
             const container = document.getElementById('panelContainer').value;
@@ -1368,7 +1371,7 @@ function saveCategory() {
             try { localStorage.setItem('labcore_tests', JSON.stringify(tests)); } catch (e) {}
 
             const data = {
-                name, code, categoryId, description, resultType,
+                name, code, categoryId, description, defaultComment, resultType,
                 specimenType, container, tests: cleanTests, status: 'active',
                 loincCode, snomedCode, tatHours, tatValue, tatUnit
             };
@@ -2459,7 +2462,8 @@ function saveCategory() {
                             tat_unit: panel.tatUnit || '',
                             specimen_type: panel.specimenType || '',
                             container: panel.container || '',
-                            description: panel.description || ''
+                            description: panel.description || '',
+                            default_comment: panel.defaultComment || ''
                         });
                     };
                     if (rangeRows.length) rangeRows.forEach(r => emit(r.ageKey, r.sexKey, r.range, r.meta));

@@ -80,6 +80,7 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
   if (tat.error) return res.status(400).json({ error: 'invalid_tat', message: tat.error });
   p.tatHours = tat.hours; p.tatValue = tat.value; p.tatUnit = tat.unit;
   const cats = await panelCategories(); const cat = cats.find(c=>c.id===p.categoryId);
+  p.defaultComment = String(p.defaultComment || '').trim().slice(0, 1000);
   p.department = cat ? cat.name : (p.department || 'Laboratory'); p.categoryName = p.department; p.status = p.status || 'active';
 
   // Guard the UNIQUE(code) constraint up front so the client gets a clean
@@ -286,6 +287,7 @@ router.post('/panels/import', requireRole('admin', 'scientist'), async (req, res
           categoryId: planned.categoryId, department: planned.department,
           categoryName: planned.department,
           description: planned.description || panel.description || '',
+          defaultComment: planned.defaultComment || panel.defaultComment || '',
           specimenType: planned.specimenType || panel.specimenType || '',
           container: planned.container || panel.container || '',
           tests, status: panel.status || 'active'
@@ -296,7 +298,7 @@ router.post('/panels/import', requireRole('admin', 'scientist'), async (req, res
         panel = {
           id: panelId, name: planned.panelName, code: planned.panelCode,
           categoryId: planned.categoryId, department: planned.department,
-          categoryName: planned.department, description: planned.description || '',
+          categoryName: planned.department, description: planned.description || '', defaultComment: planned.defaultComment || '',
           resultType: planned.tests.every(t => t.resultMode === 'numeric')
             ? 'quantitative' : 'qualitative',
           specimenType: planned.specimenType || '', container: planned.container || '',

@@ -304,7 +304,7 @@ function baseRecord(fields) {
     source: '', recordId: '', patientId: '', patientName: '',
     datetime: '', date: '', category: '', department: '',
     test: '', testCode: '', modality: null,
-    result: '', flag: '', status: '', resultStatus: '',
+    result: '', comment: '', flag: '', status: '', resultStatus: '',
     doctorId: 'walk-in', doctor: 'Walk-in / none',
     visitId: '', orderId: null, studyId: null,
     specimenId: null, accessionNumber: null,
@@ -471,6 +471,7 @@ async function loadRecords(period) {
       test: clip(row.item, 200) || (panel && panel.name) || 'Laboratory test',
       testCode: (panel && panel.code) || '',
       result: summariseLabResult(entries, orderData),
+      comment: clip(String(orderData.panelComment || '').trim() === '-' ? '' : orderData.panelComment, 1000),
       flag: entries.some(e => /^(HH|LL|critical)$/i.test(e.flag)) ? 'Critical' : '',
       status: clip(row.status, 80),
       resultStatus: clip(row.result_status || row.status, 80),
@@ -587,7 +588,7 @@ function expandRecord(record, filters) {
     specimenId: record.specimenId,
     accessionNumber: record.accessionNumber,
     resultDate: record.resultDate,
-    reportedBy: record.reportedBy
+    reportedBy: record.reportedBy, comment: record.comment || ''
   };
   // Expansion term: the analyte filter, or the test filter when it
   // names an analyte inside the panel rather than the panel itself
@@ -635,7 +636,7 @@ function rowMatchesQ(row, q) {
   if (!q) return true;
   return textMatches(q, [
     row.patientName, row.patientId, row.visitId, row.test, row.analyte,
-    row.result, row.doctor, row.department, row.specimenId,
+    row.result, row.comment, row.doctor, row.department, row.specimenId,
     row.accessionNumber, row.status, row.resultStatus
   ]);
 }

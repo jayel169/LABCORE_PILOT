@@ -10,7 +10,7 @@ const COLUMNS = [
   'result_mode','unit','min','max','critical_low','critical_high',
   'age_group','age_from','age_to','age_unit','sex',
   'allowed_values','normal_values','interpretation',
-  'tat_value','tat_unit','specimen_type','container','description'
+  'tat_value','tat_unit','specimen_type','container','description','default_comment'
 ];
 const TEMPLATE_ROWS = [
   { panel_name:'Urinalysis', panel_code:'URIN', department:'Urinalysis',
@@ -19,7 +19,7 @@ const TEMPLATE_ROWS = [
     age_group:'all', age_from:'', age_to:'', age_unit:'', sex:'all',
     allowed_values:'', normal_values:'', interpretation:'',
     tat_value:'', tat_unit:'', specimen_type:'Urine', container:'Universal container',
-    description:'Example row — replace with your own panels' },
+    description:'Example row — replace with your own panels', default_comment:'' },
   { panel_name:'Pregnancy Test', panel_code:'UPT', department:'Immunology & Serology',
     parameter_name:'Pregnancy', parameter_code:'PREG', result_mode:'coded',
     unit:'', min:'', max:'', critical_low:'', critical_high:'',
@@ -27,14 +27,14 @@ const TEMPLATE_ROWS = [
     allowed_values:'Positive:neutral; Negative:neutral; Invalid:neutral',
     normal_values:'', interpretation:'Positive or Negative — neither is flagged normal/abnormal',
     tat_value:'', tat_unit:'', specimen_type:'Urine', container:'Universal container',
-    description:'All-neutral coded example' },
+    description:'All-neutral coded example', default_comment:'' },
   { panel_name:'Full Blood Count', panel_code:'FBC', department:'Hematology',
     parameter_name:'Haemoglobin', parameter_code:'HB', result_mode:'numeric',
     unit:'g/dL', min:11, max:15, critical_low:'', critical_high:'',
     age_group:'1-18 years', age_from:1, age_to:18, age_unit:'years', sex:'all',
     allowed_values:'', normal_values:'', interpretation:'',
     tat_value:2, tat_unit:'hours', specimen_type:'Blood', container:'EDTA',
-    description:'Age-specific range example — enter your facility ranges' }
+    description:'Age-specific range example — enter your facility ranges', default_comment:'' }
 ];
 
 function normKey(k) {
@@ -74,7 +74,8 @@ function normalizeRow(raw, index) {
     tatUnit: String(get(row, ['tat_unit'])).trim().toLowerCase(),
     specimenType: String(get(row, ['specimen_type','specimen'])).trim(),
     container: String(get(row, ['container'])).trim(),
-    description: String(get(row, ['description'])).trim()
+    description: String(get(row, ['description'])).trim(),
+    defaultComment: String(get(row, ['default_comment','defaultcomment','comment'])).trim().slice(0,1000)
   };
 }
 function parseMode(raw) {
@@ -234,7 +235,7 @@ function planImport(rawRows, categories, existingPanels, mode) {
       panels.set(panelKey, {
         panelName: row.panelName, panelCode: panelKey,
         categoryId: category.id, department: category.name,
-        description: row.description || '',
+        description: row.description || '', defaultComment: row.defaultComment || '',
         specimenType: row.specimenType || '', container: row.container || '',
         tatValue: tatValue != null ? tatValue : null,
         tatUnit: row.tatUnit === 'minutes' ? 'minutes' : 'hours',
@@ -245,6 +246,7 @@ function planImport(rawRows, categories, existingPanels, mode) {
     const panel = panels.get(panelKey);
     panel.rowNumbers.push(row.rowNumber);
     if (row.description && !panel.description) panel.description = row.description;
+    if (row.defaultComment && !panel.defaultComment) panel.defaultComment = row.defaultComment;
     if (row.specimenType && !panel.specimenType) panel.specimenType = row.specimenType;
     if (row.container && !panel.container) panel.container = row.container;
     if (tatValue != null && panel.tatValue == null) {
@@ -316,7 +318,7 @@ function planImport(rawRows, categories, existingPanels, mode) {
       action,
       panelName: panel.panelName, panelCode: panel.panelCode,
       department: panel.department, categoryId: panel.categoryId,
-      description: panel.description, specimenType: panel.specimenType,
+      description: panel.description, defaultComment: panel.defaultComment || '', specimenType: panel.specimenType,
       container: panel.container, tatValue: panel.tatValue, tatUnit: panel.tatUnit,
       existingId: panel.existingId,
       tests: Array.from(panel.parameters.values()),

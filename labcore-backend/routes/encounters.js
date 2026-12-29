@@ -1159,6 +1159,45 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
    GET /api/encounters/patient/:patientId
    All encounters for one patient (newest first).
    ========================================================= */
+// Lab-staff critical acknowledgement, persisted server-side per analyte+value.
+// The order-save path strips client-sent criticalAcks (anti-forgery), so this
+// endpoint is the only way an ack is recorded; it suppresses the popup only
+// for the exact value acknowledged. A changed value re-alerts.
+router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scientist'), async (req, res) => {
+  const param = String((req.body || {}).param || '').trim().slice(0, 200);
+  const value = String((req.body || {}).value == null ? '' : (req.body || {}).value).trim().slice(0, 100);
+  if (!param || !value) return res.status(400).json({ error: 'param_and_value_required' });
+  const row = await db.prepare(
+    "SELECT * FROM orders WHERE id = ? AND encounter_id = ? AND type = 'Laboratory'"
+  ).get(req.params.orderId, req.params.visitId);
+  if (!row) return res.status(404).json({ error: 'order_not_found' });
+  const data = row.data_json ? JSON.parse(row.data_json) : {};
+  const at = new Date().toISOString();
+  data.criticalAcks = Object.assign({}, data.criticalAcks || {}, {
+    [param]: { value, by: req.user.name, byId: req.user.id, at, action: 'seen_by_lab_staff' }
+  });
+  await db.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(JSON.stringify(data), row.id);
+  const enc = await db.prepare('SELECT data_json FROM encounters WHERE visit_id = ?').get(req.params.visitId);
+  if (enc && enc.data_json) {
+    const encData = JSON.parse(enc.data_json);
+    let touched = false;
+    (encData.orders || []).forEach(o => {
+      if (o && o.id === row.id) { o.criticalAcks = data.criticalAcks; touched = true; }
+    });
+    if (touched) {
+      await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
+        .run(JSON.stringify(encData), req.params.visitId);
+    }
+  }
+  await writeAudit(req, 'critical.acked', {
+    entity: 'order', entityId: row.id, patientId: row.patient_id,
+    visitId: req.params.visitId, panel: row.item, test: param,
+    after: { value, acknowledgedAt: at, acknowledgedBy: req.user.name },
+    note: 'Seen by laboratory staff: ' + param + ' = ' + value + '. Clinician follow-up remains separate.'
+  });
+  res.json({ ok: true, criticalAcks: data.criticalAcks });
+});
+
 router.get('/patient/:patientId', async (req, res) => {
   const rows = await db.prepare(
     'SELECT * FROM encounters WHERE patient_id = ? ORDER BY created_at DESC LIMIT 500'
