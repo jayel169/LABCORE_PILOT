@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.14"></script>
-<script src="shared/labcore-messages.js?v=8.9.14"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
+<script src="shared/labcore-messages.js?v=8.9.15"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Diagnostic Reports | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.14">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.14">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: var(--lc-font); background: #F8F9FA; color: var(--lc-text); }
@@ -77,10 +77,10 @@
     .main { margin-left: 0; padding-top: 70px; }
   }
 </style>
-<script src="shared/labcore-storage-guard.js?v=8.9.14"></script>
-<script src="shared/labcore-filename.js?v=8.9.14"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.14"></script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.14">
+<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
+<script src="shared/labcore-filename.js?v=8.9.15"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.15"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
 </head>
 <body>
 
@@ -165,19 +165,19 @@
   </div>
 </div>
 
-<script src="shared/labcore-api.js?v=8.9.14"></script>
-<script src="shared/labcore-utils.js?v=8.9.14"></script>
-<script src="shared/labcore-auth.js?v=8.9.14"></script>
-<script src="shared/labcore-staff.js?v=8.9.14"></script>
-<script src="shared/labcore-settings.js?v=8.9.14"></script>
-<script src="shared/labcore-icons.js?v=8.9.14"></script>
-<script src="shared/labcore-ui.js?v=8.9.14"></script>
-<script src="shared/labcore-export.js?v=8.9.14"></script><script src="shared/labcore-nav.js?v=8.9.14"></script>
-<script src="shared/labcore-messaging.js?v=8.9.14"></script>
-<script src="shared/labcore-print.js?v=8.9.14"></script>
-<script src="shared/labcore-delivery.js?v=8.9.14"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.14"></script>
-<script src="shared/labcore-report-centre.js?v=8.9.14"></script>
+<script src="shared/labcore-api.js?v=8.9.15"></script>
+<script src="shared/labcore-utils.js?v=8.9.15"></script>
+<script src="shared/labcore-auth.js?v=8.9.15"></script>
+<script src="shared/labcore-staff.js?v=8.9.15"></script>
+<script src="shared/labcore-settings.js?v=8.9.15"></script>
+<script src="shared/labcore-icons.js?v=8.9.15"></script>
+<script src="shared/labcore-ui.js?v=8.9.15"></script>
+<script src="shared/labcore-export.js?v=8.9.15"></script><script src="shared/labcore-nav.js?v=8.9.15"></script>
+<script src="shared/labcore-messaging.js?v=8.9.15"></script>
+<script src="shared/labcore-print.js?v=8.9.15"></script>
+<script src="shared/labcore-delivery.js?v=8.9.15"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.15"></script>
+<script src="shared/labcore-report-centre.js?v=8.9.15"></script>
 
 <script>
 (function () {
@@ -541,7 +541,7 @@
 
     const w = window.open('', '_blank');
     if (!w) { window.lcToast('Popup blocked — allow popups to print', 'warning'); return; }
-    w.document.write('<!DOCTYPE html><html><head><title>Imaging Report</title></head><body>' + html + '<script src="shared/labcore-lively.js?v=8.9.14"><\/script></body></html>');
+    w.document.write('<!DOCTYPE html><html><head><title>Imaging Report</title></head><body>' + html + '<script src="shared/labcore-lively.js?v=8.9.15"><\/script></body></html>');
     w.document.close();
     setTimeout(function () { w.print(); }, 300);
   }
@@ -615,7 +615,7 @@
   loadData();
 })();
 </script>
-<script src="shared/labcore-lively.js?v=8.9.14"></script>
-<script src="shared/labcore-animations.js?v=8.9.14"></script>
+<script src="shared/labcore-lively.js?v=8.9.15"></script>
+<script src="shared/labcore-animations.js?v=8.9.15"></script>
 </body>
 </html>

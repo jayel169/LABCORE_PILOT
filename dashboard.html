@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.14"></script>
-<script src="shared/labcore-messages.js?v=8.9.14"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.15"></script>
+<script src="shared/labcore-messages.js?v=8.9.15"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.14">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.14">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.15">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.15">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -361,7 +361,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.14">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.15">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -402,6 +402,18 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     </div>
   </div>
   <div class="role-actions" id="roleActions"></div>
+
+  <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
+  <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
+  <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.15</summary>
+    <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li>Custom-role staff now get role notifications for the work their permissions cover.</li>
+      <li>This dashboard shows a <strong>Needs attention</strong> queue: specimens waiting, results awaiting validation, balances to follow up and imaging awaiting report — oldest first.</li>
+      <li>Registering a patient who may already exist shows a duplicate warning first.</li>
+      <li>Result Entry and the Test Panel / Reference Range editors warn before you leave with unsaved changes.</li>
+    </ul>
+  </details>
 
   <!-- GO-LIVE / BACKUP WIDGET (v7): admin sees checklist readiness,
        admin+billing see backup status and failure alerts. -->
@@ -617,20 +629,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.14"></script>
-<script src="shared/labcore-api.js?v=8.9.14"></script>
-<script src="shared/labcore-utils.js?v=8.9.14"></script>
-<script src="shared/labcore-ward.js?v=8.9.14"></script>
-<script src="shared/labcore-nursing.js?v=8.9.14"></script>
-<script src="shared/labcore-settings.js?v=8.9.14"></script><script src="shared/labcore-nursing.js?v=8.9.14"></script>
-<script src="shared/labcore-audit.js?v=8.9.14"></script>
-<script src="shared/labcore-auth.js?v=8.9.14"></script>
-<script src="shared/labcore-staff.js?v=8.9.14"></script>
-<script src="shared/labcore-icons.js?v=8.9.14"></script>
-<script src="shared/labcore-ui.js?v=8.9.14"></script>
-<script src="shared/labcore-nav.js?v=8.9.14"></script>
-<script src="shared/labcore-search.js?v=8.9.14"></script>
-<script src="shared/labcore-notifications.js?v=8.9.14"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.15"></script>
+<script src="shared/labcore-api.js?v=8.9.15"></script>
+<script src="shared/labcore-utils.js?v=8.9.15"></script>
+<script src="shared/labcore-ward.js?v=8.9.15"></script>
+<script src="shared/labcore-nursing.js?v=8.9.15"></script>
+<script src="shared/labcore-settings.js?v=8.9.15"></script><script src="shared/labcore-nursing.js?v=8.9.15"></script>
+<script src="shared/labcore-audit.js?v=8.9.15"></script>
+<script src="shared/labcore-auth.js?v=8.9.15"></script>
+<script src="shared/labcore-staff.js?v=8.9.15"></script>
+<script src="shared/labcore-icons.js?v=8.9.15"></script>
+<script src="shared/labcore-ui.js?v=8.9.15"></script>
+<script src="shared/labcore-nav.js?v=8.9.15"></script>
+<script src="shared/labcore-search.js?v=8.9.15"></script>
+<script src="shared/labcore-notifications.js?v=8.9.15"></script>
 
 <script>
 (function () {
@@ -1126,7 +1138,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.14"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.15"></script>
 
 <script>
 (function () {
@@ -1191,7 +1203,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   /* Reception works with lab and scan results only: hide the ward / triage / census content. */
   var main = document.querySelector('.main');
   Array.prototype.forEach.call(main.children, function (el) {
-    if (el.classList.contains('topbar') || el.classList.contains('live-bar') || el.id === 'roleActions' || el.id === 'frontDesk') return;
+    if (el.classList.contains('topbar') || el.classList.contains('live-bar') || el.id === 'roleActions' || el.id === 'frontDesk' || el.id === 'needsAttention' || el.id === 'whatsNew') return;
     el.hidden = true; el.style.setProperty('display', 'none', 'important');
   });
   var fd = document.getElementById('frontDesk'); fd.classList.add('on');
@@ -1379,7 +1391,49 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.14"></script>
-<script src="shared/labcore-animations.js?v=8.9.14"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.15"></script>
+<script src="shared/labcore-animations.js?v=8.9.15"></script>
+
+<script>
+(function () {
+  var host = document.getElementById('needsAttention');
+  if (!host || !window.lcApiFetch) return;
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function render(d) {
+    var cats = (d && d.categories) || [];
+    if (!cats.length) { host.hidden = true; return; }
+    host.hidden = false;
+    var cards = cats.map(function (c) {
+      var items = (c.items || []).map(function (i) {
+        return '<a href="' + esc(i.link) + '" style="display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--lc-border);text-decoration:none;color:inherit">' +
+          '<span style="flex:1;min-width:0"><strong style="font-size:13px">' + esc(i.patient) + '</strong>' +
+          '<span style="display:block;font-size:12px;color:var(--lc-muted)">' + esc(i.detail) + '</span></span>' +
+          '<span style="font-size:12px;font-weight:700;white-space:nowrap;color:' +
+          (i.overdue ? '#B3261E' : '#9A6200') + '">' + esc(i.ageLabel) + (i.overdue ? ' · overdue' : '') + '</span></a>';
+      }).join('');
+      return '<div style="background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:14px 16px;min-width:0">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">' +
+        '<h3 style="margin:0;font-size:14px">' + esc(c.label) + '</h3>' +
+        '<a href="' + esc(c.link) + '" style="font-size:12px;font-weight:700;text-decoration:none">' +
+        c.count + (c.overdue ? ' · ' + c.overdue + ' overdue' : '') + ' →</a></div>' +
+        (items || '<p style="font-size:13px;color:var(--lc-muted);margin:10px 0 2px">Nothing waiting.</p>') +
+        '</div>';
+    }).join('');
+    host.innerHTML = '<h2 style="font-size:16px;margin:0 0 10px">Needs attention</h2>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px">' +
+      cards + '</div>';
+  }
+  var busy = false;
+  async function load() {
+    if (busy || document.hidden) return; busy = true;
+    try { render(await window.lcApiFetch('/activity/needs-attention')); }
+    catch (e) { host.hidden = true; }
+    finally { busy = false; }
+  }
+  load(); setInterval(load, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();
+</script>
 </body>
 </html>

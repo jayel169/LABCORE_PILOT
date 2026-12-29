@@ -1728,6 +1728,10 @@ function openPanelEntry(panelName) {
   });
   if (cmt) cmt.addEventListener('input', scheduleDraftSave);
   restoreDraftIfAny();
+  if (window.lcUnsaved) {
+    window.lcUnsaved.clear('result-entry');
+    window.lcUnsaved.guard('result-entry', 'Result Entry', '#entryModal');
+  }
   document.getElementById("entryModal").classList.add("active");
 }
 
@@ -3072,6 +3076,7 @@ async function saveResults(nextStatus) {
     pushAudit(order, auditEvent, panelComment ? ("Comment: " + panelComment.slice(0, 80)) : "");
   });
   if (!ok) return;
+  if (window.lcUnsaved) window.lcUnsaved.clear('result-entry');
   if (window.lcApiReleaseOrderLock && currentCase) {
     const _order = currentCase.orders.find(o => o.item === currentPanelKey);
     if (_order && _order.id) window.lcApiReleaseOrderLock(currentCase.visitId, _order.id).catch(() => {});
@@ -4003,6 +4008,7 @@ document.getElementById("deliveryModal").addEventListener("click", e => { if (e.
 document.getElementById("manageDeliveriesModal").addEventListener("click", e => { if (e.target.id === "manageDeliveriesModal") closeManageDeliveries(); });
 
 function closeEntryKeepPanel() {
+  if (window.lcUnsaved && !window.lcUnsaved.confirmDiscard('result-entry')) return;
   stopAutoSave();
   document.getElementById("entryModal").classList.remove("active");
   try {
@@ -4013,6 +4019,7 @@ function closeEntryKeepPanel() {
   renderWorklist();
 }
 function closeAllModals() {
+  if (window.lcUnsaved && !window.lcUnsaved.confirmDiscard('result-entry')) return;
   stopAutoSave();
   ["panelModal","entryModal","auditModal","reportModal","criticalOverlay","advancedSearchModal","batchEntryModal","shareModal","qrModal","statsModal","historyGraphModal","qcModal","analyserModal","patientFinderModal","patientProfileModal","deliveryModal","manageDeliveriesModal"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove("active"); });
   currentCase = null; currentPanelKey = null; ackedCriticals = {};

@@ -6,6 +6,7 @@ const db = require('../db');
 const { requestingDoctorName } = require('../utils/encounter-status');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const imagingSync = require('../utils/imaging-sync');
+const { buildNeedsAttention } = require('../utils/needs-attention');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'nurse', 'billing', 'radiographer', 'radiologist', 'sonographer', 'doctor'));
@@ -402,6 +403,12 @@ router.get('/money', requireRole('admin', 'billing', 'receptionist'), async (req
     trend: Object.entries(trend).map(([day, amount]) => ({ day, amount })),
     recent, generatedAt: new Date().toISOString()
   });
+});
+
+/* v8.9.15: dashboard "Needs attention" aging queue, filtered to the
+   caller's effective roles (custom roles included) server-side. */
+router.get('/needs-attention', async (req, res) => {
+  res.json(await buildNeedsAttention(req.user));
 });
 
 module.exports = router;

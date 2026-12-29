@@ -1241,7 +1241,98 @@ function openNewPatientModal() {
   }, 200);
 }
 
-function saveNewPatient() {
+/* v8.9.15: duplicate-patient warning. Before a NEW patient is saved,
+   ask the server for likely duplicates (same phone, name+DOB, similar
+   name/phone). Staff can open the existing record or continue
+   registering (override is audited server-side). Never blocks. */
+var duplicateCheckBypass = false;
+async function saveNewPatient() {
+  if (duplicateCheckBypass || !window.lcApiFetch) {
+    duplicateCheckBypass = false;
+    return saveNewPatientConfirmed();
+  }
+  var nameEl = document.getElementById("np_fullName");
+  var mobileEl = document.getElementById("np_mobile");
+  var dobEl = document.getElementById("np_dob");
+  var altEl = document.getElementById("np_altPhone");
+  if (!nameEl || !nameEl.value.trim() || !mobileEl || !mobileEl.value.trim()) {
+    return saveNewPatientConfirmed(); // required-field alerts handle it
+  }
+  var matches = [];
+  try {
+    var res = await window.lcApiFetch('/patients/duplicate-check', {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: nameEl.value.trim(),
+        dob: dobEl ? dobEl.value : null,
+        mobile: mobileEl.value.trim(),
+        altPhone: altEl ? altEl.value.trim() : ''
+      })
+    });
+    matches = (res && res.matches) || [];
+  } catch (e) { matches = []; }
+  if (!matches.length) return saveNewPatientConfirmed();
+  showDuplicateWarning(matches, nameEl.value.trim());
+}
+
+function showDuplicateWarning(matches, newName) {
+  var old = document.getElementById('duplicateWarningOverlay');
+  if (old) old.remove();
+  var overlay = document.createElement('div');
+  overlay.id = 'duplicateWarningOverlay';
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-label', 'Possible duplicate patient');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(20,18,40,.55);' +
+    'z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;';
+  var rows = matches.map(function (m) {
+    return '<div style="border:1px solid #e5e0d8;border-radius:10px;padding:10px 12px;margin:8px 0;">' +
+      '<strong>' + esc(m.fullName) + '</strong> <span style="color:#6b6785;">' + esc(m.id) + '</span><br>' +
+      '<span style="font-size:13px;color:#4a4660;">' +
+      esc([m.dob ? 'DOB ' + m.dob : '', m.sex || '', m.mobile || ''].filter(Boolean).join(' · ')) +
+      '</span><br><span style="font-size:12px;font-weight:700;color:#9a6200;">' +
+      esc(m.reasonLabel) + '</span> ' +
+      '<button type="button" class="btn btn-outline btn-sm" data-dup-open="' + esc(m.id) +
+      '" style="margin-left:8px;">Open existing</button></div>';
+  }).join('');
+  overlay.innerHTML =
+    '<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:20px;">' +
+    '<h3 style="margin:0 0 6px;">Possible duplicate patient</h3>' +
+    '<p style="margin:0 0 8px;color:#4a4660;font-size:14px;">Someone similar is already registered. ' +
+    'Open the existing record if this is the same person, or continue if it is a different patient.</p>' +
+    rows +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">' +
+    '<button type="button" class="btn btn-primary" id="dupContinueBtn">Continue registering</button>' +
+    '<button type="button" class="btn btn-outline" id="dupCancelBtn">Go back</button>' +
+    '</div></div>';
+  document.body.appendChild(overlay);
+  overlay.querySelector('#dupCancelBtn').addEventListener('click', function () {
+    overlay.remove();
+  });
+  overlay.querySelector('#dupContinueBtn').addEventListener('click', function () {
+    overlay.remove();
+    if (window.lcApiFetch) {
+      window.lcApiFetch('/patients/duplicate-override', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: newName,
+          matchIds: matches.map(function (m) { return m.id; }),
+          reasons: matches.map(function (m) { return m.reason; })
+        })
+      }).catch(function () {});
+    }
+    duplicateCheckBypass = true;
+    saveNewPatient();
+  });
+  Array.prototype.forEach.call(overlay.querySelectorAll('[data-dup-open]'), function (btn) {
+    btn.addEventListener('click', function () {
+      overlay.remove();
+      closeModal('newPatientModal');
+      openProfile(btn.getAttribute('data-dup-open'));
+    });
+  });
+}
+
+function saveNewPatientConfirmed() {
   var required = [
     ["np_fullName","Full Legal Name"],["np_sex","Sex"],
     ["np_mobile","Mobile Number"]

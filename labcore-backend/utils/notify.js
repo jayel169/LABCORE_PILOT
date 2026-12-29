@@ -45,6 +45,8 @@
 const crypto = require('crypto');
 const db = require('../db');
 const { writeAudit } = require('./audit');
+const customRoles = require('./custom-roles');
+const sidebarPagesUtil = require('./sidebar-pages');
 
 function nowIso() { return new Date().toISOString(); }
 
@@ -190,6 +192,44 @@ async function send(req, recipients, note) {
   }
 }
 
+// v8.9.15: custom-role staff receive role notifications when their
+// custom role's effective base roles (from ticked permissions) include
+// a target role — a lab-like custom role hears scientist events, a
+// reception-like one hears receptionist events. The sidebar tick list
+// still restricts: when the person has an effective tick list and the
+// notification's deep-link page is a catalogue sidebar page that is not
+// ticked, the notification is not sent (no leaking work they cannot
+// open). Dashboard/My Account are always visible. Main-role recipients
+// are unchanged.
+function linkPageOf(link) {
+  const valid = validateDeepLink(link);
+  if (!valid) return null;
+  return valid.slice(1).split(/[?#]/)[0];
+}
+
+async function customRoleRecipients(roleList, note) {
+  let rows = [];
+  try {
+    rows = await db.prepare(
+      "SELECT id, name, role, sidebar_permissions_json FROM staff " +
+      "WHERE role LIKE 'custom:%' AND status = 'active'"
+    ).all();
+  } catch (e) { return []; }
+  const page = linkPageOf(note && note.link);
+  const pageInCatalogue = page && sidebarPagesUtil.SIDEBAR_HREFS.includes(page);
+  const out = [];
+  for (const row of rows) {
+    await customRoles.attachCustomRole(db, row);
+    const eff = Array.isArray(row.effectiveRoles) ? row.effectiveRoles : [];
+    if (!roleList.some(r => eff.includes(r))) continue;
+    if (pageInCatalogue && Array.isArray(row.sidebarPages) &&
+        page !== 'dashboard.html' && page !== 'my-account.html' &&
+        !row.sidebarPages.includes(page)) continue;
+    out.push({ id: row.id, name: row.name, role: row.role });
+  }
+  return out;
+}
+
 /** Notify every active staff member in the given roles. */
 async function notifyRoles(req, roles, note) {
   try {
@@ -199,6 +239,7 @@ async function notifyRoles(req, roles, note) {
     let staff = await db.prepare(
       "SELECT id, name, role FROM staff WHERE role IN (" + marks + ") AND status = 'active'"
     ).all(...roleList);
+    staff = staff.concat(await customRoleRecipients(roleList, note));
     if (note && Array.isArray(note.onlyStaffIds)) {
       const only = new Set(note.onlyStaffIds);
       staff = staff.filter(person => only.has(person.id));

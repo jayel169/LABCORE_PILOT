@@ -10,6 +10,7 @@ const reservedIds = require('../utils/reserved-ids');
 const { ensureEncounterCharges } = require('../utils/encounter-charges');
 const { syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
+const duplicatePatients = require('../utils/duplicate-patients');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -150,6 +151,52 @@ function collectNewOrderBatches(patient, encounter, existingById, batches) {
     });
   }
 }
+
+/**
+ * POST /api/patients/duplicate-check — v8.9.15. Warn before registering
+ * a likely duplicate. Read-only; returns matching summaries only (no
+ * clinical detail). Registration is never blocked by this check.
+ */
+router.post('/duplicate-check',
+  requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doctor', 'billing'),
+  async (req, res) => {
+    const body = req.body || {};
+    const candidate = {
+      id: body.id || null,
+      fullName: String(body.fullName || '').slice(0, 200),
+      dob: body.dob || null,
+      mobile: String(body.mobile || '').slice(0, 40),
+      altPhone: String(body.altPhone || '').slice(0, 40)
+    };
+    if (!candidate.fullName.trim() && !candidate.mobile.trim()) {
+      return res.json({ matches: [] });
+    }
+    const rows = await db.prepare(
+      "SELECT id, full_name, dob, sex, mobile, alt_phone, status FROM patients " +
+      "WHERE status != 'merged' ORDER BY updated_at DESC LIMIT 5000"
+    ).all();
+    res.json({ matches: duplicatePatients.findDuplicates(candidate, rows, 5) });
+  });
+
+/**
+ * POST /api/patients/duplicate-override — staff saw the warning and
+ * chose "Continue registering". Audited; creates nothing by itself.
+ */
+router.post('/duplicate-override',
+  requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doctor', 'billing'),
+  async (req, res) => {
+    const body = req.body || {};
+    const matchIds = (Array.isArray(body.matchIds) ? body.matchIds : [])
+      .map(v => String(v).slice(0, 80)).slice(0, 10);
+    await writeAudit(req, 'patient.duplicate_override', {
+      entity: 'patient',
+      entityId: String(body.newPatientId || ''),
+      patientName: String(body.fullName || '').slice(0, 200),
+      after: { matchIds, reasons: (Array.isArray(body.reasons) ? body.reasons : []).slice(0, 10) },
+      note: 'Duplicate-patient warning shown; staff chose to continue registering'
+    });
+    res.json({ ok: true });
+  });
 
 /**
  * POST /api/patients  — upsert one or many patients.

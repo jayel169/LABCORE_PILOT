@@ -1062,6 +1062,10 @@ function saveCategory() {
             }
 
             renderPanelTestList();
+            if (window.lcUnsaved) {
+              window.lcUnsaved.clear('test-parameter');
+              window.lcUnsaved.markDirty('test-panel');
+            }
             closeModal('editTestModal');
             showToast('Test updated');
             editingPanelTestIndex = null;
@@ -1405,6 +1409,7 @@ function saveCategory() {
             }
 
             saveSharedPanelDatabase();
+            if (window.lcUnsaved) window.lcUnsaved.clear('test-panel');
             closeModal('panelModal');
             renderPanels();
             populateRangeSelect();
@@ -2045,6 +2050,7 @@ function saveCategory() {
             }
             showToast('Ranges saved (' + updated + ' test(s)) for ' +
                 ageGroupDisplay(editingPanelId, editingAgeGroup), 'success');
+            if (window.lcUnsaved) window.lcUnsaved.clear('reference-ranges');
             closeModal('rangeEditorModal');
             renderRanges();
         }
@@ -2495,7 +2501,26 @@ function saveCategory() {
            MODAL HELPERS
         ========================================================= */
 
-        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+        // v8.9.15: unsaved-changes protection for the editors.
+        var UNSAVED_SCOPES = {
+          panelModal: ['test-panel', 'the Test Panel editor'],
+          rangeEditorModal: ['reference-ranges', 'the Reference Range editor'],
+          editTestModal: ['test-parameter', 'the Test Parameter editor']
+        };
+        function closeModal(id) {
+          var scope = UNSAVED_SCOPES[id];
+          if (scope && window.lcUnsaved && !window.lcUnsaved.confirmDiscard(scope[0])) return;
+          document.getElementById(id).classList.remove('active');
+        }
+        function guardUnsavedEditors() {
+          if (!window.lcUnsaved) return;
+          Object.keys(UNSAVED_SCOPES).forEach(function (id) {
+            window.lcUnsaved.guard(UNSAVED_SCOPES[id][0], UNSAVED_SCOPES[id][1], '#' + id);
+          });
+        }
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', guardUnsavedEditors);
+        } else { guardUnsavedEditors(); }
 
         document.querySelectorAll('.modal-overlay').forEach(modal => {
             modal.addEventListener('click', function (e) {
