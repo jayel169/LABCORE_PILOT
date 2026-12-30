@@ -25,7 +25,7 @@ async function notifyOverdueAlerts() {
   try {
     const alerts = await db.prepare(`
       SELECT * FROM critical_alerts
-      WHERE is_active = 1 AND status != 'acknowledged' AND escalation_notified_at IS NULL
+      WHERE is_active = 1 AND status NOT IN ('acknowledged', 'prompted') AND escalation_notified_at IS NULL
       ORDER BY created_at ASC
       LIMIT 500
     `).all();
@@ -52,7 +52,7 @@ async function notifyOverdueAlerts() {
       const result = await db.prepare(`
         UPDATE critical_alerts
         SET escalation_notified_at = ?
-        WHERE id = ? AND is_active = 1 AND status != 'acknowledged' AND escalation_notified_at IS NULL
+        WHERE id = ? AND is_active = 1 AND status NOT IN ('acknowledged', 'prompted') AND escalation_notified_at IS NULL
       `).run(nowIso, alert.id);
       if (!result.changes) continue;
 
@@ -118,7 +118,8 @@ function rowToAlert(row) {
     createdAt: row.created_at,
     status: row.is_active === 0 ? 'superseded' : row.status,
     ageMinutes,
-    overdue: row.is_active === 1 && row.status !== 'acknowledged' && ageMinutes >= 15,
+    overdue: row.is_active === 1 && row.status !== 'acknowledged' && row.status !== 'prompted' && ageMinutes >= 15,
+    acknowledged: row.status === 'acknowledged' || row.status === 'prompted',
     escalationNotifiedAt: row.escalation_notified_at,
     escalationLevel: Number(row.escalation_level) || 0,
     nextEscalationAt: row.next_escalation_at || null,
@@ -137,6 +138,7 @@ function rowToAlert(row) {
 }
 
 router.get('/', async (req, res) => {
+  try { await require('../utils/critical-alerts').healLabAcknowledgedAlerts(); } catch (e) {}
   await notifyOverdueAlerts();
   // v7: multi-level escalation sweep (utils/labpower) — level/timers/contacts
   // from facility settings; acknowledgement stops further escalation.
@@ -150,8 +152,9 @@ router.get('/', async (req, res) => {
       ORDER BY CASE
         WHEN is_active=1 AND status='pending' THEN 0
         WHEN is_active=1 AND status='unassigned' THEN 1
-        WHEN is_active=1 THEN 2
-        ELSE 3
+        WHEN is_active=1 AND status='prompted' THEN 2
+        WHEN is_active=1 AND status='acknowledged' THEN 3
+        ELSE 4
       END, created_at DESC
       LIMIT 500
     `).all()
@@ -165,12 +168,13 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/summary', async (req, res) => {
+  try { await require('../utils/critical-alerts').healLabAcknowledgedAlerts(); } catch (e) {}
   const isLab = LAB_ROLES.includes(req.user.role);
   const where = isLab ? '' : ' AND requesting_staff_id = ?';
   const params = isLab ? [] : [req.user.id];
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const pending = await db.prepare(
-    `SELECT COUNT(*) AS count FROM critical_alerts WHERE is_active = 1 AND status != 'acknowledged'${where}`
+    `SELECT COUNT(*) AS count FROM critical_alerts WHERE is_active = 1 AND status NOT IN ('acknowledged', 'prompted')${where}`
   ).get(...params);
   const recent = await db.prepare(
     `SELECT COUNT(*) AS count FROM critical_alerts WHERE created_at >= ?${where}`
@@ -239,7 +243,11 @@ router.post('/:id/contact', requireRole(...LAB_ROLES), async (req, res) => {
   await db.prepare('UPDATE critical_alerts SET contacted_at=?, contacted_by=?, contact_method=?, contact_note=? WHERE id=?')
     .run(at, req.user.name, method, note, alert.id);
   if (method === 'prompted_officer') {
-    await db.prepare("UPDATE critical_alerts SET status='prompted' WHERE id=?").run(alert.id);
+    // v8.9.21: officer prompted = acknowledged for every count/banner.
+    await db.prepare(`UPDATE critical_alerts SET status='prompted',
+      acknowledged_at=?, acknowledged_by=?, acknowledgement_note=?,
+      next_escalation_at=NULL WHERE id=?`)
+      .run(at, req.user.name, 'Requesting officer prompted: ' + note, alert.id);
   }
   await writeAudit(req, 'critical.clinician.contacted', {
     entity: 'critical_alert', entityId: alert.id, patientId: alert.patient_id,

@@ -368,7 +368,7 @@ async function runEscalationSweep(now) {
   const atIso = at.toISOString();
   const alerts = await db.prepare(`
     SELECT * FROM critical_alerts
-    WHERE is_active = 1 AND status != 'acknowledged'
+    WHERE is_active = 1 AND status NOT IN ('acknowledged', 'prompted')
     ORDER BY created_at DESC LIMIT 500
   `).all();
   const escalated = [];
@@ -392,7 +392,7 @@ async function runEscalationSweep(now) {
       UPDATE critical_alerts
       SET escalation_level = ?, escalated_to = ?, next_escalation_at = ?,
           escalation_notified_at = COALESCE(escalation_notified_at, ?)
-      WHERE id = ? AND is_active = 1 AND status != 'acknowledged'
+      WHERE id = ? AND is_active = 1 AND status NOT IN ('acknowledged', 'prompted')
         AND COALESCE(escalation_level, 0) = ?
     `).run(nextLevel, escalatedTo, nextAt, atIso, alert.id, level);
     if (!updated.changes) continue;

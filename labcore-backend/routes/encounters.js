@@ -1313,13 +1313,31 @@ router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scie
         .run(JSON.stringify(encData), req.params.visitId);
     }
   }
+  // v8.9.21: the same acknowledgement closes the follow-up queue row, so
+  // banner/dashboard/follow-up counts drop immediately (was: popup acked,
+  // queue still counted 1 unacknowledged).
+  let alertsAcknowledged = 0;
+  try {
+    const { criticalValuesEqual } = require('../utils/critical-alerts');
+    const open = await db.prepare(
+      "SELECT id, result_value FROM critical_alerts WHERE order_id=? AND test=? AND is_active=1 AND status NOT IN ('acknowledged','prompted')"
+    ).all(row.id, param);
+    for (const a of open) {
+      if (!criticalValuesEqual(a.result_value, value)) continue;
+      const r = await db.prepare(`UPDATE critical_alerts SET status='acknowledged',
+        acknowledged_at=?, acknowledged_by=?, acknowledgement_note=?,
+        next_escalation_at=NULL WHERE id=?`)
+        .run(at, req.user.name, 'Acknowledged in Result Entry (seen by lab staff)', a.id);
+      alertsAcknowledged += r.changes || 0;
+    }
+  } catch (e) { console.error('[encounters] critical queue ack failed:', e.message); }
   await writeAudit(req, 'critical.acked', {
     entity: 'order', entityId: row.id, patientId: row.patient_id,
     visitId: req.params.visitId, panel: row.item, test: param,
-    after: { value, acknowledgedAt: at, acknowledgedBy: req.user.name },
-    note: 'Seen by laboratory staff: ' + param + ' = ' + value + '. Clinician follow-up remains separate.'
+    after: { value, acknowledgedAt: at, acknowledgedBy: req.user.name, alertsAcknowledged },
+    note: 'Seen by laboratory staff: ' + param + ' = ' + value + '. Critical follow-up marked acknowledged.'
   });
-  res.json({ ok: true, criticalAcks: data.criticalAcks });
+  res.json({ ok: true, criticalAcks: data.criticalAcks, alertsAcknowledged });
 });
 
 router.get('/patient/:patientId', async (req, res) => {

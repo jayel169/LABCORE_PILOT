@@ -1,4 +1,4 @@
-// v8.9.20 — Jacob 2026-12-30: "Theres a discomfort button in register
+// v8.9.21 — Jacob 2026-12-30: "Theres a discomfort button in register
 // patient, pls take it off" (discomfort = DICOM). No DICOM button/link
 // on the Register Patient page/flow; DICOM stays in the sidebar and on
 // radiographer/radiologist pages; sonographer still never sees DICOM.
@@ -37,9 +37,9 @@ test('DICOM access kept where it belongs; sonographer excluded', () => {
   assert.ok(!/dicom-viewer\.html/.test(read('sonographer.html')), 'sonographer page has no DICOM viewer link');
 });
 
-test('version bumped to 8.9.20', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.20'));
-  assert.match(read('package.json'), /"version": "8\.9\.20"/);
-  assert.ok(read('patient-registration.html').includes('?v=8.9.20'));
+test('version bumped to 8.9.21', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.21'));
+  assert.match(read('package.json'), /"version": "8\.9\.21"/);
+  assert.ok(read('patient-registration.html').includes('?v=8.9.21'));
   assert.ok(!read('patient-registration.html').includes('?v=8.9.18'));
 });

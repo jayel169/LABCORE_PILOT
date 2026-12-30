@@ -95,12 +95,16 @@
           const amendedBy   = o.amendedBy   || (o.auditTrail || []).find(a => /Amendment/i.test(a.event || ''))?.by || null;
 
           // Critical / abnormal flags from results
-          let criticals = 0, abnormals = 0, resultCount = 0;
-          Object.values(o.results || {}).forEach(function (r) {
+          let criticals = 0, criticalsAcked = 0, abnormals = 0, resultCount = 0;
+          Object.entries(o.results || {}).forEach(function ([param, r]) {
             if (!r || r.value == null || r.value === '') return;
             resultCount++;
             const f = String(r.flag || '').toUpperCase();
-            if (f === 'LL' || f === 'HH') criticals++;
+            if (f === 'LL' || f === 'HH') {
+              criticals++;
+              const ack = (o.criticalAcks || {})[param];
+              if (ack && String(ack.value).trim() === String(r.value).trim()) criticalsAcked++;
+            }
             else if (f === 'L' || f === 'H' || /H\*/.test(f)) abnormals++;
           });
 
@@ -131,6 +135,7 @@
             isAmended: !!o.amended,
             isRejected: (o.resultStatus === 'Rejected') || !!o.rejectReason,
             criticals: criticals,
+            criticalsAcked: criticalsAcked,
             abnormals: abnormals,
             resultCount: resultCount,
             tat_receive_entry: tat_receive_entry,
@@ -229,7 +234,7 @@
       totalTouched: mine.length,
       avgTatValidatedHours: mean(tatsValidated),
       medianTatValidatedHours: median(tatsValidated),
-      criticalsAcked: mine.reduce((s, r) => s + r.criticals, 0),
+      criticalsAcked: mine.reduce((s, r) => s + (r.criticalsAcked || 0), 0),
       perTest,
       perDay
     };

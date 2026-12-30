@@ -523,7 +523,7 @@
                 var alerts = await window.lcApiGetCriticalAlerts();
                 if (!Array.isArray(alerts)) return;
                 var unacked = alerts.filter(function (a) {
-                    return a.status !== 'acknowledged';
+                    return a.status !== 'acknowledged' && a.status !== 'prompted' && a.status !== 'superseded';
                 });
                 var el = document.getElementById('criticalCount');
                 if (!el) return;

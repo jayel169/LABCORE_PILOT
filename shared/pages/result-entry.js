@@ -2897,11 +2897,12 @@ async function acknowledgeCritical() {
         entityId: currentPanelKey + '@' + (currentCase ? currentCase.visitId : ''),
         patientId: currentCase ? currentCase.patientId : null,
         visitId: currentCase ? currentCase.visitId : null,
-        note: 'Seen by laboratory staff: ' + item.param + ' = ' + item.value + '. Clinician follow-up remains separate.'
+        note: 'Seen by laboratory staff: ' + item.param + ' = ' + item.value + '. Critical follow-up marked acknowledged.'
       });
     }
   }
   document.getElementById("criticalOverlay").classList.remove("active");
+  if (typeof refreshCritBanner === 'function') refreshCritBanner();
 }
 function collectResultsFromForm() {
   const commentEl = document.getElementById("panelComment");

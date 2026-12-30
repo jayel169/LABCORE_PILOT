@@ -13,6 +13,56 @@ function isCriticalFlag(flag) {
   return flag === 'LL' || flag === 'HH';
 }
 
+// v8.9.21: one acknowledgement truth. The Result Entry popup records a
+// per-analyte lab acknowledgement (order.criticalAcks); the follow-up queue
+// counts critical_alerts rows. Those two never met, so an acknowledged
+// critical still showed "1 not yet acknowledged". Values compare
+// numerically so 30 / 30.0 / " 30 " are the same acknowledged value, while
+// a genuinely changed value (30 -> 31, >30 -> 30) is a new event.
+function normalizeCriticalValue(v) {
+  return String(v == null ? '' : v).trim().replace(/\s+/g, '');
+}
+function criticalValuesEqual(a, b) {
+  const x = normalizeCriticalValue(a), y = normalizeCriticalValue(b);
+  if (x === y) return true;
+  const mx = x.match(/^([<>]=?|≥|≤)?(-?\d+(?:\.\d+)?)$/);
+  const my = y.match(/^([<>]=?|≥|≤)?(-?\d+(?:\.\d+)?)$/);
+  if (!mx || !my) return false;
+  const op = (o) => (o === '≥' ? '>=' : o === '≤' ? '<=' : o || '');
+  return op(mx[1]) === op(my[1]) && Number(mx[2]) === Number(my[2]);
+}
+async function labAckFor(orderId, test, value) {
+  try {
+    const row = await db.prepare('SELECT data_json FROM orders WHERE id = ?').get(orderId);
+    if (!row || !row.data_json) return null;
+    const acks = JSON.parse(row.data_json).criticalAcks || {};
+    const ack = acks[test];
+    return ack && criticalValuesEqual(ack.value, value) ? ack : null;
+  } catch (e) { return null; }
+}
+// Heal legacy rows: acknowledged in Result Entry before v8.9.21 but still
+// pending in the queue. Runs on list/summary reads so Jacob's existing
+// stuck "1 not yet acknowledged" clears itself.
+async function healLabAcknowledgedAlerts() {
+  let healed = 0;
+  const rows = await db.prepare(`
+    SELECT * FROM critical_alerts
+    WHERE is_active = 1 AND status NOT IN ('acknowledged', 'prompted')
+    ORDER BY created_at DESC LIMIT 500`).all();
+  for (const row of rows) {
+    const ack = await labAckFor(row.order_id, row.test, row.result_value);
+    if (!ack) continue;
+    const r = await db.prepare(`
+      UPDATE critical_alerts SET status='acknowledged', acknowledged_at=?,
+        acknowledged_by=?, acknowledgement_note=?, next_escalation_at=NULL
+      WHERE id=? AND is_active=1 AND status NOT IN ('acknowledged','prompted')`)
+      .run(ack.at || new Date().toISOString(), ack.by || 'Lab staff',
+        'Acknowledged in Result Entry (seen by lab staff)', row.id);
+    healed += r.changes || 0;
+  }
+  return healed;
+}
+
 async function findActiveDoctor(staffId) {
   if (!staffId) return null;
   return db.prepare(
@@ -27,7 +77,7 @@ async function findAvailableDoctor() {
     LEFT JOIN critical_alerts ca
       ON ca.requesting_staff_id = s.id
       AND ca.is_active = 1
-      AND ca.status != 'acknowledged'
+      AND ca.status NOT IN ('acknowledged', 'prompted')
     WHERE s.role = 'doctor' AND s.status = 'active'
     GROUP BY s.id, s.name
     ORDER BY COUNT(ca.id), LOWER(s.name), s.id
@@ -118,8 +168,23 @@ async function createCriticalAlert(req, opts) {
       continue;
     }
 
+    const labAck = await labAckFor(opts.id, test, resultValue);
     // Keep an open alert current when a critical result is amended.
     if (existing) {
+      if (labAck) {
+        await db.prepare(`
+          UPDATE critical_alerts SET patient_name=?, specimen_id=?, panel=?,
+            result_value=?, result_unit=?, result_flag=?, critical_reason=?,
+            status='acknowledged', acknowledged_at=?, acknowledged_by=?,
+            acknowledgement_note=?, next_escalation_at=NULL
+          WHERE id=?`).run(
+          patientName || 'Patient', opts.specimenId || null, opts.item || 'Laboratory',
+          resultValue, resultUnit, resultFlag, criticalReason,
+          labAck.at || new Date().toISOString(), labAck.by || 'Lab staff',
+          'Acknowledged in Result Entry (seen by lab staff)', existing.id);
+        result.skipped++;
+        continue;
+      }
       const currentDoctor = await findActiveDoctor(existing.requesting_staff_id);
       const assignedDoctor = requestedDoctor || currentDoctor || await findAvailableDoctor();
       const requestingStaffId = assignedDoctor ? assignedDoctor.id : null;
@@ -185,12 +250,12 @@ async function createCriticalAlert(req, opts) {
     // Re-saving an acknowledged result must be idempotent, but a different
     // critical value is a new clinical event and needs a fresh alert.
     const ackedRows = await db.prepare(`
-      SELECT id, result_unit FROM critical_alerts
-      WHERE order_id = ? AND test = ? AND status = 'acknowledged'
-        AND result_value = ? AND result_flag = ?
-      ORDER BY created_at DESC LIMIT 5
-    `).all(opts.id, test, resultValue, resultFlag);
-    const acked = ackedRows.find(r =>
+      SELECT id, result_unit, result_value FROM critical_alerts
+      WHERE order_id = ? AND test = ? AND status IN ('acknowledged', 'prompted')
+        AND result_flag = ?
+      ORDER BY created_at DESC LIMIT 20
+    `).all(opts.id, test, resultFlag);
+    const acked = ackedRows.find(r => criticalValuesEqual(r.result_value, resultValue) &&
       String(r.result_unit || '').trim().toLowerCase() === resultUnit.trim().toLowerCase());
     if (acked) { result.skipped++; continue; }
 
@@ -198,7 +263,8 @@ async function createCriticalAlert(req, opts) {
     const assignedDoctor = requestedDoctor || await findAvailableDoctor();
     const requestingStaffId = assignedDoctor ? assignedDoctor.id : null;
     const requestingName = assignedDoctor ? assignedDoctor.name : null;
-    const status = requestingStaffId ? 'pending' : 'unassigned';
+    const status = labAck ? 'acknowledged'
+      : requestingStaffId ? 'pending' : 'unassigned';
     const createdAt = new Date().toISOString();
 
     try {
@@ -206,8 +272,9 @@ async function createCriticalAlert(req, opts) {
         INSERT INTO critical_alerts
           (id, order_id, patient_id, patient_name, visit_id, specimen_id,
             panel, test, result_value, result_unit, result_flag, critical_reason,
-           requesting_staff_id, requesting_name, created_at, status)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           requesting_staff_id, requesting_name, created_at, status,
+           acknowledged_at, acknowledged_by, acknowledgement_note)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       `).run(
         alertId,
         opts.id,
@@ -224,7 +291,10 @@ async function createCriticalAlert(req, opts) {
         requestingStaffId,
         requestingName,
         createdAt,
-        status
+        status,
+        labAck ? (labAck.at || createdAt) : null,
+        labAck ? (labAck.by || 'Lab staff') : null,
+        labAck ? 'Acknowledged in Result Entry (seen by lab staff)' : null
       );
       result.created++;
       if (requestingStaffId) result.assignedTo = requestingStaffId;
@@ -258,4 +328,4 @@ async function createCriticalAlert(req, opts) {
   return result;
 }
 
-module.exports = { createCriticalAlert };
+module.exports = { createCriticalAlert, healLabAcknowledgedAlerts, criticalValuesEqual };

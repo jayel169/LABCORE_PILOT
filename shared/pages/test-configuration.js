@@ -1623,7 +1623,7 @@ function saveCategory() {
                 escapeHtml(ageGroupDisplay(panelId, k)) + '</option>').join('');
             sel.value = [...sel.options].some(o => o.value === current) ? current : 'all';
         }
-        // v8.9.20 (Jacob): Reference Ranges panel picker is a searchable
+        // v8.9.21 (Jacob): Reference Ranges panel picker is a searchable
         // autocomplete. The hidden #rangePanelSelect stays the single source
         // of truth every existing range function already reads.
         let rangePanelFiltered = [];
