@@ -236,6 +236,31 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
       }
     }
   }
+  // v8.9.27 (H4): sync inserts are price creation — the same
+  // step-up + sensitive-approval path as PUT /prices, not a bypass.
+  // The gate only fires when an editor actually has missing prices
+  // to insert, so ordinary page loads stay quiet.
+  if (canEditPriceForUser(req.user)) {
+    const missing = [];
+    for (const category of pricePolicy.CATEGORIES) {
+      for (const key of Object.keys(prices[category] || {})) {
+        const exists = await db.prepare(
+          'SELECT category FROM prices WHERE category = ? AND key = ?'
+        ).get(category, key);
+        if (!exists) missing.push(category + ':' + key);
+      }
+    }
+    if (missing.length) {
+      let stepped = false;
+      await requireStepUp(req, res, () => { stepped = true; });
+      if (!stepped) return;
+      if (!await securityFeatures.requireSensitiveApproval(req, res, {
+        kind: 'price_change',
+        title: 'Price sync: create ' + missing.length + ' price(s)',
+        detail: missing.slice(0, 20).join(', ')
+      })) return;
+    }
+  }
   let insertedCount = 0, skippedCount = 0;
   const inserted = [];
   for (const category of pricePolicy.CATEGORIES) {
@@ -329,7 +354,8 @@ router.get('/receipts', requireAuth, requireRole('admin', 'billing', 'receptioni
   })));
 });
 
-router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'receptionist'),
+  require('../utils/custom-roles').customWriteGate('billing.payments'), async (req, res) => {
   const p = req.body || {};
   const amountPaid = Number(p.amountPaid);
   const balanceRemaining = Number(p.balanceRemaining || 0);
@@ -382,16 +408,62 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
         entityType: 'receipt', entityId: p.receiptNumber });
     }
   }
-  // A new receipt must correspond to money actually recorded.
+  // v8.9.27 (C3): a new receipt must belong to a REAL patient/visit,
+  // and the CUMULATIVE receipts for the visit can never exceed the
+  // NET money collected (successful minus refunds/reversals). Before,
+  // each duplicate receipt could claim the full collected total, and
+  // patient name / balance / items were client-forged.
+  const visitRow = await db.prepare(
+    'SELECT e.data_json, p.full_name FROM encounters e ' +
+    'JOIN patients p ON p.id = e.patient_id ' +
+    'WHERE e.visit_id = ? AND e.patient_id = ? AND e.deleted_at IS NULL'
+  ).get(p.visitId, p.patientId);
+  if (!visitRow) {
+    return res.status(404).json({ error: 'visit_not_found',
+      message: 'That patient/visit was not found, so no receipt can be issued for it.' });
+  }
   const ledger = await db.prepare(
-    "SELECT COALESCE(SUM(amount),0) AS total FROM billing_payments " +
-    "WHERE patient_id = ? AND visit_id = ? AND status = 'successful'"
+    "SELECT COALESCE(SUM(amount - COALESCE(refunded_amount,0)),0) AS total " +
+    "FROM billing_payments WHERE patient_id = ? AND visit_id = ? " +
+    "AND (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL))"
   ).get(p.patientId, p.visitId);
-  if (amountPaid > Number(ledger.total) + 0.001) {
+  const netCollected = Math.round((Number(ledger.total) || 0) * 100) / 100;
+  const alreadyReceipted = await db.prepare(
+    'SELECT COALESCE(SUM(amount_paid),0) AS total FROM receipts WHERE visit_id = ? AND patient_id = ?'
+  ).get(p.visitId, p.patientId);
+  const receiptedTotal = Math.round((Number(alreadyReceipted.total) || 0) * 100) / 100;
+  if (amountPaid <= 0 || receiptedTotal + amountPaid > netCollected + 0.001) {
     return res.status(409).json({
       error: 'receipt_exceeds_recorded_payments',
-      message: 'Receipt amount exceeds payments recorded for this visit.'
+      message: 'Receipt amount exceeds the payments recorded for this visit ' +
+        '(net collected GHS ' + netCollected.toFixed(2) +
+        ', already receipted GHS ' + receiptedTotal.toFixed(2) + '). ' +
+        'Reprint the existing receipt instead of issuing a duplicate.'
     });
+  }
+  // Server truth overwrites client claims.
+  let encData = {};
+  try { encData = JSON.parse(visitRow.data_json || '{}'); } catch (e) {}
+  const billedLines = (Array.isArray(encData.billing) ? encData.billing : [])
+    .filter(l => l && !l.voided);
+  const totalCharged = Math.round(billedLines
+    .reduce((s, l) => s + (Number(l.amount) || 0), 0) * 100) / 100;
+  p.patientName = visitRow.full_name || p.patientName;
+  p.totalCharged = totalCharged;
+  p.previousPaid = receiptedTotal;
+  p.balanceRemaining = Math.max(0,
+    Math.round((totalCharged - netCollected) * 100) / 100);
+  p.items = billedLines.map(l => ({
+    item: l.item || 'Item', amount: Number(l.amount) || 0,
+    department: l.department || ''
+  }));
+  const recordedMethods = await db.prepare(
+    "SELECT DISTINCT method FROM billing_payments WHERE patient_id = ? AND visit_id = ? " +
+    "AND (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL))"
+  ).all(p.patientId, p.visitId);
+  const methodNames = recordedMethods.map(r => r.method).filter(Boolean);
+  if (methodNames.length && !methodNames.includes(p.paymentMethod)) {
+    p.paymentMethod = methodNames[methodNames.length - 1];
   }
   if (!p.receiptNumber) {
     p.receiptNumber = (await reservedIds.allocateId('receipt', {

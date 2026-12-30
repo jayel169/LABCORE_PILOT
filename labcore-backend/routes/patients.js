@@ -356,7 +356,12 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             // completion happens through imaging/pharmacy workflows.
             order.status = 'Pending';
             ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
-             'enteredBy', 'amendments', 'previousValidation'].forEach(f => delete order[f]);
+             'enteredBy', 'amendments', 'previousValidation',
+             // v8.9.27 (A4): server-owned delivery/comment/link fields
+             // cannot be forged on a brand-new order either.
+             'comment', 'panelComment', 'deliveredAt', 'deliveredBy',
+             'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
+             'rejection', 'recollectionOf', 'criticalAcks'].forEach(f => delete order[f]);
           } else {
             // Server copy wins for status/results/validation on existing
             // non-lab orders (stale or forged snapshots cannot reopen or
@@ -367,7 +372,9 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             order.type = existing.type;
             ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
              'enteredBy', 'amendments', 'previousValidation', 'report', 'findings',
-             'impression'].forEach(f => {
+             'impression', 'comment', 'panelComment', 'deliveredAt', 'deliveredBy',
+             'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
+             'rejection', 'recollectionOf', 'criticalAcks'].forEach(f => {
               if (Object.prototype.hasOwnProperty.call(savedOrder, f)) order[f] = savedOrder[f];
               else delete order[f];
             });
@@ -382,7 +389,10 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
             'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
             'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',
-            'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt'
+            'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt',
+            // v8.9.27 (A4)
+            'comment', 'deliveredAt', 'deliveredBy', 'deliveryChannel',
+            'deliveryLog', 'awaitingDelivery', 'rejection', 'recollectionOf'
           ].forEach(function (field) { delete order[field]; });
           order.specimenId = null;
           order.status = 'Pending';
@@ -401,7 +411,11 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
           'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
           'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
           'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',
-          'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt'
+          'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt',
+          // v8.9.27 (A4): comment + delivery + rejection linkage are
+          // server-owned; a patient save cannot forge/erase them.
+          'comment', 'deliveredAt', 'deliveredBy', 'deliveryChannel',
+          'deliveryLog', 'awaitingDelivery', 'rejection', 'recollectionOf'
         ];
         protectedFields.forEach(function (field) {
           if (Object.prototype.hasOwnProperty.call(savedOrder, field)) {
@@ -416,12 +430,32 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       }
       const previousEncounter = (previousPatient.encounters || []).find(
         existing => existing.visitId === encounter.visitId
-      );
+      ) || (function () {
+        // Visit exists server-side but not in the patient snapshot
+        // (legacy/H7): the encounter row is still the server truth,
+        // so payment/registration state is restored, not reset.
+        const row = existingEncounterRows.find(r => r.visit_id === encounter.visitId);
+        if (!row) return null;
+        try { return JSON.parse(row.data_json || '{}'); } catch (e) { return {}; }
+      })();
       // v8 CRITICAL FIX: payment state is server-owned. It changes only
       // through billing settlement / refund approval, never through a
       // patient-record save. Existing encounters restore the server copy;
       // new encounters start unpaid with an empty payment list.
       if (previousEncounter) {
+        // v8.9.27 (A4/H7): who registered the visit is server-owned.
+        // Restore it from the server snapshot (or the encounter row,
+        // for visits registered before it reached the patient
+        // snapshot) — a re-save/payment can neither forge nor erase it.
+        const encRowForReg = existingEncounterRows.find(r => r.visit_id === encounter.visitId);
+        const encRowData = encRowForReg && encRowForReg.data_json
+          ? JSON.parse(encRowForReg.data_json) : {};
+        for (const key of ['registeredBy', 'registeredById', 'registeredAt']) {
+          const serverValue = previousEncounter[key] != null && previousEncounter[key] !== ''
+            ? previousEncounter[key] : encRowData[key];
+          if (serverValue != null && serverValue !== '') encounter[key] = serverValue;
+          else delete encounter[key];
+        }
         encounter.amountPaid = Number(previousEncounter.amountPaid) || 0;
         encounter.payments = Array.isArray(previousEncounter.payments)
           ? previousEncounter.payments : [];
@@ -443,6 +477,10 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         encounter.paymentStatus = 'unpaid';
         encounter.ledgerManaged = true;
         encounter.createdAt = now;
+        // v8.9.27 (A4): registration attribution is stamped by the
+        // server from the signed-in user, never client-claimed.
+        delete encounter.registeredBy; delete encounter.registeredById;
+        delete encounter.registeredAt;
         delete encounter.paidAt; delete encounter.paidBy;
         delete encounter.paymentMethod; delete encounter.overpayment;
         delete encounter.billingAdjustments;
@@ -542,6 +580,19 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       }
     }
 
+    // v8.9.27 (H7): stamp registered-by on NEW visits BEFORE the
+    // patient snapshot is written. It used to be stamped during the
+    // child-row rebuild, after data_json was saved, so the patient
+    // snapshot never carried it and the next save (e.g. payment)
+    // erased it from the encounter too.
+    const existingVisitIdsEarly = new Set(existingEncounterRows.map(r => r.visit_id));
+    for (const enc of p.encounters || []) {
+      if (!existingVisitIdsEarly.has(enc.visitId) && !enc.registeredBy) {
+        enc.registeredBy = req.user.name;
+        enc.registeredById = req.user.id;
+        enc.registeredAt = enc.createdAt || now;
+      }
+    }
     const row = {
       id: p.id,
       full_name: p.fullName || '',

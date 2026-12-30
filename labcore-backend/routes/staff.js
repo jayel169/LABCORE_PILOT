@@ -290,6 +290,16 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
     grantedAdminPerms = checkGrant(req, res, p.adminPermissions);
     if (grantedAdminPerms === null) return;
   }
+  // v8.9.25: creating an admin (or admin-power custom role) is a
+  // sensitive action. The owner proceeds immediately after step-up;
+  // a delegated admin needs owner/second-admin approval first.
+  if (await roleNeedsStepUp(p.role) &&
+      !await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'role_change',
+    title: 'Admin account created: ' + p.name + ' (' + p.role + ')' +
+      (p.role === 'admin' ? ' sections:' + (grantedAdminPerms.join(',') || 'none') : ''),
+    detail: 'New staff ' + String(p.email || '').trim().toLowerCase()
+  })) return;
   if (!/^\d{6,12}$/.test(String(p.pin))) return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
   const email = String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
@@ -475,6 +485,10 @@ router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res
     let stepped = false;
     await requireStepUp(req, res, () => { stepped = true; });
     if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'role_change', title: 'Admin PIN reset: ' + row.name,
+      detail: 'Staff ' + row.id
+    })) return;
   }
   await db.prepare(`
     UPDATE staff SET pin_hash=?, password_hash=NULL, pin_expires_at=?,
@@ -501,6 +515,12 @@ router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) 
   if (row.role === 'admin') {
     const activeAdmins = await db.prepare("SELECT COUNT(*) as n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(id);
     if (Number(activeAdmins.n) === 0) return res.status(400).json({ error: 'last_admin' });
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'role_change', title: 'Admin disabled: ' + row.name, detail: 'Staff ' + row.id
+    })) return;
   }
 
   await db.prepare("UPDATE staff SET status='disabled' WHERE id = ?").run(id);
@@ -514,9 +534,31 @@ router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) 
 
 router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
-  if (row && ownerProtected(req, res, row)) return;
+  // v8.9.27 (H6): enabling was the one staff action with no 404 and
+  // no step-up/approval — re-enabling a disabled ADMIN bypassed the
+  // gates that disabling/resetting/deleting one require.
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
+  if (row.role === 'admin' && row.id !== req.user.id) {
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'role_change', title: 'Admin enabled: ' + row.name,
+      detail: 'Staff ' + row.id
+    })) return;
+  }
   await db.prepare("UPDATE staff SET status='active' WHERE id = ?").run(req.params.id);
-  await writeAudit(req, 'staff.enabled', { entity: 'staff', entityId: req.params.id, note: 'Re-enabled' });
+  await writeAudit(req, 'staff.enabled', {
+    entity: 'staff', entityId: req.params.id,
+    note: 'Re-enabled ' + row.name + ' (' + row.role + ')'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Staff account enabled: ' + row.name,
+    body: req.user.name + ' re-enabled ' + row.name + ' (' + row.role + ').',
+    dedupeKey: 'security:staff-enabled:' + row.id + ':' + new Date().toISOString().slice(0, 16)
+  });
   res.json({ ok: true });
 });
 
@@ -531,6 +573,14 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     if (Number(others.n) === 0) return res.status(400).json({ error: 'last_admin' });
   }
   if ((row.login_count || 0) > 0) return res.status(400).json({ error: 'has_history' });
+  if (row.role === 'admin') {
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'role_change', title: 'Admin deleted: ' + row.name, detail: 'Staff ' + row.id
+    })) return;
+  }
   // The employee ID stays reserved forever, even though the row goes.
   if (row.employee_id) await reservedIds.reserveId('employee', row.employee_id, {
     ownerRef: row.id, source: 'staff-deletion' });

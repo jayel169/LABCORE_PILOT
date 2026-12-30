@@ -356,6 +356,12 @@ router.use('/payments', requireAuth);
 router.use('/claims', requireAuth);
 router.use('/payments', requireRole('admin', 'billing', 'receptionist'));
 router.use('/claims', requireRole('admin', 'billing', 'receptionist'));
+// v8.9.27 (C1): custom billing.view is view-only; payment/claim
+// writes need the billing.payments tick itself.
+const customRolesGate = require('../utils/custom-roles');
+const billingWriteGate = customRolesGate.customWriteGate('billing.payments');
+router.use(['/payments', '/claims'], (req, res, next) =>
+  req.method === 'GET' ? next() : billingWriteGate(req, res, next));
 
 // ---- Payment check + authorised override -------------------------------
 // GET  /api/billing/visits/:visitId/payment-status  -> why work is / isn't allowed
@@ -384,7 +390,7 @@ router.post('/visits/payment-status', requireAuth, async (req, res) => {
   res.json(out);
 });
 
-router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), billingWriteGate, async (req, res) => {
   const reason = String((req.body || {}).reason || '').trim();
   if (reason.length < 5) {
     return res.status(400).json({ error: 'reason_required', message: 'Give a reason (at least 5 characters) for allowing work on an unpaid visit.' });
@@ -400,7 +406,7 @@ router.post('/visits/:visitId/override', requireAuth, requireRole('admin', 'bill
   res.json({ ok: true, override: ov });
 });
 
-router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'billing', 'receptionist'), billingWriteGate, async (req, res) => {
   const enc = await db.prepare('SELECT patient_id FROM encounters WHERE visit_id = ?').get(req.params.visitId);
   await payment.setOverride(req.params.visitId, null);
   await writeAudit(req, 'bill.payment_override_removed', {
@@ -421,7 +427,7 @@ router.delete('/visits/:visitId/override', requireAuth, requireRole('admin', 'bi
 // billing.draft_invoice_created when lines were added/repriced, else
 // billing.draft_invoice_opened.
 router.post('/visits/:visitId/draft-invoice',
-  requireAuth, requireRole('admin', 'receptionist', 'billing'), async (req, res) => {
+  requireAuth, requireRole('admin', 'receptionist', 'billing'), billingWriteGate, async (req, res) => {
     const visitId = String(req.params.visitId || '');
     const patientId = String((req.body || {}).patientId || '').trim();
     if (!patientId) {
@@ -755,7 +761,7 @@ router.post('/payments/bank-transfer', async (req, res) => {
   res.status(201).json({ ok: true, paymentId: id, status: 'pending' });
 });
 
-router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptionist'), billingWriteGate, async (req, res) => {
   const payment = await db.prepare('SELECT * FROM billing_payments WHERE id = ?').get(req.params.id);
   if (!payment) return res.status(404).json({ error: 'Payment not found' });
   if (payment.method !== 'Bank transfer' || payment.status !== 'pending') {
@@ -784,7 +790,7 @@ router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptio
   res.json({ ok: true, status: 'rejected' });
 });
 
-router.post('/paystack/initialize', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res, next) => {
+router.post('/paystack/initialize', requireAuth, requireRole('admin', 'billing', 'receptionist'), billingWriteGate, async (req, res, next) => {
   try {
     const { patientId, visitId, amount, email } = req.body || {};
     const bill = await getBill(patientId, visitId);
@@ -829,7 +835,7 @@ router.post('/paystack/initialize', requireAuth, requireRole('admin', 'billing',
   } catch (error) { next(error); }
 });
 
-router.post('/paystack/verify', requireAuth, requireRole('admin', 'billing', 'receptionist'), async (req, res, next) => {
+router.post('/paystack/verify', requireAuth, requireRole('admin', 'billing', 'receptionist'), billingWriteGate, async (req, res, next) => {
   try {
     const reference = String((req.body || {}).reference || '').trim();
     if (!reference) return res.status(400).json({ error: 'Payment reference is required' });

@@ -155,20 +155,37 @@ router.post('/accounts/:staffId/unlock', async (req, res) => {
 
 /* ---------- v8.9.23 sensitive-action approvals ---------- */
 router.get('/approvals', async (req, res) => {
+  // Auto-expire stale pending requests so the list never shows a
+  // request nobody can act on.
+  await db.prepare(
+    "UPDATE sensitive_approvals SET status='expired' WHERE status='pending' AND expires_at <= ?"
+  ).run(new Date().toISOString()).catch(() => {});
   const rows = await db.prepare(
     'SELECT * FROM sensitive_approvals ORDER BY created_at DESC LIMIT 100').all().catch(() => []);
   const admins = await securityFeatures.activeAdmins();
+  const actorIsOwner = await securityFeatures.isOwnerActor(req);
+  const ownerIds = new Set(admins.filter(a => a.is_owner === 1 || a.is_owner === true)
+    .map(a => String(a.id)));
   res.json({
     activeAdmins: admins.length,
     soleAdmin: admins.length < 2,
-    approvals: rows.map(r => ({
-      id: r.id, kind: r.kind, title: r.title, detail: r.detail,
-      requestedBy: r.requested_by, requestedByName: r.requested_by_name,
-      status: r.status, approvedByName: r.approved_by_name, approvedAt: r.approved_at,
-      rejectedByName: r.rejected_by_name, rejectedAt: r.rejected_at,
-      executedAt: r.executed_at, createdAt: r.created_at, expiresAt: r.expires_at,
-      mine: r.requested_by === req.user.id
-    }))
+    actorIsOwner,
+    approvals: rows.map(r => {
+      const mine = String(r.requested_by) === String(req.user.id);
+      const ownerRequested = ownerIds.has(String(r.requested_by));
+      return {
+        id: r.id, kind: r.kind, title: r.title, detail: r.detail,
+        requestedBy: r.requested_by, requestedByName: r.requested_by_name,
+        status: r.status, approvedByName: r.approved_by_name, approvedAt: r.approved_at,
+        rejectedByName: r.rejected_by_name, rejectedAt: r.rejected_at,
+        executedAt: r.executed_at, createdAt: r.created_at, expiresAt: r.expires_at,
+        mine, ownerRequested,
+        // Owner can complete/cancel their own legacy request; a
+        // delegated admin can never approve their own.
+        canApprove: r.status === 'pending' && (!mine || actorIsOwner),
+        canCancel: r.status === 'pending' && (mine || actorIsOwner)
+      };
+    })
   });
 });
 
@@ -183,9 +200,12 @@ router.post('/approvals/:id/approve', requireStepUp, async (req, res) => {
     return res.status(409).json({ error: 'expired', message: 'This request has expired. Ask the user to do the action again.' });
   }
   const admins = await securityFeatures.activeAdmins();
-  if (row.requested_by === req.user.id && admins.length >= 2) {
+  // v8.9.25: the owner may complete their own legacy pending request;
+  // delegated admins can never approve their own.
+  if (String(row.requested_by) === String(req.user.id) && admins.length >= 2 &&
+      !(await securityFeatures.isOwnerActor(req))) {
     return res.status(403).json({ error: 'self_approval',
-      message: 'You cannot approve your own request — another admin must approve it.' });
+      message: 'You cannot approve your own request — the owner or another admin with approval access must approve it.' });
   }
   await db.prepare(
     "UPDATE sensitive_approvals SET status='approved', approved_by=?, approved_by_name=?, approved_at=? WHERE id=?"
@@ -215,6 +235,28 @@ router.post('/approvals/:id/reject', requireStepUp, async (req, res) => {
   ).run(req.user.name || '', new Date().toISOString(), row.id);
   await writeAudit(req, 'security.approval_rejected', {
     entity: 'sensitive_approval', entityId: row.id, note: 'Rejected: ' + row.title
+  });
+  res.json({ ok: true });
+});
+
+// Cancel a pending request: the requester, or the owner clearing a
+// legacy request. Step-up + audit, like approve/reject.
+router.post('/approvals/:id/cancel', requireStepUp, async (req, res) => {
+  const row = await db.prepare('SELECT * FROM sensitive_approvals WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found', message: 'Approval request not found.' });
+  if (row.status !== 'pending') {
+    return res.status(409).json({ error: 'not_pending', message: 'This request is no longer pending.' });
+  }
+  const mine = String(row.requested_by) === String(req.user.id);
+  if (!mine && !(await securityFeatures.isOwnerActor(req))) {
+    return res.status(403).json({ error: 'not_yours',
+      message: 'Only the requester or the owner admin can cancel this request.' });
+  }
+  await db.prepare(
+    "UPDATE sensitive_approvals SET status='cancelled', rejected_by_name=?, rejected_at=? WHERE id=? AND status='pending'"
+  ).run(req.user.name || '', new Date().toISOString(), row.id);
+  await writeAudit(req, 'security.approval_cancelled', {
+    entity: 'sensitive_approval', entityId: row.id, note: 'Cancelled: ' + row.title
   });
   res.json({ ok: true });
 });

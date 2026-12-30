@@ -304,6 +304,7 @@ async function initializePostgres() {
       AND NOT EXISTS (SELECT 1 FROM staff WHERE is_owner = 1)
   `);
   await pool.query('ALTER TABLE custom_roles ADD COLUMN IF NOT EXISTS sidebar_pages_json TEXT');
+  await pool.query('ALTER TABLE sensitive_approvals ADD COLUMN IF NOT EXISTS payload_hash TEXT');
   await pool.query(`
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (11, $1) ON CONFLICT (version) DO NOTHING
@@ -346,6 +347,10 @@ if (!postgres) {
   `);
   const auditColumns = new Set(sqlite.prepare('PRAGMA table_info(audit_log)').all().map(column => column.name));
   if (!auditColumns.has('staff_id')) sqlite.exec('ALTER TABLE audit_log ADD COLUMN staff_id TEXT');
+  const approvalColumns = new Set(sqlite.prepare('PRAGMA table_info(sensitive_approvals)').all().map(column => column.name));
+  if (approvalColumns.size && !approvalColumns.has('payload_hash')) {
+    sqlite.exec('ALTER TABLE sensitive_approvals ADD COLUMN payload_hash TEXT');
+  }
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_audit_staff_at ON audit_log(staff_id, at)');
   sqlite.exec(`
     UPDATE audit_log SET staff_id = (

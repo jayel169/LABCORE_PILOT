@@ -6,14 +6,18 @@
 //    Email/WhatsApp copies are queued ONLY through the existing
 //    channels and ONLY when an admin has marked that channel live —
 //    never simulated.
-// 2. Sensitive-action approvals: when two or more active admins exist,
-//    price changes, role/permission changes, backup download and large
-//    exports need a second admin's approval before they run
-//    (approval-then-retry: the first attempt creates the request, the
-//    actor repeats the action after approval and the approval is
-//    consumed once). With a sole admin the action proceeds after the
-//    route's step-up check, with an audit entry, an admin alert and a
-//    clear warning — the sole admin is never locked out.
+// 2. Sensitive-action approvals (v8.9.25 owner rule): the OWNER admin
+//    is the highest authority and NEVER needs another admin's approval
+//    for staff/role/permission/price/backup/export actions — step-up
+//    password confirmation (enforced by the routes) + audit + alert,
+//    then the action proceeds immediately, even when other admins
+//    exist. Delegated admins still need a second admin/owner to
+//    approve (approval-then-retry) and can never approve their own
+//    request or exceed their ticked sections. With a sole admin (or no
+//    eligible approver) the action proceeds after step-up with audit +
+//    alert — nobody is deadlocked waiting for an approver who cannot
+//    exist. Clinical four-eyes result validation and the refund/
+//    deletion second-person rules are separate policies, untouched.
 // 3. Password reuse prevention: recent password hashes are kept and a
 //    new password matching any of them is rejected.
 'use strict';
@@ -22,6 +26,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const { writeAudit } = require('./audit');
 const notify = require('./notify');
+const adminPerms = require('./admin-permissions');
 
 const APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
 const PASSWORD_HISTORY_KEEP = 5;
@@ -30,7 +35,7 @@ const DEFAULT_LARGE_EXPORT_ROWS = 500;
 async function activeAdmins() {
   try {
     return await db.prepare(
-      "SELECT id, name, email, phone, role FROM staff WHERE role = 'admin' AND status = 'active'"
+      "SELECT id, name, email, phone, role, is_owner, admin_permissions_json FROM staff WHERE role = 'admin' AND status = 'active'"
     ).all();
   } catch (e) { return []; }
 }
@@ -116,16 +121,44 @@ async function alertAdmins(req, alert) {
 
 /* ---------------- sensitive-action approvals ---------------- */
 
-async function createApproval(req, kind, title, detail) {
+// v8.9.27 (B3): an approval is bound to the EXACT action it was
+// granted for — kind + target + payload — via a SHA-256 hash. The
+// payload is the caller's opts.payload/target when given, else the
+// request method/path/params/body. Only the hash is stored (bodies
+// may carry PINs/passwords); volatile auth fields are excluded so
+// the approved retry of the same action still matches.
+const HASH_EXCLUDED_KEYS = new Set([
+  'approvalId', 'stepUpPassword', 'stepupPassword', 'currentPassword'
+]);
+function stableStringify(value) {
+  if (value == null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+  const keys = Object.keys(value).filter(k => !HASH_EXCLUDED_KEYS.has(k)).sort();
+  return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
+}
+function approvalPayloadHash(req, opts) {
+  const o = opts || {};
+  const payload = o.payload !== undefined ? o.payload
+    : { body: (req && req.body) || {}, query: (req && req.query) || {} };
+  const target = o.target !== undefined ? String(o.target)
+    : String((req && req.method) || '') + ' ' +
+      String((req && (req.originalUrl || req.path)) || '').split('?')[0] +
+      ' ' + stableStringify((req && req.params) || {});
+  return crypto.createHash('sha256')
+    .update(String(o.kind || '') + '\n' + target + '\n' + stableStringify(payload))
+    .digest('hex');
+}
+
+async function createApproval(req, kind, title, detail, payloadHash) {
   const now = new Date();
   const id = 'APR-' + crypto.randomUUID().slice(0, 12);
   await db.prepare(`
     INSERT INTO sensitive_approvals
-      (id, kind, title, detail, requested_by, requested_by_name, status, created_at, expires_at)
-    VALUES (?,?,?,?,?,?, 'pending', ?, ?)
+      (id, kind, title, detail, requested_by, requested_by_name, status, created_at, expires_at, payload_hash)
+    VALUES (?,?,?,?,?,?, 'pending', ?, ?, ?)
   `).run(id, kind, String(title).slice(0, 300), String(detail || '').slice(0, 1000),
     req.user.id, req.user.name || '', now.toISOString(),
-    new Date(now.getTime() + APPROVAL_TTL_MS).toISOString());
+    new Date(now.getTime() + APPROVAL_TTL_MS).toISOString(), payloadHash || null);
   await writeAudit(req, 'security.approval_requested', {
     entity: 'sensitive_approval', entityId: id,
     note: 'Approval requested: ' + title
@@ -140,15 +173,37 @@ async function createApproval(req, kind, title, detail) {
   return id;
 }
 
+/** True when the actor is the owner admin, verified fresh from the
+ *  database (a stale/forged token claim is never enough). */
+async function isOwnerActor(req) {
+  if (!req || !req.user || !req.user.id) return false;
+  try {
+    const row = await db.prepare(
+      'SELECT role, status, is_owner FROM staff WHERE id = ?').get(req.user.id);
+    return Boolean(row && row.role === 'admin' && row.status === 'active' &&
+      (row.is_owner === 1 || row.is_owner === true));
+  } catch (e) {
+    // Pre-migration database without is_owner: fall back to the
+    // server-loaded user record (never to client-supplied data).
+    return adminPerms.isOwner(req.user);
+  }
+}
+
 /**
  * Gate a sensitive action. Returns true when the action may proceed.
  * When it returns false it has already sent a 202 response explaining
  * that a second admin must approve, and the actor should repeat the
  * action afterwards (the shared API layer re-attaches the approval id).
  *
- * Sole-admin rule: with fewer than two active admins there is nobody
- * to approve, so the action proceeds (routes still enforce step-up)
- * and the override is audited + alerted with a clear warning.
+ * Owner rule (v8.9.25): the owner admin never waits for another
+ * admin's approval. Routes still enforce step-up password
+ * confirmation; the override is audited and other admins are alerted.
+ * Any stale pending approval the owner created before this rule (or
+ * under the old gate) is closed out so it cannot linger.
+ *
+ * Sole-admin / no-eligible-approver rule: when nobody else can
+ * approve, the action proceeds (routes still enforce step-up) and
+ * the override is audited + alerted — no deadlock.
  */
 async function requireSensitiveApproval(req, res, opts) {
   const kind = opts.kind;
@@ -159,36 +214,85 @@ async function requireSensitiveApproval(req, res, opts) {
     (req.body && req.body.approvalId) ||
     (req.query && req.query.approvalId) || '').trim();
 
+  if (await isOwnerActor(req)) {
+    // Close out any pending/approved request of the owner's for this
+    // exact action (e.g. created before v8.9.25): the owner repeating
+    // the action completes it, no second admin involved.
+    await db.prepare(
+      "UPDATE sensitive_approvals SET status = 'executed', executed_at = ? " +
+      "WHERE requested_by = ? AND kind = ? AND title = ? AND status IN ('pending', 'approved')"
+    ).run(new Date().toISOString(), req.user.id, kind,
+      String(title).slice(0, 300)).catch(() => {});
+    if (approvalId) {
+      await db.prepare(
+        "UPDATE sensitive_approvals SET status = 'executed', executed_at = ? " +
+        "WHERE id = ? AND requested_by = ? AND status IN ('pending', 'approved')"
+      ).run(new Date().toISOString(), approvalId, req.user.id).catch(() => {});
+    }
+    await writeAudit(req, 'security.owner_override', {
+      entity: 'sensitive_action', entityId: kind,
+      note: 'Owner admin proceeded without second-admin approval ' +
+        '(owner is highest authority; step-up enforced by route): ' + title
+    });
+    await alertAdmins(req, {
+      kind: 'owner_override',
+      title: 'Owner admin action: ' + title,
+      body: (req.user.name || 'The owner admin') + ' did: ' + title +
+        '. As owner admin no second-admin approval is required; ' +
+        'password re-entry, audit and this alert still apply.',
+      dedupeKey: 'security:owner-override:' + kind + ':' + req.user.id + ':' +
+        new Date().toISOString().slice(0, 13)
+    });
+    return true;
+  }
+
+  const payloadHash = approvalPayloadHash(req, opts);
   if (approvalId) {
     const row = await db.prepare(
       'SELECT * FROM sensitive_approvals WHERE id = ?').get(approvalId).catch(() => null);
+    // v8.9.27 (B3): kind + requester are not enough — the approved
+    // payload hash must match this exact action, and consumption is
+    // compare-and-swap so one approval can never execute twice
+    // (concurrent retries included). Legacy approvals without a hash
+    // no longer authorise anything; a fresh request is created below.
     if (row && row.kind === kind && row.requested_by === req.user.id &&
-        row.status === 'approved' && Date.parse(row.expires_at) > Date.now()) {
-      await db.prepare(
-        "UPDATE sensitive_approvals SET status = 'executed', executed_at = ? WHERE id = ? AND status = 'approved'"
-      ).run(new Date().toISOString(), approvalId);
-      await writeAudit(req, 'security.approval_executed', {
-        entity: 'sensitive_approval', entityId: approvalId,
-        note: 'Approved action executed: ' + title +
-          ' (approved by ' + (row.approved_by_name || 'another admin') + ')'
-      });
-      return true;
+        row.status === 'approved' && Date.parse(row.expires_at) > Date.now() &&
+        row.payload_hash && row.payload_hash === payloadHash) {
+      const consumed = await db.prepare(
+        "UPDATE sensitive_approvals SET status = 'executed', executed_at = ? " +
+        "WHERE id = ? AND status = 'approved' AND payload_hash = ?"
+      ).run(new Date().toISOString(), approvalId, payloadHash);
+      if (consumed.changes === 1) {
+        await writeAudit(req, 'security.approval_executed', {
+          entity: 'sensitive_approval', entityId: approvalId,
+          note: 'Approved action executed: ' + title +
+            ' (approved by ' + (row.approved_by_name || 'another admin') + ')'
+        });
+        return true;
+      }
     }
-    // Stale/invalid approval id: fall through to a fresh request below
-    // rather than failing obscurely.
+    // Stale/invalid/mismatched approval id: fall through to a fresh
+    // request below rather than failing obscurely.
   }
 
-  if (admins.length < 2) {
+  // Eligible approvers: another active admin who is the owner or holds
+  // the approvals tick. If none exists the request could never be
+  // approved, so proceeding (with audit + alert) beats deadlock.
+  const eligibleApprovers = admins.filter(a =>
+    String(a.id) !== String(req.user.id) &&
+    (adminPerms.isOwner(a) ||
+      adminPerms.parseAdminPermissions(a.admin_permissions_json).includes('approvals')));
+  if (admins.length < 2 || eligibleApprovers.length === 0) {
     await writeAudit(req, 'security.sole_admin_override', {
       entity: 'sensitive_action', entityId: kind,
-      note: 'Sole-admin override (no second admin to approve): ' + title
+      note: 'No eligible approver override: ' + title
     });
     await alertAdmins(req, {
       kind: 'sole_admin_override',
       title: 'Sensitive action done without second-admin approval',
       body: (req.user.name || 'The admin') + ' did: ' + title +
-        '. There is only one active admin, so no second-admin approval was possible. ' +
-        'Add a second admin to require approvals.',
+        '. No other active admin with approval access exists, so no ' +
+        'second-admin approval was possible.',
       dedupeKey: 'security:sole-admin:' + kind + ':' + req.user.id + ':' +
         new Date().toISOString().slice(0, 13)
     });
@@ -199,16 +303,18 @@ async function requireSensitiveApproval(req, res, opts) {
   // repeated clicks do not spam approvals.
   const existing = await db.prepare(
     "SELECT id FROM sensitive_approvals WHERE kind = ? AND requested_by = ? AND title = ? " +
-    "AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
-  ).get(kind, req.user.id, String(title).slice(0, 300), new Date().toISOString()).catch(() => null);
-  const id = existing ? existing.id : await createApproval(req, kind, title, opts.detail);
+    "AND payload_hash = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+  ).get(kind, req.user.id, String(title).slice(0, 300), payloadHash,
+    new Date().toISOString()).catch(() => null);
+  const id = existing ? existing.id
+    : await createApproval(req, kind, title, opts.detail, payloadHash);
   res.status(202).json({
     ok: false,
     approvalRequired: true,
     approvalId: id,
     error: 'approval_required',
-    message: 'This needs a second admin to approve it first. ' +
-      'The request has been sent to the other admin(s) — after they approve it on the ' +
+    message: 'This needs the owner or another admin with approval access to approve it first. ' +
+      'The request has been sent — after they approve it on the ' +
       'Security dashboard, do this action again and it will go through.'
   });
   return false;
@@ -308,7 +414,8 @@ async function exportStampLines(req, title, filters) {
 }
 
 module.exports = {
-  activeAdmins, alertAdmins, createApproval, requireSensitiveApproval,
+  activeAdmins, alertAdmins, createApproval, requireSensitiveApproval, isOwnerActor,
+  approvalPayloadHash,
   largeExportThreshold, requireLargeExportApproval,
   recordPasswordHistory, passwordReused, exportStampLines,
   DEFAULT_LARGE_EXPORT_ROWS, PASSWORD_HISTORY_KEEP

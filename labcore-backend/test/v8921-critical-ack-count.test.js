@@ -61,7 +61,11 @@ async function fixture(criticalAcks) {
     .run(visitId, patientId, 'Laboratory', 'Waiting', now, JSON.stringify(encounter));
   await db.prepare(`INSERT INTO orders (id, encounter_id, patient_id, type, item, priority, status, ordered_at, data_json)
     VALUES (?,?,?,'Laboratory','Electrolytes','Routine','Pending',?,?)`)
-    .run(orderId, visitId, patientId, now, JSON.stringify({ id: orderId, item: 'Electrolytes', criticalAcks: criticalAcks || {} }));
+    // v8.9.27 (A8): ack only for the CURRENT saved critical value, so
+    // the fixture order carries the entered result like Result Entry.
+    .run(orderId, visitId, patientId, now, JSON.stringify({ id: orderId, item: 'Electrolytes',
+      criticalAcks: criticalAcks || {},
+      results: { Potassium: { value: '6.5', unit: 'mmol/L', flag: 'HH' } } }));
   return { patientId, visitId, orderId };
 }
 const actor = { user: { id: 'test-scientist', name: 'Test scientist', role: 'scientist' } };
@@ -134,6 +138,9 @@ test('acknowledged critical drops count to 0 everywhere; changed value re-alerts
   assert.match(row.acknowledgementNote, /officer prompted/i);
 
   // Another change re-alerts; acknowledge again -> 0
+  await db.prepare('UPDATE orders SET data_json = ? WHERE id = ?').run(
+    JSON.stringify({ id: f.orderId, item: 'Electrolytes', criticalAcks: {},
+      results: { Potassium: { value: '7.2', unit: 'mmol/L', flag: 'HH' } } }), f.orderId);
   await createCriticalAlert(actor, opts(f, '7.2'));
   assert.equal(await summary(), 1);
   const ack2 = await request('POST',
@@ -175,8 +182,8 @@ test('every counter excludes acknowledged + prompted', () => {
   assert.match(read('dashboard.html'), /summary\.unacknowledged/);
 });
 
-test('version bumped to 8.9.24', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.24'));
-  assert.match(read('package.json'), /"version": "8\.9\.24"/);
-  assert.ok(read('critical-followup.html').includes('?v=8.9.24'));
+test('version bumped to 8.9.27', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.27'));
+  assert.match(read('package.json'), /"version": "8\.9\.27"/);
+  assert.ok(read('critical-followup.html').includes('?v=8.9.27'));
 });

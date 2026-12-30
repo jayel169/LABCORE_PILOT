@@ -188,7 +188,9 @@ function lockedFail(res, until) {
 
 /* ---------- challenge sessions (setup / MFA) ---------- */
 async function issueChallenge(req, res, staff, kind) {
-  const payload = { sub: staff.id };
+  // jti: two challenges in the same second must not mint identical
+  // tokens (sessions.token is unique — v8.9.25 fix).
+  const payload = { sub: staff.id, jti: crypto.randomUUID() };
   payload[kind] = true; // setup:true or mfa:true
   const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '10m', algorithm: 'HS256' });
   await createSession(req, staff, token);

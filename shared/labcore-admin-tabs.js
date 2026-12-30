@@ -9,6 +9,7 @@
     ['Admin Reports', 'activity-reports.html', ['admin'], 'admin_reports'],
     ['Management Reports', 'management-reports.html', ['admin', 'billing'], 'management_reports'],
     ['Income & Payments', 'income-report.html', ['admin', 'billing', 'receptionist'], 'income'],
+    ['Order Corrections', 'admin-orders.html', ['admin'], 'deletion_approvals'],
     ['Staff & Roles', 'staff-accounts.html', ['admin'], 'staff_roles'],
     ['Settings', 'settings.html', ['admin'], 'settings'],
     ['Security', 'security-dashboard.html', ['admin'], 'security'],

@@ -60,8 +60,13 @@ const PERMISSION_CATALOGUE = [
   { id: 'imaging.report', group: 'Imaging', label: 'Write & sign imaging reports',
     description: 'Draft, sign/release and amend imaging reports (incl. ultrasound).', roles: ['radiologist', 'sonographer'] },
   // Billing
+  // v8.9.27 (C1): billing.view maps to the billing base role ONLY.
+  // Mapping it to receptionist let a view-only custom role pass
+  // receptionist write gates (patient save, price edit, order
+  // change). Money writes additionally check the ticked permission
+  // itself (customWriteGate below).
   { id: 'billing.view', group: 'Billing', label: 'View billing & receipts',
-    description: 'See bills, payment status, receipts and income lists. Amounts become visible.', roles: ['receptionist', 'billing'] },
+    description: 'See bills, payment status, receipts and income lists. Amounts become visible. View only — taking payments needs "Take payments".', roles: ['billing'] },
   { id: 'billing.payments', group: 'Billing', label: 'Take payments',
     description: 'Record/reconcile payments and issue receipts at the billing desk.', roles: ['receptionist', 'billing'] },
   { id: 'billing.refunds', group: 'Billing', label: 'Request refunds / voids',
@@ -223,6 +228,24 @@ function hasEffectiveRole(user, ...roles) {
   return roles.some(r => eff.includes(r));
 }
 
+/** v8.9.27 (C1): write gate for custom roles. A custom user may only
+ *  perform this write when their role actually ticks `permission`
+ *  (or holds admin power). Non-custom roles pass (their own role
+ *  gates already applied). */
+function customWriteGate(permission) {
+  return (req, res, next) => {
+    const user = req.user;
+    if (!user || !isCustomRole(user.role) || user.hasAdminPower) return next();
+    if (hasPermission(user, permission)) return next();
+    return res.status(403).json({
+      error: 'custom_permission_required',
+      permission,
+      message: 'Your role can view billing but cannot do this. ' +
+        'Ask an administrator to tick "' + permission + '" for your role.'
+    });
+  };
+}
+
 function roleLabelFor(role, customRoleName) {
   if (isCustomRole(role)) return customRoleName || customSlug(role);
   return BASE_ROLE_LABELS[role] || role || '';
@@ -318,6 +341,7 @@ async function attachCustomRole(db, staff) {
 module.exports = {
   CUSTOM_PREFIX, PERMISSION_CATALOGUE, PERMISSION_BY_ID, BASE_ROLE_LABELS,
   isCustomRole, customSlug, slugify, validatePermissions, parsePermissions,
+  customWriteGate,
   effectiveRolesFor, hasPermission, hasAnyPermission, hasEffectiveRole,
   roleLabelFor, catalogueForClient, loadCustomRole, attachCustomRole,
   hasAdminPowerPermission, getAdminPowersEnabled, setAdminPowersEnabled

@@ -147,13 +147,13 @@ test('v8.9.23 security completion + owner/delegated admins', async (t) => {
       body: {
         name: 'Delegated Demo', role: 'admin', email: DELEGATED_EMAIL,
         pin: DELEGATED_PIN, department: 'Administration',
-        adminPermissions: ['income', 'exports', 'approvals']
+        adminPermissions: ['income', 'exports', 'approvals', 'price_management']
       }
     });
     assert.equal(r.status, 200, r.text);
     delegatedId = r.json.id;
     assert.equal(r.json.isOwner, false);
-    assert.deepEqual(r.json.adminPermissions.sort(), ['approvals', 'exports', 'income']);
+    assert.deepEqual(r.json.adminPermissions.sort(), ['approvals', 'exports', 'income', 'price_management']);
   });
 
   const delegated = await setupAndLogin(DELEGATED_EMAIL, DELEGATED_PIN, DELEGATED_PASSWORD);
@@ -189,30 +189,36 @@ test('v8.9.23 security completion + owner/delegated admins', async (t) => {
     assert.equal(grant.status, 403, grant.text);
   });
 
-  await t.test('second-admin approval: price change waits, approve, retry works', async () => {
+  await t.test('v8.9.25 owner rule: owner price change immediate, delegated waits for owner approval', async () => {
+    // Owner (second admin exists) proceeds immediately after step-up.
     await stepUp(ownerToken, OWNER_PASSWORD);
+    const ownerChange = await req('PUT', '/api/prices/labTests/Demo%20Test', {
+      token: ownerToken, body: { price: 55, name: 'Demo Test' }
+    });
+    assert.equal(ownerChange.status, 200, ownerChange.text);
+    // Delegated admin (price_management tick) still needs approval.
+    await stepUp(delegatedToken, DELEGATED_PASSWORD);
     const first = await req('PUT', '/api/prices/labTests/Demo%20Test', {
-      token: ownerToken, body: { price: 60, name: 'Demo Test' }
+      token: delegatedToken, body: { price: 60, name: 'Demo Test' }
     });
     assert.equal(first.status, 202, first.text);
     assert.equal(first.json.approvalRequired, true);
     const approvalId = first.json.approvalId;
-    // Price unchanged until approval + retry.
     const prices = await req('GET', '/api/prices', { token: ownerToken });
-    assert.equal(Number(prices.json.labTests['Demo Test'].price), 50);
-    // Self-approval refused while a second admin exists.
+    assert.equal(Number(prices.json.labTests['Demo Test'].price), 55);
+    // Delegated self-approval refused.
     const self = await req('POST', '/api/security/approvals/' + approvalId + '/approve', {
-      token: ownerToken, body: {}
+      token: delegatedToken, body: {}
     });
     assert.equal(self.status, 403, self.text);
-    // Delegated admin (approvals tick) approves after step-up.
-    await stepUp(delegatedToken, DELEGATED_PASSWORD);
+    // Owner approves after step-up; delegated retry works.
+    await stepUp(ownerToken, OWNER_PASSWORD);
     const approve = await req('POST', '/api/security/approvals/' + approvalId + '/approve', {
-      token: delegatedToken, body: {}
+      token: ownerToken, body: {}
     });
     assert.equal(approve.status, 200, approve.text);
     const retry = await req('PUT', '/api/prices/labTests/Demo%20Test', {
-      token: ownerToken, headers: { 'x-approval-id': approvalId },
+      token: delegatedToken, headers: { 'x-approval-id': approvalId },
       body: { price: 60, name: 'Demo Test' }
     });
     assert.equal(retry.status, 200, retry.text);
@@ -233,8 +239,14 @@ test('v8.9.23 security completion + owner/delegated admins', async (t) => {
     const large = await req('POST', '/api/export-check', {
       token: ownerToken, body: { rows: 50, title: 'Large', format: 'csv' }
     });
-    assert.equal(large.status, 202, large.text);
-    assert.equal(large.json.approvalRequired, true);
+    // v8.9.25: owner large export proceeds immediately.
+    assert.equal(large.status, 200, large.text);
+    await stepUp(delegatedToken, DELEGATED_PASSWORD);
+    const delegatedLarge = await req('POST', '/api/export-check', {
+      token: delegatedToken, body: { rows: 50, title: 'Delegated large', format: 'csv' }
+    });
+    assert.equal(delegatedLarge.status, 202, delegatedLarge.text);
+    assert.equal(delegatedLarge.json.approvalRequired, true);
   });
 
   await t.test('patient timeline records viewed + export, admin only', async () => {

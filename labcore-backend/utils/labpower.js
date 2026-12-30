@@ -548,18 +548,24 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
         Math.floor(Date.now() / 1000).toString(36).toUpperCase() + '-' + suffix;
     }
     const tests = parseJson(specimen.tests, []);
+    // v8.9.27 (A1): the recollection specimen does not exist yet — the
+    // patient must be recalled and a fresh sample taken. It starts
+    // AWAITING COLLECTION (no received_at/by, custody event
+    // 'awaiting-collection'), never pre-received; registering it via
+    // Specimen Tracking / specimen registration marks it received.
     await db.prepare(`
       INSERT INTO specimens (specimen_id, patient_id, patient_name, visit_id, tests,
         container, specimen_type, priority, received_at, received_by, label_printed)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0)
     `).run(recollectionSpecimenId, specimen.patient_id, specimen.patient_name,
       specimen.visit_id, JSON.stringify(tests), specimen.container,
-      specimen.specimen_type, specimen.priority, at, req.user.name);
+      specimen.specimen_type, specimen.priority);
     await addCustodyEvent(req,
       { specimen_id: recollectionSpecimenId, patient_id: specimen.patient_id,
         patient_name: specimen.patient_name, visit_id: specimen.visit_id },
-      'received', 'Recollection specimen for rejected ' + specimenId + ' (' + reason + ')',
-      opts.location || 'Lab reception', null);
+      'awaiting-collection', 'Recollection requested for rejected ' + specimenId +
+        ' (' + reason + ') — awaiting collection',
+      opts.location || null, null);
 
     for (const order of orders) {
       if (['Validated'].includes(order.result_status)) continue;
@@ -571,9 +577,8 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
       const newData = {
         id: newOrderId, encounterId: order.encounter_id, patientId: order.patient_id,
         type: 'Laboratory', item: order.item, priority: order.priority,
-        status: 'Specimen Received', resultStatus: null,
+        status: 'Awaiting Collection', resultStatus: null,
         specimenId: recollectionSpecimenId,
-        specimenReceivedAt: at,
         requestedByStaffId: order.requested_by_staff_id || oldData.requestedByStaffId || null,
         requestingDoctor: oldData.requestingDoctor || null,
         recollectionOf: { orderId: order.id, specimenId, rejectionId, reason },
@@ -581,13 +586,16 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
         auditTrail: [{ event: 'Recollection order created', by: req.user.name, at,
           note: 'Original specimen ' + specimenId + ' rejected: ' + reason }]
       };
+      // v8.9.27 (A1): rejection_id belongs ONLY to the rejected original
+      // order. Stamping it on the recollection order made Result Entry
+      // refuse the recollection's own results as "specimen rejected".
       await db.prepare(`
         INSERT INTO orders (id, encounter_id, patient_id, type, item, priority, status,
           result_status, requested_by_staff_id, specimen_id, ordered_at, data_json, rejection_id)
-        VALUES (?, ?, ?, 'Laboratory', ?, ?, 'Specimen Received', NULL, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, 'Laboratory', ?, ?, 'Awaiting Collection', NULL, ?, ?, ?, ?, NULL)
       `).run(newOrderId, order.encounter_id, order.patient_id, order.item,
         order.priority, order.requested_by_staff_id || null,
-        recollectionSpecimenId, at, JSON.stringify(newData), rejectionId);
+        recollectionSpecimenId, at, JSON.stringify(newData));
       if (!recollectionOrderId) recollectionOrderId = newOrderId;
 
       oldData.rejection = { rejectionId, reason, detail: detail || '', at,

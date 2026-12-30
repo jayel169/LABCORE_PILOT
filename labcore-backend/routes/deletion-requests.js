@@ -732,7 +732,13 @@ async function performDeletion(req, request, impactMeta) {
       }
     }, now);
 
-    // And into the encounter's orders[] snapshot
+    // And into the encounter's orders[] snapshot. v8.9.27 (B2): the
+    // deleted order's charge line is VOIDED in both snapshots and the
+    // visit money recomputed — deleting an order must not leave its
+    // charge billing forever; money already paid against it becomes
+    // overpayment/refund-due for the refund flow.
+    let voidedCharge = 0;
+    let refundDue = 0;
     await patchEncounterData(order.encounter_id, patientId, (e) => {
       (e.orders || []).forEach(item => {
         if (item && item.id === order.id) {
@@ -744,9 +750,44 @@ async function performDeletion(req, request, impactMeta) {
           item.deletionReason = reason;
         }
       });
+      let voidedHere = 0;
+      (e.billing || []).forEach(line => {
+        if (line && line.chargeKey === 'order:' + order.id && !line.voided) {
+          line.voided = true;
+          line.voidedAt = now;
+          line.voidedBy = actor;
+          line.voidReason = 'Order deleted: ' + reason;
+          voidedHere += Number(line.amount) || 0;
+        }
+      });
+      if (voidedHere > 0) {
+        e.billingAdjustments = (Array.isArray(e.billingAdjustments)
+          ? e.billingAdjustments : []).concat([{
+          type: 'order-deleted-charge-voided', orderId: order.id,
+          item: order.item, voidedAmount: voidedHere,
+          at: now, by: actor, reason
+        }]);
+      }
+      const total = (e.billing || []).filter(l => l && !l.voided)
+        .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+      const paid = Number(e.amountPaid) || 0;
+      e.totalAmount = Math.round(total * 100) / 100;
+      if (paid > total + 0.001) {
+        e.overpayment = Math.round((paid - total) * 100) / 100;
+        e.refundDue = e.overpayment;
+        e.paymentStatus = 'paid';
+      } else {
+        delete e.overpayment;
+        delete e.refundDue;
+        e.paymentStatus = total > 0 && paid >= total - 0.001 ? 'paid'
+          : paid > 0 ? 'partial' : 'unpaid';
+      }
+      voidedCharge = Math.max(voidedCharge, voidedHere);
+      refundDue = e.overpayment || 0;
     }, now);
 
-    return { deleted: type, orderId: order.id, orderItem: order.item };
+    return { deleted: type, orderId: order.id, orderItem: order.item,
+      voidedCharge, refundDue };
   }
 
   // ---------- SPECIMEN ----------

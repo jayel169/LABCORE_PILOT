@@ -19,6 +19,10 @@ async function getConfiguredPrice(category, key) {
   ).get(category, String(key).trim());
   if (row) {
     const data = JSON.parse(row.data_json || '{}');
+    // v8.9.27 (H4): an archived price is not billable. Returning it
+    // kept charging for deactivated exams/tests; null makes the line
+    // needs-pricing instead of silently billing the old amount.
+    if (data.archived) return null;
     const price = Number(data.price);
     return Number.isFinite(price) && price >= 0 ? price : null;
   }

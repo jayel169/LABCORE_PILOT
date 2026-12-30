@@ -110,7 +110,8 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
     if (String(row.type || '').toLowerCase() !== 'laboratory') {
       return res.status(400).json({ error: 'not_a_laboratory_order', orderId });
     }
-    if (!['pending', 'awaiting specimen', 'awaiting sample', 'sample pending']
+    if (!['pending', 'awaiting specimen', 'awaiting sample', 'sample pending',
+          'awaiting collection']
       .includes(String(row.status || '').trim().toLowerCase())) {
       return res.status(409).json({ error: 'specimen_already_registered', orderId });
     }
@@ -267,6 +268,24 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
     return res.status(500).json({ error: 'specimen_registration_failed' });
   }
 
+  // v8.9.27 (A1): registering a recollection order collects its
+  // awaiting-collection specimen (receipt stamps + custody event).
+  for (const entry of updatedOrders) {
+    try {
+      const spec = await db.prepare(
+        'SELECT received_at FROM specimens WHERE specimen_id = ?'
+      ).get(entry.updated.specimenId);
+      if (spec && !spec.received_at) {
+        await db.prepare(
+          'UPDATE specimens SET received_at = ?, received_by = ? WHERE specimen_id = ?'
+        ).run(now, req.user.name, entry.updated.specimenId);
+        await db.prepare(
+          'INSERT INTO specimen_events (id, specimen_id, status, at, by_name, note) VALUES (?, ?, ?, ?, ?, ?)'
+        ).run('SEV-' + uuid(), entry.updated.specimenId, 'received', now,
+          req.user.name, 'Recollection specimen collected and received');
+      }
+    } catch (e) { /* specimen row may not exist for a fresh registration */ }
+  }
   for (const entry of updatedOrders) {
     await writeAudit(req, 'specimen.received', {
       entity: 'order',
@@ -319,7 +338,9 @@ function orderStage(row, saved) {
   const resultStatus = String(row.result_status || (saved && saved.resultStatus) || '');
   if (row.deleted_at || status === 'Deleted' || status === 'deleted') return 'deleted';
   if (status === 'Cancelled') return 'cancelled';
-  if (resultStatus === 'Delivered' || status === 'Delivered') return 'delivered';
+  if (resultStatus === 'Delivered' || status === 'Delivered' ||
+      (saved && (saved.resultStatus === 'Delivered' || saved.status === 'Delivered' ||
+                 saved.deliveredAt))) return 'delivered';
   if (row.validated_at || resultStatus === 'Validated' || status === 'Completed') {
     return 'validated';
   }
@@ -418,6 +439,14 @@ router.post('/:visitId/orders/:orderId/change',
     message: 'That test request was not found on this visit.' });
   const saved = row.data_json ? JSON.parse(row.data_json) : {};
   const stage = orderStage(row, saved);
+  // v8.9.27 (A2): a DELIVERED result is final — the patient already
+  // holds it. It was falling through to removal/replacement.
+  if (stage === 'delivered') {
+    return res.status(409).json({ error: 'delivered_test_locked', stage,
+      message: 'This result has already been delivered to the patient, so it ' +
+        'cannot be changed or deleted. If it is wrong, use the result ' +
+        'amendment flow and re-deliver the amended report.' });
+  }
   if (stage === 'validated') {
     return res.status(409).json({ error: 'validated_test_locked', stage,
       message: 'This test has been validated, so it cannot be changed or ' +
@@ -696,6 +725,60 @@ router.post('/:visitId/orders', requireRole('admin', 'receptionist'),
 });
 
 /* =========================================================
+   v8.9.27 (A3): a result cannot be submitted/validated empty.
+   At Awaiting Validation and Validated the server requires at
+   least one non-blank analyte value (censored '>30' and neutral
+   coded 'Positive' count as values), and — when the panel is
+   known — every entered analyte must belong to that panel.
+   Draft/Preliminary may still be partial.
+   ========================================================= */
+function resultValueOf(v) {
+  if (v == null) return '';
+  const raw = typeof v === 'object' ? v.value : v;
+  return raw == null ? '' : String(raw).trim();
+}
+async function validateResultPayload(item, results) {
+  const entries = results && typeof results === 'object' && !Array.isArray(results)
+    ? Object.entries(results) : [];
+  const filled = entries.filter(([, v]) => resultValueOf(v) !== '');
+  if (!filled.length) {
+    return { error: 'empty_results',
+      message: 'Enter at least one result value before submitting or validating. ' +
+        'An empty result cannot be submitted for validation.' };
+  }
+  // Unknown analytes are rejected only when the panel is known and
+  // defines its analytes; free-form/legacy panels stay permissive.
+  try {
+    const panelRow = await db.prepare(
+      'SELECT data_json FROM panels WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1'
+    ).get(String(item || '').trim(), String(item || '').trim());
+    if (panelRow) {
+      const panel = JSON.parse(panelRow.data_json || '{}');
+      const tests = Array.isArray(panel.tests) ? panel.tests : [];
+      const known = new Set();
+      tests.forEach(t => {
+        if (!t) return;
+        if (typeof t === 'string') known.add(t.trim().toLowerCase());
+        else {
+          if (t.name) known.add(String(t.name).trim().toLowerCase());
+          if (t.code) known.add(String(t.code).trim().toLowerCase());
+        }
+      });
+      if (known.size) {
+        const unknown = filled.map(([k]) => k)
+          .filter(k => !known.has(String(k).trim().toLowerCase()));
+        if (unknown.length) {
+          return { error: 'unknown_analyte', unknown,
+            message: 'These results do not belong to ' + item + ': ' +
+              unknown.join(', ') + '. Remove them or check the panel setup.' };
+        }
+      }
+    }
+  } catch (e) { /* panel lookup failure must not block clinical work */ }
+  return null;
+}
+
+/* =========================================================
    PUT /api/encounters/:visitId/orders/:orderId
    Persist a result-entry order and its patient/encounter snapshots.
    ========================================================= */
@@ -775,7 +858,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   ['amendments', 'previousValidation', 'amended', 'auditTrail', 'enteredById',
    'submittedById', 'lastEditedById', 'validatedAt', 'validatedBy',
    'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks',
-   'deliveredAt', 'deliveredBy', 'deliveryChannel', 'deliveryLog', 'awaitingDelivery'].forEach(f => delete clientOrder[f]);
+   'deliveredAt', 'deliveredBy', 'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
+   'rejection', 'recollectionOf', 'registeredBy', 'registeredById'].forEach(f => delete clientOrder[f]);
   const updated = Object.assign({}, savedOrder, clientOrder, {
     id: row.id,
     encounterId: row.encounter_id,
@@ -796,11 +880,34 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       (RESULT_STAGES.has(order.status) ? order.status : null) ||
       (order.status === 'Completed' ? 'Validated' : null);
 
-    if (row.rejection_id || savedOrder.rejection) {
+    // v8.9.27 (A1): only the rejected ORIGINAL is blocked. A
+    // recollection order (recollectionOf link; legacy rows may still
+    // carry rejection_id from before this fix) is the usable order.
+    const isRecollection = Boolean(savedOrder.recollectionOf);
+    if (!isRecollection && (row.rejection_id || savedOrder.rejection)) {
       return res.status(409).json({
         error: 'specimen_rejected',
         message: 'This specimen was rejected. Enter results on the recollection specimen instead.'
       });
+    }
+    if (row.specimen_id) {
+      // A recollection specimen awaiting collection has no sample yet:
+      // results cannot be entered until it is collected/received.
+      const spec = await db.prepare(
+        'SELECT received_at FROM specimens WHERE specimen_id = ?'
+      ).get(row.specimen_id).catch(() => null);
+      if (spec && !spec.received_at) {
+        const latest = await db.prepare(
+          'SELECT status FROM specimen_events WHERE specimen_id = ? ORDER BY at DESC, id DESC LIMIT 1'
+        ).get(row.specimen_id).catch(() => null);
+        if (latest && latest.status === 'awaiting-collection') {
+          return res.status(409).json({
+            error: 'specimen_awaiting_collection',
+            message: 'This recollection specimen is still awaiting collection. ' +
+              'Collect and register the fresh sample before entering results.'
+          });
+        }
+      }
     }
     if (!row.specimen_id) {
       return res.status(409).json({
@@ -834,6 +941,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       }
 
       if (requestedStage === 'Validated') {
+        // v8.9.27 (A3): never validate an empty/unknown-analyte result,
+        // even if it was submitted before this rule existed.
+        const payloadProblem = await validateResultPayload(row.item, savedOrder.results);
+        if (payloadProblem) return res.status(400).json(payloadProblem);
         const data = row.data_json ? (function () { try { return JSON.parse(row.data_json); } catch (e) { return {}; } })() : {};
         // Four-eyes compares the LAST editor/submitter, not only the
         // original entrant (B editing A's work cannot validate it).
@@ -924,6 +1035,11 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
           error: 'invalid_result_transition',
           message: 'The result cannot move from ' + previousStage + ' to ' + requestedStage + '.'
         });
+      }
+      if (requestedStage === 'Awaiting Validation') {
+        const payloadProblem = await validateResultPayload(
+          row.item, order.results !== undefined ? order.results : savedOrder.results);
+        if (payloadProblem) return res.status(400).json(payloadProblem);
       }
       updated.resultStatus = requestedStage;
       updated.status = requestedStage;
@@ -1296,6 +1412,27 @@ router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scie
   ).get(req.params.orderId, req.params.visitId);
   if (!row) return res.status(404).json({ error: 'order_not_found' });
   const data = row.data_json ? JSON.parse(row.data_json) : {};
+  // v8.9.27 (A8): an acknowledgement can only be recorded for the
+  // CURRENT saved value, and only while that value is actually
+  // critical (LL/HH flag or manual critical). Pre-acknowledging a
+  // future value would silence its popup before it ever appears.
+  const { criticalValuesEqual: ackValuesEqual } = require('../utils/critical-alerts');
+  const current = data.results && typeof data.results === 'object'
+    ? data.results[param] : null;
+  const currentValue = current == null ? ''
+    : String(typeof current === 'object' ? (current.value ?? '') : current).trim();
+  const currentFlag = current && typeof current === 'object'
+    ? String(current.flag || '').toUpperCase() : '';
+  const isCriticalNow = currentValue !== '' &&
+    (currentFlag === 'LL' || currentFlag === 'HH' ||
+     (current && typeof current === 'object' && current.manualCritical));
+  if (!isCriticalNow || !ackValuesEqual(currentValue, value)) {
+    return res.status(409).json({
+      error: 'critical_value_not_current',
+      message: 'Only the current critical value on this result can be acknowledged. ' +
+        'Save the result first, then acknowledge the value shown.'
+    });
+  }
   const at = new Date().toISOString();
   data.criticalAcks = Object.assign({}, data.criticalAcks || {}, {
     [param]: { value, by: req.user.name, byId: req.user.id, at, action: 'seen_by_lab_staff' }

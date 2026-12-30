@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.24"></script>
-<script src="shared/labcore-messages.js?v=8.9.24"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.27"></script>
+<script src="shared/labcore-messages.js?v=8.9.27"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security dashboard | LabCore</title>
-  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.24">
+  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.27">
     <style>
     * { box-sizing:border-box; } body { margin:0; background:var(--lc-bg); color:var(--lc-text); font-family:var(--lc-font); }
     .main { margin-left:var(--lc-sidebar-w); padding:28px; max-width:1100px; }
@@ -21,7 +21,7 @@
     .btn.small { padding:4px 8px; font-size:12px; }
     @media(max-width:900px) { .main { margin-left:0; padding:76px 16px 20px; } }
   </style>
-  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.24">
+  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
 </head>
 <body>
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
@@ -38,10 +38,10 @@
     <section class="panel"><h2>Active sessions</h2><div id="sessions">Loading…</div></section>
     <section class="panel"><h2>Recent security events (7-day counts in brackets)</h2><div id="events">Loading…</div></section>
     <section class="panel"><h2>Sensitive-action approvals</h2>
-      <p>Price changes, role/permission changes, backup downloads and large exports need a second admin's approval when a second admin exists. With only one admin they proceed after password re-entry, with an audit entry and alert — the sole admin is never locked out.</p>
+      <p>The <b>owner admin</b> never needs another admin's approval — password re-entry, audit and an alert apply, then the action proceeds. Delegated admins need the owner or another admin with approval access to approve price changes, role/permission changes, backup downloads and large exports, and can never approve their own request.</p>
       <div id="approvals">Loading…</div></section>
     <section class="panel"><h2>Large-export protection</h2>
-      <p>Exports above this many rows alert admins and need second-admin approval (when a second admin exists). Every export is stamped with facility, user, date/time and filters, and audited.</p>
+      <p>Exports above this many rows alert admins; delegated admins need approval first, the owner admin proceeds after password re-entry. Every export is stamped with facility, user, date/time and filters, and audited.</p>
       <div class="row-actions"><label for="thresholdRows">Threshold (rows)</label>
       <input type="number" id="thresholdRows" min="10" max="100000" step="1">
       <button class="btn" id="thresholdSave" type="button">Save threshold</button>
@@ -56,10 +56,10 @@
       <button class="btn" id="timelineLoad" type="button">Show timeline</button></div>
       <div id="timeline" class="scroll-x"></div></section>
   </main>
-  <script src="shared/labcore-storage-guard.js?v=8.9.24"></script>
-<script src="shared/labcore-api.js?v=8.9.24"></script><script src="shared/labcore-auth.js?v=8.9.24"></script><script src="shared/labcore-icons.js?v=8.9.24"></script><script src="shared/labcore-ui.js?v=8.9.24"></script>
-  <script src="shared/labcore-settings.js?v=8.9.24"></script>
-<script src="shared/labcore-nav.js?v=8.9.24"></script><script src="shared/labcore-admin-tabs.js?v=8.9.24"></script>
+  <script src="shared/labcore-storage-guard.js?v=8.9.27"></script>
+<script src="shared/labcore-api.js?v=8.9.27"></script><script src="shared/labcore-auth.js?v=8.9.27"></script><script src="shared/labcore-icons.js?v=8.9.27"></script><script src="shared/labcore-ui.js?v=8.9.27"></script>
+  <script src="shared/labcore-settings.js?v=8.9.27"></script>
+<script src="shared/labcore-nav.js?v=8.9.27"></script><script src="shared/labcore-admin-tabs.js?v=8.9.27"></script>
   <script>
     (function () {
       'use strict';
@@ -144,16 +144,21 @@
         var el = document.getElementById('approvals');
         try {
           var d = await window.lcApiFetch('/security/approvals');
-          var head = d.soleAdmin
-            ? '<p class="optional">Only one active admin — sensitive actions proceed after password re-entry with audit + alert. Add a second admin to require approvals.</p>'
-            : '<p>' + d.activeAdmins + ' active admins — second-admin approval is required for sensitive actions.</p>';
+          var head = d.actorIsOwner
+            ? '<p class="optional">You are the owner admin — your sensitive actions proceed after password re-entry with audit + alert, no second admin needed. Requests below are from delegated admins (or older requests you can approve or cancel).</p>'
+            : d.soleAdmin
+            ? '<p class="optional">Only one active admin — sensitive actions proceed after password re-entry with audit + alert.</p>'
+            : '<p>' + d.activeAdmins + ' active admins — delegated-admin sensitive actions need owner/second-admin approval.</p>';
           el.innerHTML = head + '<div class="scroll-x">' + table(
             ['When', 'Action', 'Requested by', 'Status', ''],
             d.approvals.map(function (a) {
               var actions = a.status === 'pending'
-                ? '<button class="btn small" data-approve="' + esc(a.id) + '">Approve</button> ' +
-                  '<button class="btn small" data-reject="' + esc(a.id) + '">Reject</button>' +
-                  (a.mine && !d.soleAdmin ? '<br><small>Another admin must approve yours.</small>' : '')
+                ? (a.canApprove ? '<button class="btn small" data-approve="' + esc(a.id) + '">' +
+                    (a.mine && d.actorIsOwner ? 'Approve (owner)' : 'Approve') + '</button> ' : '') +
+                  (a.canCancel ? '<button class="btn small" data-cancel="' + esc(a.id) + '">Cancel</button> ' : '') +
+                  (!a.mine ? '<button class="btn small" data-reject="' + esc(a.id) + '">Reject</button>' : '') +
+                  (a.mine && !d.actorIsOwner && !d.soleAdmin ? '<br><small>The owner or another admin with approval access must approve yours.</small>' : '') +
+                  (a.ownerRequested ? '<br><small>Requested by the owner admin.</small>' : '')
                 : esc(a.approvedByName || a.rejectedByName || '');
               return '<tr><td>' + esc(a.createdAt) + '</td><td>' + esc(a.title) +
                 (a.detail ? '<br><small>' + esc(a.detail) + '</small>' : '') +
@@ -164,6 +169,16 @@
             b.addEventListener('click', async function () {
               try {
                 await window.lcApiFetch('/security/approvals/' + encodeURIComponent(b.dataset.approve) + '/approve',
+                  { method: 'POST', body: '{}' });
+                loadApprovals();
+              } catch (e) { alert(e.message); }
+            });
+          });
+          el.querySelectorAll('[data-cancel]').forEach(function (b) {
+            b.addEventListener('click', async function () {
+              if (!confirm('Cancel this request?')) return;
+              try {
+                await window.lcApiFetch('/security/approvals/' + encodeURIComponent(b.dataset.cancel) + '/cancel',
                   { method: 'POST', body: '{}' });
                 loadApprovals();
               } catch (e) { alert(e.message); }
@@ -254,7 +269,7 @@
       loadBackupReadiness();
     })();
   </script>
-<script src="shared/labcore-animations.js?v=8.9.24"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.24">
+<script src="shared/labcore-animations.js?v=8.9.27"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.27">
 </body>
 </html>

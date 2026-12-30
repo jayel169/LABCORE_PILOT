@@ -205,26 +205,35 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
     assertMonotonic(specimenIds, 'specimens');
 
     // ---- Receipt (misc): allocation, reprint, tombstone 409 ----
+    // On VIS-V896-2 (cash-paid, no auto-receipt yet): v8.9.27 (C3)
+    // cumulative receipts cannot exceed net collected, and the
+    // MoMo payment on VIS-V896-1 already auto-receipted its 60.
+    // Remove VIS-V896-2's settlement auto-receipt so the manual
+    // receipt endpoint can issue against its collected 60.
+    await db.prepare("DELETE FROM receipts WHERE visit_id = 'VIS-V896-2'").run();
     r = await request('POST', '/receipts', { role: 'billing',
-      body: { patientId: 'PAT-V896-1', visitId: 'VIS-V896-1',
+      body: { patientId: 'PAT-V896-2', visitId: 'VIS-V896-2',
         amountPaid: 60, balanceRemaining: 0, paymentMethod: 'Cash' } });
     assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 300));
     const manualReceipt = r.body.receiptNumber;
     assert.match(manualReceipt, /^RCPT-\d{8}-\d{6}$/);
     r = await request('POST', '/receipts', { role: 'billing',
-      body: { receiptNumber: manualReceipt, patientId: 'PAT-V896-1',
-        visitId: 'VIS-V896-1', amountPaid: 60, balanceRemaining: 0 } });
+      body: { receiptNumber: manualReceipt, patientId: 'PAT-V896-2',
+        visitId: 'VIS-V896-2', amountPaid: 60, balanceRemaining: 0 } });
     assert.equal(r.body.reprint, true, 'same-visit reprint idempotent');
     await db.prepare('DELETE FROM receipts WHERE receipt_number = ?').run(manualReceipt);
     r = await request('POST', '/receipts', { role: 'billing',
-      body: { receiptNumber: manualReceipt, patientId: 'PAT-V896-1',
-        visitId: 'VIS-V896-1', amountPaid: 60, balanceRemaining: 0 } });
+      body: { receiptNumber: manualReceipt, patientId: 'PAT-V896-2',
+        visitId: 'VIS-V896-2', amountPaid: 60, balanceRemaining: 0 } });
     assert.equal(r.status, 409, 'tombstoned receipt number refused');
     const receiptIds = [manualReceipt];
     for (let i = 0; i < 5; i++) {
+      // v8.9.27 (C3): cumulative receipts cannot exceed net collected,
+      // so the five new receipts split the collected 60 (12 each)
+      // instead of each claiming the full 60 again.
       r = await request('POST', '/receipts', { role: 'billing',
-        body: { patientId: 'PAT-V896-1', visitId: 'VIS-V896-1',
-          amountPaid: 60, balanceRemaining: 0, paymentMethod: 'Cash' } });
+        body: { patientId: 'PAT-V896-2', visitId: 'VIS-V896-2',
+          amountPaid: 12, balanceRemaining: 0, paymentMethod: 'Cash' } });
       assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
       receiptIds.push(r.body.receiptNumber);
     }

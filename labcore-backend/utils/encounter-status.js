@@ -67,7 +67,10 @@ function studyState(row) {
   if (['Verified', 'Released', 'Delivered', 'Cancelled'].includes(status)) return 'terminal';
   // Ultrasound is reported by the sonographer: Reported is final there.
   // Other modalities still await radiologist verification after Reported.
-  if (status === 'Reported' && String(row.modality || '').toUpperCase() === 'US') return 'terminal';
+  // v8.9.27 (A6): Reported ultrasound is final only when SIGNED; an
+  // unsigned draft (legacy rows) must not complete the visit.
+  if (status === 'Reported' && String(row.modality || '').toUpperCase() === 'US' &&
+      row.signed_at) return 'terminal';
   if (status === 'Requested') return 'not-started';
   return 'active';
 }
@@ -89,8 +92,13 @@ async function syncEncounterStatus(visitId, now) {
     'SELECT id, status, result_status, specimen_id, deleted_at FROM orders WHERE encounter_id = ?'
   ).all(visitId);
   const studies = await db.prepare(
+    'SELECT s.id, s.status, s.modality, ' +
+    '(SELECT r.signed_at FROM imaging_reports r WHERE r.study_id = s.id ' +
+    ' AND r.is_current = 1 ORDER BY r.version DESC LIMIT 1) AS signed_at ' +
+    'FROM imaging_studies s WHERE s.visit_id = ?'
+  ).all(visitId).catch(async () => db.prepare(
     'SELECT id, status, modality FROM imaging_studies WHERE visit_id = ?'
-  ).all(visitId);
+  ).all(visitId));
   if (!orders.length && !studies.length) return null;
 
   const states = orders.map(orderState).concat(studies.map(studyState));

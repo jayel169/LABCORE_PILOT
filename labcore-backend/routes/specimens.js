@@ -9,6 +9,9 @@ const reservedIds = require('../utils/reserved-ids');
 const router = express.Router();
 const TRACKING_ROLES = ['admin', 'scientist', 'nurse']; // v8.9.10 receptionist: referrals, not specimen tracking
 const NEXT_STATUSES = {
+  // v8.9.27 (A1): recollection specimens start awaiting collection;
+  // collecting one moves it to received (or straight to rejected).
+  'awaiting-collection': ['received', 'rejected'],
   received: ['processing', 'rejected'],
   processing: ['completed', 'rejected'],
   completed: ['dispatched'],
@@ -158,6 +161,30 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
       );
       const wasNew = !!(ret && ret.specimen_id);
 
+      if (!wasNew) {
+        // v8.9.27 (A1): registering an existing AWAITING-COLLECTION
+        // (recollection) specimen is its collection: stamp receipt and
+        // move its orders to Specimen Received so results can be entered.
+        const latest = await db.prepare(
+          'SELECT status FROM specimen_events WHERE specimen_id = ? ORDER BY at DESC, id DESC LIMIT 1'
+        ).get(specimenId);
+        if (latest && latest.status === 'awaiting-collection') {
+          await db.prepare(
+            'UPDATE specimens SET received_at = ?, received_by = ? WHERE specimen_id = ?'
+          ).run(receivedAt, req.user.name, specimenId);
+          await addEvent.run(uuid(), specimenId, 'received', receivedAt, req.user.name,
+            'Recollection specimen collected and received');
+          await db.prepare(
+            "UPDATE orders SET status = 'Specimen Received' WHERE specimen_id = ? AND status = 'Awaiting Collection'"
+          ).run(specimenId);
+          created++;
+          await writeAudit(req, 'specimen.received', {
+            entity: 'specimen', entityId: specimenId, patientId: s.patientId,
+            patientName: s.patientName, visitId: s.visitId, specimenId,
+            note: 'Recollection specimen collected'
+          });
+        }
+      }
       if (wasNew) {
         await addEvent.run(uuid(), specimenId, 'received', receivedAt, req.user.name, 'Specimen registered and received');
         created++;
@@ -239,6 +266,14 @@ router.post('/:id/events', requireRole(...TRACKING_ROLES), async (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(uuid(), req.params.id, status, at, req.user.name, note, location,
     (req.body || {}).fromLocation || (prevEvent && prevEvent.location) || null);
+  if (status === 'received' && currentStatus === 'awaiting-collection') {
+    await db.prepare(
+      'UPDATE specimens SET received_at = ?, received_by = ? WHERE specimen_id = ?'
+    ).run(at, req.user.name, req.params.id);
+    await db.prepare(
+      "UPDATE orders SET status = 'Specimen Received' WHERE specimen_id = ? AND status = 'Awaiting Collection'"
+    ).run(req.params.id);
+  }
   await writeAudit(req, 'specimen.status.changed', {
     entity: 'specimen', entityId: req.params.id, specimenId: req.params.id,
     patientId: specimen.patient_id, patientName: specimen.patient_name, visitId: specimen.visit_id,

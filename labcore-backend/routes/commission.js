@@ -120,16 +120,25 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
   if (visitIds.length) {
     const marks = visitIds.map(() => '?').join(',');
     const pays = await db.prepare(
-      `SELECT visit_id, amount, method, status, refunded_amount, reversed_amount
+      `SELECT visit_id, amount, method, status, refunded_amount, reversed_amount, received_at
          FROM billing_payments WHERE visit_id IN (${marks})`
     ).all(...visitIds);
     pays.forEach(pay => {
       const bucket = paymentsByVisit[pay.visit_id] ||
         (paymentsByVisit[pay.visit_id] = { paid: 0, refunded: 0, methods: new Set() });
-      if (String(pay.status || '').toLowerCase() === 'completed' || !pay.status) {
+      // v8.9.27 (B1): settled payments are status 'successful' (a fully
+      // voided settled payment stays 'voided' with received_at). The
+      // old 'completed' check counted nothing, so Visit Income showed
+      // paid = 0. refunded_amount already INCLUDES reversals
+      // (utils/refunds.js adds the reversal take to both columns), so
+      // subtracting reversed_amount too double-counted every reversal.
+      const status = String(pay.status || '').toLowerCase();
+      const settled = status === 'successful' || status === 'completed' ||
+        (status === 'voided' && pay.received_at);
+      if (settled) {
         bucket.paid += (Number(pay.amount) || 0) -
-          (Number(pay.refunded_amount) || 0) - (Number(pay.reversed_amount) || 0);
-        bucket.refunded += (Number(pay.refunded_amount) || 0) + (Number(pay.reversed_amount) || 0);
+          (Number(pay.refunded_amount) || 0);
+        bucket.refunded += (Number(pay.refunded_amount) || 0);
         if (pay.method) bucket.methods.add(pay.method);
       }
     });

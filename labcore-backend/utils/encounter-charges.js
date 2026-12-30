@@ -52,8 +52,19 @@ async function ensureEncounterCharges(encounter, previousEncounter, opts) {
   const isLiveOrder = order => {
     const previous = previousOrders.get(order.id);
     const status = String((previous && previous.status) || order.status || '');
+    // v8.9.27 (A1/B2): a recollection order replaces the rejected
+    // original on the SAME paid request — it must never add a second
+    // charge line. The original order's line stays as the one charge.
+    if (order.recollectionOf || (previous && previous.recollectionOf)) return false;
     return !order.deleted && status !== 'Cancelled' && status !== 'deleted';
   };
+  // v8.9.27 (B2): a deleted/cancelled order's charge line is voided
+  // (kept visible, amount excluded) instead of billing forever.
+  const deadOrderIds = new Set(orders.filter(order => {
+    const previous = previousOrders.get(order.id);
+    const status = String((previous && previous.status) || order.status || '');
+    return order.deleted || status === 'Cancelled' || status === 'deleted';
+  }).map(order => String(order.id)));
   const liveImagingOrders = orders.filter(order =>
     ['Radiology', 'Imaging', 'Sonography'].includes(order.type) && isLiveOrder(order));
   const liveImagingItems = new Set(liveImagingOrders.map(order => normItem(order.item)));
@@ -86,6 +97,20 @@ async function ensureEncounterCharges(encounter, previousEncounter, opts) {
       return false;
     }
     return true;
+  });
+  billing.forEach(line => {
+    const key = String(line.chargeKey || '');
+    if (key.startsWith('order:') && deadOrderIds.has(key.slice(6)) && !line.voided) {
+      line.voided = true;
+      line.voidedAt = line.voidedAt || new Date().toISOString();
+      line.voidReason = line.voidReason || 'Order deleted/cancelled — charge voided';
+      repairs.push({
+        type: 'deleted-order-charge-voided', item: line.item || '',
+        amount: Number(line.amount) || 0, chargeKey: key,
+        at: new Date().toISOString(),
+        reason: 'Charge voided because its order was deleted/cancelled.'
+      });
+    }
   });
   encounter.billing = billing;
   if (repairs.length) {

@@ -1,6 +1,6 @@
 // shared/labcore-connectivity.js
 // Online/offline banner + live connectivity indicator.
-// v8.9.24: /api/health is the reachability source of truth. Queue
+// v8.9.25: /api/health is the reachability source of truth. Queue
 // counts (/api/golive/connectivity) are fetched separately and their
 // failure NEVER marks the server unreachable — an expired session
 // (401), a permission limit (403, e.g. delegated admin without that

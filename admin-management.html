@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.24"></script>
-<script src="shared/labcore-messages.js?v=8.9.24"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.27"></script>
+<script src="shared/labcore-messages.js?v=8.9.27"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin &amp; Management</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.24">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.27">
 <style>
   :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
   * { box-sizing:border-box; }
@@ -54,7 +54,7 @@
   html.lc-no-commission .commission-only{display:none!important}
   @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.24">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -71,20 +71,21 @@
       <strong>Management Reports</strong> is the business view — revenue, workload and trends for decisions.
       <strong>Income &amp; Payments</strong> is the money view: every visit with its tests and prices, what was billed,
       discounted, paid and still owing, plus refunds, cash-up and (admin only) doctor commission.
+      <strong>Order Corrections</strong> is where requests to delete or correct orders, tests and items wait for admin approval.
       <strong>Staff &amp; Roles</strong> manages accounts and what each person can see.
       <strong>Settings</strong> holds facility details, prices behaviour and message channels.
       <strong>Security</strong>, <strong>Readiness</strong> and <strong>Backup</strong> keep the system safe and recoverable.
     </p>
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.24"></script>
-<script src="shared/labcore-api.js?v=8.9.24"></script>
-<script src="shared/labcore-auth.js?v=8.9.24"></script>
-<script src="shared/labcore-settings.js?v=8.9.24"></script>
-<script src="shared/labcore-icons.js?v=8.9.24"></script>
-<script src="shared/labcore-ui.js?v=8.9.24"></script>
-<script src="shared/labcore-nav.js?v=8.9.24"></script>
-<script src="shared/labcore-admin-tabs.js?v=8.9.24"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.27"></script>
+<script src="shared/labcore-api.js?v=8.9.27"></script>
+<script src="shared/labcore-auth.js?v=8.9.27"></script>
+<script src="shared/labcore-settings.js?v=8.9.27"></script>
+<script src="shared/labcore-icons.js?v=8.9.27"></script>
+<script src="shared/labcore-ui.js?v=8.9.27"></script>
+<script src="shared/labcore-nav.js?v=8.9.27"></script>
+<script src="shared/labcore-admin-tabs.js?v=8.9.27"></script>
 <script>
 (function () {
   var user = window.lcGetUser ? window.lcGetUser() : null;
@@ -93,6 +94,7 @@
     ['Admin Reports', 'activity-reports.html', 'Test counts by period, doctor and analyte, with result lists.', ['admin']],
     ['Management Reports', 'management-reports.html', 'Revenue, workload and trend reports for management decisions.', ['admin', 'billing']],
     ['Income & Payments', 'income-report.html', 'Visit-by-visit billed, discount, paid, balance and status.', ['admin', 'billing', 'receptionist']],
+    ['Order Corrections', 'admin-orders.html', 'Requests to delete or correct orders, tests and items — approve or reject.', ['admin']],
     ['Staff & Roles', 'staff-accounts.html', 'Accounts, roles and sidebar access for every staff member.', ['admin']],
     ['Settings', 'settings.html', 'Facility details, sender settings and system options.', ['admin']],
     ['Security', 'security-dashboard.html', 'Sessions, sign-in protection and security events.', ['admin']],
@@ -106,8 +108,8 @@
   }).join('');
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.24"></script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.24">
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.24">
+<script src="shared/labcore-animations.js?v=8.9.27"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.27">
 </body>
 </html>

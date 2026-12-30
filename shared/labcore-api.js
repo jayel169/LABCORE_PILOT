@@ -205,7 +205,8 @@
   /* ---------- FETCH WRAPPER ---------- */
   // v8.9.23 sensitive-action approvals: a 202 approval_required answer
   // is remembered (in memory only) so repeating the same action after
-  // a second admin approves re-attaches the approval id automatically.
+  // the owner/another admin approves re-attaches the approval id automatically.
+  // (The owner admin never receives a 202 — v8.9.25 owner rule.)
   var lcPendingApprovals = {};
   async function lcApiFetchOnce(path, opts) {
     opts = opts || {};
@@ -232,7 +233,7 @@
     if (res.status === 202 && data && data.approvalRequired) {
       if (data.approvalId) lcPendingApprovals[approvalKey] = data.approvalId;
       var approvalErr = new Error(data.message ||
-        'This needs a second admin to approve it first.');
+        'This needs the owner or another admin with approval access to approve it first.');
       approvalErr.status = 202;
       approvalErr.data = data;
       throw approvalErr;

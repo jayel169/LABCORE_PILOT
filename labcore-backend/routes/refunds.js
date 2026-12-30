@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
   }));
 });
 
-router.post('/', async (req, res) => {
+router.post('/', customRoles.customWriteGate('billing.refunds'), async (req, res) => {
   const body = req.body || {};
   const created = await refunds.createRequest({
     patientId: body.patientId, visitId: body.visitId, paymentId: body.paymentId || null,

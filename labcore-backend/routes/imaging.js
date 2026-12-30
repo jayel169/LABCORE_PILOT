@@ -771,7 +771,13 @@ router.post('/studies/:id/release-claim',
 router.post('/studies/:id/delivered', async (req, res) => {
   const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(req.params.id);
   if (!study) return res.status(404).json({ error: 'study_not_found' });
-  if (!['Verified', 'Released', 'Reported'].includes(study.status) && !study.delivered_at) {
+  // v8.9.27 (A6): delivery requires a SIGNED current report. Study
+  // status alone (Reported/Verified from an unsigned draft, or a
+  // previously forged delivered_at) is not proof of signing.
+  const signedReport = await db.prepare(
+    'SELECT id FROM imaging_reports WHERE study_id = ? AND is_current = 1 AND signed_at IS NOT NULL'
+  ).get(study.id).catch(() => null);
+  if (!signedReport || !['Verified', 'Released', 'Reported'].includes(study.status)) {
     return res.status(409).json({ error: 'report_not_signed',
       message: 'Only a signed report can be marked delivered.' });
   }
@@ -1236,6 +1242,17 @@ router.patch('/studies/:id/status', async (req, res) => {
   }
   if (next === 'Verified' && !['doctor', 'radiologist', 'admin'].includes(role) && !canReportCustom) {
     return res.status(403).json({ error: 'forbidden', message: 'Only a doctor, radiologist or admin can verify a report.' });
+  }
+  if (next === 'Verified') {
+    // v8.9.27 (A6): an unsigned draft cannot be verified into a
+    // final/deliverable state.
+    const signed = await db.prepare(
+      'SELECT id FROM imaging_reports WHERE study_id = ? AND is_current = 1 AND signed_at IS NOT NULL'
+    ).get(study.id).catch(() => null);
+    if (!signed) {
+      return res.status(409).json({ error: 'report_not_signed',
+        message: 'Sign the report before verifying it.' });
+    }
   }
   if (next === 'With Radiologist') {
     if (role !== 'radiographer' && role !== 'admin' && !customHas(req, 'imaging.upload')) {
@@ -1914,8 +1931,11 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       );
     }
 
-    const newStatus = release ? 'Released'
-      : (study.status === 'With Radiologist' ? 'With Radiologist' : 'Reported');
+    // v8.9.27 (A6): an UNSIGNED save is a draft. It must not move the
+    // study to Reported (which read as completed, esp. ultrasound),
+    // complete the order, or become deliverable. Status stays where
+    // it was until the report is signed/released.
+    const newStatus = release ? 'Released' : study.status;
     const updated = await db.prepare(`
       UPDATE imaging_studies SET
         status = ?,
@@ -1939,7 +1959,9 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       // (not visible to the radiographer as a finished report).
       // verified_* is stamped on release so Verified Today counts it.
       newStatus,
-      req.user.id, req.user.name, now,
+      release ? req.user.id : study.reported_by_id,
+      release ? req.user.name : study.reported_by_name,
+      release ? now : study.reported_at,
       release ? req.user.id : study.verified_by_id,
       release ? req.user.name : study.verified_by_name,
       release ? now : study.verified_at,
@@ -1953,7 +1975,7 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       throw Object.assign(new Error('invalid_transition'), { status: 409 });
     }
 
-    if (study.order_id && newStatus !== 'With Radiologist') {
+    if (study.order_id && release) {
       await db.prepare(
         "UPDATE orders SET status = 'Completed' WHERE id = ? AND status IN ('Pending', 'In Progress')"
       ).run(study.order_id);

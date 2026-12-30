@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS sensitive_approvals (
   rejected_by_name TEXT,
   rejected_at TEXT,
   executed_at TEXT,
+  payload_hash TEXT,
   sole_admin_override INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL

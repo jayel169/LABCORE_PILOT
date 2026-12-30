@@ -86,7 +86,8 @@ router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async 
   res.json(out);
 });
 
-router.post('/day-close', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+router.post('/day-close', requireRole('admin', 'billing', 'receptionist'),
+  require('../utils/custom-roles').customWriteGate('billing.payments'), async (req, res) => {
   const body = req.body || {};
   const closed = await dayClose.closeDay({
     date: body.date || dayClose.today(),

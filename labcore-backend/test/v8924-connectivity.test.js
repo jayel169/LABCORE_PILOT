@@ -1,4 +1,4 @@
-// v8.9.24 — connectivity pill false "Server unreachable" (Jacob photo,
+// v8.9.25 — connectivity pill false "Server unreachable" (Jacob photo,
 // Receipts page, while /api/health returned 200). Health is the
 // reachability source of truth; queue-count failures never mark the
 // server unreachable.
@@ -9,7 +9,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('v8.9.24 connectivity: health first, honest states', () => {
+test('v8.9.25 connectivity: health first, honest states', () => {
   const src = read('shared/labcore-connectivity.js');
   assert.ok(src.includes("fetchWithTimeout(base + '/health'"), 'health polled');
   assert.ok(src.includes("cache: 'no-store'"), 'no-store');
@@ -24,6 +24,6 @@ test('v8.9.24 connectivity: health first, honest states', () => {
   assert.ok(src.includes('lcRecheckConnectivity'), 'manual recheck exposed');
   // counts failure falls back to online, never unreachable
   assert.ok(/catch \(countsErr\) \{\s*renderPill\('online'\)/.test(src));
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.24'), 'SW bumped');
-  assert.ok(read('receipts.html').includes('?v=8.9.24'), 'receipts assets bumped');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.27'), 'SW bumped');
+  assert.ok(read('receipts.html').includes('?v=8.9.27'), 'receipts assets bumped');
 });

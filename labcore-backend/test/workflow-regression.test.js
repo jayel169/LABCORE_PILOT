@@ -969,8 +969,17 @@ test('pharmacy and imaging workflow regressions', async (t) => {
         findings: 'No acute findings.', impression: 'Normal study.' }
     });
     assert.equal(report.status, 201);
-    assert.equal((await db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId)).status, 'Completed');
+    // v8.9.27 (A6): an unsigned draft report does not complete the
+    // order or the visit; signing (Reported) does.
+    assert.notEqual((await db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId)).status, 'Completed');
     assert.equal((await db.prepare('SELECT status FROM encounters WHERE visit_id = ?').get(visit.visitId)).status, 'In Progress');
+    const signed = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
+      role: 'radiologist',
+      user: 'radiologist-1',
+      body: { status: 'Reported' }
+    });
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.equal((await db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId)).status, 'Completed');
 
     const verified = await request('PATCH', '/api/imaging/studies/' + encodeURIComponent(studyId) + '/status', {
       role: 'doctor',

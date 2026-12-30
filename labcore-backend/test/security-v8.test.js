@@ -413,18 +413,28 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
         body: { receiptNumber: 'RCPT-SEC-1', patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 999, balanceRemaining: 0, paymentMethod: 'Cash' }
       });
       assert.equal(forgedReceipt.status, 409, forgedReceipt.text);
+      // v8.9.27 (C3): settlement already auto-receipted the 100, so a
+      // second manual receipt for the same money is a duplicate 409.
+      const duplicateReceipt = await req('POST', '/api/receipts', {
+        token: bill.token,
+        body: { patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 100, balanceRemaining: 0, paymentMethod: 'Cash' }
+      });
+      assert.equal(duplicateReceipt.status, 409, duplicateReceipt.text);
+      // Reprinting the settlement receipt with forged fields cannot
+      // overwrite it (amount/printer/date stay server-stamped).
+      const settlementReceipt = pay.json.receipt.receiptNumber;
       const receipt = await req('POST', '/api/receipts', {
         token: bill.token,
-        body: { receiptNumber: 'RCPT-SEC-1', patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 100, balanceRemaining: 0, paymentMethod: 'Cash', printedBy: 'Forged Cashier', printedAt: '2020-01-01T00:00:00Z' }
+        body: { receiptNumber: settlementReceipt, patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 100, balanceRemaining: 0, paymentMethod: 'Cash', printedBy: 'Forged Cashier', printedAt: '2020-01-01T00:00:00Z' }
       });
       assert.equal(receipt.status, 200, receipt.text);
       const reprint = await req('POST', '/api/receipts', {
         token: bill.token,
-        body: { receiptNumber: 'RCPT-SEC-1', patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 999, balanceRemaining: 0 }
+        body: { receiptNumber: settlementReceipt, patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 999, balanceRemaining: 0 }
       });
       assert.equal(reprint.json.reprint, true);
       const list = await req('GET', '/api/receipts', { token: bill.token });
-      const stored = list.json.find(r => r.receiptNumber === 'RCPT-SEC-1');
+      const stored = list.json.find(r => r.receiptNumber === settlementReceipt);
       assert.equal(Number(stored.amountPaid), 100, 'reprint cannot overwrite amount');
       assert.notEqual(stored.printedBy, 'Forged Cashier');
       assert.ok(!String(stored.printedAt).startsWith('2020'), 'no backdating');
