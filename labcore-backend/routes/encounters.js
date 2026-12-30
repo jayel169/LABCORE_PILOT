@@ -268,7 +268,7 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
     return res.status(500).json({ error: 'specimen_registration_failed' });
   }
 
-  // v8.9.27 (A1): registering a recollection order collects its
+  // v8.9.28 (A1): registering a recollection order collects its
   // awaiting-collection specimen (receipt stamps + custody event).
   for (const entry of updatedOrders) {
     try {
@@ -439,7 +439,7 @@ router.post('/:visitId/orders/:orderId/change',
     message: 'That test request was not found on this visit.' });
   const saved = row.data_json ? JSON.parse(row.data_json) : {};
   const stage = orderStage(row, saved);
-  // v8.9.27 (A2): a DELIVERED result is final — the patient already
+  // v8.9.28 (A2): a DELIVERED result is final — the patient already
   // holds it. It was falling through to removal/replacement.
   if (stage === 'delivered') {
     return res.status(409).json({ error: 'delivered_test_locked', stage,
@@ -725,7 +725,7 @@ router.post('/:visitId/orders', requireRole('admin', 'receptionist'),
 });
 
 /* =========================================================
-   v8.9.27 (A3): a result cannot be submitted/validated empty.
+   v8.9.28 (A3): a result cannot be submitted/validated empty.
    At Awaiting Validation and Validated the server requires at
    least one non-blank analyte value (censored '>30' and neutral
    coded 'Positive' count as values), and — when the panel is
@@ -880,7 +880,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       (RESULT_STAGES.has(order.status) ? order.status : null) ||
       (order.status === 'Completed' ? 'Validated' : null);
 
-    // v8.9.27 (A1): only the rejected ORIGINAL is blocked. A
+    // v8.9.28 (A1): only the rejected ORIGINAL is blocked. A
     // recollection order (recollectionOf link; legacy rows may still
     // carry rejection_id from before this fix) is the usable order.
     const isRecollection = Boolean(savedOrder.recollectionOf);
@@ -941,7 +941,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       }
 
       if (requestedStage === 'Validated') {
-        // v8.9.27 (A3): never validate an empty/unknown-analyte result,
+        // v8.9.28 (A3): never validate an empty/unknown-analyte result,
         // even if it was submitted before this rule existed.
         const payloadProblem = await validateResultPayload(row.item, savedOrder.results);
         if (payloadProblem) return res.status(400).json(payloadProblem);
@@ -1412,7 +1412,7 @@ router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scie
   ).get(req.params.orderId, req.params.visitId);
   if (!row) return res.status(404).json({ error: 'order_not_found' });
   const data = row.data_json ? JSON.parse(row.data_json) : {};
-  // v8.9.27 (A8): an acknowledgement can only be recorded for the
+  // v8.9.28 (A8): an acknowledgement can only be recorded for the
   // CURRENT saved value, and only while that value is actually
   // critical (LL/HH flag or manual critical). Pre-acknowledging a
   // future value would silence its popup before it ever appears.

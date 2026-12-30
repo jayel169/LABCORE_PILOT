@@ -207,7 +207,7 @@ test('prices: read-only except admin+receptionist (PUT/DELETE/clear/sync, all GE
     assert.equal(r.body.inserted, 0, who.role + ' sync inserts nothing');
   }
   // Receptionist sync inserts; receptionist delete works; audit kept.
-  // v8.9.27 (H4): sync inserts need step-up (+ approval path) like PUT.
+  // v8.9.28 (H4): sync inserts need step-up (+ approval path) like PUT.
   r = await req('POST', '/prices/sync',
     { ...RECEP, body: { labTests: { 'Sync Sneak 898': { name: 'Sync Sneak 898', price: 9 } } } });
   assert.equal(r.status, 403, 'sync insert without step-up refused');

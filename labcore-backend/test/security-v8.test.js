@@ -413,7 +413,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
         body: { receiptNumber: 'RCPT-SEC-1', patientId: 'PAT-SEC-1', visitId: 'VIS-SEC-1', amountPaid: 999, balanceRemaining: 0, paymentMethod: 'Cash' }
       });
       assert.equal(forgedReceipt.status, 409, forgedReceipt.text);
-      // v8.9.27 (C3): settlement already auto-receipted the 100, so a
+      // v8.9.28 (C3): settlement already auto-receipted the 100, so a
       // second manual receipt for the same money is a duplicate 409.
       const duplicateReceipt = await req('POST', '/api/receipts', {
         token: bill.token,

@@ -771,7 +771,7 @@ router.post('/studies/:id/release-claim',
 router.post('/studies/:id/delivered', async (req, res) => {
   const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(req.params.id);
   if (!study) return res.status(404).json({ error: 'study_not_found' });
-  // v8.9.27 (A6): delivery requires a SIGNED current report. Study
+  // v8.9.28 (A6): delivery requires a SIGNED current report. Study
   // status alone (Reported/Verified from an unsigned draft, or a
   // previously forged delivered_at) is not proof of signing.
   const signedReport = await db.prepare(
@@ -1244,7 +1244,7 @@ router.patch('/studies/:id/status', async (req, res) => {
     return res.status(403).json({ error: 'forbidden', message: 'Only a doctor, radiologist or admin can verify a report.' });
   }
   if (next === 'Verified') {
-    // v8.9.27 (A6): an unsigned draft cannot be verified into a
+    // v8.9.28 (A6): an unsigned draft cannot be verified into a
     // final/deliverable state.
     const signed = await db.prepare(
       'SELECT id FROM imaging_reports WHERE study_id = ? AND is_current = 1 AND signed_at IS NOT NULL'
@@ -1931,7 +1931,7 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       );
     }
 
-    // v8.9.27 (A6): an UNSIGNED save is a draft. It must not move the
+    // v8.9.28 (A6): an UNSIGNED save is a draft. It must not move the
     // study to Reported (which read as completed, esp. ultrasound),
     // complete the order, or become deliverable. Status stays where
     // it was until the report is signed/released.

@@ -356,7 +356,7 @@ router.use('/payments', requireAuth);
 router.use('/claims', requireAuth);
 router.use('/payments', requireRole('admin', 'billing', 'receptionist'));
 router.use('/claims', requireRole('admin', 'billing', 'receptionist'));
-// v8.9.27 (C1): custom billing.view is view-only; payment/claim
+// v8.9.28 (C1): custom billing.view is view-only; payment/claim
 // writes need the billing.payments tick itself.
 const customRolesGate = require('../utils/custom-roles');
 const billingWriteGate = customRolesGate.customWriteGate('billing.payments');

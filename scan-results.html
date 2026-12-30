@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.27"></script>
-<script src="shared/labcore-messages.js?v=8.9.27"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
+<script src="shared/labcore-messages.js?v=8.9.28"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan Result | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.28">
 <style>
   * { box-sizing: border-box; }
   body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); margin: 0; }
@@ -44,15 +44,22 @@
   .status-banner.error { display: block; background: var(--lc-danger-bg); color: var(--lc-danger); border: 1px solid var(--lc-danger); }
   .status-banner.info { display: block; background: var(--lc-info-bg); color: var(--lc-info); border: 1px solid var(--lc-info); }
   .foot { text-align: center; font-size: 11px; color: var(--lc-text-subtle); margin-top: 20px; }
+  @page { size: A4 portrait; margin: 12mm; }
   @media print {
-    .head, .btn, .status-banner, .foot { display: none !important; }
-    body { background: #fff; }
-    .wrap { max-width: 100%; padding: 0; }
-    .card { border: none; margin: 0; }
-    .card-head { border-bottom: 2px solid #000; }
+    .head, .btn, .status-banner, .foot, .sidebar, .lc-sidebar-overlay { display: none !important; }
+    html, body { width: 100%; max-width: 100%; background: #fff; }
+    .wrap { width: 100%; max-width: 100%; padding: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .card, .panel { border: none; margin: 0 0 10px; overflow: visible; break-inside: auto; page-break-inside: auto; }
+    .card-head { border-bottom: 2px solid #000; break-after: avoid; page-break-after: avoid; }
+    .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    table { width: 100%; max-width: 100%; table-layout: fixed; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    td, th, div, p, span { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+    img, svg { max-width: 100%; height: auto; }
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -81,13 +88,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.27"></script>
-<script src="shared/labcore-api.js?v=8.9.27"></script>
-<script src="shared/labcore-auth.js?v=8.9.27"></script>
-<script src="shared/labcore-settings.js?v=8.9.27"></script>
-<script src="shared/labcore-icons.js?v=8.9.27"></script>
-<script src="shared/labcore-scan.js?v=8.9.27"></script>
-<script src="shared/labcore-print.js?v=8.9.27"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
+<script src="shared/labcore-api.js?v=8.9.28"></script>
+<script src="shared/labcore-auth.js?v=8.9.28"></script>
+<script src="shared/labcore-settings.js?v=8.9.28"></script>
+<script src="shared/labcore-icons.js?v=8.9.28"></script>
+<script src="shared/labcore-scan.js?v=8.9.28"></script>
+<script src="shared/labcore-print.js?v=8.9.28"></script>
 <script>
 (function () {
   'use strict';
@@ -249,9 +256,9 @@
   else startScan();
 })();
 </script>
-<script src="shared/labcore-settings.js?v=8.9.27"></script>
-<script src="shared/labcore-nav.js?v=8.9.27"></script>
-<script src="shared/labcore-animations.js?v=8.9.27"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.27">
+<script src="shared/labcore-settings.js?v=8.9.28"></script>
+<script src="shared/labcore-nav.js?v=8.9.28"></script>
+<script src="shared/labcore-animations.js?v=8.9.28"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
 </body>
 </html>

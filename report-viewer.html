@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.27"></script>
-<script src="shared/labcore-messages.js?v=8.9.27"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
+<script src="shared/labcore-messages.js?v=8.9.28"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Secure Report Viewer</title>
 <meta name="description" content="Diagnostic centre — laboratory, radiography and ultrasound reports.">
@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="Laboratory, imaging, billing and secure result delivery in one system.">
 <meta name="twitter:image" content="/og-image.png">
 
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.28">
 <style>
 :root {
   --lc-viewer-bg: #0f1a24;
@@ -265,12 +265,18 @@ body {
   line-height: 1.7;
 }
 
+@page { size: A4 portrait; margin: 12mm; }
 @media print {
-  body { background: #fff; padding: 0; }
+  html, body { width: 100%; max-width: 100%; background: #fff; padding: 0; display: block; }
   .viewer-header, .viewer-meta, .viewer-actions, .viewer-footer,
   .watermark, .pin-gate { display: none !important; }
-  .viewer-card { box-shadow: none; border: none; padding: 0; background: #fff; }
-  .viewer-doc { padding: 0; border-radius: 0; }
+  .viewer-card { box-shadow: none; border: none; padding: 0; background: #fff; width: 100%; max-width: 100%; margin: 0; }
+  .viewer-doc { padding: 0; border-radius: 0; width: 100%; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  .viewer-doc * { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  .viewer-doc table { width: 100% !important; table-layout: fixed; border-collapse: collapse; }
+  .viewer-doc thead { display: table-header-group; }
+  .viewer-doc tr { break-inside: avoid; page-break-inside: avoid; }
+  .viewer-doc img, .viewer-doc svg { max-width: 100% !important; height: auto; }
 }
 
 @media (max-width: 600px) {
@@ -280,7 +286,7 @@ body {
   .viewer-doc { padding: 18px 16px; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
 </head>
 <body>
 
@@ -380,11 +386,11 @@ body {
   All access is logged for compliance (ISO 15189).
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.27"></script>
-<script src="shared/labcore-api.js?v=8.9.27"></script>
-<script src="shared/labcore-utils.js?v=8.9.27"></script>
-<script src="shared/labcore-settings.js?v=8.9.27"></script>
-<script src="shared/labcore-audit.js?v=8.9.27"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
+<script src="shared/labcore-api.js?v=8.9.28"></script>
+<script src="shared/labcore-utils.js?v=8.9.28"></script>
+<script src="shared/labcore-settings.js?v=8.9.28"></script>
+<script src="shared/labcore-audit.js?v=8.9.28"></script>
 <script>
 (function () {
   'use strict';
@@ -612,10 +618,10 @@ body {
           escapeHtml(o.item) + '</div>';
         html += '<table style="width:100%;border-collapse:collapse;font-size:11px;border:1px solid #e2e8f0;border-top:none;margin-bottom:8px;">';
         html += '<thead><tr>' +
-          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;">Parameter</th>' +
-          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;">Result</th>' +
-          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;">Unit</th>' +
-          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;">Reference</th>' +
+          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;width:34%;">Parameter</th>' +
+          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;width:18%;">Result</th>' +
+          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;width:10%;">Unit</th>' +
+          '<th style="background:#f1f4f8;padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;color:#5a6a7a;border-bottom:1px solid #e2e8f0;width:38%;">Reference</th>' +
           '</tr></thead><tbody>';
 
         var results = o.results || {};
@@ -732,8 +738,8 @@ body {
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.27"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.27">
-<script src="shared/labcore-rich-report.js?v=8.9.27"></script>
+<script src="shared/labcore-animations.js?v=8.9.28"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
+<script src="shared/labcore-rich-report.js?v=8.9.28"></script>
 </body>
 </html>

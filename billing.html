@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.27"></script>
-<script src="shared/labcore-messages.js?v=8.9.27"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
+<script src="shared/labcore-messages.js?v=8.9.28"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Billing & Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.27">
-<script src="shared/labcore-storage-guard.js?v=8.9.27"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.27"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.28">
+<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.28"></script>
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +83,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
   .stats { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.27">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -234,24 +234,24 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     </div>
   </div>
 </div>
-<script src="shared/labcore-pricing.js?v=8.9.27"></script>
-<script src="shared/labcore-api.js?v=8.9.27"></script>
-<script src="shared/labcore-utils.js?v=8.9.27"></script>
-<script src="shared/labcore-icons.js?v=8.9.27"></script>
-<script src="shared/labcore-receipts.js?v=8.9.27"></script>
-<script src="shared/labcore-ward.js?v=8.9.27"></script>
+<script src="shared/labcore-pricing.js?v=8.9.28"></script>
+<script src="shared/labcore-api.js?v=8.9.28"></script>
+<script src="shared/labcore-utils.js?v=8.9.28"></script>
+<script src="shared/labcore-icons.js?v=8.9.28"></script>
+<script src="shared/labcore-receipts.js?v=8.9.28"></script>
+<script src="shared/labcore-ward.js?v=8.9.28"></script>
 
-<script src="shared/labcore-auth.js?v=8.9.27"></script>
-<script src="shared/labcore-staff.js?v=8.9.27"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js?v=8.9.27"></script>
-<script src="shared/labcore-ui.js?v=8.9.27"></script>
-<script src="shared/labcore-export.js?v=8.9.27"></script><script src="shared/labcore-nav.js?v=8.9.27"></script>
+<script src="shared/labcore-auth.js?v=8.9.28"></script>
+<script src="shared/labcore-staff.js?v=8.9.28"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.28"></script>
+<script src="shared/labcore-ui.js?v=8.9.28"></script>
+<script src="shared/labcore-export.js?v=8.9.28"></script><script src="shared/labcore-nav.js?v=8.9.28"></script>
 
-<script src="shared/labcore-search.js?v=8.9.27"></script>
-<script src="shared/labcore-notifications.js?v=8.9.27"></script>
-<script src="shared/labcore-settings.js?v=8.9.27"></script>
-<script src="shared/labcore-print.js?v=8.9.27"></script>
-<script src="shared/labcore-timeline.js?v=8.9.27"></script>
+<script src="shared/labcore-search.js?v=8.9.28"></script>
+<script src="shared/labcore-notifications.js?v=8.9.28"></script>
+<script src="shared/labcore-settings.js?v=8.9.28"></script>
+<script src="shared/labcore-print.js?v=8.9.28"></script>
+<script src="shared/labcore-timeline.js?v=8.9.28"></script>
 <script>
 (function () {
   const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
@@ -387,7 +387,7 @@ async function loadBilling() {
 
   bills = [];
   billingPatients.forEach(function (patient) {
-    // v8.9.27: server patients carry `encounters`; older local copies
+    // v8.9.28: server patients carry `encounters`; older local copies
     // used `visits`. Reading only `visits` hid every registered
     // patient's name/bill from Billing.
     var patientVisits = patient.encounters || patient.visits || [];
@@ -401,7 +401,7 @@ async function loadBilling() {
       });
 
       var hasCharges = items.length > 0;
-      // v8.9.27: a newly registered patient shows in Billing straight
+      // v8.9.28: a newly registered patient shows in Billing straight
       // away (status "no charges") even before tests/charges exist.
 
       var total = items.reduce(function (s, b) { return s + (Number(b.amount) || 0); }, 0);
@@ -1323,11 +1323,11 @@ async function handleBillingDeepLink() {
 loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.27"></script>
-<script src="shared/labcore-scan.js?v=8.9.27"></script>
-<script src="shared/labcore-lively.js?v=8.9.27"></script>
-<script src="shared/labcore-animations.js?v=8.9.27"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.27">
+<script src="shared/labcore-connectivity.js?v=8.9.28"></script>
+<script src="shared/labcore-scan.js?v=8.9.28"></script>
+<script src="shared/labcore-lively.js?v=8.9.28"></script>
+<script src="shared/labcore-animations.js?v=8.9.28"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
 </body>
 
 </html>

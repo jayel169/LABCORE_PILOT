@@ -140,10 +140,29 @@
   }
 }
 
+@page { size: A4 portrait; margin: 12mm; }
 @media print {
-  .report-doc, .print-report-container {
-    max-width: none;
+  html, body { width: 100%; max-width: 100%; background: #fff; }
+  .report-doc, .print-report-container, #doctorReportDoc {
+    width: 100%;
+    max-width: 100%;
     margin: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
-  body { background: #fff; }
+  .report-doc *, .print-report-container *, #doctorReportDoc * {
+    box-sizing: border-box; max-width: 100%;
+    overflow-wrap: anywhere; word-break: break-word;
+  }
+  .report-patient, .print-report-container .patient-section {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .report-doc table, .print-report-container .results-table {
+    width: 100%; max-width: 100%; table-layout: fixed;
+  }
+  .report-doc thead, .print-report-container thead { display: table-header-group; }
+  .report-doc tr, .print-report-container tr { break-inside: avoid; page-break-inside: avoid; }
+  .report-doc img, .print-report-container img,
+  .report-doc svg, .print-report-container svg { max-width: 100%; height: auto; }
+  .report-sig { flex-wrap: wrap; gap: 8px 16px; }
 }

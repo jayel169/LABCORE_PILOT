@@ -357,7 +357,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             order.status = 'Pending';
             ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
              'enteredBy', 'amendments', 'previousValidation',
-             // v8.9.27 (A4): server-owned delivery/comment/link fields
+             // v8.9.28 (A4): server-owned delivery/comment/link fields
              // cannot be forged on a brand-new order either.
              'comment', 'panelComment', 'deliveredAt', 'deliveredBy',
              'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
@@ -390,7 +390,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
             'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',
             'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt',
-            // v8.9.27 (A4)
+            // v8.9.28 (A4)
             'comment', 'deliveredAt', 'deliveredBy', 'deliveryChannel',
             'deliveryLog', 'awaitingDelivery', 'rejection', 'recollectionOf'
           ].forEach(function (field) { delete order[field]; });
@@ -412,7 +412,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
           'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
           'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',
           'adminApprovedAmendmentBy', 'adminApprovedAmendmentAt',
-          // v8.9.27 (A4): comment + delivery + rejection linkage are
+          // v8.9.28 (A4): comment + delivery + rejection linkage are
           // server-owned; a patient save cannot forge/erase them.
           'comment', 'deliveredAt', 'deliveredBy', 'deliveryChannel',
           'deliveryLog', 'awaitingDelivery', 'rejection', 'recollectionOf'
@@ -443,7 +443,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       // patient-record save. Existing encounters restore the server copy;
       // new encounters start unpaid with an empty payment list.
       if (previousEncounter) {
-        // v8.9.27 (A4/H7): who registered the visit is server-owned.
+        // v8.9.28 (A4/H7): who registered the visit is server-owned.
         // Restore it from the server snapshot (or the encounter row,
         // for visits registered before it reached the patient
         // snapshot) — a re-save/payment can neither forge nor erase it.
@@ -477,7 +477,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         encounter.paymentStatus = 'unpaid';
         encounter.ledgerManaged = true;
         encounter.createdAt = now;
-        // v8.9.27 (A4): registration attribution is stamped by the
+        // v8.9.28 (A4): registration attribution is stamped by the
         // server from the signed-in user, never client-claimed.
         delete encounter.registeredBy; delete encounter.registeredById;
         delete encounter.registeredAt;
@@ -580,7 +580,7 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       }
     }
 
-    // v8.9.27 (H7): stamp registered-by on NEW visits BEFORE the
+    // v8.9.28 (H7): stamp registered-by on NEW visits BEFORE the
     // patient snapshot is written. It used to be stamped during the
     // child-row rebuild, after data_json was saved, so the patient
     // snapshot never carried it and the next save (e.g. payment)

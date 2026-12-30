@@ -354,30 +354,36 @@
     var spec = isReceipt ? currentReceiptSpec() : null;
     var page = isReceipt
       ? '@page { size: ' + spec.pageSizeCss + '; margin: 0; }\n'
-      : '@page { size: A4; margin: 14mm 14mm 16mm 14mm;\n' +
+      : '@page { size: A4 portrait; margin: 14mm 14mm 16mm 14mm;\n' +
         '  @bottom-center { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #7d8a95; } }\n';
 
     var base =
       ':root { --accent: ' + accent + '; --ink: #1a1a1a; --muted: #5F6B7A; --line: #dfe3e8; --soft: #f5f7fa; --danger: #B3261E; }\n' +
       '* { box-sizing: border-box; }\n' +
       '* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n' +
-      "html { color-scheme: light; }\n" +
-      "body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: var(--ink); background: #ffffff; font-size: 11px; line-height: 1.45; margin: 0; }\n" +
-      'h1, h2, h3 { margin: 0; }\n' +
-      'table { width: 100%; border-collapse: collapse; }\n' +
-      'td, th { vertical-align: top; }\n' +
+      "html { color-scheme: light; width: 100%; max-width: 100%; }\n" +
+      "body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: var(--ink); background: #ffffff; font-size: 11px; line-height: 1.45; margin: 0; width: 100%; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }\n" +
+      'h1, h2, h3 { margin: 0; overflow-wrap: anywhere; }\n' +
+      'p, li, div, span, td, th { overflow-wrap: anywhere; word-break: break-word; }\n' +
+      'img, svg { max-width: 100%; }\n' +
+      'pre, code { white-space: pre-wrap; overflow-wrap: anywhere; }\n' +
+      'table { width: 100%; max-width: 100%; border-collapse: collapse; }\n' +
+      'thead { display: table-header-group; } tfoot { display: table-footer-group; }\n' +
+      'tr { break-inside: avoid; page-break-inside: avoid; }\n' +
+      'td, th { vertical-align: top; min-width: 0; }\n' +
       '.rep-exam { display: flex; flex-wrap: wrap; gap: 6px 26px; border: 1px solid var(--line); background: var(--soft); padding: 9px 12px; margin: 10px 0 14px; border-radius: 4px; }\n' +
       '.rep-exam .t { flex: 1 1 100%; font-size: 13px; font-weight: 700; }\n' +
       '.rep-exam label { display: block; font-size: 8px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 700; }\n' +
-      '.rep-sec { margin: 0 0 13px; break-inside: avoid; }\n' +
+      '.rep-sec { margin: 0 0 13px; break-inside: auto; page-break-inside: auto; }\n' +
+      '.rep-sec h3 { break-after: avoid; page-break-after: avoid; }\n' +
       '.rep-sec h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 3px; margin-bottom: 5px; }\n' +
       '.rep-sec .body { font-size: 12px; line-height: 1.65; }\n' +
       '.rep-sec.impression { border: 1px solid var(--accent); background: var(--soft); padding: 8px 12px; border-radius: 4px; }\n' +
       '.rep-docx { font-size: 12px; line-height: 1.5; }\n' +
       '.rep-docx p { margin: 0 0 7px; } .rep-docx h1, .rep-docx h2, .rep-docx h3 { margin: 12px 0 5px; font-size: 13px; }\n' +
-      '.rep-docx table { border-collapse: collapse; width: 100%; margin: 6px 0; } .rep-docx td, .rep-docx th { border: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }\n' +
+      '.rep-docx { max-width: 100%; overflow-wrap: anywhere; } .rep-docx table { border-collapse: collapse; width: 100%; max-width: 100%; table-layout: fixed; margin: 6px 0; } .rep-docx td, .rep-docx th { border: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }\n' +
       '.rep-docx img { max-width: 100%; height: auto; } .rep-docx ul, .rep-docx ol { margin: 0 0 7px 20px; }\n' +
-      '.draft-mark { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 110px; font-weight: 800; letter-spacing: 10px; color: rgba(179,38,30,.10); transform: rotate(-30deg); pointer-events: none; }\n';
+      '.draft-mark { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 72px; max-width: 100%; overflow: hidden; font-weight: 800; letter-spacing: 10px; color: rgba(179,38,30,.10); transform: rotate(-30deg); pointer-events: none; }\n';
 
     if (isReceipt) {
       var padMm = spec.thermal ? 3 : spec.widthMm <= 120 ? 5 : spec.widthMm <= 160 ? 7 : 10;
@@ -453,11 +459,11 @@
       '.bc .bc-txt { width: 100%; text-align: right; font-size: 9px; color: var(--muted); letter-spacing: 0.4px; }\n' +
       '.barcode { display: block; }\n' +
       '.qr-missing { border: 1px dashed var(--line); padding: 8px; font-size: 9px; color: var(--muted); }\n' +
-      '.crit-banner { border: 2px solid var(--danger); background: #FEF3F2; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; page-break-inside: avoid; }\n' +
+      '.crit-banner { border: 2px solid var(--danger); background: #FEF3F2; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }\n' +
       '.crit-banner .ttl { color: var(--danger); font-weight: 800; letter-spacing: 1px; font-size: 11px; margin-bottom: 4px; }\n' +
       '.crit-banner ul { margin: 0; padding-left: 16px; }\n' +
       '.crit-banner li { font-size: 11px; }\n' +
-      '.panel-block { page-break-inside: avoid; margin-bottom: 16px; }\n' +
+      '.panel-block { margin-bottom: 16px; }\n' +
       '.panel-head { display: flex; align-items: baseline; justify-content: space-between; background: #efeef7; background: color-mix(in srgb, var(--accent) 9%, white); color: var(--accent); padding: 6px 10px; border-left: 4px solid var(--accent); border-radius: 4px 4px 0 0; }\n' +
       '.panel-head .pn { font-size: 12.5px; font-weight: 700; letter-spacing: 0.3px; }\n' +
       '.panel-head .pm { font-size: 9.5px; color: var(--muted); }\n' +
@@ -502,7 +508,20 @@
       '.signoff .sig .role { font-size: 9.5px; color: var(--muted); }\n' +
       '.print-footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 9.5px; color: #7d8a95; display: flex; justify-content: space-between; gap: 12px; }\n' +
       '.end-mark { text-align: center; font-size: 9.5px; letter-spacing: 3px; color: var(--muted); margin: 14px 0 0; text-transform: uppercase; }\n' +
-      '@media print { body { background: #fff; } .no-print { display: none !important; } }\n';
+      /* v8.9.28 A4 flow: long panels/sections must break across pages,
+         never be pushed/clipped outside the sheet. */
+      '.letterhead { flex-wrap: wrap; } .letterhead .lh-main { flex: 1 1 260px; min-width: 0; } .letterhead .lh-meta { flex: 0 1 190px; min-width: 0; }\n' +
+      '.doc-title { flex-wrap: wrap; gap: 6px 12px; } .doc-title h2 { min-width: 0; }\n' +
+      '.pt-card { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } .pt-left, .pt-right { min-width: 0; }\n' +
+      '.pt-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pt-fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pt-fields .f { min-width: 0; }\n' +
+      '.crit-banner, .notice, .panel-block { break-inside: auto; page-break-inside: auto; }\n' +
+      '.panel-head { flex-wrap: wrap; gap: 2px 12px; break-after: avoid; page-break-after: avoid; } .panel-head .pn, .panel-head .pm { min-width: 0; }\n' +
+      '.result-table, .kv { table-layout: fixed; }\n' +
+      '.signoff { flex-wrap: wrap; } .signoff .sig { flex: 1 1 200px; min-width: 0; }\n' +
+      '.ack { flex-wrap: wrap; } .ack .line { flex: 1 1 160px; min-width: 0; }\n' +
+      '.print-footer { flex-wrap: wrap; } .print-footer span { flex: 1 1 220px; min-width: 0; }\n' +
+      '.rep-exam > div { min-width: 0; max-width: 100%; }\n' +
+      '@media print { html, body { width: 100%; max-width: 100%; background: #fff; } .no-print { display: none !important; } }\n';
   }
 
   /* =========================================================
@@ -1121,7 +1140,7 @@
         ' · Amended' + ((amend.amendedBy || amend.by) ? ' by ' + esc(amend.amendedBy || amend.by) : '') +
         ((amend.amendedAt || amend.at) ? ' · ' + esc(new Date(amend.amendedAt || amend.at).toLocaleString()) : '') +
         (amend.reason ? '<br>Reason: ' + esc(amend.reason) : '') + '</div>';
-      html += '<table class="result-table"><thead><tr><th>Parameter</th><th>Original</th><th>Amended</th></tr></thead><tbody>';
+      html += '<table class="result-table"><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><thead><tr><th>Parameter</th><th>Original</th><th>Amended</th></tr></thead><tbody>';
       var keys = {};
       Object.keys(beforeResults).forEach(function (k) { keys[k] = 1; });
       Object.keys(results).forEach(function (k) { keys[k] = 1; });
