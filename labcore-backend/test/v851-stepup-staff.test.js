@@ -52,7 +52,7 @@ let server = null;
 let serverLog = '';
 
 async function req(method, route, opts = {}) {
-  const headers = {};
+  const headers = Object.assign({}, opts.headers || {});
   let body;
   if (opts.body != null) {
     body = JSON.stringify(opts.body);
@@ -138,7 +138,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.equal(step.json.stepUpValidMinutes, 10);
     const r = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '123456' }
+      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '123456', adminPermissions: 'all' }
     });
     assert.equal(r.status, 200, r.text);
     admin2Id = r.json.id;
@@ -146,13 +146,48 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.equal(list.json.filter(s => s.email === 'admin2@demo.local').length, 1);
   });
 
+  // v8.9.23: second admin approves sensitive actions.
+  async function admin2Approve(approvalId) {
+    const first = await req('POST', '/api/auth/login', {
+      body: { email: 'admin2@demo.local', pin: '123456' }
+    });
+    let admin2Token;
+    if (first.json && first.json.setupRequired) {
+      await req('POST', '/api/auth/security-setup', {
+        token: first.json.token, body: { password: 'DemoSecondPass123' }
+      });
+      const relogin = await req('POST', '/api/auth/login', {
+        body: { email: 'admin2@demo.local', password: 'DemoSecondPass123' }
+      });
+      admin2Token = relogin.json.token;
+    } else {
+      const relogin = await req('POST', '/api/auth/login', {
+        body: { email: 'admin2@demo.local', password: 'DemoSecondPass123' }
+      });
+      admin2Token = relogin.json.token;
+    }
+    await req('POST', '/api/auth/step-up', {
+      token: admin2Token, body: { password: 'DemoSecondPass123' }
+    });
+    const approve = await req('POST',
+      '/api/security/approvals/' + approvalId + '/approve',
+      { token: admin2Token, body: {} });
+    assert.equal(approve.status, 200, approve.text);
+  }
+
   await t.test('step-up window is reused: second admin + backup without re-prompt', async () => {
     const r = await req('POST', '/api/staff', {
       token,
       body: { name: 'Admin Three Demo', role: 'admin', email: 'admin3@demo.local', pin: '123456' }
     });
     assert.equal(r.status, 200, r.text);
-    const dl = await req('GET', '/api/backup/download', { token });
+    let dl = await req('GET', '/api/backup/download', { token });
+    if (dl.status === 202) {
+      await admin2Approve(dl.json.approvalId);
+      dl = await req('GET', '/api/backup/download', {
+        token, headers: { 'x-approval-id': dl.json.approvalId }
+      });
+    }
     assert.equal(dl.status, 200, 'backup download works inside step-up window');
   });
 
@@ -181,9 +216,16 @@ test('v8.5.1 step-up staff flow', async (t) => {
     // After step-up both sensitive actions succeed.
     const step = await req('POST', '/api/auth/step-up', { token: ft, body: { password: PASSWORD } });
     assert.equal(step.status, 200, step.text);
-    const promote2 = await req('PUT', '/api/staff/' + reception.id, {
-      token: ft, body: { role: 'admin' }
+    let promote2 = await req('PUT', '/api/staff/' + reception.id, {
+      token: ft, body: { role: 'admin', adminPermissions: ['income'] }
     });
+    if (promote2.status === 202) {
+      await admin2Approve(promote2.json.approvalId);
+      promote2 = await req('PUT', '/api/staff/' + reception.id, {
+        token: ft, headers: { 'x-approval-id': promote2.json.approvalId },
+        body: { role: 'admin', adminPermissions: ['income'] }
+      });
+    }
     assert.equal(promote2.status, 200, promote2.text);
     assert.equal(promote2.json.role, 'admin');
     const reset2 = await req('POST', '/api/staff/' + admin2Id + '/reset-pin', {

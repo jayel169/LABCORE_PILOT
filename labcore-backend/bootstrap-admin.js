@@ -42,8 +42,8 @@ async function main() {
   await db.prepare(`
     INSERT INTO staff
       (id, employee_id, name, role, department, email, pin_hash, pin_expires_at,
-       status, created_at, created_by)
-    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap')
+       status, created_at, created_by, is_owner)
+    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap', 1)
   `).run(id, 'EMP-00001', name, email, pinHash,
     new Date(Date.now() + 72 * 3600 * 1000).toISOString(), now);
 

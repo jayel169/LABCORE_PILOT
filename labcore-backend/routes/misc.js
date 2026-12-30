@@ -9,8 +9,26 @@ const { getConfiguredPrice } = require('../utils/pricing');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
 const reservedIds = require('../utils/reserved-ids');
+const securityFeatures = require('../utils/security-features');
 
 const router = express.Router();
+
+/* ---------- v8.9.23 export protection check ----------
+   The shared export helper calls this before downloading: every export
+   is audited; exports above the admin-set row threshold alert admins
+   and need second-admin approval when a second admin exists. */
+router.post('/export-check', requireAuth, async (req, res) => {
+  const rows = Math.max(0, Math.floor(Number((req.body || {}).rows) || 0));
+  const title = String((req.body || {}).title || 'Export').slice(0, 200);
+  const format = String((req.body || {}).format || '').slice(0, 20);
+  const patientId = String((req.body || {}).patientId || '').slice(0, 128);
+  await writeAudit(req, 'export.client', {
+    entity: 'export', entityId: title, patientId,
+    note: 'Exported ' + rows + ' rows as ' + (format || 'file') + ': ' + title
+  });
+  if (!await securityFeatures.requireLargeExportApproval(req, res, rows, title)) return;
+  res.json({ ok: true, rows, thresholdRows: await securityFeatures.largeExportThreshold() });
+});
 
 /* ---------- PRICES (v8.9.8 policy, Jacob: all staff view/read-only;
    ONLY admin + receptionist create/edit/delete/clear, every category;
@@ -113,6 +131,18 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     Object.assign({}, scopeEntry, clean.department ? { department: clean.department } : {}));
   clean.department = department;
   clean.needsSorting = category === 'imaging' && !department;
+  // v8.9.23 sensitive approval: step-up always; second-admin approval
+  // when a second admin exists; sole admin proceeds with audit+alert.
+  {
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'price_change',
+      title: 'Price change: ' + key + ' to GHS ' + price.toFixed(2),
+      detail: category + ':' + key + (before ? ' was GHS ' + Number(before.price).toFixed(2) : ' (new)')
+    })) return;
+  }
   await db.prepare(`
     INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json = excluded.data_json
@@ -122,6 +152,15 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     before, after: clean,
     note: `${before ? 'Updated' : 'Created'} ${key} (${department || 'Needs sorting'})` +
       (before ? ` GHS ${Number(before.price).toFixed(2)} -> GHS ${price.toFixed(2)}` : ` at GHS ${price.toFixed(2)}`)
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'price_change', includeActor: true,
+    title: 'Price changed: ' + key,
+    body: (req.user.name || 'A user') + ' ' + (before ? 'changed' : 'set') + ' the price of ' +
+      key + ' to GHS ' + price.toFixed(2) +
+      (before ? ' (was GHS ' + Number(before.price).toFixed(2) + ')' : '') + '.',
+    dedupeKey: 'security:price:' + category + ':' + key + ':' + price + ':' +
+      new Date().toISOString().slice(0, 13)
   });
   // v8.9.7: editing an imaging price in Price Management also creates/
   // reactivates the imaging catalogue entry, so both sides stay one record.
@@ -158,7 +197,24 @@ router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
   // (editor check above)
   const department = pricePolicy.priceDepartment(category, key, before || {});
+  {
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      kind: 'price_change',
+      title: 'Price deleted: ' + key,
+      detail: category + ':' + key
+    })) return;
+  }
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
+  await securityFeatures.alertAdmins(req, {
+    kind: 'price_change', includeActor: true,
+    title: 'Price deleted: ' + key,
+    body: (req.user.name || 'A user') + ' deleted the price for ' + key + '.',
+    dedupeKey: 'security:price-deleted:' + category + ':' + key + ':' +
+      new Date().toISOString().slice(0, 13)
+  });
   await writeAudit(req, 'price.deleted', {
     entity: 'price', entityId: `${category}:${key}`, department,
     before, after: null, note: `Deleted ${key} (${department || 'Needs sorting'})`

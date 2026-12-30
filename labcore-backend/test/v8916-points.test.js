@@ -28,6 +28,7 @@ require.cache[authPath] = {
         name: 'Test ' + role + ' (Demo)', role,
         effectiveRoles: (req.get('x-test-effective') || '').split(',').filter(Boolean)
       };
+      req.sessionStepUpAt = new Date().toISOString();
       next();
     }
   })

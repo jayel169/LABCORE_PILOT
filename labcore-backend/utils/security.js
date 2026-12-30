@@ -122,18 +122,62 @@ function prototypeGuard(req, res, next) {
 }
 
 /* ---------- password policy ---------- */
-const COMMON_PASSWORDS = new Set([
-  'password1234', 'Password1234', 'password123', '123456789012', 'qwerty123456',
-  'letmein12345', 'admin1234567', 'labcore12345', 'changeme1234', 'welcome12345',
-  'iloveyou1234', 'football1234', 'monkey123456', 'dragon123456', 'sunshine1234',
-  'princess1234', 'superman1234', 'trustno11234', 'starwars1234', 'whatever1234'
-]);
+// v8.9.23: expanded LOCAL common/breached-password denylist. Checked
+// entirely on this server — passwords are never sent to an external
+// breach-check service. Matching is case-insensitive and also catches
+// a common base word with a short digit/symbol tail (Password2026!,
+// Ghana123456, Qwertyuiop1...).
+const COMMON_PASSWORD_BASES = [
+  'password', 'passw0rd', 'p@ssw0rd', 'letmein', 'welcome', 'admin', 'administrator',
+  'changeme', 'qwerty', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '1q2w3e4r', 'qazwsx',
+  'iloveyou', 'football', 'baseball', 'basketball', 'monkey', 'dragon', 'sunshine',
+  'princess', 'superman', 'batman', 'spiderman', 'trustno1', 'starwars', 'whatever',
+  'computer', 'internet', 'samsung', 'arsenal', 'chelsea', 'liverpool', 'manchester',
+  'barcelona', 'realmadrid', 'ghana', 'accra', 'kumasi', 'takoradi', 'labcore',
+  'laboratory', 'diagnostic', 'hospital', 'clinic', 'doctor', 'nurse', 'patient',
+  'january', 'february', 'march', 'april', 'august', 'september', 'october',
+  'november', 'december', 'spring', 'summer', 'autumn', 'winter', 'monday',
+  'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'jesus', 'christ', 'godisgood', 'blessed', 'kingdom', 'freedom', 'victory',
+  'success', 'money', 'secret', 'master', 'shadow', 'killer', 'hunter', 'charlie',
+  'thomas', 'jordan', 'michael', 'jennifer', 'michelle', 'daniel', 'andrew',
+  'joshua', 'matthew', 'robert', 'william', 'richard', 'joseph', 'donald',
+  'george', 'harley', 'ranger', 'buster', 'soccer', 'hockey', 'tennis', 'golf',
+  'purple', 'orange', 'banana', 'strawberry', 'chocolate', 'coffee', 'cheese',
+  'chicken', 'pepper', 'ginger', 'mango', 'papaya', 'coconut', 'diamond',
+  'golden', 'silver', 'crystal', 'emerald', 'sapphire', 'ruby', 'pearl',
+  'africa', 'nigeria', 'kenya', 'london', 'america', 'england', 'scotland',
+  'ireland', 'france', 'germany', 'canada', 'australia', 'india', 'china',
+  'letmein123', 'welcome123', 'login', 'guest', 'user', 'default', 'temporary',
+  'temp1234', 'test1234', 'demo1234', 'sample', 'example', 'unknown', 'anonymous',
+  'abcd1234', 'abc12345', 'a1234567', '12345678', '123456789', '1234567890',
+  '0987654321', '1111111111', '0000000000', '1212121212', '123123123', '1122334455'
+];
+const COMMON_PASSWORDS = new Set(COMMON_PASSWORD_BASES);
+function isCommonPassword(password) {
+  const lower = String(password || '').toLowerCase();
+  if (COMMON_PASSWORDS.has(lower)) return true;
+  // Common base + short tail of digits/symbols, e.g. password2026!,
+  // ghana123456, arsenal2024. A long unique passphrase that merely
+  // contains a common word is still allowed.
+  const stripped = lower.replace(/[^a-z0-9]/g, '');
+  for (const base of COMMON_PASSWORD_BASES) {
+    if (base.length < 5) continue;
+    if (stripped === base) return true;
+    if (stripped.startsWith(base) && /^[0-9]{1,8}[a-z]?$/.test(stripped.slice(base.length))) return true;
+    if (stripped.endsWith(base) && /^[0-9]{1,8}[a-z]?$/.test(stripped.slice(0, -base.length))) return true;
+  }
+  // Keyboard walks and simple sequences.
+  if (/^(qwerty|asdf|zxcv|1234|abcd|0987|qazwsx)/.test(stripped) && stripped.length <= 16) return true;
+  if (/^(.)\1{5,}/.test(stripped)) return true;
+  return false;
+}
 function passwordProblem(password, staff) {
   if (typeof password !== 'string' || password.length < 12 || password.length > 128 ||
       !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
     return 'Use 12–128 characters with uppercase and lowercase letters and at least one number.';
   }
-  if (COMMON_PASSWORDS.has(password)) return 'That password is too common. Choose a unique passphrase.';
+  if (isCommonPassword(password)) return 'That password is too common or appears in known password lists. Choose a unique passphrase.';
   const lower = password.toLowerCase();
   if (staff) {
     const emailLocal = String(staff.email || '').split('@')[0].toLowerCase();
@@ -204,7 +248,7 @@ module.exports = {
   sniffBuffer, sniffFile, csvSafeCell,
   validateDataUrl, validateDataUrlsDeep,
   findPoisonKey, prototypeGuard,
-  passwordProblem,
+  passwordProblem, isCommonPassword,
   backupEncryptionConfigured, encryptBackup, decryptBackup, isEncryptedBackup,
   timingSafeEqualStr, clientIp
 };

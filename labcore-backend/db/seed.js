@@ -23,8 +23,8 @@ const existing = await db.prepare("SELECT id FROM staff WHERE email = ?").get('a
 if (!existing) {
   await db.prepare(`
     INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash,
-                       pin_expires_at, status, created_at, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'seed')
+                       pin_expires_at, status, created_at, created_by, is_owner)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'seed', 1)
   `).run(
     uuid(),
     'EMP-00001',

@@ -126,8 +126,28 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function toCsv(sheets) {
-    var lines = [];
+  function stampLines(data, sheets) {
+    var total = sheets.reduce(function (n, s) { return n + s.rows.length; }, 0);
+    var user = null;
+    try { user = JSON.parse(localStorage.getItem('labcore_current_user') || 'null'); } catch (e) {}
+    var facility = window.lcFacilityName ? window.lcFacilityName() : '';
+    var lines = [
+      '# ' + (data.title || 'Export'),
+      '# Facility: ' + (facility || 'Diagnostic centre'),
+      '# Exported by: ' + ((user && user.name) || 'Unknown') +
+        ((user && user.role) ? ' (' + user.role + ')' : ''),
+      '# Exported at: ' + new Date().toLocaleString('en-GB'),
+      '# Rows: ' + total
+    ];
+    if (data.subtitle) lines.push('# Filters: ' + data.subtitle);
+    if (Array.isArray(data.filters)) {
+      data.filters.filter(Boolean).forEach(function (f) { lines.push('# Filter: ' + f); });
+    }
+    return lines;
+  }
+
+  function toCsv(sheets, data) {
+    var lines = (data && data.noStamp) ? [] : stampLines(data || {}, sheets);
     sheets.forEach(function (sheet, idx) {
       if (sheets.length > 1) {
         if (idx) lines.push('');
@@ -157,14 +177,9 @@
   }
 
   function metaLines(data, sheets) {
-    var lines = [];
-    var total = sheets.reduce(function (n, s) { return n + s.rows.length; }, 0);
-    if (data.subtitle) lines.push(String(data.subtitle));
-    if (Array.isArray(data.filters)) {
-      data.filters.filter(Boolean).forEach(function (f) { lines.push(String(f)); });
-    }
-    lines.push('Rows: ' + total + ' · Exported ' + new Date().toLocaleString('en-GB'));
-    return lines;
+    return stampLines(data || {}, sheets).map(function (l) {
+      return l.replace(/^# /, '');
+    });
   }
 
   function exportPdf(data, sheets, filename) {
@@ -194,11 +209,18 @@
       'th,td{border:1px solid #b9c4d0;padding:5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
       'th{background:#eef2f7;font-size:10px;text-transform:uppercase;letter-spacing:.03em}' +
       'thead{display:table-header-group}tr{page-break-inside:avoid}' +
+      '.watermark{position:fixed;top:45%;left:0;right:0;text-align:center;' +
+      'font-size:44px;font-weight:700;color:rgba(23,35,52,.07);' +
+      'transform:rotate(-24deg);pointer-events:none;z-index:0}' +
+      '.stamp-footer{margin-top:14px;border-top:1px solid #b9c4d0;padding-top:6px;' +
+      'font-size:10px;color:#536273;white-space:pre-line}' +
       '</style></head><body>' +
+      '<div class="watermark">' + esc(facility || title) + '</div>' +
       '<h1>' + esc(title) + '</h1>' +
       (facility ? '<p class="facility">' + esc(facility) + '</p>' : '') +
       '<p class="meta">' + esc(metaLines(data, sheets).join('\n')) + '</p>' +
       body +
+      '<p class="stamp-footer">' + esc(metaLines(data, sheets).join('\n')) + '</p>' +
       '<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},150);};<\/script>' +
       '</body></html>');
     w.document.close();
@@ -216,16 +238,33 @@
       return Promise.resolve(false);
     }
     var filename = safeFilename(data && data.filename, data && data.title);
+    // v8.9.23: audit every export server-side; large exports alert
+    // admins and may need second-admin approval before downloading.
+    var proceed = function () { return exportDataChecked(format, data, sheets, total, filename); };
+    if (window.lcApiFetch) {
+      return window.lcApiFetch('/export-check', {
+        method: 'POST',
+        body: JSON.stringify({ rows: total, title: (data && data.title) || 'Export',
+          format: format, patientId: (data && data.patientId) || '' })
+      }).then(proceed).catch(function (err) {
+        toast(err && err.message ? err.message : 'Export was not approved.', 'warning');
+        return false;
+      });
+    }
+    return proceed();
+  }
+
+  function exportDataChecked(format, data, sheets, total, filename) {
     if (format === 'pdf') return Promise.resolve(exportPdf(data || {}, sheets, filename));
     if (format === 'csv') {
-      download(filename + '.csv', 'text/csv;charset=utf-8', toCsv(sheets));
+      download(filename + '.csv', 'text/csv;charset=utf-8', toCsv(sheets, data));
       toast('CSV exported (' + total + ' row' + (total === 1 ? '' : 's') + ').', 'success');
       return Promise.resolve(true);
     }
     if (format === 'excel') {
       return ensureXlsx().then(function (ok) {
         if (!ok) {
-          download(filename + '.csv', 'text/csv;charset=utf-8', toCsv(sheets));
+          download(filename + '.csv', 'text/csv;charset=utf-8', toCsv(sheets, data));
           toast('Excel library could not be loaded, so a CSV was downloaded instead.', 'warning');
           return true;
         }
@@ -236,7 +275,7 @@
           window.XLSX.utils.book_append_sheet(
             wb, window.XLSX.utils.aoa_to_sheet(aoa), sheetName(sheet.name, used));
         });
-        if (data && (data.subtitle || data.filters)) {
+        if (!(data && data.noStamp)) {
           var about = [[data.title || 'Export']]
             .concat(metaLines(data, sheets).map(function (l) { return [l]; }));
           window.XLSX.utils.book_append_sheet(

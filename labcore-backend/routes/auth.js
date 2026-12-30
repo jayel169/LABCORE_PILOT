@@ -15,6 +15,8 @@ const { writeAudit } = require('../utils/audit');
 const totp = require('../utils/totp');
 const { passwordProblem, clientIp } = require('../utils/security');
 const customRoles = require('../utils/custom-roles');
+const securityFeatures = require('../utils/security-features');
+const adminPerms = require('../utils/admin-permissions');
 
 const router = express.Router();
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -75,6 +77,9 @@ async function userDto(staff) {
     sidebarPagesSource: staff.sidebarPagesSource || 'role-defaults',
     adminPowersEnabled: Boolean(staff.adminPowersEnabled),
     hasAdminPower: Boolean(staff.hasAdminPower),
+    isOwner: adminPerms.isOwner(staff),
+    adminPermissions: adminPerms.permissionsFor(staff),
+    delegatedAdmin: adminPerms.isDelegatedAdmin(staff),
     department: staff.department, employeeId: staff.employee_id,
     status: staff.status || 'active', createdAt: staff.created_at || null,
     lastLoginAt: staff.last_login_at || null, accountType: 'staff',
@@ -86,6 +91,25 @@ async function userDto(staff) {
 }
 
 async function finishLogin(req, res, staff, note) {
+  // v8.9.23: new device/IP alert. If this account has signed in before
+  // but never from this IP + browser combination, tell the admins.
+  try {
+    const ip = clientIp(req);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 256);
+    const prior = await db.prepare(
+      'SELECT ip, user_agent FROM sessions WHERE staff_id = ? ORDER BY issued_at DESC LIMIT 50'
+    ).all(staff.id).catch(() => []);
+    if (prior.length && !prior.some(r => r.ip === ip && r.user_agent === ua)) {
+      await securityFeatures.alertAdmins({ user: null, ip }, {
+        kind: 'new_device',
+        title: 'New device/IP sign-in: ' + staff.name,
+        body: staff.name + ' (' + staff.role + ') signed in from a new device or IP address (' +
+          (ip || 'unknown IP') + '). If this was not them, revoke their sessions and reset their password.',
+        dedupeKey: 'security:new-device:' + staff.id + ':' +
+          crypto.createHash('sha256').update(ip + '|' + ua).digest('hex').slice(0, 16)
+      });
+    }
+  } catch (e) { /* alerting never blocks sign-in */ }
   await clearFailedLogin(staff.id);
   const token = issueToken(staff);
   await createSession(req, staff, token);
@@ -228,7 +252,29 @@ router.post('/login', async (req, res) => {
     await throttleFail(ipKey, 30, LOCKOUT_MS);
     await writeAudit({ user: staff, ip }, 'session.login_failed',
       { entity: 'staff', entityId: staff.id, note: 'Invalid credentials' });
-    if (until > Date.now()) return lockedFail(res, until);
+    // v8.9.23: active admin alerts for lockout / repeated failures.
+    const failCount = (staff.failed_login_count || 0) + 1;
+    if (until > Date.now()) {
+      await securityFeatures.alertAdmins({ user: null, ip }, {
+        kind: 'account_lockout',
+        title: 'Account locked: ' + staff.name,
+        body: staff.name + ' (' + staff.email + ') was locked after ' + failCount +
+          ' failed sign-in attempts from ' + (ip || 'unknown IP') +
+          '. The lock clears automatically, or an admin can unlock it on the Security dashboard.',
+        dedupeKey: 'security:lockout:' + staff.id + ':' + new Date(until).toISOString().slice(0, 16)
+      });
+      return lockedFail(res, until);
+    }
+    if (failCount >= 3) {
+      await securityFeatures.alertAdmins({ user: null, ip }, {
+        kind: 'repeated_failed_login',
+        title: 'Repeated failed sign-ins: ' + staff.name,
+        body: failCount + ' failed sign-in attempts for ' + staff.name + ' (' + staff.email +
+          ') from ' + (ip || 'unknown IP') + '. The account locks at ' + MAX_FAILED_ATTEMPTS + '.',
+        dedupeKey: 'security:failed-login:' + staff.id + ':' + failCount + ':' +
+          new Date().toISOString().slice(0, 10)
+      });
+    }
     return genericFail(res);
   }
 
@@ -315,6 +361,18 @@ router.post('/mfa/verify', verifyChallenge('mfa'), async (req, res) => {
   return finishLogin(req, res, staff, 'Password + MFA login');
 });
 
+// v8.9.23 (ATIPO feedback): setting/changing your own password must NOT
+// log you straight into the app. Every session for the account is
+// revoked server-side, the auth cookies are cleared, and the user is
+// sent back to the login page to sign in fresh with the new password.
+async function signOutAfterPasswordSet(req, res, staff, message) {
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(staff.id);
+  await writeAudit({ user: staff, ip: clientIp(req) }, 'session.signed_out_after_password_set',
+    { entity: 'staff', entityId: staff.id, note: 'All sessions revoked after password set; fresh sign-in required' });
+  clearSessionCookies(req, res);
+  return res.json({ ok: true, passwordSet: true, signInRequired: true, message });
+}
+
 /* ---------- security setup (password enrolment) ---------- */
 router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), async (req, res) => {
   const { password } = req.body || {};
@@ -325,11 +383,17 @@ router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), as
   }
   const problem = passwordProblem(password, staff);
   if (problem) return res.status(400).json({ error: 'weak_password', message: problem });
+  if (await securityFeatures.passwordReused(staff, password,
+      async (pw, hash) => bcrypt.compareSync(pw, hash))) {
+    return res.status(400).json({ error: 'password_reused',
+      message: 'That password was used recently. Choose a password you have not used before.' });
+  }
+  const newHash = bcrypt.hashSync(password, 12);
   try {
     await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
     // Temporary PIN is destroyed once the password is enrolled.
     await db.prepare('UPDATE staff SET password_hash=?, password_changed_at=?, pin_hash=?, pin_expires_at=NULL WHERE id=?')
-      .run(bcrypt.hashSync(password, 12), new Date().toISOString(),
+      .run(newHash, new Date().toISOString(),
         bcrypt.hashSync(require('crypto').randomBytes(24).toString('hex'), 10), staff.id);
     await db.exec('COMMIT');
   } catch (error) {
@@ -339,12 +403,28 @@ router.post(['/security-setup', '/security/setup'], verifyChallenge('setup'), as
   }
   await writeAudit({ user: staff, ip: clientIp(req) }, 'account.security_enrolled',
     { entity: 'staff', entityId: staff.id, note: 'Strong password enrolled' });
-  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(staff.id);
-  if (adminMfaRequired(fresh)) {
-    const token = await issueChallenge(req, res, fresh, 'setup');
-    return res.json({ ok: true, setupRequired: true, mfaEnrolmentRequired: true, token, user: await userDto(fresh) });
-  }
-  return finishLogin(req, res, fresh, 'Login after security setup');
+  await securityFeatures.recordPasswordHistory(staff.id, newHash);
+  await securityFeatures.alertAdmins({ user: staff, ip: clientIp(req) }, {
+    kind: 'password_set', includeActor: true,
+    title: 'Password set: ' + staff.name,
+    body: staff.name + ' (' + staff.role + ') set their password and was taken back to the login page to sign in fresh.',
+    dedupeKey: 'security:password-set:' + staff.id + ':' + new Date().toISOString().slice(0, 16)
+  });
+  // v8.9.23: do not log them straight in. If admin MFA enrolment is
+  // still required, the fresh sign-in will demand it then.
+  return signOutAfterPasswordSet(req, res, staff,
+    'Password set. Sign in with your new password.');
+});
+
+// Cancel an unfinished security setup: revoke the challenge session
+// server-side and clear cookies, so "cancel and sign out" really signs
+// out (previously only the browser copy was cleared).
+router.post('/security-setup/cancel', verifyChallenge('setup'), async (req, res) => {
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(req.user.id);
+  await writeAudit({ user: req.user, ip: clientIp(req) }, 'session.security_setup_cancelled',
+    { entity: 'staff', entityId: req.user.id, note: 'Security setup cancelled; challenge session revoked' });
+  clearSessionCookies(req, res);
+  return res.json({ ok: true, signInRequired: true });
 });
 
 /* ---------- MFA enrolment / management ---------- */
@@ -550,13 +630,26 @@ router.post('/change-password', requireAuth, async (req, res) => {
   if (bcrypt.compareSync(String(newPassword), req.user.password_hash || '')) {
     return res.status(400).json({ error: 'weak_password', message: 'New password must differ from the current one.' });
   }
+  if (await securityFeatures.passwordReused(req.user, String(newPassword),
+      async (pw, hash) => bcrypt.compareSync(pw, hash))) {
+    return res.status(400).json({ error: 'password_reused',
+      message: 'That password was used recently. Choose a password you have not used before.' });
+  }
+  const newHash = bcrypt.hashSync(newPassword, 12);
   await db.prepare('UPDATE staff SET password_hash=?, password_changed_at=? WHERE id=?')
-    .run(bcrypt.hashSync(newPassword, 12), new Date().toISOString(), req.user.id);
-  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=? AND token!=?')
-    .run(req.user.id, req.tokenHash);
+    .run(newHash, new Date().toISOString(), req.user.id);
+  await securityFeatures.recordPasswordHistory(req.user.id, newHash);
+  await securityFeatures.alertAdmins(req, {
+    kind: 'password_changed', includeActor: true,
+    title: 'Password changed: ' + req.user.name,
+    body: req.user.name + ' (' + req.user.role + ') changed their password. All sessions were signed out; they must sign in fresh.',
+    dedupeKey: 'security:password-changed:' + req.user.id + ':' + new Date().toISOString().slice(0, 16)
+  });
   await writeAudit(req, 'account.password_changed',
-    { entity: 'staff', entityId: req.user.id, note: 'Password changed; other sessions revoked' });
-  res.json({ ok: true, changedAt: new Date().toISOString() });
+    { entity: 'staff', entityId: req.user.id, note: 'Password changed; all sessions revoked, fresh sign-in required' });
+  // v8.9.23: current session ends too — back to the login page.
+  return signOutAfterPasswordSet(req, res, req.user,
+    'Password changed. Sign in with your new password.');
 });
 
 module.exports = router;

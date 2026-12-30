@@ -94,6 +94,12 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const row = await db.prepare('SELECT * FROM patients WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  // v8.9.23 per-patient access timeline: opening a patient record is
+  // audited (who/when/IP) for the admin timeline.
+  await writeAudit(req, 'patient.viewed', {
+    entity: 'patient', entityId: row.id, patientId: row.id,
+    patientName: row.full_name || '', note: 'Patient record opened'
+  });
   res.json(sanitizePatientForRole(rowToPatient(row), req.user.role));
 });
 

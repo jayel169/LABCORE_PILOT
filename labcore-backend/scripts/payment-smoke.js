@@ -34,6 +34,8 @@ async function adminLogin() {
   const r = await call('POST', '/auth/login', null, { email: ADMIN.email, password: ADMIN.pin });
   if (r.body && r.body.setupRequired && r.body.token) {
     const setup = await call('POST', '/auth/security/setup', r.body.token, { password: ADMIN.password });
+    // v8.9.23: password set does not log in — sign in fresh.
+    if (setup.body && setup.body.signInRequired) return login(ADMIN.email, ADMIN.password);
     return setup.body && setup.body.token;
   }
   return null;
@@ -240,6 +242,8 @@ const studyBody = id => ({ patientId: 'P-' + id, visitId: id, modality: 'XR', st
       { item: 'Chest X-ray MIX', category: 'Radiology', chargeKey: 'imaging-study:MIX-' + v, amount: 0, needsPricing: true }
     ]
   });
+  // v8.9.23: price changes need step-up (and second-admin approval when one exists).
+  await call('POST', '/auth/step-up', admin, { password: ADMIN.password });
   r = await call('PUT', '/prices/labTests/FBC MIX', admin, { price: 35 });
   check('lab mixed-service price can be configured', r.status === 200, r.status);
   r = await call('PUT', '/prices/imaging/Chest X-ray MIX', admin, { price: 65 });

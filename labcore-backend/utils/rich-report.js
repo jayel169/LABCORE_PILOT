@@ -1,5 +1,5 @@
 'use strict';
-/* v8.9.22 rich imaging report sanitizer (server side).
+/* v8.9.23 rich imaging report sanitizer (server side).
    Allowlist only: structural/text tags, alignment via style text-align,
    table spans. Everything else (script/style/iframe/img/a/form, event
    handlers, MSO/Word junk, classes, ids) is stripped; text is kept

@@ -29,6 +29,7 @@ const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth'
 const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
 const sidebarPagesUtil = require('../utils/sidebar-pages');
+const securityFeatures = require('../utils/security-features');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -113,6 +114,9 @@ router.put('/admin-powers', requireStepUp, async (req, res) => {
       message: 'Send { "enabled": true } for Yes or { "enabled": false } for No.'
     });
   }
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'permission_change', title: 'Custom-role admin powers: ' + (body.enabled ? 'YES' : 'NO')
+  })) return;
   const before = await customRoles.getAdminPowersEnabled(db);
   const enabled = await customRoles.setAdminPowersEnabled(db, body.enabled);
   let revokedSessions = 0;
@@ -185,6 +189,9 @@ router.post('/', requireStepUp, async (req, res) => {
     });
   }
 
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'role_change', title: 'Custom role created: ' + valid.name
+  })) return;
   const now = new Date().toISOString();
   const id = uuid();
   await db.prepare(`
@@ -205,6 +212,10 @@ router.post('/', requireStepUp, async (req, res) => {
       (sidebar.sidebarPages == null ? 'role defaults'
         : sidebar.sidebarPages.length + ' page(s) ticked') + ')'
   });
+  await securityFeatures.alertAdmins(req, { kind: 'privilege_change', includeActor: true,
+    title: 'Custom role created: ' + valid.name,
+    body: (req.user.name || 'An admin') + ' created the custom role "' + valid.name + '".',
+    dedupeKey: 'security:custom-role-created:' + id });
   const row = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').get(id);
   res.status(201).json(shape(row, 0, adminPowersEnabled));
 });
@@ -267,6 +278,9 @@ router.put('/:id', requireStepUp, async (req, res) => {
     });
   }
 
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'role_change', title: 'Custom role updated: ' + valid.name
+  })) return;
   const now = new Date().toISOString();
   await db.prepare(`
     UPDATE custom_roles SET name = ?, description = ?, permissions_json = ?,
@@ -289,6 +303,10 @@ router.put('/:id', requireStepUp, async (req, res) => {
         : sidebar.sidebarPages.length + ' page(s) ticked') +
       '). Applies to assigned staff immediately.'
   });
+  await securityFeatures.alertAdmins(req, { kind: 'privilege_change', includeActor: true,
+    title: 'Custom role updated: ' + valid.name,
+    body: (req.user.name || 'An admin') + ' updated the custom role "' + valid.name + '". It applies to assigned staff immediately.',
+    dedupeKey: 'security:custom-role-updated:' + row.id + ':' + new Date().toISOString().slice(0, 16) });
   const fresh = await db.prepare('SELECT * FROM custom_roles WHERE id = ?').get(row.id);
   res.json(shape(fresh, await assignedCount(row.slug), adminPowersEnabled));
 });
@@ -313,6 +331,9 @@ router.delete('/:id', requireStepUp, async (req, res) => {
     });
   }
 
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'role_change', title: 'Custom role deleted: ' + row.name
+  })) return;
   await db.prepare('DELETE FROM custom_roles WHERE id = ?').run(row.id);
   await writeAudit(req, 'custom_role.deleted', {
     entity: 'custom_role', entityId: row.id,
@@ -321,6 +342,10 @@ router.delete('/:id', requireStepUp, async (req, res) => {
       sidebarPages: sidebarPagesUtil.parseSidebarPages(row.sidebar_pages_json) },
     note: 'Deleted custom role "' + row.name + '"'
   });
+  await securityFeatures.alertAdmins(req, { kind: 'privilege_change', includeActor: true,
+    title: 'Custom role deleted: ' + row.name,
+    body: (req.user.name || 'An admin') + ' deleted the custom role "' + row.name + '".',
+    dedupeKey: 'security:custom-role-deleted:' + row.id });
   res.json({ ok: true });
 });
 

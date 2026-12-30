@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.22"></script>
-<script src="shared/labcore-messages.js?v=8.9.22"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.23"></script>
+<script src="shared/labcore-messages.js?v=8.9.23"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Secure account setup | LabCore</title>
-  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.22">
+  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.23">
   <style>
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; display:grid; place-items:center; padding:20px; background:var(--lc-sidebar-bg); font-family:var(--lc-font); color:var(--lc-text); }
@@ -21,12 +21,12 @@
     .foot { margin-top:14px; text-align:center; color:var(--lc-muted); font-size:12px; }
     .foot a { color:var(--lc-brand-primary-hi); }
   </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.22">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.23">
 </head>
 <body>
   <main class="card">
     <h1>Secure your LabCore account</h1>
-    <p id="accountText">Before continuing, set a strong password. This replaces temporary PIN sign-in and is required for all staff accounts.</p>
+    <p id="accountText">Set a strong password. This replaces temporary PIN sign-in and is required for all staff accounts. After setting it, you will be taken back to the login page to sign in with your new password.</p>
     <div class="notice" id="notice" role="alert"></div>
     <form id="setupForm">
       <label for="newPassword">New password</label>
@@ -51,8 +51,8 @@
     </div>
     <div class="foot">If you did not start this setup, <a href="#" id="cancelButton">cancel and sign out</a>.</div>
   </main>
-  <script src="shared/labcore-storage-guard.js?v=8.9.22"></script>
-<script src="shared/labcore-api.js?v=8.9.22"></script>
+  <script src="shared/labcore-storage-guard.js?v=8.9.23"></script>
+<script src="shared/labcore-api.js?v=8.9.23"></script>
   <script>
     (function () {
       'use strict';
@@ -63,11 +63,11 @@
         return;
       }
       var user = window.lcGetUser && window.lcGetUser();
-      if (user) $('accountText').textContent = 'Welcome, ' + user.name + '. Set a strong password. This is required for all staff accounts.';
-      $('cancelButton').addEventListener('click', function (event) {
+      if (user) $('accountText').textContent = 'Welcome, ' + user.name + '. Set a strong password. This is required for all staff accounts. After setting it, you will be taken back to the login page to sign in with your new password.';
+      $('cancelButton').addEventListener('click', async function (event) {
         event.preventDefault();
-        window.lcClearToken();
-        localStorage.removeItem('labcore_current_user');
+        try { await window.lcApiFetch('/auth/security-setup/cancel', { method: 'POST', body: '{}' }); } catch (e) {}
+        if (window.lcClearClientSession) window.lcClearClientSession();
         window.location.href = 'login.html';
       });
       $('setupForm').addEventListener('submit', async function (event) {
@@ -83,6 +83,11 @@
         $('saveButton').disabled = true;
         try {
           var result = await window.lcApiCompleteSecuritySetup({ password: password });
+          if (result && result.signInRequired) {
+            // Password set: back to the login page, never straight in.
+            window.location.href = 'login.html?passwordSet=1';
+            return;
+          }
           if (result && result.mfaEnrolmentRequired) { showMfa(); return; }
           window.location.href = 'dashboard.html';
         } catch (error) {
@@ -129,7 +134,7 @@
         .catch(function () { /* password setup still needed */ });
     }());
   </script>
-<script src="shared/labcore-animations.js?v=8.9.22"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.22">
+<script src="shared/labcore-animations.js?v=8.9.23"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.23">
 </body>
 </html>

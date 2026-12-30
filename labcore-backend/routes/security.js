@@ -2,9 +2,10 @@
 'use strict';
 const express = require('express');
 const db = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit, verifyAuditChain } = require('../utils/audit');
 const sec = require('../utils/security');
+const securityFeatures = require('../utils/security-features');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -48,13 +49,21 @@ function configChecks() {
   // Authenticator optional is the owner's choice (REQUIRE_ADMIN_MFA=false):
   // shown as a warning, never a blocker.
   const mfaOptional = process.env.REQUIRE_ADMIN_MFA === 'false';
-  add('admin-mfa', 'Admin authenticator (MFA)',
-    !mfaOptional && (prod || process.env.REQUIRE_ADMIN_MFA === 'true'),
-    mfaOptional
-      ? 'Optional (REQUIRE_ADMIN_MFA=false) — admins sign in with password only. ' +
-        'Set REQUIRE_ADMIN_MFA=true to require an authenticator app again.'
-      : (prod ? 'Required for admins in production'
-              : 'Set REQUIRE_ADMIN_MFA=true to enforce outside production.'), 'warning');
+  if (mfaOptional) {
+    // Owner's explicit choice: show as OPTIONAL, not as a failure.
+    checks.push({
+      id: 'admin-mfa', label: 'Admin authenticator (MFA)', status: 'optional',
+      severity: 'info',
+      detail: 'Optional by owner choice (REQUIRE_ADMIN_MFA=false) — admins may enrol an ' +
+        'authenticator app voluntarily in Account Security, but sign-in does not demand one. ' +
+        'Set REQUIRE_ADMIN_MFA=true only when the owner decides to require it.'
+    });
+  } else {
+    add('admin-mfa', 'Admin authenticator (MFA)',
+      prod || process.env.REQUIRE_ADMIN_MFA === 'true',
+      prod ? 'Required for admins in production'
+           : 'Set REQUIRE_ADMIN_MFA=true to enforce outside production.', 'warning');
+  }
   return checks;
 }
 
@@ -92,9 +101,17 @@ router.get('/overview', async (req, res) => {
       id: e.id, at: e.at, kind: e.kind, severity: e.severity,
       by: e.by_name, ip: e.ip, detail: e.detail
     })),
+    mfaPolicy: {
+      required: process.env.REQUIRE_ADMIN_MFA !== 'false' &&
+        (process.env.NODE_ENV === 'production' || process.env.REQUIRE_ADMIN_MFA === 'true'),
+      optionalByOwnerChoice: process.env.REQUIRE_ADMIN_MFA === 'false',
+      label: process.env.REQUIRE_ADMIN_MFA === 'false'
+        ? 'Optional by owner choice' : 'Required for admins'
+    },
     admins: admins.map(a => ({
       id: a.id, name: a.name, email: a.email,
-      mfaEnabled: Boolean(a.mfa_enabled), lastLoginAt: a.last_login_at
+      mfaEnabled: Boolean(a.mfa_enabled), mfaEnrolled: Boolean(a.mfa_enabled),
+      lastLoginAt: a.last_login_at
     })),
     lockedAccounts: locked,
     activeSessions: sessions.map(s => ({
@@ -134,6 +151,205 @@ router.post('/accounts/:staffId/unlock', async (req, res) => {
     entity: 'staff', entityId: staff.id, note: 'Account unlocked for ' + staff.name
   });
   res.json({ ok: true });
+});
+
+/* ---------- v8.9.23 sensitive-action approvals ---------- */
+router.get('/approvals', async (req, res) => {
+  const rows = await db.prepare(
+    'SELECT * FROM sensitive_approvals ORDER BY created_at DESC LIMIT 100').all().catch(() => []);
+  const admins = await securityFeatures.activeAdmins();
+  res.json({
+    activeAdmins: admins.length,
+    soleAdmin: admins.length < 2,
+    approvals: rows.map(r => ({
+      id: r.id, kind: r.kind, title: r.title, detail: r.detail,
+      requestedBy: r.requested_by, requestedByName: r.requested_by_name,
+      status: r.status, approvedByName: r.approved_by_name, approvedAt: r.approved_at,
+      rejectedByName: r.rejected_by_name, rejectedAt: r.rejected_at,
+      executedAt: r.executed_at, createdAt: r.created_at, expiresAt: r.expires_at,
+      mine: r.requested_by === req.user.id
+    }))
+  });
+});
+
+router.post('/approvals/:id/approve', requireStepUp, async (req, res) => {
+  const row = await db.prepare('SELECT * FROM sensitive_approvals WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found', message: 'Approval request not found.' });
+  if (row.status !== 'pending') {
+    return res.status(409).json({ error: 'not_pending', message: 'This request is no longer pending.' });
+  }
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    await db.prepare("UPDATE sensitive_approvals SET status='expired' WHERE id=?").run(row.id);
+    return res.status(409).json({ error: 'expired', message: 'This request has expired. Ask the user to do the action again.' });
+  }
+  const admins = await securityFeatures.activeAdmins();
+  if (row.requested_by === req.user.id && admins.length >= 2) {
+    return res.status(403).json({ error: 'self_approval',
+      message: 'You cannot approve your own request — another admin must approve it.' });
+  }
+  await db.prepare(
+    "UPDATE sensitive_approvals SET status='approved', approved_by=?, approved_by_name=?, approved_at=? WHERE id=?"
+  ).run(req.user.id, req.user.name || '', new Date().toISOString(), row.id);
+  await writeAudit(req, 'security.approval_approved', {
+    entity: 'sensitive_approval', entityId: row.id,
+    note: 'Approved: ' + row.title + ' (requested by ' + (row.requested_by_name || '') + ')'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'approval_approved', includeActor: false,
+    title: 'Approved: ' + row.title,
+    body: (req.user.name || 'An admin') + ' approved: ' + row.title +
+      '. The requester can now repeat the action to complete it.',
+    dedupeKey: 'security:approval-approved:' + row.id
+  });
+  res.json({ ok: true });
+});
+
+router.post('/approvals/:id/reject', requireStepUp, async (req, res) => {
+  const row = await db.prepare('SELECT * FROM sensitive_approvals WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found', message: 'Approval request not found.' });
+  if (row.status !== 'pending') {
+    return res.status(409).json({ error: 'not_pending', message: 'This request is no longer pending.' });
+  }
+  await db.prepare(
+    "UPDATE sensitive_approvals SET status='rejected', rejected_by_name=?, rejected_at=? WHERE id=?"
+  ).run(req.user.name || '', new Date().toISOString(), row.id);
+  await writeAudit(req, 'security.approval_rejected', {
+    entity: 'sensitive_approval', entityId: row.id, note: 'Rejected: ' + row.title
+  });
+  res.json({ ok: true });
+});
+
+/* ---------- v8.9.23 large-export threshold setting ---------- */
+router.get('/export-threshold', async (req, res) => {
+  res.json({ thresholdRows: await securityFeatures.largeExportThreshold(),
+    defaultRows: securityFeatures.DEFAULT_LARGE_EXPORT_ROWS });
+});
+
+router.put('/export-threshold', requireStepUp, async (req, res) => {
+  const n = Number(req.body && req.body.thresholdRows);
+  if (!Number.isFinite(n) || n < 10 || n > 100000) {
+    return res.status(400).json({ error: 'invalid_threshold',
+      message: 'Enter a whole number of rows between 10 and 100,000.' });
+  }
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+  let settings = {};
+  if (row) { try { settings = JSON.parse(row.value) || {}; } catch (e) {} }
+  settings.largeExportThresholdRows = Math.floor(n);
+  await db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('facility', ?) " +
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  ).run(JSON.stringify(settings));
+  await writeAudit(req, 'security.export_threshold_changed', {
+    entity: 'settings', note: 'Large-export threshold set to ' + Math.floor(n) + ' rows'
+  });
+  res.json({ ok: true, thresholdRows: Math.floor(n) });
+});
+
+/* ---------- v8.9.23 backup readiness (honest status, no credentials) ---------- */
+router.get('/backup-readiness', async (req, res) => {
+  const remoteVars = ['BACKUP_S3_BUCKET', 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'];
+  const remoteConfigured = remoteVars.every(k => String(process.env[k] || '').trim() !== '');
+  let lastRuns = [];
+  try {
+    lastRuns = await db.prepare(
+      'SELECT kind, status, destination, size_bytes, started_at, finished_at, detail ' +
+      'FROM backup_runs ORDER BY started_at DESC LIMIT 10').all();
+  } catch (e) { lastRuns = []; }
+  let restoreTest = null;
+  try {
+    const row = await db.prepare(
+      "SELECT value FROM settings WHERE key = 'backup_restore_test'").get();
+    if (row) restoreTest = JSON.parse(row.value);
+  } catch (e) { restoreTest = null; }
+  const lastRestoreRun = lastRuns.find(r => r.kind === 'restore-test') || null;
+  res.json({
+    engine: process.env.DATABASE_URL ? 'postgresql' : 'sqlite',
+    encryptionConfigured: sec.backupEncryptionConfigured(),
+    offsiteConfigured: remoteConfigured,
+    offsiteDetail: remoteConfigured
+      ? 'Offsite (S3-compatible) backup variables are present on the server.'
+      : 'No offsite backup destination is configured yet. Backups stay on this server / ' +
+        'downloaded files only until BACKUP_S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID and ' +
+        'AWS_SECRET_ACCESS_KEY are set on the server (never enter them in this app).',
+    immutableDetail: 'Immutable / object-lock storage is NOT configured by this app. ' +
+      'Enable versioning + object lock on the storage bucket itself when offsite backup is set up.',
+    lastRuns: lastRuns.map(r => ({
+      kind: r.kind, status: r.status, destination: r.destination,
+      sizeBytes: r.size_bytes, startedAt: r.started_at, finishedAt: r.finished_at,
+      detail: r.detail
+    })),
+    restoreTestRecord: restoreTest,
+    lastRestoreTestRun: lastRestoreRun ? {
+      status: lastRestoreRun.status, startedAt: lastRestoreRun.started_at,
+      finishedAt: lastRestoreRun.finished_at, detail: lastRestoreRun.detail
+    } : null,
+    checklist: [
+      { label: 'Backup encryption key set', done: sec.backupEncryptionConfigured() },
+      { label: 'Offsite backup destination configured', done: remoteConfigured },
+      { label: 'Immutable / object-lock storage enabled', done: false },
+      { label: 'A backup has run successfully',
+        done: lastRuns.some(r => r.status === 'success' || r.status === 'ok' || r.status === 'completed') },
+      { label: 'Restore test recorded', done: Boolean(restoreTest || lastRestoreRun) },
+      { label: 'Second admin exists for approvals',
+        done: (await securityFeatures.activeAdmins()).length >= 2 }
+    ]
+  });
+});
+
+router.post('/backup-readiness/restore-test-record', requireStepUp, async (req, res) => {
+  const note = String((req.body && req.body.note) || '').slice(0, 500);
+  const record = {
+    recordedAt: new Date().toISOString(),
+    recordedBy: req.user.name || '',
+    note: note || 'Restore test done and verified by admin.'
+  };
+  await db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('backup_restore_test', ?) " +
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  ).run(JSON.stringify(record));
+  await writeAudit(req, 'backup.restore_test_recorded', {
+    entity: 'backup', note: record.note
+  });
+  res.json({ ok: true, restoreTestRecord: record });
+});
+
+/* ---------- v8.9.23 per-patient access timeline (admin only) ---------- */
+function timelineCategory(event) {
+  const e = String(event || '');
+  if (/viewed|opened|accessed/.test(e)) return 'Viewed';
+  if (/print/.test(e)) return 'Printed';
+  if (/export/.test(e)) return 'Exported';
+  if (/deliver|sent|send/.test(e)) return 'Sent / delivered';
+  if (/amend/.test(e)) return 'Amended';
+  if (/delet/.test(e)) return 'Deleted';
+  if (/validat|signed|submitted/.test(e)) return 'Validated / signed';
+  if (/created|registered/.test(e)) return 'Created';
+  if (/updated|edited|changed/.test(e)) return 'Updated';
+  return 'Other';
+}
+
+router.get('/patient-timeline/:patientId', async (req, res) => {
+  const patientId = String(req.params.patientId || '').slice(0, 128);
+  const patient = await db.prepare(
+    'SELECT id, full_name FROM patients WHERE id = ?').get(patientId).catch(() => null);
+  const rows = await db.prepare(
+    'SELECT event, at, by_name, role, entity, entity_id, visit_id, note, ip FROM audit_log ' +
+    'WHERE patient_id = ? OR entity_id = ? ORDER BY at DESC, id DESC LIMIT 500'
+  ).all(patientId, patientId).catch(() => []);
+  await writeAudit(req, 'security.patient_timeline_viewed', {
+    entity: 'patient', entityId: patientId, patientId,
+    patientName: patient ? patient.full_name : '',
+    note: 'Admin viewed the per-patient access timeline'
+  });
+  res.json({
+    patientId,
+    patientName: patient ? patient.full_name : null,
+    entries: rows.map(r => ({
+      at: r.at, event: r.event, category: timelineCategory(r.event),
+      by: r.by_name, role: r.role, entity: r.entity, entityId: r.entity_id,
+      visitId: r.visit_id, note: r.note, ip: r.ip
+    }))
+  });
 });
 
 module.exports = router;

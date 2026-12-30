@@ -180,9 +180,9 @@ test('prices: read-only except admin+receptionist (PUT/DELETE/clear/sync, all GE
   const key = 'Demo Price Item 898';
   const path = '/prices/labTests/' + encodeURIComponent(key);
   // Receptionist creates; admin edits.
-  let r = await req('PUT', path, { ...RECEP, body: { name: key, price: 40 } });
+  let r = await req('PUT', path, { ...RECEP, stepUp: true, body: { name: key, price: 40 } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  r = await req('PUT', path, { ...ADMIN, body: { name: key, price: 45 } });
+  r = await req('PUT', path, { ...ADMIN, stepUp: true, body: { name: key, price: 45 } });
   assert.equal(r.status, 200);
   // Everyone can view.
   for (const who of [ADMIN, RECEP, SCI, RADG, SONO, RADIOLOGIST]) {
@@ -210,7 +210,7 @@ test('prices: read-only except admin+receptionist (PUT/DELETE/clear/sync, all GE
   r = await req('POST', '/prices/sync',
     { ...RECEP, body: { labTests: { 'Sync Sneak 898': { name: 'Sync Sneak 898', price: 9 } } } });
   assert.equal(r.body.inserted, 1);
-  r = await req('DELETE', '/prices/labTests/' + encodeURIComponent('Sync Sneak 898'), RECEP);
+  r = await req('DELETE', '/prices/labTests/' + encodeURIComponent('Sync Sneak 898'), { ...RECEP, stepUp: true });
   assert.equal(r.status, 200, 'receptionist deletes price');
   const audit = await db.prepare(
     "SELECT COUNT(*) AS n FROM audit_log WHERE event IN ('price.changed','price.deleted')").get();

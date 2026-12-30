@@ -40,7 +40,8 @@ const ENV = Object.assign({}, process.env, {
   ADMIN_PIN: '87654321',
   DISABLE_DEFAULT_CATALOGUE_SEED: 'true',
   IMAGING_DISK_ROOT: path.join(tempDir, 'imaging'),
-  CORS_ORIGIN: 'http://127.0.0.1:' + PORT
+  CORS_ORIGIN: 'http://127.0.0.1:' + PORT,
+  LOGIN_RATE_LIMIT_MAX: '500'
 });
 delete ENV.DATABASE_URL;
 delete ENV.PAYSTACK_SECRET_KEY;
@@ -136,12 +137,18 @@ async function loginWithPin(email, pin, password) {
     token: first.json.token, body: { password }
   });
   assert.equal(setup.status, 200, 'setup ' + email + ': ' + setup.text);
-  assert.ok(setup.json.token, 'full session after setup');
-  return { token: setup.json.token, cookies: cookiesFrom(setup), user: setup.json.user };
+  // v8.9.23: setting the password does not log you in — sign in fresh.
+  assert.equal(setup.json.signInRequired, true, 'setup sends user back to login');
+  assert.ok(!setup.json.token, 'no session issued by password setup');
+  const relogin = await req('POST', '/api/auth/login', { body: { email, password } });
+  assert.equal(relogin.status, 200, 'fresh login ' + email + ': ' + relogin.text);
+  assert.ok(relogin.json.token, 'full session after fresh login');
+  return { token: relogin.json.token, cookies: cookiesFrom(relogin), user: relogin.json.user };
 }
 async function createStaff(adminToken, name, role, email, pin) {
   const r = await req('POST', '/api/staff', {
-    token: adminToken, body: { name, role, email, pin }
+    token: adminToken, body: { name, role, email, pin,
+      adminPermissions: role === 'admin' ? 'all' : undefined }
   });
   assert.equal(r.status, 200, 'create ' + role + ': ' + r.text);
   return r.json;
@@ -294,9 +301,25 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
         });
         assert.equal(r.status, 403);
       }
-      const ok = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
+      await req('POST', '/api/auth/step-up', {
+        token: admin.token, body: { password: PASSWORDS.admin }
+      });
+      let ok = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
         token: admin.token, body: { price: 100, name: 'Full Blood Count (FBC)' }
       });
+      if (ok.status === 202) {
+        await req('POST', '/api/auth/step-up', {
+          token: admin2.token, body: { password: PASSWORDS.admin2 }
+        });
+        const approve = await req('POST',
+          '/api/security/approvals/' + ok.json.approvalId + '/approve',
+          { token: admin2.token, body: {} });
+        assert.equal(approve.status, 200, approve.text);
+        ok = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
+          token: admin.token, headers: { 'x-approval-id': ok.json.approvalId },
+          body: { price: 100, name: 'Full Blood Count (FBC)' }
+        });
+      }
       assert.equal(ok.status, 200, ok.text);
     });
 
@@ -607,6 +630,10 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
     });
 
     await t.test('backup download needs step-up and is AES-GCM encrypted', async () => {
+      const freshAdmin2 = await req('POST', '/api/auth/login', {
+        body: { email: 'admin2@demo.local', password: PASSWORDS.admin2 }
+      });
+      admin2.token = freshAdmin2.json.token;
       const noStep = await req('GET', '/api/backup/download', { token: admin2.token });
       assert.equal(noStep.status, 403);
       assert.equal(noStep.json.error, 'step_up_required');
@@ -614,7 +641,20 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
         token: admin.token, body: { password: PASSWORDS.admin }
       });
       assert.equal(step.status, 200);
-      const dl = await req('GET', '/api/backup/download', { token: admin.token });
+      let dl = await req('GET', '/api/backup/download', { token: admin.token });
+      if (dl.status === 202) {
+        // v8.9.23 second-admin approval for backup download.
+        await req('POST', '/api/auth/step-up', {
+          token: admin2.token, body: { password: PASSWORDS.admin2 }
+        });
+        const approve = await req('POST',
+          '/api/security/approvals/' + dl.json.approvalId + '/approve',
+          { token: admin2.token, body: {} });
+        assert.equal(approve.status, 200, approve.text);
+        dl = await req('GET', '/api/backup/download', {
+          token: admin.token, headers: { 'x-approval-id': dl.json.approvalId }
+        });
+      }
       assert.equal(dl.status, 200);
       assert.equal(dl.buf.subarray(0, 5).toString(), 'LCBK1', 'encrypted envelope');
       process.env.BACKUP_ENCRYPTION_KEY = BACKUP_KEY;

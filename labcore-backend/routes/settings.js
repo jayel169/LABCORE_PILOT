@@ -128,6 +128,14 @@ router.put('/', async (req, res, next) => {
   // (step-up + audit + warning), never as a side effect of a settings save.
   if (current.customRolesAdminPowers == null) delete merged.customRolesAdminPowers;
   else merged.customRolesAdminPowers = current.customRolesAdminPowers;
+  // v8.9.23 hardening: security-sensitive keys change only through their
+  // own step-up endpoints, never as a settings-save side effect; secret-
+  // looking keys are never stored in facility settings.
+  if (current.largeExportThresholdRows == null) delete merged.largeExportThresholdRows;
+  else merged.largeExportThresholdRows = current.largeExportThresholdRows;
+  for (const key of Object.keys(merged)) {
+    if (/secret|token|password|api[_-]?key/i.test(key)) delete merged[key];
+  }
   const SIDEBAR_STYLES = ['glassy-light','glassy-dark','emerald','workspace','midnight','teal-glass','sunset','mono','royal','ocean','forest','dark','glass','solid','light','custom'];
   if (merged.sidebarStyle && !SIDEBAR_STYLES.includes(merged.sidebarStyle)) {
     return res.status(400).json({ error: 'invalid_sidebar_style', message: 'Choose a sidebar style from the list.' });

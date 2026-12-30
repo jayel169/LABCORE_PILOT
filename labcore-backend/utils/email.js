@@ -145,6 +145,16 @@ const TEMPLATES = {
       'The link expires {{expiresAt}} and can be opened once. ' +
       'Your report is not included in this email.'
   },
+  security_alert: {
+    label: 'Security alert (admin)',
+    audience: 'staff',
+    description: 'Admin security alerts (lockout, password/privilege change, large export, backup failure). Only sent when email is marked live. No patient details or secrets.',
+    variables: ['facilityName', 'alertTitle', 'alertBody'],
+    defaultSubject: 'Security alert: {{alertTitle}} — {{facilityName}}',
+    defaultBody: '{{facilityName}} security alert\n\n{{alertTitle}}\n\n{{alertBody}}\n\n' +
+      'Open the Security dashboard in LabCore to review. If this was not expected, ' +
+      'change the affected password and revoke sessions from the Security dashboard.'
+  },
   test_message: {
     label: 'Test message',
     audience: 'any',

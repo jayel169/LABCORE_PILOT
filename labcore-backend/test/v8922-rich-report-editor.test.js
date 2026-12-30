@@ -1,4 +1,4 @@
-// v8.9.22 — sonographer/radiologist rich-text report editor (paste from Word).
+// v8.9.23 — sonographer/radiologist rich-text report editor (paste from Word).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

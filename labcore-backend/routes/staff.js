@@ -8,6 +8,8 @@ const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
 const sidebarPagesUtil = require('../utils/sidebar-pages');
 const reservedIds = require('../utils/reserved-ids');
+const securityFeatures = require('../utils/security-features');
+const adminPerms = require('../utils/admin-permissions');
 
 const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
@@ -44,7 +46,10 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
     createdAt: r.created_at,
     createdBy: r.created_by,
     lastLoginAt: r.last_login_at,
-    loginCount: r.login_count
+    loginCount: r.login_count,
+    isOwner: adminPerms.isOwner(r),
+    adminPermissions: adminPerms.permissionsFor(r),
+    delegatedAdmin: r.role === 'admin' && !adminPerms.isOwner(r)
   };
 }
 
@@ -121,6 +126,40 @@ async function isAssignableRole(role) {
   return Boolean(await customRoles.loadCustomRole(db, customRoles.customSlug(role)));
 }
 
+// v8.9.23 owner protection + delegated grant rules.
+function ownerProtected(req, res, row) {
+  if (row && adminPerms.isOwner(row) && !adminPerms.isOwner(req.user)) {
+    res.status(403).json({ error: 'owner_protected',
+      message: 'The owner admin cannot be changed, restricted, deactivated, deleted or password-reset by another admin.' });
+    return true;
+  }
+  return false;
+}
+function checkGrant(req, res, requested) {
+  // Returns validated permissions array, or null after sending an error.
+  const valid = adminPerms.validateAdminPermissions(requested);
+  if (valid.error) { res.status(400).json(valid); return null; }
+  if (!adminPerms.isOwner(req.user)) {
+    const mine = adminPerms.permissionsFor(req.user);
+    const beyond = valid.permissions.filter(k => !mine.includes(k));
+    if (beyond.length) {
+      res.status(403).json({ error: 'grant_beyond_own',
+        message: 'You cannot grant Admin & Management sections you do not have yourself: ' + beyond.join(', ') });
+      return null;
+    }
+  }
+  return valid.permissions;
+}
+
+router.get('/admin-permissions-catalogue', requireAuth, requireRole('admin'), async (req, res) => {
+  res.json({
+    permissions: adminPerms.ADMIN_PERMISSIONS.map(([key, label]) => ({ key, label })),
+    limitedPreset: adminPerms.LIMITED_PRESET,
+    actorIsOwner: adminPerms.isOwner(req.user),
+    actorPermissions: adminPerms.permissionsFor(req.user)
+  });
+});
+
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   const rows = await db.prepare('SELECT * FROM staff ORDER BY name').all();
   const info = await customRoleInfo();
@@ -152,6 +191,7 @@ router.get('/:id/sidebar-permissions', requireAuth, requireRole('admin'), async 
 router.put('/:id/sidebar-permissions', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
   const body = req.body || {};
   if (!('sidebarPages' in body) && !('pages' in body)) {
     return res.status(400).json({
@@ -164,6 +204,12 @@ router.put('/:id/sidebar-permissions', requireAuth, requireRole('admin'), requir
     'sidebarPages' in body ? body.sidebarPages : body.pages);
   if (valid.error) return res.status(400).json(valid);
   const before = sidebarPagesUtil.parseSidebarPages(row.sidebar_permissions_json);
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'permission_change',
+    title: 'Sidebar permissions change: ' + row.name,
+    detail: valid.sidebarPages == null ? 'Clear to role defaults'
+      : valid.sidebarPages.length + ' page(s) ticked'
+  })) return;
   await db.prepare('UPDATE staff SET sidebar_permissions_json = ? WHERE id = ?')
     .run(valid.sidebarPages == null ? null : JSON.stringify(valid.sidebarPages), row.id);
   await writeAudit(req, 'staff.sidebar_permissions_updated', {
@@ -174,6 +220,12 @@ router.put('/:id/sidebar-permissions', requireAuth, requireRole('admin'), requir
       ? 'cleared to role defaults'
       : valid.sidebarPages.length + ' page(s) ticked (' +
         (valid.sidebarPages.join(', ') || 'none') + ')')
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Permissions changed: ' + row.name,
+    body: (req.user.name || 'An admin') + ' changed the sidebar permissions for ' + row.name + '.',
+    dedupeKey: 'security:sidebar-perms:' + row.id + ':' + new Date().toISOString().slice(0, 16)
   });
   const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(row.id);
   res.json(Object.assign({ ok: true }, await sidebarPermissionsPayload(fresh)));
@@ -230,6 +282,14 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
     await requireStepUp(req, res, () => { stepped = true; });
     if (!stepped) return;
   }
+  // v8.9.23 delegated admin ticks: default NONE (restricted) unless the
+  // creator ticks sections; nobody can grant beyond their own ticks,
+  // and only the owner can grant every section.
+  let grantedAdminPerms = [];
+  if (p.role === 'admin' || p.adminPermissions != null) {
+    grantedAdminPerms = checkGrant(req, res, p.adminPermissions);
+    if (grantedAdminPerms === null) return;
+  }
   if (!/^\d{6,12}$/.test(String(p.pin))) return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
   const email = String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
@@ -260,14 +320,29 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
 
   await db.prepare(`
     INSERT INTO staff (id, employee_id, name, role, department, ward_ids, email, phone,
-                       pin_hash, pin_expires_at, status, notes, created_at, created_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?)
+                       pin_hash, pin_expires_at, status, notes, created_at, created_by,
+                       is_owner, admin_permissions_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?, 0, ?)
   `).run(id, employeeId, p.name, p.role, p.department || '', JSON.stringify(p.wardIds || []),
          email, p.phone || '', hash,
          new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
-         p.notes || '', now, req.user.name);
+         p.notes || '', now, req.user.name,
+         JSON.stringify(grantedAdminPerms));
 
-  await writeAudit(req, 'staff.created', { entity: 'staff', entityId: id, note: `Created ${p.name} (${employeeId})` });
+  await writeAudit(req, 'staff.created', { entity: 'staff', entityId: id,
+    after: { role: p.role, adminPermissions: grantedAdminPerms },
+    note: `Created ${p.name} (${employeeId})` +
+      (p.role === 'admin' ? ' as delegated admin with sections: ' +
+        (grantedAdminPerms.join(', ') || 'none') : '') });
+  if (p.role === 'admin') {
+    await securityFeatures.alertAdmins(req, {
+      kind: 'privilege_change', includeActor: true,
+      title: 'Delegated admin created: ' + p.name,
+      body: (req.user.name || 'An admin') + ' created delegated admin ' + p.name +
+        ' with Admin & Management sections: ' + (grantedAdminPerms.join(', ') || 'none') + '.',
+      dedupeKey: 'security:delegated-admin-created:' + id
+    });
+  }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   res.json(await staffDto(row));
 });
@@ -277,13 +352,14 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const p = req.body || {};
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
   // Keeping an existing legacy role unchanged is allowed (so other fields can
   // be edited); assigning a legacy role is not.
   if (p.role && p.role !== row.role && !(await isAssignableRole(p.role))) {
     return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role (Admin, Receptionist, Lab Scientist, Radiographer, Radiologist, Sonographer) or a custom role created in Settings > Roles.' });
   }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
-  if (p.role && p.role !== row.role && (await roleNeedsStepUp(p.role))) {
+  if (((p.role && p.role !== row.role) || (p.status && p.status !== row.status))) {
     // Promoting someone to administrator (or to a custom role with admin
     // powers while that toggle is Yes) requires fresh re-authentication,
     // same as creating an admin (v8.5.1 — this was missing).
@@ -325,9 +401,27 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     }
   }
 
+  let grantedAdminPerms = null;
+  if (p.adminPermissions != null) {
+    grantedAdminPerms = checkGrant(req, res, p.adminPermissions);
+    if (grantedAdminPerms === null) return;
+  }
+  const adminPermsChanged = grantedAdminPerms !== null &&
+    JSON.stringify(grantedAdminPerms) !==
+      JSON.stringify(adminPerms.parseAdminPermissions(row.admin_permissions_json));
+  if ((privilegeChanged || adminPermsChanged) &&
+      !await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'role_change',
+    title: 'Role/status change: ' + row.name + ' ' + row.role + '/' + row.status +
+      ' -> ' + (p.role ?? row.role) + '/' + (p.status ?? row.status) +
+      (adminPermsChanged ? ' sections:' + grantedAdminPerms.join(',') : ''),
+    detail: 'Staff ' + row.id
+  })) return;
   await db.prepare(`
     UPDATE staff SET name=?, role=?, department=?, ward_ids=?, email=?, phone=?,
-                     notes=?, employee_id=?, status=? WHERE id=?
+                     notes=?, employee_id=?, status=?,
+                     admin_permissions_json=COALESCE(?, admin_permissions_json)
+    WHERE id=?
   `).run(
     p.name ?? row.name,
     p.role ?? row.role,
@@ -338,6 +432,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     p.notes ?? row.notes,
     p.employeeId ?? row.employee_id,
     p.status ?? row.status,
+    grantedAdminPerms === null ? null : JSON.stringify(grantedAdminPerms),
     id
   );
 
@@ -347,10 +442,22 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   await writeAudit(req, 'staff.updated', {
     entity: 'staff', entityId: id,
     before: { role: row.role, status: row.status, email: row.email },
-    after: { role: p.role ?? row.role, status: p.status ?? row.status, email },
+    after: { role: p.role ?? row.role, status: p.status ?? row.status, email,
+      adminPermissions: grantedAdminPerms === null
+        ? adminPerms.parseAdminPermissions(row.admin_permissions_json) : grantedAdminPerms },
     note: 'Updated ' + (p.name || row.name) +
       ((p.role && p.role !== row.role) ? ` · role ${row.role} -> ${p.role}` : '')
   });
+  if (privilegeChanged || adminPermsChanged) {
+    await securityFeatures.alertAdmins(req, {
+      kind: 'privilege_change', includeActor: true,
+      title: 'Role/status changed: ' + row.name,
+      body: (req.user.name || 'An admin') + ' changed ' + row.name + ' from ' +
+        row.role + '/' + row.status + ' to ' + (p.role ?? row.role) + '/' + (p.status ?? row.status) +
+        '. Their sessions were revoked.',
+      dedupeKey: 'security:role-change:' + id + ':' + new Date().toISOString().slice(0, 16)
+    });
+  }
   res.json(await staffDto(await db.prepare('SELECT * FROM staff WHERE id = ?').get(id)));
 });
 
@@ -362,6 +469,7 @@ router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res
   }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
   const hash = bcrypt.hashSync(String(newPin), 12);
   if (row.role === 'admin' && row.id !== req.user.id) {
     let stepped = false;
@@ -374,6 +482,13 @@ router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res
   `).run(hash, new Date(Date.now() + 72 * 3600 * 1000).toISOString(), id);
   await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=?').run(id);
   await writeAudit(req, 'staff.pin_reset', { entity: 'staff', entityId: id, note: 'Reset temporary security setup PIN for ' + row.name + '; revoked existing sessions' });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'password_reset', includeActor: true,
+    title: 'Password reset (temporary PIN): ' + row.name,
+    body: (req.user.name || 'An admin') + ' reset the temporary PIN for ' + row.name +
+      ' (' + row.role + '). Their sessions were revoked; they must set a new password at next sign-in.',
+    dedupeKey: 'security:pin-reset:' + id + ':' + new Date().toISOString().slice(0, 16)
+  });
   res.json({ ok: true });
 });
 
@@ -381,6 +496,7 @@ router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) 
   const id = req.params.id;
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
 
   if (row.role === 'admin') {
     const activeAdmins = await db.prepare("SELECT COUNT(*) as n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(id);
@@ -397,6 +513,8 @@ router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) 
 });
 
 router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) => {
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
+  if (row && ownerProtected(req, res, row)) return;
   await db.prepare("UPDATE staff SET status='active' WHERE id = ?").run(req.params.id);
   await writeAudit(req, 'staff.enabled', { entity: 'staff', entityId: req.params.id, note: 'Re-enabled' });
   res.json({ ok: true });
@@ -405,6 +523,7 @@ router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) =
 router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  if (ownerProtected(req, res, row)) return;
   if (row.id === req.user.id) return res.status(400).json({ error: 'cannot_delete_self' });
   if (row.role === 'admin' && row.status === 'active') {
     const others = await db.prepare(
@@ -418,6 +537,47 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   await db.prepare('DELETE FROM staff WHERE id = ?').run(req.params.id);
   await writeAudit(req, 'staff.deleted', { entity: 'staff', entityId: req.params.id, note: 'Deleted ' + row.name });
   res.json({ ok: true });
+});
+
+// v8.9.23 transfer ownership: owner only, step-up, audit + alert. The
+// previous owner becomes a delegated admin with every section ticked.
+router.post('/:id/transfer-ownership', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (!adminPerms.isOwner(req.user)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only the owner admin can transfer ownership.' });
+  }
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.id === req.user.id) {
+    return res.status(400).json({ error: 'already_owner', message: 'You are already the owner.' });
+  }
+  if (row.role !== 'admin' || row.status !== 'active') {
+    return res.status(400).json({ error: 'not_active_admin',
+      message: 'Ownership can only move to an active admin.' });
+  }
+  if (String((req.body || {}).confirm || '') !== 'TRANSFER OWNERSHIP') {
+    return res.status(400).json({ error: 'confirm_required',
+      message: 'Send { "confirm": "TRANSFER OWNERSHIP" } to proceed.' });
+  }
+  await db.prepare(
+    'UPDATE staff SET is_owner = 0, admin_permissions_json = ? WHERE id = ?'
+  ).run(JSON.stringify(adminPerms.KEYS), req.user.id);
+  await db.prepare('UPDATE staff SET is_owner = 1 WHERE id = ?').run(row.id);
+  await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id IN (?, ?)')
+    .run(req.user.id, row.id);
+  await writeAudit(req, 'staff.ownership_transferred', {
+    entity: 'staff', entityId: row.id,
+    before: { owner: req.user.name }, after: { owner: row.name },
+    note: 'Ownership transferred from ' + req.user.name + ' to ' + row.name
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Ownership transferred to ' + row.name,
+    body: req.user.name + ' transferred owner-admin ownership to ' + row.name +
+      '. Both were signed out and must sign in fresh.',
+    dedupeKey: 'security:ownership-transfer:' + row.id + ':' + new Date().toISOString().slice(0, 16)
+  });
+  res.json({ ok: true, ownerId: row.id, ownerName: row.name });
 });
 
 module.exports = router;

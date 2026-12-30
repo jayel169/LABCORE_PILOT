@@ -2,6 +2,19 @@ const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 
+
+async function alertBackupFailure(detail) {
+  try {
+    await require('./security-features').alertAdmins({ user: null }, {
+      kind: 'backup_failure', includeActor: true,
+      title: 'Backup failed',
+      body: 'A scheduled backup failed: ' + detail +
+        '. Open Backup / Security dashboard and check the backup destination.',
+      dedupeKey: 'security:backup-failed:' + new Date().toISOString().slice(0, 13)
+    });
+  } catch (e) { /* never break the scheduler */ }
+}
+
 function delayUntilNextBackup(now) {
   const next = new Date(now);
   next.setUTCHours(2, 0, 0, 0);
@@ -24,7 +37,7 @@ function startLocalSchedule() {
         await golive.runScheduledBackup();
         console.log('[backup] scheduled local backup completed.');
       }
-    } catch (e) { console.error('[backup] scheduled local backup failed:', e.message); }
+    } catch (e) { console.error('[backup] scheduled local backup failed:', e.message); alertBackupFailure(e.message); }
   };
   const timer = setInterval(tick, 60 * 1000);
   timer.unref();
@@ -81,6 +94,7 @@ function startBackupScheduler() {
       } else {
         console.error('[backup] process exited with code', code);
         recordRun('failed', 'Scheduled S3 backup exited with code ' + code, startedAt);
+        alertBackupFailure('offsite (S3) backup exited with code ' + code);
         scheduleRetry();
       }
     });

@@ -13,6 +13,7 @@
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const securityFeatures = require('../utils/security-features');
 const mgmt = require('../utils/management-reports');
 
 const router = express.Router();
@@ -43,6 +44,9 @@ router.post('/export', async (req, res) => {
   if (filters.error) return res.status(400).json({ error: filters.error });
 
   const report = await mgmt.buildReport(filters, req.user.role);
+  const approxRows = JSON.stringify(report).length / 200;
+  if (!await securityFeatures.requireLargeExportApproval(
+      req, res, Math.floor(approxRows), 'Management report export')) return;
   const content = format === 'csv'
     ? mgmt.buildCsv(report)
     : mgmt.buildHtml(report, format === 'pdf');

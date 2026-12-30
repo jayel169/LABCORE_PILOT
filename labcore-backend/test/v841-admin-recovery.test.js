@@ -139,9 +139,13 @@ test('v8.4.1 admin recovery + optional authenticator', async (t) => {
     token: first.json.token, body: { password: PASSWORD }
   });
   assert.equal(setup.status, 200, setup.text);
-  assert.ok(setup.json.token, 'full session issued');
+  // v8.9.23: password set -> back to login, no session issued.
+  assert.equal(setup.json.signInRequired, true, 'setup sends user back to login');
+  assert.ok(!setup.json.token, 'no session issued by password setup');
   assert.notEqual(setup.json.mfaEnrolmentRequired, true, 'no forced authenticator enrolment');
-  let token = setup.json.token;
+  const setupLogin = await req('POST', '/api/auth/login', { body: { email: EMAIL, password: PASSWORD } });
+  assert.equal(setupLogin.status, 200, setupLogin.text);
+  let token = setupLogin.json.token;
 
   await enrollMfa(token);
   // Enrolled, but optional: password-only sign-in, no code demand.
@@ -213,22 +217,25 @@ test('v8.4.1 admin recovery + optional authenticator', async (t) => {
     token: pinLogin.json.token, body: { password: NEW_PASSWORD }
   });
   assert.equal(newSetup.status, 200, newSetup.text);
-  assert.ok(newSetup.json.token);
+  assert.equal(newSetup.json.signInRequired, true, 'recovery password set sends user back to login');
+  assert.ok(!newSetup.json.token, 'no session issued by password setup');
   assert.notEqual(newSetup.json.mfaEnrolmentRequired, true, 'no authenticator demand after recovery');
-  token = newSetup.json.token;
+  const newLogin = await req('POST', '/api/auth/login', { body: { email: EMAIL, password: NEW_PASSWORD } });
+  assert.equal(newLogin.status, 200, newLogin.text);
+  token = newLogin.json.token;
 
   me = await req('GET', '/api/auth/me', { token });
   assert.equal(me.json.mfaEnabled, false, 'authenticator off after recovery');
   assert.equal(me.json.authenticatorOptional, true);
 
-  // Security dashboard: recovery vars critical, MFA optional = warning.
+  // Security dashboard: recovery vars critical, MFA optional by owner choice (not a failure).
   const overview = await req('GET', '/api/security/overview', { token });
   assert.equal(overview.status, 200, overview.text);
   const checks = Object.fromEntries(overview.json.configChecks.map(c => [c.id, c]));
   assert.equal(checks['admin-recovery-env'].status, 'fail');
   assert.equal(checks['admin-recovery-env'].severity, 'critical');
-  assert.equal(checks['admin-mfa'].status, 'fail');
-  assert.equal(checks['admin-mfa'].severity, 'warning');
+  assert.equal(checks['admin-mfa'].status, 'optional');
+  assert.equal(checks['admin-mfa'].severity, 'info');
   assert.match(checks['admin-mfa'].detail, /Optional/);
   await stopServer();
 

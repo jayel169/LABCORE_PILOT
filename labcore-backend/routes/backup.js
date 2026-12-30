@@ -7,6 +7,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const sec = require('../utils/security');
 const { writeAudit } = require('../utils/audit');
+const securityFeatures = require('../utils/security-features');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -20,6 +21,10 @@ router.get('/status', (req, res) => {
 });
 
 router.get('/download', requireStepUp, async (req, res) => {
+  if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    kind: 'backup_download', title: 'Backup download',
+    detail: 'Full database snapshot download'
+  })) return;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   try {
     if (process.env.DATABASE_URL) {
@@ -52,7 +57,14 @@ router.get('/download', requireStepUp, async (req, res) => {
     }
   } catch (e) {
     console.error('[backup] download failed:', e);
-    res.status(500).json({ error: 'backup_failed' });
+    await writeAudit(req, 'backup.download_failed', { entity: 'database', note: 'Backup download failed: ' + e.message });
+    await securityFeatures.alertAdmins(req, {
+      kind: 'backup_failure', includeActor: true,
+      title: 'Backup download failed',
+      body: 'A backup download by ' + (req.user.name || 'an admin') + ' failed. Check the server logs and backup settings.',
+      dedupeKey: 'security:backup-download-failed:' + new Date().toISOString().slice(0, 13)
+    });
+    res.status(500).json({ error: 'backup_failed', message: 'Backup download failed. Please try again or contact support.' });
   }
 });
 

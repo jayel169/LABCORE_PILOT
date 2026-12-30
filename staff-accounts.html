@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.22"></script>
-<script src="shared/labcore-messages.js?v=8.9.22"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.23"></script>
+<script src="shared/labcore-messages.js?v=8.9.23"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Accounts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.22">
-<script src="shared/labcore-storage-guard.js?v=8.9.22"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.22"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.23">
+<script src="shared/labcore-storage-guard.js?v=8.9.23"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.23"></script>
 <style>
 /* ============================================================
    STAFF ACCOUNTS — LabCore 3.0 clinical theme
@@ -486,7 +486,7 @@
   .sa-drawer { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.22">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.23">
 </head>
 <body>
 
@@ -722,6 +722,22 @@
         </div>
       </div>
 
+      <div id="adminPermsWrap" style="display:none">
+        <div class="sa-section-title" style="margin-top:20px">Admin &amp; Management access (delegated admin)</div>
+        <div class="sa-form-hint" style="margin-bottom:10px;line-height:1.55">
+          The <strong>owner admin</strong> has access to everything. This admin only gets the
+          sections ticked here — unticked sections are hidden and blocked on the server.
+          Default is <strong>none</strong>.
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" class="btn lc-btn-outline" onclick="adminPermsPreset('none')">None</button>
+          <button type="button" class="btn lc-btn-outline" onclick="adminPermsPreset('limited')">Limited</button>
+          <button type="button" class="btn lc-btn-outline" id="adminPermsAllBtn" onclick="adminPermsPreset('all')">All sections</button>
+        </div>
+        <div id="adminPermsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px"></div>
+        <div class="sa-form-hint" id="adminPermsStatus" role="status" style="margin-top:8px"></div>
+      </div>
+
       <div class="sa-section-title" style="margin-top:20px">Sidebar pages</div>
       <div id="staffSidebarWrap">
         <div class="sa-form-hint" id="staffSidebarHint" style="margin-bottom:10px;line-height:1.55">
@@ -811,18 +827,18 @@
 </div>
 
 <!-- Toast container is injected by labcore-utils.js -->
-<script src="shared/labcore-api.js?v=8.9.22"></script>
-<script src="shared/labcore-utils.js?v=8.9.22"></script>
-<script src="shared/labcore-ward.js?v=8.9.22"></script>
-<script src="shared/labcore-auth.js?v=8.9.22"></script>
-<script src="shared/labcore-staff.js?v=8.9.22"></script>
-<script src="shared/labcore-audit.js?v=8.9.22"></script>
-<script src="shared/labcore-icons.js?v=8.9.22"></script>
-<script src="shared/labcore-ui.js?v=8.9.22"></script>
-<script src="shared/labcore-settings.js?v=8.9.22"></script>
-<script src="shared/labcore-export.js?v=8.9.22"></script><script src="shared/labcore-nav.js?v=8.9.22"></script><script src="shared/labcore-admin-tabs.js?v=8.9.22"></script>
-<script src="shared/labcore-search.js?v=8.9.22"></script>
-<script src="shared/labcore-notifications.js?v=8.9.22"></script>
+<script src="shared/labcore-api.js?v=8.9.23"></script>
+<script src="shared/labcore-utils.js?v=8.9.23"></script>
+<script src="shared/labcore-ward.js?v=8.9.23"></script>
+<script src="shared/labcore-auth.js?v=8.9.23"></script>
+<script src="shared/labcore-staff.js?v=8.9.23"></script>
+<script src="shared/labcore-audit.js?v=8.9.23"></script>
+<script src="shared/labcore-icons.js?v=8.9.23"></script>
+<script src="shared/labcore-ui.js?v=8.9.23"></script>
+<script src="shared/labcore-settings.js?v=8.9.23"></script>
+<script src="shared/labcore-export.js?v=8.9.23"></script><script src="shared/labcore-nav.js?v=8.9.23"></script><script src="shared/labcore-admin-tabs.js?v=8.9.23"></script>
+<script src="shared/labcore-search.js?v=8.9.23"></script>
+<script src="shared/labcore-notifications.js?v=8.9.23"></script>
 <script>
 /* ============================================================
    STAFF ACCOUNTS — page controller
@@ -1141,6 +1157,8 @@
         '</td>' +
         '<td><span style="font-family:monospace;font-size:12px">' + esc(s.employeeId || '—') + '</span></td>' +
         '<td><span class="sa-role sa-role--' + esc(roleBadgeClass(s.role)) + '">' + esc(roleLabel(s.role, s)) + '</span>' +
+          (s.isOwner ? ' <span class="lc-status lc-status--success" title="Owner admin — full access to all Admin & Management">Owner</span>' : '') +
+          (s.delegatedAdmin ? ' <span class="lc-status" title="Delegated admin — only ticked Admin & Management sections">Delegated</span>' : '') +
           (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0 && !isCustomRoleId(s.role))
             ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') + '</td>' +
         '<td>' + (s.department ? esc(s.department) : '<span style="color:var(--lc-text-subtle)">—</span>') + '</td>' +
@@ -1255,6 +1273,58 @@
     return ids;
   }
 
+
+  /* v8.9.23 delegated-admin tick list */
+  var ADMIN_PERMS = [
+    ['overview','Overview'],['admin_reports','Admin Reports'],
+    ['management_reports','Management Reports'],['income','Income & Payments'],
+    ['commission','Doctor commission'],['refunds','Refunds'],
+    ['staff_roles','Staff & Roles'],['settings','Settings'],
+    ['security','Security dashboard'],['readiness','Readiness / Go-live'],
+    ['backup','Backup'],['audit_log','Audit Log'],
+    ['price_management','Price management'],['approvals','Sensitive-action approvals'],
+    ['deletion_approvals','Deletion approvals'],['exports','Exports']
+  ];
+  var adminPermsSelected = [];
+  function renderAdminPerms() {
+    var role = $('f_role').value;
+    var show = role === 'admin' || isCustomRoleId(role);
+    $('adminPermsWrap').style.display = show ? '' : 'none';
+    if (!show) return;
+    var me = window.lcGetUser ? window.lcGetUser() : null;
+    var mine = me && me.isOwner ? null : ((me && me.adminPermissions) || []);
+    $('adminPermsAllBtn').style.display = me && me.isOwner ? '' : 'none';
+    $('adminPermsList').innerHTML = ADMIN_PERMS.map(function (item) {
+      var disabled = mine && mine.indexOf(item[0]) === -1;
+      var checked = adminPermsSelected.indexOf(item[0]) !== -1;
+      return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;' +
+        (disabled ? 'opacity:.45;' : '') + 'cursor:pointer">' +
+        '<input type="checkbox" data-admin-perm="' + esc(item[0]) + '"' +
+        (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '> ' +
+        esc(item[1]) + (disabled ? ' (you do not have this)' : '') + '</label>';
+    }).join('');
+    $('adminPermsList').querySelectorAll('[data-admin-perm]').forEach(function (box) {
+      box.addEventListener('change', function () {
+        var key = box.getAttribute('data-admin-perm');
+        if (box.checked && adminPermsSelected.indexOf(key) === -1) adminPermsSelected.push(key);
+        if (!box.checked) adminPermsSelected = adminPermsSelected.filter(function (k) { return k !== key; });
+        adminPermsStatus();
+      });
+    });
+    adminPermsStatus();
+  }
+  function adminPermsStatus() {
+    $('adminPermsStatus').textContent = adminPermsSelected.length
+      ? adminPermsSelected.length + ' section(s) ticked.'
+      : 'No sections ticked — this admin will have no Admin & Management access.';
+  }
+  function adminPermsPreset(kind) {
+    if (kind === 'none') adminPermsSelected = [];
+    else if (kind === 'limited') adminPermsSelected = ['overview', 'income', 'exports'];
+    else if (kind === 'all') adminPermsSelected = ADMIN_PERMS.map(function (i) { return i[0]; });
+    renderAdminPerms();
+  }
+
   function openCreateModal() {
     currentFormMode = 'create';
     currentEditId = null;
@@ -1294,6 +1364,9 @@
     $('staffSidebarStatus').textContent =
       'New accounts start with their role\u2019s sidebar. Edit the account afterwards to tick a custom list for this person.';
 
+    adminPermsSelected = [];
+    $('f_role').onchange = renderAdminPerms;
+    renderAdminPerms();
     clearFormErrors();
     $('formAlert').innerHTML = '';
     $('formModal').classList.add('show');
@@ -1331,6 +1404,9 @@
     populateDeptDatalist();
     populateWardPicker(s.wardIds || []);
     toggleWardPicker();
+    adminPermsSelected = Array.isArray(s.adminPermissions) ? s.adminPermissions.slice() : [];
+    $('f_role').onchange = renderAdminPerms;
+    renderAdminPerms();
 
     clearFormErrors();
     $('formAlert').innerHTML =
@@ -1430,7 +1506,8 @@
           email: email,
           phone: phone,
           notes: notes,
-          pin: pin
+          pin: pin,
+          adminPermissions: (role === 'admin' || isCustomRoleId(role)) ? adminPermsSelected : undefined
         });
         await refreshStaffCache();
         closeFormModal();
@@ -1447,7 +1524,8 @@
           wardIds: wardIds,
           email: email,
           phone: phone,
-          notes: notes
+          notes: notes,
+          adminPermissions: (role === 'admin' || isCustomRoleId(role)) ? adminPermsSelected : undefined
         });
         /* Sidebar tick list: save only when it actually changed, so
            an ordinary edit never triggers the password step-up.
@@ -2031,7 +2109,7 @@
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.22"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.22">
+<script src="shared/labcore-animations.js?v=8.9.23"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.23">
 </body>
 </html>

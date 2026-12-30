@@ -27,7 +27,7 @@ async function initializePostgres() {
   });
   pool.on('error', error => console.error('[db] unexpected PostgreSQL pool error:', error.message));
   const schema = postgresSchema(
-    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql']
+    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql']
       .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8'))
       .join('\n')
   );
@@ -292,6 +292,17 @@ async function initializePostgres() {
   // override on staff; custom roles carry their own list, used when a
   // member has no per-user override.
   await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS sidebar_permissions_json TEXT');
+  // v8.9.23 owner/delegated-admin hierarchy. Owner = earliest-created
+  // active admin when none is marked (Jacob's live account); delegated
+  // admins default to NO Admin & Management ticks until owner grants.
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS is_owner INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS admin_permissions_json TEXT');
+  await pool.query(`
+    UPDATE staff SET is_owner = 1
+    WHERE id = (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+                ORDER BY created_at ASC, id ASC LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM staff WHERE is_owner = 1)
+  `);
   await pool.query('ALTER TABLE custom_roles ADD COLUMN IF NOT EXISTS sidebar_pages_json TEXT');
   await pool.query(`
     INSERT INTO labcore_schema_migrations (version, applied_at)
@@ -311,17 +322,28 @@ if (!postgres) {
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 5000;');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql'].forEach(file => {
+  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql'].forEach(file => {
     sqlite.exec(fs.readFileSync(path.join(__dirname, file), 'utf8'));
   });
   const staffColumns = new Set(sqlite.prepare('PRAGMA table_info(staff)').all().map(column => column.name));
   [
     ['password_hash', 'TEXT'],
     ['failed_login_count', 'INTEGER DEFAULT 0'],
-    ['locked_until', 'TEXT']
+    ['locked_until', 'TEXT'],
+    ['is_owner', 'INTEGER NOT NULL DEFAULT 0'],
+    ['admin_permissions_json', 'TEXT']
   ].forEach(([name, type]) => {
     if (!staffColumns.has(name)) sqlite.exec(`ALTER TABLE staff ADD COLUMN ${name} ${type}`);
   });
+  // v8.9.23 owner backfill: earliest-created active admin becomes owner
+  // when none is marked; delegated admins stay restricted (no ticks)
+  // until the owner grants sections.
+  sqlite.exec(`
+    UPDATE staff SET is_owner = 1
+    WHERE id = (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+                ORDER BY created_at ASC, id ASC LIMIT 1)
+      AND NOT EXISTS (SELECT 1 FROM staff WHERE is_owner = 1)
+  `);
   const auditColumns = new Set(sqlite.prepare('PRAGMA table_info(audit_log)').all().map(column => column.name));
   if (!auditColumns.has('staff_id')) sqlite.exec('ALTER TABLE audit_log ADD COLUMN staff_id TEXT');
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_audit_staff_at ON audit_log(staff_id, at)');

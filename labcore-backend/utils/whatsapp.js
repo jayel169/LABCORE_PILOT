@@ -142,6 +142,14 @@ const TEMPLATES = {
       'was rejected: {{reason}}. Please arrange recollection' +
       '{{recollectionSuffix}}. Details are in LabCore Specimen Tracking.'
   },
+  security_alert: {
+    label: 'Security alert (admin)',
+    audience: 'staff',
+    description: 'Admin security alerts (lockout, password/privilege change, large export, backup failure). Only sent when WhatsApp is marked live. No patient details or secrets.',
+    variables: ['facilityName', 'alertTitle', 'alertBody'],
+    defaultText: '{{facilityName}} security alert: {{alertTitle}}. {{alertBody}} ' +
+      'Open the Security dashboard in LabCore to review.'
+  },
   test_message: {
     label: 'Test message',
     audience: 'any',

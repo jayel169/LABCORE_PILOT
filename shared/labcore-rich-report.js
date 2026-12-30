@@ -1,4 +1,4 @@
-/* labcore-rich-report.js v8.9.22 — rich-text imaging report editor.
+/* labcore-rich-report.js v8.9.23 — rich-text imaging report editor.
    Paste from Microsoft Word preserving headings/bold/italic/underline,
    paragraphs, lists, alignment and tables; Word/MSO junk and unsafe
    HTML are stripped client-side (server sanitizes again). */

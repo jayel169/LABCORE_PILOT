@@ -21,6 +21,7 @@ const db = require('../db');
 const { csvSafeCell } = require('../utils/security');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const securityFeatures = require('../utils/security-features');
 const commission = require('../utils/commission');
 
 const router = express.Router();
@@ -316,6 +317,8 @@ router.post('/commission/export', requireRole('admin'), async (req, res) => {
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });
   const data = await commission.computeIncome(period);
+  if (!await securityFeatures.requireLargeExportApproval(
+      req, res, data.doctors.length, 'Commission export')) return;
   const rows = [[
     'Doctor', 'Phone', 'Cases (paid)', 'Collected (brought)', 'Effective %',
     'Lab %', 'Radiography %', 'Sonography %',
@@ -334,7 +337,8 @@ router.post('/commission/export', requireRole('admin'), async (req, res) => {
   });
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="commission-${period.from}-to-${period.to}.csv"`);
-  res.send(toCsv(rows));
+  res.send((await securityFeatures.exportStampLines(req, 'Commission export',
+    period.from + ' to ' + period.to)).join('\n') + '\n' + toCsv(rows));
 });
 
 router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
@@ -342,6 +346,8 @@ router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), a
   if (!period) return res.status(400).json({ error: 'invalid_period' });
   const includeCommission = req.user.role === 'admin' || req.user.hasAdminPower === true;
   const data = await commission.computeIncome(period);
+  if (!await securityFeatures.requireLargeExportApproval(
+      req, res, data.daily.length + data.doctors.length, 'Income export')) return;
   const rows = [['Date', 'Lab cases', 'Lab billed', 'Lab collected',
     'X-ray cases', 'X-ray billed', 'X-ray collected',
     'Sono cases', 'Sono billed', 'Sono collected', 'Other collected', 'Total collected']];
@@ -383,7 +389,8 @@ router.post('/income/export', requireRole('admin', 'billing', 'receptionist'), a
   });
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="income-${period.from}-to-${period.to}.csv"`);
-  res.send(toCsv(rows));
+  res.send((await securityFeatures.exportStampLines(req, 'Income export',
+    period.from + ' to ' + period.to)).join('\n') + '\n' + toCsv(rows));
 });
 
 /* ---------- Referring doctors (shared, server-side) ---------- */

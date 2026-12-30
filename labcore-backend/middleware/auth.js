@@ -168,6 +168,8 @@ async function requireAuth(req, res, next) {
   // fresh from the DB on every request, so editing a role (or removing a
   // permission) applies immediately, not at next login.
   await customRoles.attachCustomRole(db, staff);
+  // v8.9.23: the owner always has full access, whatever tick lists say.
+  if (staff.is_owner === 1 || staff.is_owner === true) staff.sidebarPages = null;
 
   req.user = staff;
   req.token = token;

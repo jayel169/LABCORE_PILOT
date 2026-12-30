@@ -70,6 +70,10 @@
       // v8.9.11: null = role-default sidebar, array = admin tick list.
       sidebarPages: Array.isArray(apiUser.sidebarPages)
         ? apiUser.sidebarPages.slice() : null,
+      isOwner: apiUser.isOwner === true,
+      delegatedAdmin: apiUser.delegatedAdmin === true,
+      adminPermissions: Array.isArray(apiUser.adminPermissions)
+        ? apiUser.adminPermissions.slice() : [],
       name: apiUser.name,
       id: apiUser.id,
       staffId: apiUser.id,
@@ -199,12 +203,20 @@
   };
 
   /* ---------- FETCH WRAPPER ---------- */
+  // v8.9.23 sensitive-action approvals: a 202 approval_required answer
+  // is remembered (in memory only) so repeating the same action after
+  // a second admin approves re-attaches the approval id automatically.
+  var lcPendingApprovals = {};
   async function lcApiFetchOnce(path, opts) {
     opts = opts || {};
+    var approvalKey = String(opts.method || 'GET').toUpperCase() + ' ' + path;
     var headers = Object.assign(
       { 'Content-Type': 'application/json', 'x-csrf-token': window.lcCsrfToken() },
       opts.headers || {}
     );
+    if (lcPendingApprovals[approvalKey] && !headers['x-approval-id']) {
+      headers['x-approval-id'] = lcPendingApprovals[approvalKey];
+    }
     var res;
     try {
       res = await fetch(window.LABCORE_API_BASE + path, Object.assign({}, opts, { headers: headers }));
@@ -217,6 +229,15 @@
     var text = await res.text();
     var data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e2) { data = { raw: text }; }
+    if (res.status === 202 && data && data.approvalRequired) {
+      if (data.approvalId) lcPendingApprovals[approvalKey] = data.approvalId;
+      var approvalErr = new Error(data.message ||
+        'This needs a second admin to approve it first.');
+      approvalErr.status = 202;
+      approvalErr.data = data;
+      throw approvalErr;
+    }
+    if (res.ok && lcPendingApprovals[approvalKey]) delete lcPendingApprovals[approvalKey];
     if (!res.ok) {
       if (res.status === 403 && data && data.error === 'security_setup_required') {
         window.lcClearToken();
@@ -340,12 +361,22 @@
     return data;
   };
 
+  // v8.9.23: after setting/changing your own password the server ends
+  // every session and sends you back to the login page — never straight
+  // into the app. Clear the browser session copy to match.
+  window.lcClearClientSession = function () {
+    window.lcClearToken();
+    try { localStorage.removeItem('labcore_current_user'); } catch (e) {}
+    try { localStorage.removeItem('labcore_current_session'); } catch (e) {}
+  };
+
   window.lcApiCompleteSecuritySetup = async function (details) {
     var data = await window.lcApiFetch('/auth/security/setup', {
       method: 'POST',
       body: JSON.stringify(details)
     });
-    if (data && data.token) {
+    if (data && data.signInRequired) window.lcClearClientSession();
+    else if (data && data.token) {
       window.lcSetToken(data.token);
       window.lcStoreUserFromLogin(data.user);
     }
@@ -353,10 +384,12 @@
   };
 
   window.lcApiChangePassword = async function (details) {
-    return await window.lcApiFetch('/auth/change-password', {
+    var data = await window.lcApiFetch('/auth/change-password', {
       method: 'POST',
       body: JSON.stringify(details)
     });
+    if (data && data.signInRequired) window.lcClearClientSession();
+    return data;
   };
 
   window.lcApiGetCriticalAlerts = async function () {

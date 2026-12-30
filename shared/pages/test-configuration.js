@@ -2646,7 +2646,7 @@ function saveCategory() {
             const rows = panelImportFormatRows();
             if (!rows.length) { showToast('No panels to export', 'warning'); return; }
             window.lcExportMenu(event, function () {
-                return { title: 'Test Panels (import format)', sheetName: 'Panels',
+                return { title: 'Test Panels (import format)', sheetName: 'Panels', noStamp: true,
                     filename: (window.lcFacilitySlug ? window.lcFacilitySlug() : 'diagnostic-centre') +
                         '_Panels_Import_Format_' + new Date().toISOString().slice(0, 10),
                     subtitle: rows.length + ' parameter row(s) — edit and re-import',

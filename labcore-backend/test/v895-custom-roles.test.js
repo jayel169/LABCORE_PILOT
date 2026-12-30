@@ -387,7 +387,7 @@ test('admin-powers toggle: on allows grant + admin gate; off strips + revokes se
 
 test('reassign staff away, then delete role succeeds', async () => {
   let r = await request('PUT', '/staff/' + frontDeskStaffId, {
-    ...ADMIN, body: { role: 'receptionist' }
+    ...ADMIN, stepUp: true, body: { role: 'receptionist' }
   });
   assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
   r = await request('DELETE', '/custom-roles/' + frontDeskRoleId,

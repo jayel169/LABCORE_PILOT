@@ -20,6 +20,7 @@
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const securityFeatures = require('../utils/security-features');
 const { csvSafeCell } = require('../utils/security');
 const adminReports = require('../utils/admin-reports');
 
@@ -61,10 +62,14 @@ router.get('/export', async (req, res) => {
     return res.status(400).json({ error: parsed.error, message: parsed.message });
   }
   const result = await adminReports.queryReports(parsed.filters, { exportLimit: true });
+  if (!await securityFeatures.requireLargeExportApproval(
+      req, res, result.rows.length, 'Admin report export')) return;
   const header = ['Date', 'Patient', 'Patient ID', 'Visit', 'Category',
     'Department', 'Test', 'Analyte', 'Result', 'Unit', 'Flag', 'Status',
     'Requesting doctor', 'Specimen/Accession'];
-  const lines = [header.map(csvSafeCell).join(',')];
+  const lines = (await securityFeatures.exportStampLines(req, 'Admin report export',
+    parsed.filters.from + ' to ' + parsed.filters.to + ', category ' + parsed.filters.category))
+    .concat([header.map(csvSafeCell).join(',')]);
   result.rows.forEach(r => {
     lines.push([
       r.date, r.patientName, r.patientId, r.visitId, r.categoryLabel,

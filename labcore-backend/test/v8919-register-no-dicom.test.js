@@ -37,9 +37,9 @@ test('DICOM access kept where it belongs; sonographer excluded', () => {
   assert.ok(!/dicom-viewer\.html/.test(read('sonographer.html')), 'sonographer page has no DICOM viewer link');
 });
 
-test('version bumped to 8.9.22', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.22'));
-  assert.match(read('package.json'), /"version": "8\.9\.22"/);
-  assert.ok(read('patient-registration.html').includes('?v=8.9.22'));
+test('version bumped to 8.9.23', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.23'));
+  assert.match(read('package.json'), /"version": "8\.9\.23"/);
+  assert.ok(read('patient-registration.html').includes('?v=8.9.23'));
   assert.ok(!read('patient-registration.html').includes('?v=8.9.18'));
 });

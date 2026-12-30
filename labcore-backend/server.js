@@ -162,7 +162,7 @@ const apiLimiter = rateLimit({
 app.use('/api', apiLimiter);
 const loginLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
-  max: 20,
+  max: Number(process.env.LOGIN_RATE_LIMIT_MAX || 20),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'too_many_requests', message: 'Try again later.' }
@@ -181,6 +181,7 @@ app.use('/api/auth/login',   loginLimiter);
 const PUBLIC_API = [
   /^\/auth\/login$/,
   /^\/auth\/security-setup$/,
+  /^\/auth\/security-setup\/cancel$/,
   /^\/auth\/security\/setup$/,
   /^\/auth\/mfa\/verify$/,
   /^\/auth\/mfa\/enroll\/(start|confirm)$/,
@@ -200,6 +201,9 @@ app.use('/api', (req, res, next) => {
 // primarily belonging to unticked pages 403. No-op when sidebarPages
 // is null (role defaults). Runs after requireAuth so req.user is set.
 app.use('/api', require('./middleware/page-access').pageAccess);
+// v8.9.23 owner/delegated-admin hierarchy: delegated admins only reach
+// the Admin & Management APIs the owner ticked for them.
+app.use('/api', require('./middleware/delegated-admin').delegatedAdminGate);
 app.use('/api/auth',         require('./routes/auth'));
 app.use('/api/patients',     require('./routes/patients'));
 app.use('/api/encounters',   require('./routes/encounters'));

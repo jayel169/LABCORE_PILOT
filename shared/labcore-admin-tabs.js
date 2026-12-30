@@ -3,30 +3,54 @@
 // (permissions unchanged server-side); the bar only shows tabs the
 // signed-in role may open.
 (function () {
+  // [label, page, roles, delegatedAdminPermissionKey]
   var TABS = [
-    ['Overview', 'admin-management.html', ['admin', 'billing']],
-    ['Admin Reports', 'activity-reports.html', ['admin']],
-    ['Management Reports', 'management-reports.html', ['admin', 'billing']],
-    ['Income & Payments', 'income-report.html', ['admin', 'billing', 'receptionist']],
-    ['Staff & Roles', 'staff-accounts.html', ['admin']],
-    ['Settings', 'settings.html', ['admin']],
-    ['Security', 'security-dashboard.html', ['admin']],
-    ['Readiness', 'go-live.html', ['admin']],
-    ['Backup', 'backup.html', ['admin']],
-    ['Audit Log', 'audit-log.html', ['admin']]
+    ['Overview', 'admin-management.html', ['admin', 'billing'], 'overview'],
+    ['Admin Reports', 'activity-reports.html', ['admin'], 'admin_reports'],
+    ['Management Reports', 'management-reports.html', ['admin', 'billing'], 'management_reports'],
+    ['Income & Payments', 'income-report.html', ['admin', 'billing', 'receptionist'], 'income'],
+    ['Staff & Roles', 'staff-accounts.html', ['admin'], 'staff_roles'],
+    ['Settings', 'settings.html', ['admin'], 'settings'],
+    ['Security', 'security-dashboard.html', ['admin'], 'security'],
+    ['Readiness', 'go-live.html', ['admin'], 'readiness'],
+    ['Backup', 'backup.html', ['admin'], 'backup'],
+    ['Audit Log', 'audit-log.html', ['admin'], 'audit_log']
   ];
-  function role() {
+  function currentUser() {
     try {
-      var u = window.lcGetUser ? window.lcGetUser()
+      return window.lcGetUser ? window.lcGetUser()
         : JSON.parse(localStorage.getItem('labcore_current_user') || 'null');
-      return (u && u.role) || '';
-    } catch (e) { return ''; }
+    } catch (e) { return null; }
+  }
+  function role() {
+    var u = currentUser();
+    return (u && u.role) || '';
+  }
+  // v8.9.23: owner sees everything; delegated admins only their ticks.
+  function tabAllowed(tab) {
+    var u = currentUser();
+    if (!u || u.isOwner || !u.delegatedAdmin) return true;
+    return Array.isArray(u.adminPermissions) &&
+      u.adminPermissions.indexOf(tab[3]) !== -1;
   }
   function render() {
     if (document.getElementById('lcAdminTabs')) return;
     var here = (location.pathname.split('/').pop() || '').toLowerCase();
     var r = role();
-    var visible = TABS.filter(function (t) { return t[2].indexOf(r) !== -1; });
+    var visible = TABS.filter(function (t) {
+      return t[2].indexOf(r) !== -1 && tabAllowed(t);
+    });
+    // Direct-open guard: a delegated admin opening an unticked
+    // Admin & Management page is sent back to the dashboard (the APIs
+    // also 403 server-side).
+    var hereTab = TABS.filter(function (t) { return t[1] === here; })[0];
+    if (hereTab && !tabAllowed(hereTab)) {
+      if (window.lcToast) {
+        window.lcToast('The owner admin has not given you access to this section.', 'warning');
+      }
+      location.replace('dashboard.html');
+      return;
+    }
     if (!visible.length) return;
     var style = document.createElement('style');
     style.textContent =

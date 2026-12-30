@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.22"></script>
-<script src="shared/labcore-messages.js?v=8.9.22"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.23"></script>
+<script src="shared/labcore-messages.js?v=8.9.23"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security dashboard | LabCore</title>
-  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.22">
+  <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.23">
     <style>
     * { box-sizing:border-box; } body { margin:0; background:var(--lc-bg); color:var(--lc-text); font-family:var(--lc-font); }
     .main { margin-left:var(--lc-sidebar-w); padding:28px; max-width:1100px; }
@@ -14,12 +14,14 @@
     h1 { margin:0 0 14px; font-size:25px; } h2 { margin:0 0 10px; font-size:18px; }
     p, td, th { color:var(--lc-muted); font-size:13px; line-height:1.5; }
     table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--lc-border); }
-    .ok { color:#23714c; font-weight:700; } .fail { color:#B3261E; font-weight:700; }
+    .ok { color:#23714c; font-weight:700; } .fail { color:#B3261E; font-weight:700; } .optional { color:#9a6a00; font-weight:700; }
+    .row-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; } input[type=text],input[type=number] { padding:8px; border:1px solid var(--lc-border); border-radius:5px; font:inherit; max-width:100%; }
+    .scroll-x { overflow-x:auto; }
     .btn { border:0; border-radius:5px; padding:8px 12px; background:var(--lc-brand-primary); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
     .btn.small { padding:4px 8px; font-size:12px; }
     @media(max-width:900px) { .main { margin-left:0; padding:76px 16px 20px; } }
   </style>
-  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.22">
+  <link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.23">
 </head>
 <body>
   <aside class="sidebar"></aside><div class="lc-sidebar-overlay"></div>
@@ -35,11 +37,29 @@
     <section class="panel"><h2>Locked accounts</h2><div id="locked">Loading…</div></section>
     <section class="panel"><h2>Active sessions</h2><div id="sessions">Loading…</div></section>
     <section class="panel"><h2>Recent security events (7-day counts in brackets)</h2><div id="events">Loading…</div></section>
+    <section class="panel"><h2>Sensitive-action approvals</h2>
+      <p>Price changes, role/permission changes, backup downloads and large exports need a second admin's approval when a second admin exists. With only one admin they proceed after password re-entry, with an audit entry and alert — the sole admin is never locked out.</p>
+      <div id="approvals">Loading…</div></section>
+    <section class="panel"><h2>Large-export protection</h2>
+      <p>Exports above this many rows alert admins and need second-admin approval (when a second admin exists). Every export is stamped with facility, user, date/time and filters, and audited.</p>
+      <div class="row-actions"><label for="thresholdRows">Threshold (rows)</label>
+      <input type="number" id="thresholdRows" min="10" max="100000" step="1">
+      <button class="btn" id="thresholdSave" type="button">Save threshold</button>
+      <span id="thresholdMsg"></span></div></section>
+    <section class="panel"><h2>Backup readiness</h2><div id="backupReadiness">Loading…</div>
+      <div class="row-actions"><input type="text" id="restoreNote" placeholder="Restore-test note (optional)" size="34">
+      <button class="btn" id="restoreRecord" type="button">Record restore test done</button>
+      <span id="restoreMsg"></span></div></section>
+    <section class="panel"><h2>Patient access timeline</h2>
+      <p>Who viewed, printed, exported, sent/delivered, amended or deleted records for one patient. Administrators only; viewing the timeline is itself audited.</p>
+      <div class="row-actions"><input type="text" id="timelinePatientId" placeholder="Patient ID" size="26">
+      <button class="btn" id="timelineLoad" type="button">Show timeline</button></div>
+      <div id="timeline" class="scroll-x"></div></section>
   </main>
-  <script src="shared/labcore-storage-guard.js?v=8.9.22"></script>
-<script src="shared/labcore-api.js?v=8.9.22"></script><script src="shared/labcore-auth.js?v=8.9.22"></script><script src="shared/labcore-icons.js?v=8.9.22"></script><script src="shared/labcore-ui.js?v=8.9.22"></script>
-  <script src="shared/labcore-settings.js?v=8.9.22"></script>
-<script src="shared/labcore-nav.js?v=8.9.22"></script><script src="shared/labcore-admin-tabs.js?v=8.9.22"></script>
+  <script src="shared/labcore-storage-guard.js?v=8.9.23"></script>
+<script src="shared/labcore-api.js?v=8.9.23"></script><script src="shared/labcore-auth.js?v=8.9.23"></script><script src="shared/labcore-icons.js?v=8.9.23"></script><script src="shared/labcore-ui.js?v=8.9.23"></script>
+  <script src="shared/labcore-settings.js?v=8.9.23"></script>
+<script src="shared/labcore-nav.js?v=8.9.23"></script><script src="shared/labcore-admin-tabs.js?v=8.9.23"></script>
   <script>
     (function () {
       'use strict';
@@ -56,14 +76,20 @@
           var d = await window.lcApiFetch('/security/overview');
           document.getElementById('checks').innerHTML = table(['Check', 'Status', 'Detail'],
             d.configChecks.map(function (c) {
-              return '<tr><td>' + esc(c.label) + '</td><td class="' + (c.status === 'ok' ? 'ok' : 'fail') + '">' +
-                esc(c.status.toUpperCase()) + (c.severity === 'critical' && c.status !== 'ok' ? ' (critical)' : '') +
+              return '<tr><td>' + esc(c.label) + '</td><td class="' + (c.status === 'ok' ? 'ok' : c.status === 'optional' ? 'optional' : 'fail') + '">' +
+                esc(c.status === 'optional' ? 'OPTIONAL' : c.status.toUpperCase()) + (c.severity === 'critical' && c.status !== 'ok' ? ' (critical)' : '') +
                 '</td><td>' + esc(c.detail) + '</td></tr>';
             }));
-          document.getElementById('admins').innerHTML = table(['Admin', 'Email', 'MFA', 'Last login'],
+          var mfaLabel = d.mfaPolicy ? d.mfaPolicy.label : '';
+          document.getElementById('admins').innerHTML =
+            '<p>Admin authenticator (MFA): <strong>' + esc(mfaLabel) + '</strong>' +
+            (d.mfaPolicy && d.mfaPolicy.optionalByOwnerChoice
+              ? ' — not a failure. Each admin may enrol voluntarily in Account Security.'
+              : '') + '</p>' +
+            table(['Admin', 'Email', 'MFA enrolled', 'Last login'],
             d.admins.map(function (a) {
               return '<tr><td>' + esc(a.name) + '</td><td>' + esc(a.email) + '</td><td class="' +
-                (a.mfaEnabled ? 'ok' : 'fail') + '">' + (a.mfaEnabled ? 'Enabled' : 'NOT enabled') +
+                (a.mfaEnrolled ? 'ok' : 'optional') + '">' + (a.mfaEnrolled ? 'Enrolled' : 'Not enrolled') +
                 '</td><td>' + esc(a.lastLoginAt || '—') + '</td></tr>';
             }));
           document.getElementById('locked').innerHTML = table(['Account', 'Locked until', 'Failed attempts', ''],
@@ -114,9 +140,121 @@
         } catch (e) { el.textContent = 'Verification failed: ' + e.message; }
       });
       load();
+      async function loadApprovals() {
+        var el = document.getElementById('approvals');
+        try {
+          var d = await window.lcApiFetch('/security/approvals');
+          var head = d.soleAdmin
+            ? '<p class="optional">Only one active admin — sensitive actions proceed after password re-entry with audit + alert. Add a second admin to require approvals.</p>'
+            : '<p>' + d.activeAdmins + ' active admins — second-admin approval is required for sensitive actions.</p>';
+          el.innerHTML = head + '<div class="scroll-x">' + table(
+            ['When', 'Action', 'Requested by', 'Status', ''],
+            d.approvals.map(function (a) {
+              var actions = a.status === 'pending'
+                ? '<button class="btn small" data-approve="' + esc(a.id) + '">Approve</button> ' +
+                  '<button class="btn small" data-reject="' + esc(a.id) + '">Reject</button>' +
+                  (a.mine && !d.soleAdmin ? '<br><small>Another admin must approve yours.</small>' : '')
+                : esc(a.approvedByName || a.rejectedByName || '');
+              return '<tr><td>' + esc(a.createdAt) + '</td><td>' + esc(a.title) +
+                (a.detail ? '<br><small>' + esc(a.detail) + '</small>' : '') +
+                '</td><td>' + esc(a.requestedByName || '') + '</td><td>' + esc(a.status) +
+                '</td><td>' + actions + '</td></tr>';
+            })) + '</div>';
+          el.querySelectorAll('[data-approve]').forEach(function (b) {
+            b.addEventListener('click', async function () {
+              try {
+                await window.lcApiFetch('/security/approvals/' + encodeURIComponent(b.dataset.approve) + '/approve',
+                  { method: 'POST', body: '{}' });
+                loadApprovals();
+              } catch (e) { alert(e.message); }
+            });
+          });
+          el.querySelectorAll('[data-reject]').forEach(function (b) {
+            b.addEventListener('click', async function () {
+              if (!confirm('Reject this request?')) return;
+              try {
+                await window.lcApiFetch('/security/approvals/' + encodeURIComponent(b.dataset.reject) + '/reject',
+                  { method: 'POST', body: '{}' });
+                loadApprovals();
+              } catch (e) { alert(e.message); }
+            });
+          });
+        } catch (e) { el.textContent = 'Could not load approvals: ' + e.message; }
+      }
+      async function loadThreshold() {
+        try {
+          var d = await window.lcApiFetch('/security/export-threshold');
+          document.getElementById('thresholdRows').value = d.thresholdRows;
+        } catch (e) {}
+      }
+      document.getElementById('thresholdSave').addEventListener('click', async function () {
+        var msg = document.getElementById('thresholdMsg');
+        try {
+          var d = await window.lcApiFetch('/security/export-threshold', {
+            method: 'PUT',
+            body: JSON.stringify({ thresholdRows: Number(document.getElementById('thresholdRows').value) })
+          });
+          msg.textContent = 'Saved: exports above ' + d.thresholdRows + ' rows need approval.';
+        } catch (e) { msg.textContent = e.message; }
+      });
+      async function loadBackupReadiness() {
+        var el = document.getElementById('backupReadiness');
+        try {
+          var d = await window.lcApiFetch('/security/backup-readiness');
+          el.innerHTML =
+            table(['Check', 'Status'], d.checklist.map(function (c) {
+              return '<tr><td>' + esc(c.label) + '</td><td class="' + (c.done ? 'ok' : 'fail') + '">' +
+                (c.done ? 'Done' : 'Not done') + '</td></tr>';
+            })) +
+            '<p>' + esc(d.offsiteDetail) + '</p><p>' + esc(d.immutableDetail) + '</p>' +
+            '<p>Restore test: ' + (d.restoreTestRecord
+              ? 'recorded ' + esc(d.restoreTestRecord.recordedAt) + ' by ' +
+                esc(d.restoreTestRecord.recordedBy) + ' — ' + esc(d.restoreTestRecord.note)
+              : d.lastRestoreTestRun
+                ? 'last automated restore-test ' + esc(d.lastRestoreTestRun.status) + ' at ' +
+                  esc(d.lastRestoreTestRun.startedAt)
+                : 'none recorded yet') + '</p>' +
+            '<div class="scroll-x">' + table(['Backup run', 'Status', 'When', 'Detail'],
+              d.lastRuns.map(function (r) {
+                return '<tr><td>' + esc(r.kind) + '</td><td>' + esc(r.status) + '</td><td>' +
+                  esc(r.startedAt) + '</td><td>' + esc(r.detail || r.destination || '') + '</td></tr>';
+              })) + '</div>';
+        } catch (e) { el.textContent = 'Could not load backup readiness: ' + e.message; }
+      }
+      document.getElementById('restoreRecord').addEventListener('click', async function () {
+        var msg = document.getElementById('restoreMsg');
+        try {
+          await window.lcApiFetch('/security/backup-readiness/restore-test-record', {
+            method: 'POST',
+            body: JSON.stringify({ note: document.getElementById('restoreNote').value })
+          });
+          msg.textContent = 'Recorded.';
+          loadBackupReadiness();
+        } catch (e) { msg.textContent = e.message; }
+      });
+      document.getElementById('timelineLoad').addEventListener('click', async function () {
+        var el = document.getElementById('timeline');
+        var id = document.getElementById('timelinePatientId').value.trim();
+        if (!id) { el.innerHTML = '<p>Enter a patient ID.</p>'; return; }
+        el.innerHTML = '<p>Loading…</p>';
+        try {
+          var d = await window.lcApiFetch('/security/patient-timeline/' + encodeURIComponent(id));
+          el.innerHTML = '<p>' + esc(d.patientName || 'Patient not found') + ' (' + esc(d.patientId) +
+            ') — ' + d.entries.length + ' entr' + (d.entries.length === 1 ? 'y' : 'ies') + '</p>' +
+            table(['When', 'Category', 'Event', 'By', 'Detail'],
+              d.entries.map(function (e) {
+                return '<tr><td>' + esc(e.at) + '</td><td>' + esc(e.category) + '</td><td>' +
+                  esc(e.event) + '</td><td>' + esc(e.by || '') + (e.role ? ' (' + esc(e.role) + ')' : '') +
+                  '</td><td>' + esc(e.note || '') + '</td></tr>';
+              }));
+        } catch (e) { el.innerHTML = '<p>' + esc(e.message) + '</p>'; }
+      });
+      loadApprovals();
+      loadThreshold();
+      loadBackupReadiness();
     })();
   </script>
-<script src="shared/labcore-animations.js?v=8.9.22"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.22">
+<script src="shared/labcore-animations.js?v=8.9.23"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.23">
 </body>
 </html>
