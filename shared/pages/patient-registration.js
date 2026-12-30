@@ -635,7 +635,6 @@ function renderPatients(list) {
       '<button class="btn btn-primary btn-sm" onclick="openEncounterModal(\'' + p.id + '\')">Open Encounter</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openProfile(\'' + p.id + '\')">View Patient</button> ' +
       '<button class="btn btn-outline btn-sm" onclick="openEditPatient(\'' + p.id + '\')">✏️ Edit</button> ' +
-      (dicomHiddenForUser() ? '' : '<a class="btn btn-outline btn-sm" href="dicom-viewer.html?patientId=' + encodeURIComponent(p.id) + '">🩻 DICOM</a> ') +
       billNowButtonHtml(p.id, (last && last.visitId) || '', '🧾 Billing') +
       '</td>' +
       '</tr>';
@@ -1597,7 +1596,6 @@ function loadProfileImaging(patientId) {
     var role = ((window.lcGetUser && window.lcGetUser()) || {}).role || '';
     host.innerHTML = rows.map(function(st) {
       var l = S ? S.lifecycle(st) : '';
-      var inst = (st.gallery || []).find(function(g) { return g.source === 'dicom_instance'; });
       var links = '';
       if (['radiographer', 'admin'].indexOf(role) >= 0 && st.modality !== 'US')
         links += '<a class="btn btn-sm btn-outline" href="radiographer.html?study=' + encodeURIComponent(st.id) + '">Radiographer</a> ';
@@ -1606,8 +1604,7 @@ function loadProfileImaging(patientId) {
       // v8.9.8: sonographer opens/uploads/reports own US studies here instead of DICOM.
       if ((['sonographer', 'admin'].indexOf(role) >= 0 || dicomHiddenForUser()) && st.modality === 'US')
         links += '<a class="btn btn-sm btn-outline" href="sonographer.html?study=' + encodeURIComponent(st.id) + '">Sonographer</a> ';
-      if (!dicomHiddenForUser() && ['radiographer', 'radiologist', 'admin'].indexOf(role) >= 0) // v8.9.8: no DICOM for sonographer
-        links += '<a class="btn btn-sm btn-outline" href="' + esc(S ? S.dicomLink(st.id, inst && inst.id) : 'dicom-viewer.html?studyId=' + encodeURIComponent(st.id)) + '">DICOM</a> ';
+      // v8.9.19 (Jacob): no DICOM button on Register Patient page; DICOM stays in sidebar + radiographer/radiologist pages.
       if (l === 'signed' || l === 'amended')
         links += '<a class="btn btn-sm btn-outline" href="results-ready.html">Signed report</a>';
       return '<div style="padding:10px 12px;border-bottom:1px solid #eee;font-size:12.5px">' +
@@ -1646,12 +1643,6 @@ function openProfile(patientId) {
     var latest = latestEncounter(currentProfilePatient);
     profileBillBtn.href = billingUrl(patientId, latest && latest.visitId);
     profileBillBtn.style.display = moneyOK() ? '' : 'none';
-  }
-  var profileDicomBtn = document.getElementById("profileDicomBtn");
-  if (profileDicomBtn) {
-    // v8.9.8: sonographer never sees the DICOM / Images button.
-    profileDicomBtn.style.display = dicomHiddenForUser() ? 'none' : '';
-    profileDicomBtn.href = 'dicom-viewer.html?patientId=' + encodeURIComponent(patientId);
   }
 
   var p = currentProfilePatient;

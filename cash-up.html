@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
-<script src="shared/labcore-messages.js?v=8.9.18"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.19"></script>
+<script src="shared/labcore-messages.js?v=8.9.19"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Daily Cash-up</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.19">
 <style>
   body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
   .main{margin-left:244px;padding:24px}
@@ -18,7 +18,7 @@
   th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left}
   button{padding:8px 12px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.19">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -32,12 +32,12 @@
   <table><thead><tr><th>Time</th><th>Patient</th><th>Method</th><th>Reference</th><th>Amount</th><th>By</th></tr></thead><tbody id="rows"></tbody></table>
   <p><button onclick="exportCsv(event)">Export</button></p>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
-<script src="shared/labcore-auth.js?v=8.9.18"></script>
-<script src="shared/labcore-api.js?v=8.9.18"></script>
-<script src="shared/labcore-icons.js?v=8.9.18"></script>
-<script src="shared/labcore-settings.js?v=8.9.18"></script>
-<script src="shared/labcore-export.js?v=8.9.18"></script><script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.19"></script>
+<script src="shared/labcore-auth.js?v=8.9.19"></script>
+<script src="shared/labcore-api.js?v=8.9.19"></script>
+<script src="shared/labcore-icons.js?v=8.9.19"></script>
+<script src="shared/labcore-settings.js?v=8.9.19"></script>
+<script src="shared/labcore-export.js?v=8.9.19"></script><script src="shared/labcore-nav.js?v=8.9.19"></script>
 <script>
 if (window.lcRequireAuth) window.lcRequireAuth();
 document.getElementById('day').value = new Date().toISOString().slice(0,10);
@@ -132,7 +132,7 @@ function exportCsv(event){
 render();
 loadPatients();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.18"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
+<script src="shared/labcore-animations.js?v=8.9.19"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.19">
 </body>
 </html>
