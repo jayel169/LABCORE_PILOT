@@ -52,7 +52,7 @@ test('responsive sheet loads last on every page at v8.9.18', () => {
   assert.ok(pages.length >= 60);
   for (const page of pages) {
     const html = read(page);
-    const idx = html.indexOf('labcore-responsive.css?v=8.9.21');
+    const idx = html.indexOf('labcore-responsive.css?v=8.9.22');
     assert.ok(idx > 0, page + ' missing responsive sheet');
     assert.ok(idx > html.indexOf('labcore-polish.css'), page + ' responsive must load after polish');
   }

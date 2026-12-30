@@ -36,6 +36,7 @@ const fs = require('fs');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
+const { sanitizeRichHtml, richHtmlToText } = require('../utils/rich-report');
 const { getConfiguredPrice } = require('../utils/pricing');
 const { rejectIfUnpaid, getVisitPayment } = require('../utils/payment');
 const imagingStorage = require('../storage/imaging');
@@ -447,6 +448,8 @@ function reportDto(row) {
     findings: row.findings,
     impression: row.impression,
     recommendation: row.recommendation,
+    richHtml: row.rich_html || null,
+    richText: row.rich_text || null,
     criticalFlag: !!row.critical_flag,
     criticalNote: row.critical_note,
     writtenByName: row.written_by_name,
@@ -1709,10 +1712,14 @@ router.put('/studies/:id/report-draft', requireReportRole, async (req, res) => {
     recommendation: pick('recommendation', 'recommendation'),
     critical_flag: p.criticalFlag !== undefined ? (p.criticalFlag ? 1 : 0)
       : (prev ? prev.critical_flag : 0),
-    critical_note: pick('criticalNote', 'critical_note')
+    critical_note: pick('criticalNote', 'critical_note'),
+    rich_html: p.richHtml !== undefined ? (sanitizeRichHtml(p.richHtml) || null)
+      : (prev ? prev.rich_html : null),
+    rich_text: null
   };
+  fields.rich_text = fields.rich_html ? (richHtmlToText(fields.rich_html) || null) : null;
   if (!fields.clinical_history && !fields.technique && !fields.findings &&
-      !fields.impression && !fields.recommendation) {
+      !fields.impression && !fields.recommendation && !fields.rich_text) {
     return res.status(400).json({ error: 'empty_report', message: 'Draft is empty.' });
   }
   if (fields.critical_flag && !fields.critical_note) {
@@ -1726,25 +1733,26 @@ router.put('/studies/:id/report-draft', requireReportRole, async (req, res) => {
   if (prev) {
     id = prev.id;
     await db.prepare(`UPDATE imaging_reports SET clinical_history = ?, technique = ?,
-      findings = ?, impression = ?, recommendation = ?, critical_flag = ?,
-      critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?
+      findings = ?, impression = ?, recommendation = ?, rich_html = ?, rich_text = ?,
+      critical_flag = ?, critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?
       WHERE id = ? AND signed_at IS NULL`)
       .run(fields.clinical_history, fields.technique, fields.findings,
-        fields.impression, fields.recommendation, fields.critical_flag,
-        fields.critical_note, req.user.id, req.user.name, now, id);
+        fields.impression, fields.recommendation, fields.rich_html, fields.rich_text,
+        fields.critical_flag, fields.critical_note, req.user.id, req.user.name, now, id);
   } else {
     id = newId('REP');
     const maxV = await db.prepare(
       'SELECT MAX(version) AS v FROM imaging_reports WHERE study_id = ?').get(study.id);
     await db.prepare(`INSERT INTO imaging_reports (
         id, study_id, version, clinical_history, technique, findings, impression,
-        recommendation, critical_flag, critical_note, written_by_id,
+        recommendation, rich_html, rich_text, critical_flag, critical_note, written_by_id,
         written_by_name, written_at, is_current, amended_reason,
         signed_by_id, signed_by_name, signed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,NULL,NULL,NULL,NULL)`)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,NULL,NULL,NULL,NULL)`)
       .run(id, study.id, Number(maxV.v || 0) + 1, fields.clinical_history,
         fields.technique, fields.findings, fields.impression,
-        fields.recommendation, fields.critical_flag, fields.critical_note,
+        fields.recommendation, fields.rich_html, fields.rich_text,
+        fields.critical_flag, fields.critical_note,
         req.user.id, req.user.name, now);
   }
   // Drafting = reporting: a radiologist saving a draft claims the study
@@ -1789,6 +1797,8 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
   }
 
   const p = req.body || {};
+  const richHtml = p.richHtml !== undefined ? sanitizeRichHtml(p.richHtml) : '';
+  const richText = richHtml ? richHtmlToText(richHtml) : '';
   const release = p.release === true;
   const isUS = String(study.modality || '').toUpperCase() === 'US';
   const canSign = isUS
@@ -1802,10 +1812,10 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
         : 'Only a radiologist can sign and release a report.'
     });
   }
-  if (!p.findings || !p.impression) {
+  if (!richText && (!p.findings || !p.impression)) {
     return res.status(400).json({
       error: 'empty_report',
-      message: 'Findings and impression are required.'
+      message: 'Write the report in the editor, or complete Findings and Impression.'
     });
   }
   if (p.criticalFlag && !p.criticalNote) {
@@ -1814,13 +1824,13 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       message: 'A critical finding requires a note.'
     });
   }
-  if ((req.user.role === 'radiologist' || customHas(req, 'imaging.report')) && !isUS && (!p.clinicalHistory || !p.technique)) {
+  if (!richText && (req.user.role === 'radiologist' || customHas(req, 'imaging.report')) && !isUS && (!p.clinicalHistory || !p.technique)) {
     return res.status(400).json({
       error: 'report_sections_required',
       message: 'Radiologist reports require clinical history and technique.'
     });
   }
-  if (release && (!p.clinicalHistory || !p.technique)) {
+  if (!richText && release && (!p.clinicalHistory || !p.technique)) {
     return res.status(400).json({
       error: 'report_sections_required',
       message: 'A report must include clinical history and technique before release.'
@@ -1872,12 +1882,13 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
 
     if (unsignedDraft) {
       await db.prepare(`UPDATE imaging_reports SET clinical_history = ?, technique = ?,
-        findings = ?, impression = ?, recommendation = ?, critical_flag = ?,
-        critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?,
+        findings = ?, impression = ?, recommendation = ?, rich_html = ?, rich_text = ?,
+        critical_flag = ?, critical_note = ?, written_by_id = ?, written_by_name = ?, written_at = ?,
         is_current = 1, signed_by_id = ?, signed_by_name = ?, signed_at = ?
         WHERE id = ? AND signed_at IS NULL`)
         .run(p.clinicalHistory || null, p.technique || null,
           p.findings || null, p.impression || null, p.recommendation || null,
+          richHtml || null, richText || null,
           p.criticalFlag ? 1 : 0, p.criticalNote || null,
           req.user.id, req.user.name, now,
           release ? req.user.id : null, release ? req.user.name : null,
@@ -1886,13 +1897,14 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
       await db.prepare(`
         INSERT INTO imaging_reports (
           id, study_id, version, clinical_history, technique, findings, impression, recommendation,
-          critical_flag, critical_note, written_by_id, written_by_name,
+          rich_html, rich_text, critical_flag, critical_note, written_by_id, written_by_name,
           written_at, is_current, amended_reason, signed_by_id, signed_by_name, signed_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)
       `).run(
         id, study.id, version,
         p.clinicalHistory || null, p.technique || null,
         p.findings || null, p.impression || null, p.recommendation || null,
+        richHtml || null, richText || null,
         p.criticalFlag ? 1 : 0, p.criticalNote || null,
         req.user.id, req.user.name, now,
         amending ? String(p.amendedReason).slice(0, 500) : null,

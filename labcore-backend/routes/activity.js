@@ -282,7 +282,7 @@ router.get('/scan/:id', requireRole('admin', 'scientist', 'receptionist', 'nurse
       ...imagingSync.assignmentFields(s),
       submittedByName: s.submitted_by_name || null, submittedAt: s.submitted_at || null },
     report: { id: r.id, version: r.version, clinicalHistory: r.clinical_history, technique: r.technique, findings: r.findings, impression: r.impression,
-      recommendation: r.recommendation, criticalFlag: !!r.critical_flag, writtenByName: r.written_by_name, writtenAt: r.written_at,
+      recommendation: r.recommendation, richHtml: r.rich_html || null, richText: r.rich_text || null, criticalFlag: !!r.critical_flag, writtenByName: r.written_by_name, writtenAt: r.written_at,
       signedByName: r.signed_by_name, signedAt: r.signed_at, isCurrent: !!r.is_current, amendedReason: r.amended_reason,
       state: imagingSync.reportStateOf(r).state },
     lifecycleStatus: sync.lifecycleStatus, reportState: sync.reportState, counts: sync.counts

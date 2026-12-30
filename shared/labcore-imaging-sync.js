@@ -85,7 +85,7 @@
       return (r.amendedReason || r.amended_reason || Number(r.version) > 1 && r.amendedAt)
         ? 'amended' : 'signed';
     }
-    if (r && (r.findings || r.impression)) return 'reporting';
+    if (r && (r.findings || r.impression || r.richText)) return 'reporting';
     if (s.verifiedAt || s.signedAt) return 'signed';
     return 'none';
   }

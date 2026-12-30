@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.21"></script>
-<script src="shared/labcore-messages.js?v=8.9.21"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.22"></script>
+<script src="shared/labcore-messages.js?v=8.9.22"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radiologist Workbench | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.21">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.22">
 <style>
   :root {
     --ink:#172033; --muted:#667085; --line:#e4e7ec; --surface:#fff; --bg:#f4f6fa;
@@ -429,8 +429,8 @@
     main{margin-left:0}
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.21">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.21">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.22">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.22">
 </head>
 <body class="lc-imaging lc-radiologist">
 
@@ -587,17 +587,17 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.21"></script>
-<script src="shared/labcore-api.js?v=8.9.21"></script>
-<script src="shared/labcore-auth.js?v=8.9.21"></script>
-<script src="shared/labcore-audit.js?v=8.9.21"></script>
-<script src="shared/labcore-settings.js?v=8.9.21"></script>
-<script src="shared/labcore-icons.js?v=8.9.21"></script>
-<script src="shared/labcore-ui.js?v=8.9.21"></script>
-<script src="shared/labcore-nav.js?v=8.9.21"></script>
-<script src="shared/labcore-messaging.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.21"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.22"></script>
+<script src="shared/labcore-api.js?v=8.9.22"></script>
+<script src="shared/labcore-auth.js?v=8.9.22"></script>
+<script src="shared/labcore-audit.js?v=8.9.22"></script>
+<script src="shared/labcore-settings.js?v=8.9.22"></script>
+<script src="shared/labcore-icons.js?v=8.9.22"></script>
+<script src="shared/labcore-ui.js?v=8.9.22"></script>
+<script src="shared/labcore-nav.js?v=8.9.22"></script>
+<script src="shared/labcore-messaging.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.22"></script>
 
 <script>
 (function () {
@@ -1211,6 +1211,8 @@
         .forEach(function (k) { var el = $('rpt-' + k); if (el) keepRpt[k] = el.value; });
       var cf0 = $('rpt-criticalFlag');
       keepRpt.criticalFlag = !!(cf0 && cf0.checked);
+      var rh0 = $('rptRichHost');
+      if (rh0 && rh0._lcRich) keepRpt.richHtml = rh0._lcRich.getHtml();
     }
     renderImagesTab($('imagesContent'), imageFiles);
     renderReportTab($('reportViewContent'));
@@ -1219,6 +1221,12 @@
         if (k === 'criticalFlag') return;
         var el = $('rpt-' + k); if (el) el.value = keepRpt[k];
       });
+      if (keepRpt.richHtml) {
+        var rh1 = $('rptRichHost');
+        if (rh1 && rh1._lcRich) rh1._lcRich.setHtml(keepRpt.richHtml);
+        var eh1 = $('edRichHost');
+        if (eh1 && eh1._lcRich) eh1._lcRich.setHtml(keepRpt.richHtml);
+      }
       var cf1 = $('rpt-criticalFlag');
       if (cf1) {
         cf1.checked = keepRpt.criticalFlag;
@@ -1516,14 +1524,16 @@
                    impression: 'Impression', recommendation: 'Recommendation' };
     host.innerHTML =
       '<div style="padding:16px 18px;">' +
-      '<p style="font-size:12px;color:var(--lc-img-muted);margin:0 0 14px;">Same structured report as the Report Editor — typing in either one updates the other and auto-saves.</p>' +
+      '<p style="font-size:12px;color:var(--lc-img-muted);margin:0 0 14px;">Type or paste from Word in the editor — formatting, lists and tables are kept. Structured fields below are optional.</p>' +
+      '<div id="rptRichHost"></div>' +
+      '<details style="margin-top:14px;"><summary style="cursor:pointer;font-weight:650;">Structured fields (optional)</summary><div style="margin-top:10px;">' +
       lines.map(function (k) {
         var v = report[k] || (k === 'clinicalHistory' ? s.clinicalIndication : '') || '';
         return '<div class="lc-field"><label for="rpt-' + k + '">' + esc(labels[k]) +
           (k !== 'recommendation' ? ' <span class="req">*</span>' : '') + '</label>' +
           '<textarea id="rpt-' + k + '"' + (k === 'findings' ? ' class="lc-tall"' : '') +
           (locked ? ' disabled' : '') + '>' + esc(v) + '</textarea></div>';
-      }).join('') +
+      }).join('') + '</div></details>' +
       '<div class="lc-critical' + (report.criticalFlag ? ' open' : '') + '">' +
       '  <label class="lc-critical-toggle"><input type="checkbox" id="rpt-criticalFlag" ' +
       (report.criticalFlag ? 'checked' : '') + (locked ? ' disabled' : '') + '> ⚠ Critical finding</label>' +
@@ -1538,6 +1548,7 @@
           '<button type="button" class="lc-btn lc-btn--sign" id="btnVerifRpt">' +
           (state.amending ? 'Sign Amendment & Release →' : 'Sign & Release →') + '</button></div>') +
       '</div>';
+    mountRichEditor('rptRichHost', report, locked);
     var cf = $('rpt-criticalFlag');
     if (cf) cf.addEventListener('change', function () {
       cf.closest('.lc-critical').classList.toggle('open', cf.checked);
@@ -1570,10 +1581,13 @@
     });
     report.criticalFlag = $('rpt-criticalFlag').checked;
     report.criticalNote = $('rpt-criticalNote').value.trim();
+    var rh = $('rptRichHost');
+    report.richHtml = rh && rh._lcRich ? rh._lcRich.getHtml() : '';
+    report.richText = rh && rh._lcRich ? rh._lcRich.getText() : '';
     if (state.amending) report.amendedReason = state.amendReason;
 
-    if (!report.findings || !report.impression) {
-      toast('Findings and Impression are required', 'error');
+    if (!report.richText && (!report.findings || !report.impression)) {
+      toast('Write or paste the report in the editor first', 'error');
       return;
     }
     if (report.criticalFlag && !report.criticalNote) {
@@ -1621,7 +1635,11 @@
           (r.signedAt ? '<div style="color:var(--lc-img-ok);font-weight:700;margin-top:5px;font-size:12.5px;">✓ Signed by ' +
             esc(r.signedByName || '') + ' · ' + esc(fmtTime(r.signedAt)) + '</div>' : '') +
           (r.amendedReason ? '<div style="margin-top:6px;font-size:12.5px;"><strong>Amendment reason:</strong> ' + esc(r.amendedReason) + '</div>' : '') +
-          '<div style="margin-top:7px;font-size:13px;"><strong>Impression:</strong> ' + esc(r.impression || '—') + '</div>' +
+          '<div style="margin-top:7px;font-size:13px;"><strong>Impression:</strong> ' +
+            esc(r.impression || (r.richText ? r.richText.split('\n')[0] : '—')) + '</div>' +
+          (window.LcRichReport && window.LcRichReport.reportHtml(r)
+            ? '<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:650;">View this version</summary><div style="margin-top:8px;line-height:1.55;">' +
+              window.LcRichReport.reportHtml(r) + '</div></details>' : '') +
           '</div>';
       }).join('') + '</div>';
   }
@@ -1679,7 +1697,35 @@
     REPORT_FIELDS.forEach(function (k) { var el = $('ed-' + k); v[k] = el ? el.value : ''; });
     var cf = $('ed-criticalFlag'); v.criticalFlag = !!(cf && cf.checked);
     var cn = $('ed-criticalNote'); v.criticalNote = cn ? cn.value : '';
+    var rh = $('edRichHost') || $('rptRichHost');
+    v.richHtml = rh && rh._lcRich ? rh._lcRich.getHtml() : (state._richHtml || '');
+    v.richText = rh && rh._lcRich ? rh._lcRich.getText()
+      : (window.LcRichReport ? window.LcRichReport.toText(v.richHtml) : '');
     return v;
+  }
+
+  function mountRichEditor(hostId, report, locked) {
+    var host = $(hostId);
+    if (!host || !window.LcRichReport) return null;
+    var local = state.detail ? readLocalDraft(state.detail.study.id) : null;
+    var html = '';
+    if (state._richHtml && state._richStudyId === (state.detail && state.detail.study.id)) html = state._richHtml;
+    else if (local && local.richHtml && window.LcRichReport.toText(local.richHtml) && !locked) html = local.richHtml;
+    else html = window.LcRichReport.reportHtml(report || {});
+    return window.LcRichReport.mount(host, {
+      html: html, locked: !!locked,
+      onInput: function (h) {
+        state._richHtml = h;
+        state._richStudyId = state.detail && state.detail.study.id;
+        ['edRichHost', 'rptRichHost'].forEach(function (id) {
+          var other = $(id);
+          if (other && other !== host && other._lcRich && other._lcRich.getHtml() !== h) {
+            other._lcRich.setHtml(h);
+          }
+        });
+        scheduleAutosave();
+      }
+    });
   }
 
   function renderReportEditor() {
@@ -1696,7 +1742,8 @@
     var matched = matchTemplate(s.studyDescription);
     var local = readLocalDraft(s.id);
     var showRestore = !locked && local && local.savedAt &&
-      REPORT_FIELDS.some(function (k) { return (local[k] || '') !== (report[k] || (k === 'clinicalHistory' ? (s.clinicalIndication || '') : '')); });
+      (REPORT_FIELDS.some(function (k) { return (local[k] || '') !== (report[k] || (k === 'clinicalHistory' ? (s.clinicalIndication || '') : '')); }) ||
+      ((local.richHtml || '') !== (report.richHtml || '')));
 
     host.innerHTML =
       (state.amending
@@ -1734,12 +1781,15 @@
           (matched
             ? '<span class="lc-template-match">✓ Template matched to “' + esc(s.studyDescription) + '”</span>'
             : '<span class="lc-template-match" style="color:var(--lc-img-muted)">No exact template for this exam — pick the closest.</span>') +
-          '</div>'
+          '</div>' +
+          '<p style="font-size:12px;color:var(--lc-img-muted);margin:6px 2px 10px;">Use Template inserts a ready-made normal report into the editor — then edit it for this patient. Or type / paste from Word.</p>'
         : '') +
-      formField('clinicalHistory', 'Clinical Indication', report.clinicalHistory || s.clinicalIndication || '', locked, true) +
-      formField('technique', 'Technique', report.technique || '', locked, true) +
-      formField('findings', 'Findings', report.findings || '', locked, true) +
-      formField('impression', 'Impression', report.impression || '', locked, true) +
+      '<div id="edRichHost"></div>' +
+      '<details style="margin-top:14px;"><summary style="cursor:pointer;font-weight:650;">Structured fields (optional)</summary><div style="margin-top:10px;">' +
+      formField('clinicalHistory', 'Clinical Indication', report.clinicalHistory || s.clinicalIndication || '', locked, false) +
+      formField('technique', 'Technique', report.technique || '', locked, false) +
+      formField('findings', 'Findings', report.findings || '', locked, false) +
+      formField('impression', 'Impression', report.impression || '', locked, false) +
       formField('recommendation', 'Recommendation', report.recommendation || '', locked, false) +
       '<details class="lc-upload-doc"><summary>Or upload a finished report (Word / PDF)</summary>' +
       '  <div style="font-size:12px;color:var(--lc-img-muted);margin:8px 0;">Type in Word on your PC, save, then upload the file here.</div>' +
@@ -1774,8 +1824,9 @@
           (state.amending ? 'Sign Amendment & Release →' : 'Sign & Release →') + '</button>' +
           '</div>' +
           '<p style="font-size:11.5px;color:var(--lc-img-muted);margin:10px 0 0;">Signing locks the report and makes it ready for delivery. ' +
-          'Clinical indication, technique, findings and impression are required.</p>');
+          'Write or paste the report in the editor; structured fields are optional.</p>');
 
+    mountRichEditor('edRichHost', report, locked);
     var fl = $('radReportFileList');
     if (fl && state.detail.files) {
       var docs = state.detail.files.filter(function (f) { return f.category === 'report'; });
@@ -1805,6 +1856,12 @@
     var restore = $('btnRestoreDraft');
     if (restore) restore.addEventListener('click', function () {
       REPORT_FIELDS.forEach(function (k) { var el = $('ed-' + k); if (el && local[k] != null) el.value = local[k]; });
+      if (local.richHtml) {
+        state._richHtml = local.richHtml; state._richStudyId = s.id;
+        ['edRichHost', 'rptRichHost'].forEach(function (id) {
+          var h = $(id); if (h && h._lcRich) h._lcRich.setHtml(local.richHtml);
+        });
+      }
       var cf = $('ed-criticalFlag'); if (cf) cf.checked = !!local.criticalFlag;
       var cn = $('ed-criticalNote'); if (cn) cn.value = local.criticalNote || '';
       syncCriticalBlock();
@@ -1885,6 +1942,19 @@
         var el = $('ed-' + k); if (el && t[k]) el.value = t[k];
       });
     }
+    var tplHtml = window.LcRichReport ? window.LcRichReport.templateToHtml(t) : '';
+    var edHost = $('edRichHost');
+    if (edHost && edHost._lcRich && tplHtml) {
+      if (edHost._lcRich.getText().trim()) {
+        if (confirm('Report editor already has text. OK = replace it with the template. Cancel = append the template below your text.')) {
+          edHost._lcRich.setHtml(tplHtml);
+        } else edHost._lcRich.appendHtml(tplHtml);
+      } else edHost._lcRich.setHtml(tplHtml);
+      state._richHtml = edHost._lcRich.getHtml();
+      state._richStudyId = state.detail && state.detail.study.id;
+      var rptHost = $('rptRichHost');
+      if (rptHost && rptHost._lcRich) rptHost._lcRich.setHtml(state._richHtml);
+    }
     var hist = $('ed-clinicalHistory');
     var ind = state.detail && state.detail.study && state.detail.study.clinicalIndication;
     if (hist && ind && !hist.value.trim()) hist.value = ind;
@@ -1921,7 +1991,7 @@
       if (!state.detail || state.amending) return;
       var studyId = state.detail.study.id;
       var v = editorValues();
-      var hasText = REPORT_FIELDS.some(function (k) { return (v[k] || '').trim(); });
+      var hasText = REPORT_FIELDS.some(function (k) { return (v[k] || '').trim(); }) || (v.richText || '').trim();
       if (!hasText) { if (pill) pill.textContent = 'Draft auto-saves to the server'; return; }
       if (v.criticalFlag && !(v.criticalNote || '').trim()) {
         if (pill) pill.textContent = 'Add a critical note to autosave';
@@ -1966,19 +2036,9 @@
     }
     if (state.amending) report.amendedReason = state.amendReason;
 
-    var missing = [];
-    if (!report.clinicalHistory) missing.push('Clinical Indication');
-    if (!report.technique) missing.push('Technique');
-    if (!report.findings) missing.push('Findings');
-    if (!report.impression) missing.push('Impression');
-    if (submitForVerification && missing.length) {
-      toast('Before signing, complete: ' + missing.join(', '), 'error');
-      var firstMissing = { 'Clinical Indication': 'clinicalHistory', 'Technique': 'technique', 'Findings': 'findings', 'Impression': 'impression' }[missing[0]];
-      var el = $('ed-' + firstMissing); if (el) el.focus();
-      return;
-    }
-    if (!report.findings || !report.impression) {
-      toast('Findings and Impression are required even for a draft', 'error');
+    if (!report.richText && (!report.findings || !report.impression)) {
+      toast('Write or paste the report in the editor first', 'error');
+      var rhEl = $('edRichHost'); if (rhEl && rhEl._lcRich) rhEl._lcRich.focus();
       return;
     }
     if (report.criticalFlag && !report.criticalNote) {
@@ -2029,6 +2089,8 @@
       var el = document.getElementById('ed-' + k);
       if (el) draft[k] = el.value;
     });
+    var ev = editorValues();
+    draft.richHtml = ev.richHtml; draft.richText = ev.richText;
     if (window.lcPrintImagingStudy) {
       window.lcPrintImagingStudy(s, [draft], state.detail.files || []);
       return;
@@ -2318,13 +2380,14 @@
 
 })();
 </script>
-<script src="shared/labcore-print.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.21"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.21">
-<script src="shared/labcore-lively.js?v=8.9.21"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-send.js?v=8.9.21"></script>
-<script src="shared/labcore-animations.js?v=8.9.21"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.21">
+<script src="shared/labcore-print.js?v=8.9.22"></script>
+<script src="shared/labcore-rich-report.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.22"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.22">
+<script src="shared/labcore-lively.js?v=8.9.22"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-send.js?v=8.9.22"></script>
+<script src="shared/labcore-animations.js?v=8.9.22"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.22">
 </body>
 </html>

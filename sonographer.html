@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script src="shared/labcore-theme-boot.js?v=8.9.21"></script>
-<script src="shared/labcore-messages.js?v=8.9.21"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.22"></script>
+<script src="shared/labcore-messages.js?v=8.9.22"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sonographer Workbench · LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.21">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.22">
 <style>
   :root {
     --bg: #f0f4f8;
@@ -482,8 +482,8 @@
   @media (pointer:coarse) { button, .btn { min-height:40px; } }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.21">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.21">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.22">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.22">
 </head>
 <body class="lc-imaging lc-sonographer">
 
@@ -573,7 +573,7 @@
           <div class="panel-head">
             <h2 id="reportPanelTitle">Report</h2>
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-sm" id="useTemplateBtn" title="Apply template">Use Template ▾</button>
+              <button class="btn btn-sm" id="useTemplateBtn" title="Insert a ready-made normal report template into the editor, then edit it">Use Template ▾</button>
             </div>
           </div>
           <div class="report-body" id="reportBody">
@@ -739,18 +739,18 @@
 
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.21"></script>
-<script src="shared/labcore-api.js?v=8.9.21"></script>
-<script src="shared/labcore-utils.js?v=8.9.21"></script>
-<script src="shared/labcore-auth.js?v=8.9.21"></script>
-<script src="shared/labcore-audit.js?v=8.9.21"></script>
-<script src="shared/labcore-settings.js?v=8.9.21"></script>
-<script src="shared/labcore-icons.js?v=8.9.21"></script>
-<script src="shared/labcore-ui.js?v=8.9.21"></script>
-<script src="shared/labcore-nav.js?v=8.9.21"></script>
-<script src="shared/labcore-messaging.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.21"></script>
-<script src="shared/labcore-pricing.js?v=8.9.21"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.22"></script>
+<script src="shared/labcore-api.js?v=8.9.22"></script>
+<script src="shared/labcore-utils.js?v=8.9.22"></script>
+<script src="shared/labcore-auth.js?v=8.9.22"></script>
+<script src="shared/labcore-audit.js?v=8.9.22"></script>
+<script src="shared/labcore-settings.js?v=8.9.22"></script>
+<script src="shared/labcore-icons.js?v=8.9.22"></script>
+<script src="shared/labcore-ui.js?v=8.9.22"></script>
+<script src="shared/labcore-nav.js?v=8.9.22"></script>
+<script src="shared/labcore-messaging.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.22"></script>
+<script src="shared/labcore-pricing.js?v=8.9.22"></script>
 
 <script>
 (function () {
@@ -1915,7 +1915,11 @@
   }
 
   function gatherReportFields() {
+    var richHost = $('richReportHost');
+    var rich = richHost && richHost._lcRich;
     return {
+      richHtml: rich ? rich.getHtml() : '',
+      richText: rich ? rich.getText() : '',
       clinicalHistory: ($('rptIndication') && $('rptIndication').value) || '',
       technique: ($('rptTechnique') && $('rptTechnique').value) || '',
       findings: ($('rptFindings') && $('rptFindings').value) || '',
@@ -1935,6 +1939,14 @@
       var draft = gatherReportFields();
       writeDraft(state.activeStudy.id, draft);
       if (ind) { ind.className = 'autosave saved'; ind.querySelector('.autosave-text').textContent = 'Draft saved'; }
+      var st = state.activeStudy.status;
+      if (window.lcApiSaveImagingReportDraft && (st === 'Acquired' || st === 'Reported') &&
+          (draft.richText.trim() || draft.findings.trim() || draft.impression.trim()) &&
+          !(draft.criticalFlag && !draft.criticalNote.trim())) {
+        window.lcApiSaveImagingReportDraft(state.activeStudy.id, draft).then(function () {
+          if (ind) ind.querySelector('.autosave-text').textContent = 'Draft saved on server';
+        }).catch(function () { /* device draft kept */ });
+      }
     }, 700);
   }
 
@@ -1957,8 +1969,11 @@
       '<div class="template-bar">' +
       '  <label>Template</label>' +
       '  <select id="templatePick">' + templateOptions + '</select>' +
-      '  <button class="btn btn-sm" id="applyTemplateBtn">Apply</button>' +
+      '  <button class="btn btn-sm" id="applyTemplateBtn">Use Template</button>' +
       '</div>' +
+      '<p style="font-size:12px;color:var(--muted);margin:6px 2px 10px;">Use Template inserts a ready-made normal report for that scan into the editor below — then edit it for this patient. Or just type / paste from Word.</p>' +
+      '<div id="richReportHost"></div>' +
+      '<details id="structuredFields" style="margin-top:14px;"><summary style="cursor:pointer;font-weight:650;">Structured fields (optional)</summary><div style="margin-top:10px;">' +
       (draft ? '<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:8px 12px;font-size:12px;margin-bottom:12px;color:#78350f;">Unsaved draft restored. Save when ready.</div>' : '') +
       '<div class="field"><label>Clinical Indication</label>' +
       '  <textarea id="rptIndication" placeholder="Why the exam was requested">' + escapeHtml(src.clinicalHistory || s.clinicalIndication || '') + '</textarea></div>' +
@@ -1970,6 +1985,7 @@
       '  <textarea id="rptImpression" placeholder="Conclusion">' + escapeHtml(src.impression || '') + '</textarea></div>' +
       '<div class="field"><label>Recommendation</label>' +
       '  <textarea id="rptRecommendation" placeholder="Follow-up or further action">' + escapeHtml(src.recommendation || '') + '</textarea></div>' +
+      '</div></details>' +
       '<div class="field" style="margin-top:14px;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">' +
       '  <label style="font-weight:600;">Or upload a finished report (Word / PDF)</label>' +
       '  <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">Type in Word on your PC, save, then upload the file here.</div>' +
@@ -1996,6 +2012,19 @@
       (isFinal ? '<button class="btn" id="sendWhatsAppBtn">Send via WhatsApp</button>' +
                  '<button class="btn" id="sendEmailBtn">Send via Email</button>' : '');
 
+    if (window.LcRichReport && $('richReportHost')) {
+      var initialRich = (src.richHtml && window.LcRichReport.toText(src.richHtml))
+        ? src.richHtml : window.LcRichReport.structuredToHtml(src);
+      window.LcRichReport.mount($('richReportHost'), {
+        html: initialRich,
+        onInput: scheduleAutosave
+      });
+    }
+    var useTpl = $('useTemplateBtn');
+    if (useTpl) useTpl.onclick = function () {
+      var pick = $('templatePick');
+      if (pick) { pick.scrollIntoView({ behavior: 'smooth', block: 'center' }); pick.focus(); }
+    };
     // Wire autosave
     ['rptIndication', 'rptTechnique', 'rptFindings', 'rptImpression', 'rptRecommendation', 'rptCriticalNote'].forEach(function (id) {
       var el = $(id);
@@ -2024,13 +2053,22 @@
     $('applyTemplateBtn').addEventListener('click', function () {
       var t = $('templatePick').value;
       if (!t || !TEMPLATES[t]) { toast('Pick a template first', 'err'); return; }
-      var findings = $('rptFindings').value.trim();
-      var impression = $('rptImpression').value.trim();
-      if ((findings || impression) && !confirm('Overwrite current findings and impression with the template?')) return;
-      $('rptFindings').value = TEMPLATES[t].findings;
-      $('rptImpression').value = TEMPLATES[t].impression;
+      var richHost = $('richReportHost');
+      var rich = richHost && richHost._lcRich;
+      var tplHtml = window.LcRichReport ? window.LcRichReport.templateToHtml(TEMPLATES[t]) : '';
+      if (rich && rich.getText().trim()) {
+        if (confirm('Report editor already has text. OK = replace it with the template. Cancel = append the template below your text.')) {
+          rich.setHtml(tplHtml);
+        } else {
+          rich.appendHtml(tplHtml);
+        }
+      } else if (rich) {
+        rich.setHtml(tplHtml);
+      }
+      if (!$('rptFindings').value.trim()) $('rptFindings').value = TEMPLATES[t].findings || '';
+      if (!$('rptImpression').value.trim()) $('rptImpression').value = TEMPLATES[t].impression || '';
       scheduleAutosave();
-      toast('Template applied', 'ok');
+      toast('Template inserted — edit it for this patient', 'ok');
     });
 
     $('saveDraftBtn').addEventListener('click', function () {
@@ -2046,8 +2084,8 @@
       if (report.criticalFlag && !report.criticalNote.trim()) {
         toast('Critical note is required when flagging a critical finding', 'err'); return;
       }
-      if (!report.findings.trim() && !report.impression.trim()) {
-        toast('Findings or Impression is required', 'err'); return;
+      if (!report.richText.trim() && !report.findings.trim() && !report.impression.trim()) {
+        toast('Write or paste the report in the editor first', 'err'); return;
       }
       report.critical = report.criticalFlag;
       report.release = true;
@@ -2394,12 +2432,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-print.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.21"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.21">
-<script src="shared/labcore-lively.js?v=8.9.21"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.21"></script>
-<script src="shared/labcore-imaging-send.js?v=8.9.21"></script>
+<script src="shared/labcore-print.js?v=8.9.22"></script>
+<script src="shared/labcore-rich-report.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.22"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.22">
+<script src="shared/labcore-lively.js?v=8.9.22"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.22"></script>
+<script src="shared/labcore-imaging-send.js?v=8.9.22"></script>
 <script>
 document.addEventListener('click', function (e) {
   if (!window.lcSendImagingReport) return;
@@ -2408,7 +2447,7 @@ document.addEventListener('click', function (e) {
   if (e.target && e.target.id === 'sendEmailBtn') lcSendImagingReport(study, 'email');
 });
 </script>
-<script src="shared/labcore-animations.js?v=8.9.21"></script>
+<script src="shared/labcore-animations.js?v=8.9.22"></script>
 </body>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.21">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.22">
 </html>

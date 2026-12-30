@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS imaging_reports (
   findings          TEXT,                      -- what the radiographer/sonographer saw
   impression        TEXT,                      -- conclusion
   recommendation    TEXT,
+  rich_html         TEXT,
+  rich_text         TEXT,
   critical_flag     INTEGER NOT NULL DEFAULT 0,
   critical_note     TEXT,
   written_by_id     TEXT,

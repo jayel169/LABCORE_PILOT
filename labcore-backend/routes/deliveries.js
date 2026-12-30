@@ -363,6 +363,7 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
             status: st.status, clinicalHistory: rep.clinical_history || '',
             technique: rep.technique || '', findings: rep.findings || '',
             impression: rep.impression || '', recommendation: rep.recommendation || '',
+            richHtml: rep.rich_html || '', richText: rep.rich_text || '',
             signedBy: rep.signed_by_name || rep.written_by_name || '', signedAt: rep.signed_at
           });
         }

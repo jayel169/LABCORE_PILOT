@@ -73,6 +73,8 @@ async function initializePostgres() {
   await pool.query('ALTER TABLE critical_alerts ADD COLUMN IF NOT EXISTS superseded_reason TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS clinical_history TEXT');
   await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS technique TEXT');
+  await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS rich_html TEXT');
+  await pool.query('ALTER TABLE imaging_reports ADD COLUMN IF NOT EXISTS rich_text TEXT');
   await pool.query('ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS accession_number TEXT');
   await pool.query('ALTER TABLE critical_alerts DROP CONSTRAINT IF EXISTS critical_alerts_status_check');
   await pool.query(`ALTER TABLE critical_alerts ADD CONSTRAINT critical_alerts_status_check
@@ -396,6 +398,8 @@ if (!postgres) {
   [
     ['clinical_history', 'TEXT'],
     ['technique', 'TEXT'],
+    ['rich_html', 'TEXT'],
+    ['rich_text', 'TEXT'],
     ['signed_by_id', 'TEXT'],
     ['signed_by_name', 'TEXT'],
     ['signed_at', 'TEXT']

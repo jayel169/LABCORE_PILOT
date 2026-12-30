@@ -1274,7 +1274,10 @@
         (report.criticalNote ? '<div>' + repText(report.criticalNote) + '</div>' : '') + '</div>';
     }
 
-    if (ctx.docHtml) {
+    if (report.richHtml && window.LcRichReport && window.LcRichReport.toText(report.richHtml)) {
+      html += '<div class="rep-sec"><div class="body rep-docx">' +
+        window.LcRichReport.sanitize(report.richHtml) + '</div></div>';
+    } else if (ctx.docHtml) {
       // A Word document uploaded as the report: its content is printed inside
       // the lab report layout (header, patient block, sign-off, footer).
       html += '<div class="rep-sec"><div class="body rep-docx">' + ctx.docHtml + '</div></div>';
