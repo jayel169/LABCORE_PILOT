@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Income Report — LabCore Diagnostic</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<title>Income &amp; Payments — LabCore Diagnostic</title>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
   :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
   * { box-sizing:border-box; }
@@ -54,15 +54,15 @@
   html.lc-no-commission .commission-only{display:none!important}
   @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 <aside class="sidebar"></aside>
 <div class="lc-sidebar-overlay"></div>
 
 <div class="main">
-  <h1>Income Report</h1>
-  <div class="sub">Collected income for every department — Laboratory, Radiography, Sonography and any other department on a bill (server figures, shared by every computer) · <a href="income-list.html">Open transaction list (ID, patient, tests, amount paid)</a></div>
+  <h1>Income &amp; Payments</h1>
+  <div class="sub">One page for all the money. <strong>Visit Income</strong> shows every visit with its tests and prices, billed, discount, paid, balance and status. <strong>Payments</strong> is the day-to-day transaction list (each payment/receipt as it happened). <strong>Overview</strong> summarises collected income by department. Doctor commission stays admin-only.</div>
 
   <div id="dataStatus" style="font-size:12px;color:#6b6864;margin-bottom:8px;"></div>
   <div class="toolbar">
@@ -84,12 +84,63 @@
   </div>
 
   <nav class="income-tabs" role="tablist" aria-label="Income report sections">
-    <button role="tab" data-tab-btn="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab-btn="visits" aria-selected="true">Visit Income</button>
+    <button role="tab" data-tab-btn="payments" aria-selected="false">Payments</button>
+    <button role="tab" data-tab-btn="overview" aria-selected="false">Overview</button>
     <button role="tab" data-tab-btn="commission" aria-selected="false" class="commission-only">Doctor Commission</button>
     <button role="tab" data-tab-btn="refunds" aria-selected="false">Refunds &amp; Reversals</button>
     <button role="tab" data-tab-btn="daily" aria-selected="false">Daily Detail</button>
     <button role="tab" data-tab-btn="cashup" aria-selected="false">Cash-up &amp; Day-close</button>
   </nav>
+
+
+  <div data-income-tab="visits" class="section">
+    <h2>Visit income — newest first</h2>
+    <div class="toolbar" style="margin-bottom:10px">
+      <select id="visitPreset" aria-label="Period">
+        <option value="today">Today</option>
+        <option value="week" selected>This week</option>
+        <option value="month">This month</option>
+        <option value="custom">Custom dates</option>
+      </select>
+      <span id="visitCustom" style="display:none;gap:6px;align-items:center">
+        <label style="font-size:12px;font-weight:600">From <input type="date" id="visitFrom"></label>
+        <label style="font-size:12px;font-weight:600">To <input type="date" id="visitTo"></label>
+      </span>
+      <label style="font-size:12px;font-weight:600">Time from <input type="time" id="visitFromTime"></label>
+      <label style="font-size:12px;font-weight:600">to <input type="time" id="visitToTime"></label>
+      <select id="visitDept" aria-label="Department"><option value="">All departments</option></select>
+      <select id="visitStatus" aria-label="Billing status">
+        <option value="">All statuses</option><option>Paid</option><option>Partial</option>
+        <option>Unpaid</option><option>Refund due</option><option>Voided</option><option>No charge</option>
+      </select>
+      <select id="visitMethod" aria-label="Payment method"><option value="">All methods</option></select>
+      <select id="visitRegBy" aria-label="Registered by"><option value="">Registered by: anyone</option></select>
+      <input id="visitSearch" type="search" placeholder="Search patient or visit ID" style="padding:8px 12px;border:1px solid var(--border);border-radius:8px">
+      <button id="visitRefresh" type="button">Refresh</button>
+      <button id="visitExport" type="button" class="primary">Export</button>
+    </div>
+    <div style="overflow-x:auto">
+    <table style="min-width:1080px">
+      <thead><tr>
+        <th>Visit ID</th><th>Patient</th><th>Age</th><th>Sex</th>
+        <th>Diagnostic request(s) &amp; price</th>
+        <th class="num">Total billed</th><th class="num">Discount</th>
+        <th class="num">Amount paid</th><th class="num">Balance</th>
+        <th>Billing status</th><th>Registered by</th><th>Timestamp</th>
+      </tr></thead>
+      <tbody id="visitBody"><tr><td colspan="12">Loading visits…</td></tr></tbody>
+      <tfoot><tr id="visitTotals"></tr></tfoot>
+    </table>
+    </div>
+    <div class="sub" style="margin-top:8px">Click a row to open that visit's bill. Totals cover only the filtered rows above.</div>
+  </div>
+
+  <div data-income-tab="payments" class="section" hidden>
+    <h2>Payments — transaction list</h2>
+    <div class="sub" style="margin-bottom:10px">Every payment and receipt as it happened, newest first. This is the old Income &amp; Payments list, now inside this page.</div>
+    <iframe id="paymentsFrame" title="Payments transaction list" src="income-list.html?embed=1" style="width:100%;min-height:720px;border:0"></iframe>
+  </div>
 
   <div class="cards" id="summaryCards" data-income-tab="overview"></div>
 
@@ -206,18 +257,18 @@
   <div class="section" data-income-tab="cashup" hidden>
     <h2>Cash-up &amp; day-close</h2>
     <p class="sub" style="color:#6b6864;font-size:12px">Expected cash/MoMo/card for the day is gross collections minus completed refunds, voids and reversals (by original payment method, on the completion date). Collecting an unpaid balance is never blocked by a closed day — it counts on the next open day. Completing a refund/void/reversal after that day itself was closed needs an administrator reopen or override reason, so a signed-off day is never silently changed.</p>
-    <p><a href="cash-up.html">Open Cash-up</a> · <a href="day-close.html">Open Day-close (Z-report)</a> · <a href="income-list.html">Open transaction list</a></p>
+    <p><a href="cash-up.html">Open Cash-up</a> · <a href="day-close.html">Open Day-close (Z-report)</a> · <a href="income-report.html#tab=payments">Open Payments tab</a></p>
     <div id="cashupTabBody"></div>
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-export.js?v=8.9.17"></script><script src="shared/labcore-nav.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-export.js?v=8.9.18"></script><script src="shared/labcore-nav.js?v=8.9.18"></script><script src="shared/labcore-admin-tabs.js?v=8.9.18"></script>
 <script>
 // Income + commission now come from the server (/api/income/summary).
 // Admin sees commission; billing and receptionist (v8.9.11) see income
@@ -438,8 +489,8 @@ async function render() {
     rows || '<tr><td colspan="9" style="text-align:center;color:#888">No visits in this period</td></tr>';
 
   if (status) {
-    status.textContent = data.encounters
-      ? ('Showing ' + range.label.toLowerCase() + ' · ' + data.encounters + ' visit(s)')
+    status.textContent = data.visits
+      ? ('Showing ' + range.label.toLowerCase() + ' · ' + data.visits + ' visit(s)')
       : 'No visits in this period. Register patients with tests/exams first.';
   }
   // Refunds/reversals tab (all money roles): rows from the refunds summary.
@@ -612,11 +663,12 @@ if (canViewIncome) importLocalOnce().then(render);
   });
   window.lcIncomeShowTab=show;
   var m=/tab=([a-z]+)/.exec(location.hash||'');
-  show(m?m[1]:'overview',false);
+  show(m?m[1]:'visits',false);
   window.addEventListener('hashchange',function(){var mm=/tab=([a-z]+)/.exec(location.hash||'');if(mm)show(mm[1],false);});
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-income-visits.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

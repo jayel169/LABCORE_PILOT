@@ -33,8 +33,7 @@ const NAV_ROWS = [
   ['account', 'My Account', 'my-account.html', 'main', null],
   ['patients', 'Register Patient', 'patient-registration.html', 'main', ['receptionist', 'admin', 'scientist', 'nurse', 'doctor']],
   ['billing', 'Billing & Receipts', 'billing.html', 'main', ['billing', 'receptionist', 'admin']],
-  ['billing', 'Income & Payments', 'income-list.html', 'main', ['billing', 'receptionist', 'admin']],
-  ['billing', 'Income Report', 'income-report.html', 'main', ['billing', 'receptionist', 'admin']],
+  ['billing', 'Income & Payments', 'income-report.html', 'main', ['billing', 'receptionist', 'admin']],
   ['billing', 'Refunds & Voids', 'refunds.html', 'main', ['billing', 'receptionist', 'admin']],
   ['billing', 'End-of-Day Close', 'day-close.html', 'main', ['billing', 'receptionist', 'admin']],
   ['requests', 'Diagnostic Requests', 'requests.html', 'main', null],
@@ -48,7 +47,7 @@ const NAV_ROWS = [
   ['reports', 'Turnaround Time', 'turnaround-monitor.html', 'lab', ['scientist', 'admin']],
   ['reports', 'Lab Workload', 'lab-workload.html', 'lab', ['scientist', 'admin']],
   ['reports', 'Referral Tracking', 'referral-tracking.html', 'lab', ['scientist', 'receptionist', 'admin']],
-  ['reports', 'Analytics', 'reports.html', 'lab', ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer']],
+  ['reports', 'Analytics', 'reports.html', 'lab', ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer', 'radiologist']],
   ['results', 'Analyser Integration', 'analyser.html', 'lab', ['scientist', 'admin']],
   ['specimens', 'Specimen Tracking', 'specimen-tracking.html', 'lab', ['scientist', 'nurse', 'admin']],
   // v8.9.8: sonographer does not see DICOM Viewer (also hard-blocked in
@@ -61,16 +60,9 @@ const NAV_ROWS = [
   ['prices', 'Price Management', 'price-management.html', 'config', null],
   ['testPanels', 'Test Panels', 'test-configuration.html', 'config', ['scientist', 'admin']],
   ['labels', 'Label Designer', 'label-designer.html', 'config', ['scientist', 'admin']],
-  ['staff', 'Staff Accounts', 'staff-accounts.html', 'admin', ['admin']],
-  ['settings', 'Settings', 'settings.html', 'admin', ['admin']],
-  ['audit', 'Audit Log', 'audit-log.html', 'admin', ['admin']],
-  ['lock', 'Security Dashboard', 'security-dashboard.html', 'admin', ['admin']],
-  ['lock', 'Order Corrections', 'admin-orders.html', 'admin', ['admin']],
-  ['settings', 'Go-Live Checklist', 'go-live.html', 'admin', ['admin']],
+  ['settings', 'Admin & Management', 'admin-management.html', 'admin', ['admin', 'billing']],
   ['reports', 'WhatsApp Messages', 'whatsapp.html', 'admin', ['admin', 'receptionist', 'billing']],
-  ['mail', 'Email Messages', 'email.html', 'admin', ['admin', 'receptionist', 'billing']],
-  ['reports', 'Management Reports', 'management-reports.html', 'admin', ['admin', 'billing']],
-  ['reports', 'Admin Reports', 'activity-reports.html', 'admin', ['admin']]
+  ['mail', 'Email Messages', 'email.html', 'admin', ['admin', 'receptionist', 'billing']]
 ];
 
 const SIDEBAR_PAGES = NAV_ROWS.map(([icon, label, href, group, roles]) => ({
@@ -81,6 +73,22 @@ const SIDEBAR_PAGES = NAV_ROWS.map(([icon, label, href, group, roles]) => ({
   icon,
   roles: roles ? roles.slice() : null
 }));
+
+// v8.9.18 merge migration: old tick lists naming the merged-away pages
+// map onto the merged entry so nobody loses their sidebar access.
+const LEGACY_HREF_MAP = {
+  'income-list.html': 'income-report.html',
+  'staff-accounts.html': 'admin-management.html',
+  'settings.html': 'admin-management.html',
+  'audit-log.html': 'admin-management.html',
+  'security-dashboard.html': 'admin-management.html',
+  'admin-orders.html': 'admin-management.html',
+  'go-live.html': 'admin-management.html',
+  'management-reports.html': 'admin-management.html',
+  'activity-reports.html': 'admin-management.html'
+};
+function migrateHref(href) { return LEGACY_HREF_MAP[href] || href; }
+
 const PAGE_BY_HREF = new Map(SIDEBAR_PAGES.map(p => [p.href, p]));
 const SIDEBAR_HREFS = SIDEBAR_PAGES.map(p => p.href);
 
@@ -117,7 +125,7 @@ function validateSidebarPages(input) {
   }
   const wanted = new Set();
   for (const raw of input) {
-    const href = String(raw || '').trim();
+    const href = migrateHref(String(raw || '').trim());
     if (!PAGE_BY_HREF.has(href)) {
       return {
         error: 'unknown_sidebar_page',
@@ -144,7 +152,7 @@ function parseSidebarPages(json) {
   }
   if (list == null) return null;
   if (!Array.isArray(list)) return [];
-  const wanted = new Set(list.map(h => String(h || '').trim()));
+  const wanted = new Set(list.map(h => migrateHref(String(h || '').trim())));
   return SIDEBAR_HREFS.filter(h => wanted.has(h));
 }
 
@@ -161,5 +169,5 @@ function resolveSidebarPages(userOverride, customRolePages) {
 
 module.exports = {
   SIDEBAR_GROUPS, GROUP_LABELS, SIDEBAR_PAGES, SIDEBAR_HREFS, PAGE_BY_HREF,
-  catalogueForClient, validateSidebarPages, parseSidebarPages, resolveSidebarPages
+  catalogueForClient, validateSidebarPages, parseSidebarPages, resolveSidebarPages, LEGACY_HREF_MAP, migrateHref
 };

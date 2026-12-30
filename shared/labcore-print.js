@@ -1108,6 +1108,36 @@
         ' by ' + esc(order.validatedBy) + '</div>';
     }
 
+    // v8.9.18: amended reports carry a copy of the ORIGINAL result.
+    if (Array.isArray(order.amendments) && order.amendments.length) {
+      var amend = order.amendments[order.amendments.length - 1] || {};
+      var before = amend.before || order.previousValidation || {};
+      var beforeResults = before.results || {};
+      html += '<div style="margin-top:8px;border:1px solid #e0b566;background:#FFFBEB;border-radius:6px;padding:8px 10px;">';
+      html += '<div style="font-weight:700;font-size:11px;color:#9a5b00;">AMENDED RESULT — copy of the original</div>';
+      html += '<div style="font-size:10.5px;color:#5F5B75;margin:3px 0 6px;">Originally validated' +
+        (before.validatedBy ? ' by ' + esc(before.validatedBy) : '') +
+        (before.validatedAt ? ' · ' + esc(new Date(before.validatedAt).toLocaleString()) : '') +
+        ' · Amended' + ((amend.amendedBy || amend.by) ? ' by ' + esc(amend.amendedBy || amend.by) : '') +
+        ((amend.amendedAt || amend.at) ? ' · ' + esc(new Date(amend.amendedAt || amend.at).toLocaleString()) : '') +
+        (amend.reason ? '<br>Reason: ' + esc(amend.reason) : '') + '</div>';
+      html += '<table class="result-table"><thead><tr><th>Parameter</th><th>Original</th><th>Amended</th></tr></thead><tbody>';
+      var keys = {};
+      Object.keys(beforeResults).forEach(function (k) { keys[k] = 1; });
+      Object.keys(results).forEach(function (k) { keys[k] = 1; });
+      Object.keys(keys).forEach(function (k) {
+        var bv = beforeResults[k] || {}; var av = results[k] || {};
+        var bText = bv.value != null && String(bv.value).trim() !== '' ? String(bv.value) + (bv.unit ? ' ' + bv.unit : '') + (bv.flag ? ' (' + bv.flag + ')' : '') : '—';
+        var aText = av.value != null && String(av.value).trim() !== '' ? String(av.value) + (av.unit ? ' ' + av.unit : '') + (av.flag ? ' (' + av.flag + ')' : '') : '—';
+        html += '<tr><td>' + esc(k) + '</td><td>' + esc(bText) + '</td><td><strong>' + esc(aText) + '</strong></td></tr>';
+      });
+      html += '</tbody></table>';
+      if (before.panelComment || before.comment) {
+        html += '<div style="font-size:10.5px;margin-top:5px;"><strong>Original comment:</strong> ' + esc(before.panelComment || before.comment) + '</div>';
+      }
+      html += '</div>';
+    }
+
     html += '</div>';
     return html;
   }
@@ -1321,7 +1351,7 @@
     encounters.forEach(function (enc) {
       var orders = (enc.orders || []).filter(function (o) {
         return o.type === 'Laboratory' &&
-          (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed');
+          (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed' || o.resultStatus === 'Delivered' || o.status === 'Delivered');
       });
       if (!orders.length) return;
 

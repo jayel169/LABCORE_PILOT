@@ -51,7 +51,7 @@ function parseInput(body, existing) {
   const p = body || {};
   const appointmentAt = new Date(p.appointmentAt || (existing && existing.appointment_at));
   const durationMinutes = Number(p.durationMinutes ?? (existing && existing.duration_minutes) ?? 30);
-  const type = String(p.type ?? (existing && existing.type) ?? 'Consultation').trim();
+  const type = String(p.type ?? (existing && existing.type) ?? 'Laboratory').trim();
   let status = String((existing && existing.status) || p.status || 'Scheduled').trim();
   if (!existing && !['Scheduled', 'Confirmed'].includes(status)) status = 'Scheduled';
   const patientId = String(p.patientId ?? (existing && existing.patient_id) ?? '').trim();

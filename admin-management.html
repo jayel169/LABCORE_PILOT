@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin &amp; Management</title>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
+<style>
+  :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .main { margin-left:240px; padding:24px; min-height:100vh; }
+  @media (max-width:960px) { .main { margin-left:0; padding:16px; } }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:20px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+  .toolbar select, .toolbar button { padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:#fff; font-size:13px; cursor:pointer; }
+  .toolbar button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .card .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .card .value { font-size:24px; font-weight:700; margin-top:4px; }
+  .card .count { font-size:12px; color:var(--muted); margin-top:2px; }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .section h2 { margin:0 0 12px; font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .bar-row { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
+  .bar-label { width:100px; flex-shrink:0; }
+  .bar-track { flex:1; height:22px; background:#f0eeeb; border-radius:4px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:4px; display:flex; align-items:center; padding-left:6px; color:#fff; font-size:11px; font-weight:600; min-width:2px; }
+  .lab { background:var(--lab); } .rad { background:var(--rad); } .sono { background:var(--sono); }
+  .week-chart { display:flex; align-items:flex-end; gap:8px; height:180px; padding-top:8px; }
+  .week-col { flex:1; display:flex; flex-direction:column; align-items:center; height:100%; }
+  .week-bars { flex:1; width:100%; display:flex; align-items:flex-end; gap:2px; }
+  .week-bars .seg { flex:1; border-radius:3px 3px 0 0; min-height:2px; }
+  .week-label { font-size:11px; color:var(--muted); margin-top:4px; }
+  .legend { display:flex; gap:14px; font-size:12px; margin-top:8px; }
+  .legend span { display:flex; align-items:center; gap:4px; }
+  .dot { width:10px; height:10px; border-radius:2px; }
+
+  /* v8.8 tab navigation — titles as tabs instead of one long page */
+  .income-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px;margin:14px 0;background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+  .income-tabs button{flex:0 0 auto;border:0;background:transparent;padding:10px 16px;border-radius:10px;font:inherit;font-weight:700;font-size:13.5px;color:var(--muted,#64748b);cursor:pointer;white-space:nowrap}
+  .income-tabs button[aria-selected="true"]{background:var(--lc-brand-primary,#0E6B61);color:#fff;box-shadow:0 8px 18px rgba(14,107,97,.25)}
+  .income-tabs button:focus-visible{outline:3px solid rgba(14,107,97,.45);outline-offset:2px}
+  [data-income-tab][hidden]{display:none!important}
+  /* v8.9.11: receptionist/billing see income, never doctor commission —
+     including in print, where hidden tab sections are shown again. */
+  html.lc-no-commission .commission-only{display:none!important}
+  @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
+</style>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
+</head>
+<body>
+<aside class="sidebar"></aside>
+<div class="lc-sidebar-overlay"></div>
+
+<div class="main">
+  <h1>Admin &amp; Management</h1>
+  <div class="sub">Everything for running the centre in one place — use the tabs above. Reports, income, staff, settings, security, readiness and backup.</div>
+  <div class="cards" id="hubCards"></div>
+  <div class="section">
+    <h2>What is where</h2>
+    <p style="font-size:13.5px;line-height:1.6;margin:0">
+      <strong>Admin Reports</strong> answers “how many of this test, for this doctor, in this period” and shows result lists.
+      <strong>Management Reports</strong> is the business view — revenue, workload and trends for decisions.
+      <strong>Income &amp; Payments</strong> is the money view: every visit with its tests and prices, what was billed,
+      discounted, paid and still owing, plus refunds, cash-up and (admin only) doctor commission.
+      <strong>Staff &amp; Roles</strong> manages accounts and what each person can see.
+      <strong>Settings</strong> holds facility details, prices behaviour and message channels.
+      <strong>Security</strong>, <strong>Readiness</strong> and <strong>Backup</strong> keep the system safe and recoverable.
+    </p>
+  </div>
+</div>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-admin-tabs.js?v=8.9.18"></script>
+<script>
+(function () {
+  var user = window.lcGetUser ? window.lcGetUser() : null;
+  var role = (user && user.role) || '';
+  var cards = [
+    ['Admin Reports', 'activity-reports.html', 'Test counts by period, doctor and analyte, with result lists.', ['admin']],
+    ['Management Reports', 'management-reports.html', 'Revenue, workload and trend reports for management decisions.', ['admin', 'billing']],
+    ['Income & Payments', 'income-report.html', 'Visit-by-visit billed, discount, paid, balance and status.', ['admin', 'billing', 'receptionist']],
+    ['Staff & Roles', 'staff-accounts.html', 'Accounts, roles and sidebar access for every staff member.', ['admin']],
+    ['Settings', 'settings.html', 'Facility details, sender settings and system options.', ['admin']],
+    ['Security', 'security-dashboard.html', 'Sessions, sign-in protection and security events.', ['admin']],
+    ['Readiness', 'go-live.html', 'Go-live checklist: prices, ranges, accounts and backup.', ['admin']],
+    ['Backup', 'backup.html', 'Backups and restore testing.', ['admin']],
+    ['Audit Log', 'audit-log.html', 'Who did what, and when.', ['admin']]
+  ].filter(function (c) { return c[3].indexOf(role) !== -1; });
+  document.getElementById('hubCards').innerHTML = cards.map(function (c) {
+    return '<a class="card" href="' + c[1] + '" style="text-decoration:none;color:inherit">' +
+      '<div class="label">' + c[0] + '</div><div class="count" style="font-size:13px;margin-top:6px">' + c[2] + '</div></a>';
+  }).join('');
+})();
+</script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
+</body>
+</html>

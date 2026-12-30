@@ -50,21 +50,21 @@ function requestingDoctorName(encounter) {
   return null;
 }
 
-const ORDER_TERMINAL = new Set(['Completed', 'Dispensed', 'Cancelled', 'Validated', 'deleted']);
+const ORDER_TERMINAL = new Set(['Completed', 'Dispensed', 'Cancelled', 'Validated', 'Delivered', 'deleted']);
 const ORDER_NOT_STARTED = new Set(['Pending', 'Awaiting Specimen', 'Awaiting Sample', 'Sample Pending', 'Requested', '']);
 
 function orderState(row) {
   const status = String(row.status || '').trim();
   const result = String(row.result_status || '').trim();
   if (row.deleted_at || status === 'deleted' || result === 'deleted') return 'terminal';
-  if (result === 'Validated' || ORDER_TERMINAL.has(status)) return 'terminal';
+  if (result === 'Validated' || result === 'Delivered' || ORDER_TERMINAL.has(status)) return 'terminal';
   if (ORDER_NOT_STARTED.has(status) && !row.specimen_id) return 'not-started';
   return 'active';
 }
 
 function studyState(row) {
   const status = String(row.status || '').trim();
-  if (['Verified', 'Released', 'Cancelled'].includes(status)) return 'terminal';
+  if (['Verified', 'Released', 'Delivered', 'Cancelled'].includes(status)) return 'terminal';
   // Ultrasound is reported by the sonographer: Reported is final there.
   // Other modalities still await radiologist verification after Reported.
   if (status === 'Reported' && String(row.modality || '').toUpperCase() === 'US') return 'terminal';

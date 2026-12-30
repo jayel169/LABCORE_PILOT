@@ -205,8 +205,7 @@
     ['account',      'My Account',          'my-account.html',             'main', null],
     ['patients',     'Register Patient',    'patient-registration.html',   'main', ['receptionist', 'admin', 'scientist', 'nurse', 'doctor']],
     ['billing',      'Billing & Receipts',  'billing.html',                'main', ['billing', 'receptionist', 'admin']],
-    ['billing',      'Income & Payments',   'income-list.html',            'main', ['billing', 'receptionist', 'admin']],
-    ['billing',      'Income Report',       'income-report.html',          'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'Income & Payments',   'income-report.html',            'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'Refunds & Voids',     'refunds.html',                'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'End-of-Day Close',    'day-close.html',              'main', ['billing', 'receptionist', 'admin']],
     ['requests',     'Diagnostic Requests', 'requests.html',               'main', null],
@@ -220,7 +219,7 @@
     ['reports',      'Turnaround Time',     'turnaround-monitor.html',     'lab',  ['scientist', 'admin']],
     ['reports',      'Lab Workload',        'lab-workload.html',           'lab',  ['scientist', 'admin']],
     ['reports',      'Referral Tracking',   'referral-tracking.html',      'lab',  ['scientist', 'receptionist', 'admin']],
-    ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer']],
+    ['reports',      'Analytics',           'reports.html',                'lab',  ['scientist', 'receptionist', 'admin', 'billing', 'radiographer', 'sonographer', 'radiologist']],
     ['results',      'Analyser Integration','analyser.html',               'lab',  ['scientist', 'admin']],
     ['specimens',    'Specimen Tracking',   'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'admin']],
     ['imaging',      'DICOM Viewer',        'dicom-viewer.html',           'lab',  ['radiographer', 'radiologist', 'admin']], // v8.9.8: sonographer does not see DICOM Viewer
@@ -231,16 +230,9 @@
     ['prices',       'Price Management',    'price-management.html',       'config', null],
     ['testPanels',   'Test Panels',         'test-configuration.html',     'config', ['scientist', 'admin']],
     ['labels',       'Label Designer',      'label-designer.html',         'config', ['scientist', 'admin']],
-    ['staff',        'Staff Accounts',      'staff-accounts.html',         'admin', ['admin']],
-    ['settings',     'Settings',            'settings.html',               'admin', ['admin']],
-    ['audit',        'Audit Log',           'audit-log.html',              'admin', ['admin']],
-    ['lock',         'Security Dashboard',  'security-dashboard.html',     'admin', ['admin']],
-    ['lock',         'Order Corrections',   'admin-orders.html',           'admin', ['admin']],
-    ['settings',     'Go-Live Checklist',   'go-live.html',                'admin', ['admin']],
-    ['reports',      'WhatsApp Messages',   'whatsapp.html',               'admin', ['admin', 'receptionist', 'billing']],
-    ['mail',         'Email Messages',      'email.html',                  'admin', ['admin', 'receptionist', 'billing']],
-    ['reports',      'Management Reports',  'management-reports.html',     'admin', ['admin', 'billing']],
-    ['reports',      'Admin Reports',       'activity-reports.html',       'admin', ['admin']]
+    ['settings', 'Admin & Management', 'admin-management.html', 'admin', ['admin', 'billing']],
+    ['reports', 'WhatsApp Messages', 'whatsapp.html', 'admin', ['admin', 'receptionist', 'billing']],
+    ['mail', 'Email Messages', 'email.html', 'admin', ['admin', 'receptionist', 'billing']]
     ];
 
   var SECTION_LABELS = {
@@ -988,7 +980,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.17';
+      s.src = 'shared/labcore-auth.js?v=8.9.18';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1038,19 +1030,19 @@
     });
   }
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.17';
+  s.src = 'shared/labcore-offline.js?v=8.9.18';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.17';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.18';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.17';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.18';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1064,7 +1056,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.17';
+  s.src = 'shared/labcore-export.js?v=8.9.18';
   s.defer = true;
   document.head.appendChild(s);
 })();

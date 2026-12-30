@@ -163,7 +163,7 @@ test('catalogue mirrors shared/labcore-nav.js NAV_LINKS exactly', () => {
       icon: m[1], label: m[2], href: m[3], group: m[4],
       roles: m[5] === 'null' ? null : [...m[5].matchAll(/'([^']+)'/g)].map(x => x[1])
     }));
-  assert.ok(rows.length >= 39, 'parsed nav rows: ' + rows.length);
+  assert.ok(rows.length >= 30, 'parsed nav rows: ' + rows.length);
   assert.deepEqual(
     sidebarPagesUtil.SIDEBAR_PAGES.map(({ href, label, group, icon, roles }) =>
       ({ href, label, group, icon, roles })),
@@ -173,7 +173,7 @@ test('catalogue mirrors shared/labcore-nav.js NAV_LINKS exactly', () => {
   assert.deepEqual(groups.map(g => g.groupLabel),
     ['Main', 'Laboratory', 'Configuration', 'Administration']);
   const income = groups[0].pages.find(p => p.href === 'income-report.html');
-  assert.equal(income.label, 'Income Report');
+  assert.equal(income.label, 'Income & Payments');
   assert.ok(income.roles.includes('receptionist'), 'receptionist sees Income Report by default');
 });
 

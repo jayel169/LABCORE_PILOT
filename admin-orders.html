@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <title>LabCore Admin Requests</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Fonts are bundled locally (Atkinson Hyperlegible Next via shared/labcore-nav.css) so the page works offline. -->
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
 :root {
   --bg: #F1F5F5; --surface: #FFFFFF; --surface2: #E8EEEE; --line: #D3DCDC;
@@ -173,7 +173,7 @@ tr:last-child td { border-bottom: 0; }
   .kv { grid-template-columns: 100px minmax(0, 1fr); }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 
@@ -243,14 +243,14 @@ tr:last-child td { border-bottom: 0; }
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script><script src="shared/labcore-admin-tabs.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
 <script>
 (function () {
   'use strict';
@@ -286,7 +286,7 @@ tr:last-child td { border-bottom: 0; }
   // are refused by the server anyway.
   // -------------------------------------------------------------
   var ENTITY_META = {
-    encounter:      { label: 'Delete encounter',    dept: 'consult' },
+    visit:      { label: 'Delete visit',    dept: 'consult' },
     order:          { label: 'Delete order',        dept: 'lab'     },
     result:         { label: 'Delete result',       dept: 'lab'     },
     prescription:   { label: 'Void prescription',   dept: 'pharm'   },
@@ -316,9 +316,9 @@ tr:last-child td { border-bottom: 0; }
       enc: 'ENC-26-10388', by: 'Daniel Ofori', role: 'Lab Scientist', at: Date.now() - 6 * 60000, pri: 'urgent',
       reason: 'PT/INR was entered against the wrong patient. Sample belongs to PT-004817.',
       status: 'pending' },
-    { id: 'REQ-2047', entityType: 'encounter', patient: 'Esi Appiah', pid: 'PT-003992',
+    { id: 'REQ-2047', entityType: 'visit', patient: 'Esi Appiah', pid: 'PT-003992',
       enc: 'ENC-26-10341', by: 'Dr. Adjoa Sarpong', role: 'Physician', at: Date.now() - 18 * 60000, pri: 'normal',
-      reason: 'Duplicate encounter opened while patient was still in an active visit.',
+      reason: 'Duplicate visit opened while patient was still in an active visit.',
       status: 'pending' }
   ];
 
@@ -531,7 +531,7 @@ tr:last-child td { border-bottom: 0; }
     h += '<div class="sec"><div class="field-label">Patient</div><dl class="kv">' +
       '<dt>Name</dt><dd><b>' + esc(r.patient) + '</b></dd>' +
       '<dt>Patient ID</dt><dd class="mono">' + esc(r.pid) + '</dd>' +
-      '<dt>Encounter</dt><dd class="mono">' + esc(r.enc) + '</dd>' +
+      '<dt>Visit</dt><dd class="mono">' + esc(r.enc) + '</dd>' +
       '<dt>Requested by</dt><dd>' + esc(r.by) + ', ' + esc(r.role) + '</dd>' +
       '</dl></div>';
 
@@ -789,7 +789,7 @@ tr:last-child td { border-bottom: 0; }
   setInterval(function () { renderStats(); renderList(); }, 60000);
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

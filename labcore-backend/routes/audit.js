@@ -23,7 +23,7 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
     args.push(like, like, like);
   }
   const sql = `SELECT * FROM audit_log ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-               ORDER BY at DESC LIMIT ?`;
+               ORDER BY at DESC, id DESC LIMIT ?`;
   args.push(limit);
 
   const rows = await db.prepare(sql).all(...args);

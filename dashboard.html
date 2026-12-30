@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -354,7 +354,7 @@ body { background:#f4f6fb; }
 @media (max-width:900px) { .fd-mgrid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:560px) { .fd-mc .v { font-size:22px; } .fd-meth { grid-template-columns:90px 1fr auto; } }
 
-/* v8.9.17 role dashboards: each work section is hidden until the
+/* v8.9.18 role dashboards: each work section is hidden until the
    signed-in user's scope is known, so a radiographer never even
    flashes the laboratory dashboard (Jacob: "Why is radiographer
    seeing dashboard for lab etc"). JS sets body[data-dashboard-scopes]
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,13 +423,15 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.17</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.18</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
-      <li>Responsive overhaul: every page now fits phone, tablet, laptop and desktop properly — no clipped buttons, squeezed tables or floating controls covering your work.</li>
-      <li>Diagnostic Requests shows each patient's progress bar with test chips, completed/total and stage, plus an Open patient button.</li>
-      <li>Dashboards stay strictly role-based: radiographer sees radiography only, sonographer sonography only.</li>
-      <li>Critical values: once you acknowledge one, it stays acknowledged — no repeat popups after refresh or re-login. A changed value alerts again.</li>
-      <li>Result comments: panels can carry a default comment, and the comment you type prints on the result report.</li>
+      <li>Newest first everywhere: newly registered patients, specimens, bills and results appear at the top of their lists.</li>
+      <li>Amended results now show a copy of the original values, who validated them, the reason and who amended — on screen and on the printed report.</li>
+      <li>Delivered status: printing or sending a validated report marks it Delivered automatically.</li>
+      <li>Admin &amp; Management is one area with top tabs; Income &amp; Payments and the Income Report are merged, with a visit-by-visit income table.</li>
+      <li>My Account shows your real staff account, and changing email accepts your full password.</li>
+      <li>Analytics: everyone has My Desk, and Logistics shows only your department.</li>
+      <li>Acknowledged critical values stop displaying everywhere; the record stays in Critical Values.</li>
     </ul>
   </details>
 
@@ -531,7 +533,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     <a class="ws-card triage" href="triage-board.html">
       <div class="label">Emergency waitlist</div>
       <div class="number" id="statERWait">0</div>
-      <div class="sub">active ER encounters</div>
+      <div class="sub">active ER visits</div>
     </a>
   </div>
 
@@ -688,20 +690,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
-<script src="shared/labcore-nursing.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script><script src="shared/labcore-nursing.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-search.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
+<script src="shared/labcore-nursing.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script><script src="shared/labcore-nursing.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-search.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
 
 <script>
 (function () {
@@ -717,7 +719,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   }
 
   /* =========================================================
-     v8.9.17 ROLE DASHBOARD SCOPE (Jacob point 4)
+     v8.9.18 ROLE DASHBOARD SCOPE (Jacob point 4)
      One scope per kind of work. Standard roles map to their own
      work only; custom roles derive from their ticked permissions
      (not just effective base roles, so e.g. a stock-only custom
@@ -839,7 +841,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
       }
 
-      (p.encounters || []).forEach(function (e) {
+      (p.visits || []).forEach(function (e) {
         if (e.locationType !== 'Emergency') return;
         if (e.status === 'Completed') return;
         erWait++;
@@ -861,7 +863,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var patients = loadPatients();
 
     patients.forEach(function (p) {
-      (p.encounters || []).forEach(function (e) {
+      (p.visits || []).forEach(function (e) {
         if (e.locationType !== 'Emergency') return;
         if (e.status === 'Completed') return;
         if (e.triageLevel) counts[e.triageLevel] = (counts[e.triageLevel] || 0) + 1;
@@ -918,7 +920,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var tatHours = [];
 
     patients.forEach(function (p) {
-      (p.encounters || []).forEach(function (enc) {
+      (p.visits || []).forEach(function (enc) {
         (enc.orders || []).forEach(function (o) {
           if (o.type !== 'Laboratory') return;
           // v8.9.13: one stage per active lab order, matching Result
@@ -997,7 +999,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var perTest = {}, statHours = [], allHours = [];
 
     patients.forEach(function (p) {
-      (p.encounters || []).forEach(function (enc) {
+      (p.visits || []).forEach(function (enc) {
         (enc.orders || []).forEach(function (o) {
           if (o.type !== 'Laboratory') return;
           if (!o.validatedAt) return;
@@ -1065,7 +1067,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
         // Compare each order against its own panel SLA
         var within = 0, total = 0;
         patients.forEach(function (p) {
-          (p.encounters || []).forEach(function (enc) {
+          (p.visits || []).forEach(function (enc) {
             (enc.orders || []).forEach(function (o) {
               if (o.type !== 'Laboratory') return;
               if (!o.validatedAt) return;
@@ -1154,7 +1156,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   }
 
   /* =========================================================
-     IMAGING DASHBOARDS (v8.9.17) — radiography / sonography /
+     IMAGING DASHBOARDS (v8.9.18) — radiography / sonography /
      reporting counts + worklists, fetched only for imaging scopes.
      Radiography = non-ultrasound modalities (same list as
      radiographer.html); sonography = US only; reporting = all.
@@ -1247,7 +1249,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       if (kind === 'reporting' && b === 'requested') return false;
       return true;
     }).sort(function (a, b2) {
-      return String(a.createdAt || '').localeCompare(String(b2.createdAt || ''));
+      return String(b2.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
     var list = document.getElementById(listId);
     if (!list) return;
@@ -1285,7 +1287,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
      QUICK LINKS
   ========================================================= */
   function renderQuickLinks() {
-    // v8.9.17: shortcuts follow the same scope as the cards — an
+    // v8.9.18: shortcuts follow the same scope as the cards — an
     // imaging role gets no Sample Registration / Result Entry links,
     // and nobody gets a DICOM-viewer shortcut here (sonographer
     // must never see one). Sidebar ticks narrow the list further.
@@ -1365,6 +1367,11 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       var summary = await window.lcApiGetCriticalAlertSummary();
       document.getElementById('statCritical24').textContent = summary.raisedLast24h;
       document.getElementById('statCritical').textContent = summary.unacknowledged;
+      // v8.9.18: once acknowledged, criticals stop displaying everywhere —
+      // cards only show while something is still unacknowledged. The full
+      // record stays in Critical Values / the result view.
+      var showCritical = Number(summary.unacknowledged) > 0;
+      cards.forEach(function (card) { if (card) card.hidden = !showCritical; });
     } catch (error) {
       document.getElementById('statCritical24').textContent = '—';
       document.getElementById('statCritical').textContent = '—';
@@ -1426,7 +1433,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.17"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.18"></script>
 
 <script>
 (function () {
@@ -1696,8 +1703,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.17"></script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
 
 <script>
 (function () {
@@ -1767,6 +1774,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

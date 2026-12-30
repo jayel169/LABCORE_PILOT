@@ -150,7 +150,11 @@ async function moneyPolicy(req, res, next) {
       const prefixes = role === 'receptionist'
         ? MONEY_HIDDEN_BLOCKED.concat(['/whatsapp', '/pharmacy'])
         : MONEY_HIDDEN_BLOCKED;
-      if (!statusOnly && blocked(path, prefixes)) {
+      // v8.9.18: My Desk + own-department Logistics are for every
+      // department; the analytics route strips money for clinical
+      // roles and the strip wrapper below removes any residue.
+      const analyticsOwn = path === '/analytics/me' || path === '/analytics/logistics';
+      if (!statusOnly && !analyticsOwn && blocked(path, prefixes)) {
         return res.status(403).json({ error: 'financial_access_restricted', message: 'Billing and amounts are not available to your role.' });
       }
       if (!blocked(path, ['/prices'])) {

@@ -401,10 +401,19 @@ test('money v6: dedupe, commission, access', async () => {
       assert.ok(!r.raw.includes('amountPaid'), role + ' sees no amountPaid');
       assert.ok(r.raw.includes('paymentStatus'), role + ' still sees payment status');
       for (const route of ['/income/summary', '/commission/summary', '/receipts',
-        '/analytics/logistics?from=2026-01-01&to=2026-12-31', '/billing/payments?status=successful']) {
+        '/billing/payments?status=successful']) {
         const blocked = await request('GET', route, { role });
         assert.equal(blocked.status, 403, `${role} ${route}`);
       }
+      // v8.9.18: own-department Logistics is available to every
+      // department, scoped server-side with money stripped.
+      const scoped = await request('GET',
+        '/analytics/logistics?from=2026-01-01&to=2026-12-31', { role });
+      assert.equal(scoped.status, 200, role + ' own-department logistics');
+      assert.ok(scoped.body.scope && Array.isArray(scoped.body.scope.departments),
+        role + ' logistics carries department scope');
+      assert.ok(!scoped.raw.includes('totalBilled'),
+        role + ' logistics has no billed money');
       r = await request('GET', '/billing/visits/VIS-AMA-LAB/payment-status', { role });
       assert.equal(r.status, 200, role + ' payment-status');
       assert.equal(r.body.ok, true);

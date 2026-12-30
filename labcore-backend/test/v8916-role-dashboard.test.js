@@ -194,9 +194,9 @@ test('needs attention is scope-filtered on the client too', () => {
 });
 
 test("what's-new updated; cache-bust versions bumped", () => {
-  assert.ok(dash.includes("What's new in v8.9.17"));
-  assert.ok(dash.includes('radiographer sees radiography only'));
-  assert.ok(dash.includes('?v=8.9.17'), 'asset versions bumped to v8.9.17');
+  assert.ok(dash.includes("What's new in v8.9.18"));
+  assert.ok(dash.includes('Newest first everywhere'));
+  assert.ok(dash.includes('?v=8.9.18'), 'asset versions bumped to v8.9.18');
   assert.ok(!dash.includes('?v=8.9.16'), 'no stale v8.9.16 asset versions');
   assert.ok(!dash.includes('localStorage.setItem'),
     'dashboard stores nothing (no sensitive data) in localStorage');

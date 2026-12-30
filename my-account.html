@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Account | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
 .ma-card {
   background: #fff;
@@ -124,7 +124,7 @@
   .ma-row .k { padding-top: 0; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 
@@ -161,13 +161,13 @@
         <input type="email" id="newEmail" placeholder="you@hospital.gh" autocomplete="off">
       </div>
       <div class="ma-form-row">
-        <label>Confirm with your current PIN</label>
-        <div class="pin-row" id="emailPinRow">
-          <input type="password" inputmode="numeric" maxlength="1" data-group="email" data-index="0">
-          <input type="password" inputmode="numeric" maxlength="1" data-group="email" data-index="1">
-          <input type="password" inputmode="numeric" maxlength="1" data-group="email" data-index="2">
-          <input type="password" inputmode="numeric" maxlength="1" data-group="email" data-index="3">
+        <label for="currentPassword">Confirm with your current password</label>
+        <div style="display:flex;gap:8px;align-items:stretch">
+          <input type="password" id="currentPassword" autocomplete="current-password"
+                 placeholder="Your full current password" style="flex:1;min-width:0">
+          <button type="button" class="btn" id="togglePassword" aria-label="Show password">Show</button>
         </div>
+        <div class="sub" style="margin-top:6px">Type your whole password here — it is not a 4-digit PIN.</div>
       </div>
       <div class="ma-actions">
         <button class="btn lc-btn-primary" onclick="saveEmail()">Save email</button>
@@ -185,197 +185,96 @@
 
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-search.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-search.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
 
 <script>
 (function () {
   'use strict';
-
   var user = window.lcRequireAuth ? window.lcRequireAuth() : null;
   if (!user) return;
-
-  var staff = user.staffId ? window.lcGetStaff(user.staffId) : null;
-
-  /* =========================================================
-     RENDER PROFILE
-  ========================================================= */
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  var staff = null;
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function showPageAlert(msg,type){
+    var el=document.getElementById('pageAlert');
+    var cls=type==='success'?'lc-alert-success':type==='error'?'lc-alert-danger':'lc-alert-info';
+    el.innerHTML='<div class="lc-alert '+cls+'">'+esc(msg)+'</div>';
+    setTimeout(function(){el.innerHTML='';},6000);
   }
-  function roleLabel(id) {
-    if (staff && staff.roleLabel && staff.role === id) return staff.roleLabel;
-    if (user && user.role === id && user.label) return user.label;
-    var r = window.lcRoles && window.lcRoles[id];
-    return r ? r.label : (String(id || '').indexOf('custom:') === 0 ? String(id).slice(7) : id);
+  function showFormError(msg){
+    var el=document.getElementById('emailError');
+    el.textContent=msg; el.classList.add('show');
+    setTimeout(function(){el.classList.remove('show');},7000);
   }
-
-  function renderProfile() {
-    var host = document.getElementById('profileRows');
-    if (!host) return;
-
-    if (!staff) {
-      host.innerHTML =
-        '<div class="ma-error show">' +
-          'You are logged in as a built-in role. Staff-account features are not available for this session.' +
-        '</div>';
+  function renderProfile(){
+    var host=document.getElementById('profileRows');
+    if(!staff){
+      host.innerHTML='<div class="ma-error show">We could not load your staff account from the server. '+
+        'This can happen if you signed in with a temporary built-in/recovery login instead of your own staff account. '+
+        'Sign out and sign in with your staff email and password; if you do not have one yet, ask an administrator to create your staff account in Staff Accounts.</div>';
       return;
     }
-
-    var rows = [
-      ['Name', staff.name],
-      ['Employee ID', staff.employeeId || '—'],
-      ['Email (login ID)', staff.email || '—'],
-      ['Role', roleLabel(staff.role)],
-      ['Department', staff.department || '—'],
-      ['Account status', staff.status === 'active' ? 'Active' : 'Disabled'],
-      ['Created', staff.createdAt ? new Date(staff.createdAt).toLocaleString() : '—'],
-      ['Last login', staff.lastLoginAt ? new Date(staff.lastLoginAt).toLocaleString() : 'Never']
+    var rows=[
+      ['Name',staff.name],['Employee ID',staff.employeeId||'—'],
+      ['Email (login ID)',staff.email||'—'],
+      ['Role',staff.roleLabel||staff.role],
+      ['Department',staff.department||'—'],
+      ['Account status',staff.status==='active'?'Active':'Disabled'],
+      ['Created',staff.createdAt?new Date(staff.createdAt).toLocaleString():'—'],
+      ['Last login',staff.lastLoginAt?new Date(staff.lastLoginAt).toLocaleString():'—']
     ];
-
-    host.innerHTML = rows.map(function (r) {
-      return '<div class="ma-row"><div class="k">' + esc(r[0]) + '</div>' +
-        '<div class="v">' + esc(r[1]) + '</div></div>';
+    host.innerHTML=rows.map(function(r){
+      return '<div class="ma-row"><div class="k">'+esc(r[0])+'</div><div class="v">'+esc(r[1])+'</div></div>';
     }).join('');
-
-    document.getElementById('newEmail').value = staff.email || '';
+    document.getElementById('newEmail').value=staff.email||'';
   }
-
-  /* =========================================================
-     PIN WIDGETS
-  ========================================================= */
-  function pinValue(group) {
-    return Array.from(document.querySelectorAll('.pin-row input[data-group="' + group + '"]'))
-      .map(function (d) { return d.value; }).join('');
-  }
-  function clearPins(groups) {
-    groups.forEach(function (g) {
-      document.querySelectorAll('.pin-row input[data-group="' + g + '"]').forEach(function (d) {
-        d.value = '';
-      });
-    });
-  }
-  function bindPinWidgets() {
-    document.querySelectorAll('.pin-row input').forEach(function (input, _i, all) {
-      var group = input.dataset.group;
-      var idx = Number(input.dataset.index);
-      var siblings = Array.from(all).filter(function (x) {
-        return x.dataset.group === group;
-      }).sort(function (a, b) {
-        return Number(a.dataset.index) - Number(b.dataset.index);
-      });
-
-      input.addEventListener('input', function () {
-        var v = this.value.replace(/\D/g, '');
-        this.value = v.slice(-1);
-        if (this.value && idx < siblings.length - 1) siblings[idx + 1].focus();
-      });
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Backspace' && !this.value && idx > 0) siblings[idx - 1].focus();
-      });
-    });
-  }
-
-  /* =========================================================
-     ALERTS
-  ========================================================= */
-  function showPageAlert(msg, type) {
-    var el = document.getElementById('pageAlert');
-    var cls = type === 'success' ? 'lc-alert-success'
-            : type === 'error' ? 'lc-alert-danger'
-            : type === 'warning' ? 'lc-alert-warning'
-            : 'lc-alert-info';
-    el.innerHTML = '<div class="lc-alert ' + cls + '">' + esc(msg) + '</div>';
-    setTimeout(function () { el.innerHTML = ''; }, 5000);
-  }
-  function showFormError(id, msg) {
-    var el = document.getElementById(id);
-    el.textContent = msg;
-    el.classList.add('show');
-    setTimeout(function () { el.classList.remove('show'); }, 6000);
-  }
-  function hideFormError(id) {
-    document.getElementById(id).classList.remove('show');
-  }
-
-  /* =========================================================
-     SAVE EMAIL
-  ========================================================= */
-  window.saveEmail = function () {
-    if (!staff) return;
-    hideFormError('emailError');
-
-    var newEmail = document.getElementById('newEmail').value.trim();
-    var pin = pinValue('email');
-
-    if (!newEmail) { showFormError('emailError', 'Please enter an email address.'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-      showFormError('emailError', 'That does not look like a valid email.'); return;
-    }
-    if (newEmail.toLowerCase() === String(staff.email || '').toLowerCase()) {
-      showFormError('emailError', 'This is already your current email.'); return;
-    }
-    if (pin.length !== 4) { showFormError('emailError', 'Enter your current 4-digit PIN to confirm.'); return; }
-
-    var auth = window.lcVerifyStaffPin(staff.id, pin);
-    if (!auth.ok) {
-      showFormError('emailError', auth.reason === 'wrong_pin' ? 'Incorrect PIN.' : 'Could not verify your PIN.');
-      clearPins(['email']);
-      return;
-    }
-
-    var clash = window.lcFindStaffByEmail ? window.lcFindStaffByEmail(newEmail) : null;
-    if (clash && clash.id !== staff.id) {
-      showFormError('emailError', 'That email is already used by ' + clash.name + '.');
-      return;
-    }
-
-    try {
-      window.lcUpdateStaff(staff.id, { email: newEmail });
-    } catch (err) {
-      showFormError('emailError', err.message || 'Could not update email.');
-      return;
-    }
-
-    if (window.lcAudit) {
-      window.lcAudit('account.email_changed', {
-        entity: 'staff',
-        entityId: staff.id,
-        before: { email: staff.email || '' },
-        after: { email: newEmail },
-        note: 'User changed own login email'
-      });
-    }
-
-    clearPins(['email']);
-    staff = window.lcGetStaff(staff.id);
+  async function loadMe(){
+    try{ staff=await window.lcApiFetch('/auth/me'); }
+    catch(e){ staff=null; }
     renderProfile();
-    showPageAlert('Email updated. Use the new email next time you sign in.', 'success');
+  }
+  document.getElementById('togglePassword').addEventListener('click',function(){
+    var input=document.getElementById('currentPassword');
+    var show=input.type==='password';
+    input.type=show?'text':'password';
+    this.textContent=show?'Hide':'Show';
+    this.setAttribute('aria-label',show?'Hide password':'Show password');
+    input.focus();
+  });
+  window.saveEmail=async function(){
+    if(!staff){showFormError('Your staff account is not loaded. Sign in with your staff email and password first.');return;}
+    var newEmail=document.getElementById('newEmail').value.trim();
+    var currentPassword=document.getElementById('currentPassword').value;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)){showFormError('That does not look like a valid email.');return;}
+    if(newEmail.toLowerCase()===String(staff.email||'').toLowerCase()){showFormError('This is already your current email.');return;}
+    if(!currentPassword){showFormError('Enter your full current password to confirm.');return;}
+    try{
+      var result=await window.lcApiFetch('/auth/change-email',{
+        method:'POST',body:JSON.stringify({newEmail:newEmail,currentPassword:currentPassword})
+      });
+      staff=result.user||staff;
+      document.getElementById('currentPassword').value='';
+      renderProfile();
+      showPageAlert('Email updated. Use the new email next time you sign in.','success');
+    }catch(err){
+      showFormError((err&&err.data&&err.data.message)||(err&&err.message)||'Could not update email.');
+    }
   };
-
-  /* =========================================================
-     INIT
-  ========================================================= */
-  renderProfile();
-  bindPinWidgets();
-
-  console.log('👤 My Account ready for', user.name);
+  loadMe();
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

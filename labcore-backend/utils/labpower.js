@@ -369,7 +369,7 @@ async function runEscalationSweep(now) {
   const alerts = await db.prepare(`
     SELECT * FROM critical_alerts
     WHERE is_active = 1 AND status != 'acknowledged'
-    ORDER BY created_at ASC LIMIT 500
+    ORDER BY created_at DESC LIMIT 500
   `).all();
   const escalated = [];
   for (const alert of alerts) {
@@ -528,6 +528,9 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
     }
   }
 
+  if (orders.some(o => ['Validated', 'Delivered'].includes(o.result_status))) {
+    throw Object.assign(new Error('specimen_has_validated_result'), { status: 409 });
+  }
   let recollectionSpecimenId = null;
   let recollectionOrderId = null;
   const createRecollection = opts.createRecollection !== false && orders.length > 0;
@@ -681,7 +684,7 @@ async function radiologistQueue() {
     LEFT JOIN patients p ON p.id = s.patient_id
     WHERE s.status IN ('Requested', 'In Progress', 'Acquired', 'With Radiologist')
     ORDER BY CASE s.priority WHEN 'STAT' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
-      s.created_at ASC LIMIT 1000
+      s.created_at DESC LIMIT 1000
   `).all();
   const radiologists = await db.prepare(`
     SELECT id, name FROM staff WHERE role = 'radiologist' AND status = 'active' ORDER BY name
@@ -844,7 +847,7 @@ async function computeTat(filters) {
     LEFT JOIN patients p ON p.id = s.patient_id
     LEFT JOIN encounters e ON e.visit_id = s.visit_id
     WHERE s.status != 'Cancelled'
-    ORDER BY s.created_at ASC LIMIT 10000
+    ORDER BY s.created_at DESC LIMIT 10000
   `).all();
   for (const row of imagingRows) {
     if (from && row.created_at < from) continue;

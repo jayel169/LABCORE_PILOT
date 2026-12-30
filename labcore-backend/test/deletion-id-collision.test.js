@@ -255,7 +255,9 @@ test('deletion rules, ID collisions, stale saves, analytics roles', async () => 
     r = await request('GET', '/analytics/logistics?from=' + today + '&to=' + today, {
       role: 'scientist', user: 'sci-1', name: 'Scientist One'
     });
-    assert.equal(r.status, 403, 'scientist denied revenue analytics');
+    assert.equal(r.status, 200, 'v8.9.18 scientist sees own-department logistics');
+    assert.deepEqual(r.body.scope.departments, ['Laboratory']);
+    assert.equal(JSON.stringify(r.body).includes('totalBilled'), false, 'no money for scientist');
     r = await request('GET', '/analytics/logistics?from=' + today + '&to=' + today, {
       role: 'billing', user: 'bill-1', name: 'Billing One'
     });

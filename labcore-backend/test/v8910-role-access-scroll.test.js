@@ -57,7 +57,9 @@ test('receptionist analytics logistics + end-of-day allowed, commission hidden',
   const d = await req(`/golive/day-close?date=${today}`, 'receptionist');
   assert.notEqual(d.status, 403, 'receptionist end-of-day allowed');
   const sci = await req(`/analytics/logistics?from=${today}&to=${today}`, 'scientist');
-  assert.equal(sci.status, 403, 'scientist revenue analytics still blocked');
+  assert.equal(sci.status, 200, 'v8.9.18 scientist own-department logistics');
+  assert.deepEqual(sci.body.scope.departments, ['Laboratory']);
+  assert.equal(JSON.stringify(sci.body).includes('totalBilled'), false, 'no revenue for scientist');
 });
 
 test('receptionist blocked: management, messaging until live, specimen tracking', async () => {
@@ -79,7 +81,7 @@ test('nav/page matrix + no-horizontal-scroll layer', () => {
   const nav = fs.readFileSync(path.join(root, 'shared', 'labcore-nav.js'), 'utf8');
   assert.ok(nav.includes("'referral-tracking.html',      'lab',  ['scientist', 'receptionist', 'admin']"));
   assert.ok(nav.includes("'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'admin']"));
-  assert.ok(nav.includes("'management-reports.html',     'admin', ['admin', 'billing']"));
+  assert.ok(nav.includes("'admin-management.html', 'admin', ['admin', 'billing']"));
   assert.ok(nav.includes('data-messaging-link'), 'messaging nav gated on live');
   const reports = fs.readFileSync(path.join(root, 'reports.html'), 'utf8');
   assert.ok(reports.includes("receptionist: ['mine', 'logistics']"));

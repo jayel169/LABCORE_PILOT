@@ -36,7 +36,7 @@
       defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
-        'consultation.html', 'result-entry.html', 'reports.html', 'price-management.html',
+        'result-entry.html', 'reports.html', 'price-management.html',
         'imaging-worklist.html', 'messages.html', 'tat-board.html',
         'critical-followup.html'
       ],
@@ -87,7 +87,7 @@
       id: 'nurse', label: 'Nurse', short: 'RN',
       defaultPin: null, // v8: no known default PINs
             pages: [
-        'dashboard.html', 'patient-registration.html', 'consultation.html',
+        'dashboard.html', 'patient-registration.html', 'requests.html',
         'nursing-station.html', 'ward-board.html',
         'lab-reception.html', 'label-designer.html', 'messages.html', 'price-management.html',
         'tat-board.html'
@@ -135,7 +135,7 @@
       pages: [
         'dashboard.html','receipts.html', 'patient-registration.html', 'patient-merge.html',
         'income-report.html', 'income-list.html', 'cash-up.html',
-        'consultation.html', 'lab-reception.html', 'result-entry.html',
+        'lab-reception.html', 'result-entry.html',
         'test-configuration.html', 'price-management.html', 'billing.html',
         'imaging-worklist.html', 'radiologist-console.html', 'reports.html', 'requests.html',
         'label-designer.html', 'data-management.html', 'qc.html',

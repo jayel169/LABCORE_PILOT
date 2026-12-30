@@ -202,6 +202,9 @@ async function initializePostgres() {
     'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS submitted_by_name TEXT',
     'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS submitted_at TEXT',
     'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS claimed_at TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS delivered_at TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS delivered_by_name TEXT',
+    'ALTER TABLE imaging_studies ADD COLUMN IF NOT EXISTS delivery_channel TEXT',
     'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS uploaded_by_id TEXT',
     'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS original_filename TEXT',
     'ALTER TABLE dicom_instances ADD COLUMN IF NOT EXISTS metadata_only INTEGER DEFAULT 0',
@@ -408,7 +411,8 @@ if (!postgres) {
     sqlite.exec('ALTER TABLE imaging_studies ADD COLUMN accession_number TEXT');
   }
   ['safety_checklist_json', 'safety_checked_by_id', 'safety_checked_by_name',
-   'safety_checked_at', 'safety_override_reason'].forEach(name => {
+   'safety_checked_at', 'safety_override_reason',
+   'delivered_at', 'delivered_by_name', 'delivery_channel'].forEach(name => {
     if (!imagingStudyColumns.has(name)) {
       sqlite.exec(`ALTER TABLE imaging_studies ADD COLUMN ${name} TEXT`);
     }

@@ -51,7 +51,7 @@ router.get('/', requireRole(...REQUESTERS), async (req, res) => {
   }
   if (req.query.status && STATUSES.includes(String(req.query.status))) { where.push('status = ?'); args.push(String(req.query.status)); }
   const rows = await db.prepare('SELECT * FROM stock_requests ' + (where.length ? 'WHERE ' + where.join(' AND ') : '') +
-    ' ORDER BY created_at DESC LIMIT 2000').all(...args);
+    ' ORDER BY created_at DESC, id DESC LIMIT 2000').all(...args);
   res.json(rows.map(shape));
 });
 

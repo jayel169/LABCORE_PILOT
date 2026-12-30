@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Secure Report Viewer</title>
 <meta name="description" content="Diagnostic centre — laboratory, radiography and ultrasound reports.">
@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="Laboratory, imaging, billing and secure result delivery in one system.">
 <meta name="twitter:image" content="/og-image.png">
 
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.18">
 <style>
 :root {
   --lc-viewer-bg: #0f1a24;
@@ -280,7 +280,7 @@ body {
   .viewer-doc { padding: 18px 16px; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 
@@ -380,11 +380,11 @@ body {
   All access is logged for compliance (ISO 15189).
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
 <script>
 (function () {
   'use strict';
@@ -529,7 +529,7 @@ body {
 
     var meta = document.getElementById('viewerMeta');
     meta.innerHTML =
-      '<div>Visit: <strong>' + escapeHtml((delivery.report && delivery.report.encounter && delivery.report.encounter.visitId) || '') + '</strong></div>' +
+      '<div>Visit: <strong>' + escapeHtml((delivery.report && delivery.report.visit && delivery.report.visit.visitId) || '') + '</strong></div>' +
       '<div>Opened: <strong>' + new Date().toLocaleString() + '</strong></div>' +
       '<div>Expires: <strong>' + new Date(delivery.expiresAt).toLocaleString() + '</strong></div>';
 
@@ -538,10 +538,10 @@ body {
     var report = delivery.report || {};
     var facility = report.facility || {};
     var patient = report.patient;
-    var encounter = report.encounter;
+    var visit = report.visit;
     applyFacilityBranding(facility);
 
-    if (!patient || !encounter) {
+    if (!patient || !visit) {
       doc.innerHTML =
         '<div style="text-align:center;padding:40px;color:#6b7a8a;">' +
         '<div style="font-size:40px;margin-bottom:12px;">▤</div>' +
@@ -576,8 +576,8 @@ body {
     html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Patient ID</span>' + escapeHtml(patient.id) + '</div>';
     html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">DOB / Age</span>' + escapeHtml(patient.dob || '—') + ' (' + age + ' yrs)</div>';
     html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Sex</span>' + escapeHtml(patient.sex || '—') + '</div>';
-    html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Encounter</span>' + escapeHtml(encounter.visitId) + '</div>';
-    html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Requesting doctor</span>' + escapeHtml(encounter.consultant || '—') + '</div>';
+    html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Visit</span>' + escapeHtml(visit.visitId) + '</div>';
+    html += '<div><span style="display:block;font-size:8px;text-transform:uppercase;letter-spacing:0.6px;color:#6b7a8a;font-weight:700;">Requesting doctor</span>' + escapeHtml(visit.consultant || '—') + '</div>';
     html += '</div>';
 
     var orders = report.orders || [];
@@ -600,7 +600,7 @@ body {
         '<span>' + (im.signedAt ? new Date(im.signedAt).toLocaleString() : '—') + '</span></div></div>';
     });
     if (!orders.length && !imaging.length) {
-      html += '<p style="font-size:12px;color:#6b7a8a;padding:20px;text-align:center;">No validated results on this encounter.</p>';
+      html += '<p style="font-size:12px;color:#6b7a8a;padding:20px;text-align:center;">No validated results on this visit.</p>';
     } else {
       orders.forEach(function (o) {
         html += '<div style="background:#1a3a5c;color:#fff;padding:6px 12px;font-size:11px;font-weight:700;' +
@@ -672,7 +672,7 @@ body {
         entity: 'delivery',
         entityId: delivery.id,
         patientId: delivery.report.patient.id,
-        visitId: delivery.report.encounter.visitId,
+        visitId: delivery.report.visit.visitId,
         note: 'Downloaded / printed from viewer'
       });
     }
@@ -728,7 +728,7 @@ body {
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

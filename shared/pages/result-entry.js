@@ -804,7 +804,7 @@ function matchesStage(c) {
   if (currentStage === "draft") return c.orders.some(o => o.resultStatus === RESULT_STAGES.DRAFT);
   if (currentStage === "prelim") return c.orders.some(o => o.resultStatus === RESULT_STAGES.PRELIM);
   if (currentStage === "validation") return c.orders.some(o => o.resultStatus === RESULT_STAGES.VALIDATION);
-  if (currentStage === "final") return c.orders.some(o => o.resultStatus === RESULT_STAGES.VALIDATED);
+  if (currentStage === "final") return c.orders.some(o => ['Validated','Delivered'].indexOf(o.resultStatus) >= 0);
   return true;
 }
 function actionLabel(c) {
@@ -849,6 +849,7 @@ function isAwaitingSpecimen(o) {
 }
 function stageKey(o) {
   const r = o.resultStatus;
+  if (r === 'Delivered' || o.status === 'Delivered') return 'delivered';
   if (r === RESULT_STAGES.VALIDATED) return 'final';
   if (r === RESULT_STAGES.VALIDATION) return 'validation';
   if (r === RESULT_STAGES.PRELIM) return 'prelim';
@@ -860,7 +861,8 @@ const STAGE_PILL = {
   entry:      ['badge-await',   'Ready to enter'],
   prelim:     ['badge-prelim',  'In review'],
   validation: ['badge-val',     'To validate'],
-  final:      ['badge-done',    'Final']
+  final:      ['badge-done',    'Final'],
+  delivered:  ['badge-done',    'Delivered']
 };
 function stageButton(o) {
   const k = stageKey(o);
@@ -886,7 +888,7 @@ function renderWorklist() {
   if (currentStage === "entry") filtered = filtered.filter(o => stageKey(o) === 'entry');
   else if (currentStage === "prelim") filtered = filtered.filter(o => o.resultStatus === RESULT_STAGES.PRELIM);
   else if (currentStage === "validation") filtered = filtered.filter(o => o.resultStatus === RESULT_STAGES.VALIDATION);
-  else if (currentStage === "final") filtered = filtered.filter(o => o.resultStatus === RESULT_STAGES.VALIDATED);
+  else if (currentStage === "final") filtered = filtered.filter(o => ['Validated','Delivered'].indexOf(o.resultStatus) >= 0);
   else if (currentStage === "rejected") filtered = filtered.filter(o => o.resultStatus === RESULT_STAGES.REJECTED);
   else if (currentStage === "amended") filtered = filtered.filter(o => o._isAmended);
   else if (currentStage === "specimen") filtered = filtered.filter(o => stageKey(o) === 'specimen');
@@ -906,13 +908,13 @@ function renderWorklist() {
   const prioF = (document.getElementById("filterPriority") || {}).value;
   if (prioF) filtered = filtered.filter(o => String(o.priority || 'Routine') === prioF);
 
-  // STAT first, then urgent, then oldest first — so the most pressing test is always on top
+  // STAT first, then urgent, then newest first — so the most pressing test is always on top
   const prioRank = { stat: 0, urgent: 1 };
   filtered.sort((a, b) => {
     const pa = prioRank[String(a.priority || '').toLowerCase()] ?? 2;
     const pb = prioRank[String(b.priority || '').toLowerCase()] ?? 2;
     if (pa !== pb) return pa - pb;
-    return String(a.orderedAt || a._case.receivedAt || '').localeCompare(String(b.orderedAt || b._case.receivedAt || ''));
+    return String(b.orderedAt || b._case.receivedAt || '').localeCompare(String(a.orderedAt || a._case.receivedAt || ''));
   });
 
   const body = document.getElementById("worklistBody");
@@ -1015,12 +1017,12 @@ function renderPatientRows(body, filtered) {
   const rows = [];
   groups.forEach((list, ci) => {
     const c = cases[ci]; const all = c.orders || [];
-    const done = all.filter(o => stageKey(o) === 'final').length;
-    const seg = ['final', 'validation', 'prelim', 'entry', 'specimen'].map(k => {
+    const done = all.filter(o => ['final','delivered'].indexOf(stageKey(o)) >= 0).length;
+    const seg = ['delivered', 'final', 'validation', 'prelim', 'entry', 'specimen'].map(k => {
       const n = all.filter(o => stageKey(o) === k).length;
       return n ? '<i class="seg ' + k + '" style="flex:' + n + '" title="' + n + ' ' + k + '"></i>' : '';
     }).join('');
-    let wait = null; list.forEach(o => { if (stageKey(o) !== 'final') { const h = hoursSince(o); if (h != null && (wait == null || h > wait)) wait = h; } });
+    let wait = null; list.forEach(o => { if (['final','delivered'].indexOf(stageKey(o)) < 0) { const h = hoursSince(o); if (h != null && (wait == null || h > wait)) wait = h; } });
     const waitStr = wait == null ? '—' : (wait < 1 ? Math.round(wait * 60) + 'm' : wait.toFixed(1) + 'h');
     const waitCls = wait == null ? 'tat-na' : wait >= 6 ? 'tat-late' : wait >= 2 ? 'tat-warn' : 'tat-ok';
     const stat = list.some(o => String(o.priority || '').toLowerCase() === 'stat');
@@ -1087,7 +1089,7 @@ function updateSummary(all) {
     n[k]++;
     if (o.resultStatus === RESULT_STAGES.REJECTED) n.rejected++;
     if (o.amendments && o.amendments.length) n.amended++;
-    if (String(o.priority || '').toLowerCase() === 'stat' && k !== 'final') n.stat++;
+    if (String(o.priority || '').toLowerCase() === 'stat' && ['final','delivered'].indexOf(k) < 0) n.stat++;
   }));
   setText('plEntry', n.entry); setText('plPrelim', n.prelim); setText('plValidation', n.validation); setText('plFinal', n.final);
   setText('plSpecimen', n.specimen); setText('plRejected', n.rejected); setText('plAmended', n.amended); setText('plAll', n.total);
@@ -1624,7 +1626,8 @@ function openPanelEntry(panelName) {
       var actualIndex = order.amendments.length - idx;
       historyHtml += '<div style="margin-bottom:14px;padding-bottom:12px;' + (idx < order.amendments.length - 1 ? 'border-bottom:1px dashed #DAD8E3;' : '') + '">';
       historyHtml += '<div style="font-size:11px;font-weight:700;color:#3A3577;margin-bottom:4px;">Amendment #' + actualIndex + '</div>';
-      historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">' + new Date(amend.at).toLocaleString() + ' · ' + esc(amend.by) + '</div>';
+      historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">' + new Date(amend.amendedAt || amend.at).toLocaleString() + ' · ' + esc(amend.amendedBy || amend.by || '—') + '</div>';
+      if (amend.before && (amend.before.validatedBy || amend.before.validatedAt)) { historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">Original validated by ' + esc(amend.before.validatedBy || '—') + (amend.before.validatedAt ? ' · ' + new Date(amend.before.validatedAt).toLocaleString() : '') + '</div>'; }
       historyHtml += '<div style="font-size:12px;margin-bottom:8px;padding:6px 10px;background:#f8fafc;border-left:3px solid #3A3577;border-radius:3px;"><strong>Reason:</strong> ' + esc(amend.reason) + '</div>';
 
       if (amend.before && amend.after) {
@@ -2010,7 +2013,7 @@ function printFromPicker() {
 }
 function isCumulativeOrderValidated(order) {
   return order && order.type === 'Laboratory' &&
-    (order.resultStatus === 'Validated' || order.status === 'Validated' || order.status === 'Completed') &&
+    (['Validated','Delivered'].indexOf(order.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(order.status) >= 0) &&
     order.results && Object.values(order.results).some(result =>
       result && result.value != null && String(result.value).trim() !== '');
 }
@@ -3283,7 +3286,7 @@ function gatherPrintable(patient) {
     var day = (enc.date || (enc.createdAt || '').slice(0, 10) || 'Unknown');
     (enc.orders || []).forEach(function (o) {
       if (o.type && o.type !== 'Laboratory') return;
-      var validated = o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed';
+      var validated = ['Validated','Delivered'].indexOf(o.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(o.status) >= 0;
       if (!validated) return;
       if (!days[day]) days[day] = [];
       days[day].push({ visitId: enc.visitId, item: o.item || 'Test', order: o });
@@ -3886,7 +3889,7 @@ async function printReportWithCurrentDelivery() {
   }
   const orders = (currentCase.orders || []).filter(order =>
     order.type === 'Laboratory' &&
-    (order.resultStatus === 'Validated' || order.status === 'Validated' || order.status === 'Completed'));
+    (['Validated','Delivered'].indexOf(order.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(order.status) >= 0));
   if (!orders.length) {
     printWindow.close();
     window.lcToast('No validated results to print', 'warning');

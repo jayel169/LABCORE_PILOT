@@ -75,7 +75,7 @@ test('pricing module auto-loads server prices on a fresh browser', async () => {
   // report no longer prices anything in the browser (v6): its figures
   // come from the server income API.
   assert.match(read('shared/pages/patient-registration.js'), /lcEnsurePricesLoaded/);
-  assert.match(read('shared/pages/consultation.js'), /lcEnsurePricesLoaded/);
+  assert.match(read('consultation.html'), /requests\.html/); // v8.9.18 consultation removed
   assert.match(read('income-report.html'), /\/income\/summary/);
 });
 

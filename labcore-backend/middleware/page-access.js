@@ -210,6 +210,14 @@ async function pageAccess(req, res, next) {
     const rule = ruleFor(req.method, req.path);
     if (!rule) return next();
     const set = new Set(Array.isArray(ticked) ? ticked : []);
+    // v8.9.18 merged pages: ticking the merged entry covers its tabs.
+    if (set.has('admin-management.html')) {
+      ['staff-accounts.html', 'settings.html', 'audit-log.html',
+       'security-dashboard.html', 'admin-orders.html', 'go-live.html',
+       'management-reports.html', 'activity-reports.html']
+        .forEach(h => set.add(h));
+    }
+    if (set.has('income-report.html')) set.add('income-list.html');
     if (rule.pages.some(h => set.has(h))) return next();
     return res.status(403).json({
       error: 'page_access_restricted',

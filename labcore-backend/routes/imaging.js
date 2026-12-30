@@ -323,6 +323,9 @@ function studyDto(row) {
     verifiedByName: row.verified_by_name,
     verifiedAt: row.verified_at,
     cancelledReason: row.cancelled_reason,
+    deliveredAt: row.delivered_at || null,
+    deliveredByName: row.delivered_by_name || null,
+    deliveryChannel: row.delivery_channel || null,
     // v8.9.2: assignedTo* = radiographer's choice (changeable until
     // claim); claimedBy*/claimedAt = radiologist claimed it (locked).
     ...imagingSync.assignmentFields(row),
@@ -546,7 +549,7 @@ router.get('/pending', async (req, res) => {
       )
     ORDER BY
       CASE e.priority WHEN 'STAT' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
-      e.created_at ASC
+      e.created_at DESC, e.visit_id DESC
     LIMIT 1000
   `).all();
 
@@ -580,7 +583,7 @@ router.get('/pending', async (req, res) => {
       )
     ORDER BY
       CASE o.priority WHEN 'STAT' THEN 0 WHEN 'Urgent' THEN 1 ELSE 2 END,
-      o.ordered_at ASC
+      COALESCE(o.ordered_at, e.created_at) DESC, o.id DESC
     LIMIT 1000
   `).all();
 
@@ -633,7 +636,7 @@ router.get('/pending', async (req, res) => {
     const pa = priorityRank[a.priority] != null ? priorityRank[a.priority] : 3;
     const pb = priorityRank[b.priority] != null ? priorityRank[b.priority] : 3;
     if (pa !== pb) return pa - pb;
-    return String(a.createdAt).localeCompare(String(b.createdAt));
+    return String(b.createdAt).localeCompare(String(a.createdAt));
   });
 
   // Tag each row with its payment state so the worklist can show "Unpaid".
@@ -758,6 +761,34 @@ router.post('/studies/:id/release-claim',
 
 // GET /api/imaging/studies?modality=XR&status=Requested&from=...&to=...
 // The queue page uses this. Default: everything not cancelled, newest first.
+
+/* POST /studies/:id/delivered — v8.9.18: signed report printed/sent to
+   the patient. Status stays Released/Verified; delivered stamps carry
+   who/when/channel and the label reads Delivered. Reprint logs again. */
+router.post('/studies/:id/delivered', async (req, res) => {
+  const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(req.params.id);
+  if (!study) return res.status(404).json({ error: 'study_not_found' });
+  if (!['Verified', 'Released', 'Reported'].includes(study.status) && !study.delivered_at) {
+    return res.status(409).json({ error: 'report_not_signed',
+      message: 'Only a signed report can be marked delivered.' });
+  }
+  const channel = String((req.body || {}).channel || 'print').trim().slice(0, 40) || 'print';
+  const at = new Date().toISOString();
+  await db.prepare(
+    'UPDATE imaging_studies SET delivered_at = ?, delivered_by_name = ?, delivery_channel = ?, updated_at = ? WHERE id = ?'
+  ).run(at, req.user.name, channel, at, study.id);
+  await writeAudit(req, 'imaging.report.delivered', {
+    entity: 'imaging_study', entityId: study.id, patientId: study.patient_id,
+    visitId: study.visit_id, after: { deliveredAt: at, deliveredBy: req.user.name, channel }
+  });
+  const row = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
+  const dto = studyDto(row);
+  await attachSync([dto], [row], req.user);
+  dto.lifecycleStatus = 'delivered';
+  dto.lifecycleLabel = 'Delivered';
+  res.json(dto);
+});
+
 router.get('/studies', async (req, res) => {
   const { modality, status, from, to, q } = req.query;
   const where = [];
@@ -846,7 +877,7 @@ router.get('/studies/all', async (req, res) => {
      LEFT JOIN patients p ON p.id = s.patient_id
      LEFT JOIN encounters e ON e.visit_id = s.visit_id
      ${whereClause}
-     ORDER BY s.created_at DESC LIMIT ${limit}`
+     ORDER BY s.created_at DESC, s.id DESC LIMIT ${limit}`
   ).all(...args);
 
   res.json(filterLifecycle(await studyDtosWithPayment(studies, req.user), wanted));
@@ -1886,6 +1917,9 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
         claimed_by_id = COALESCE(claimed_by_id, ?),
         claimed_by_name = COALESCE(claimed_by_name, ?),
         claimed_at = COALESCE(claimed_at, ?),
+        delivered_at = CASE WHEN ? = 1 THEN NULL ELSE delivered_at END,
+        delivered_by_name = CASE WHEN ? = 1 THEN NULL ELSE delivered_by_name END,
+        delivery_channel = CASE WHEN ? = 1 THEN NULL ELSE delivery_channel END,
         updated_at = ?
       WHERE id = ? AND status = ?
     `).run(
@@ -1901,6 +1935,7 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
         ? [req.user.id, req.user.name, req.user.id, req.user.name, now,
            req.user.id, req.user.name, now]
         : [null, null, null, null, null, null, null, null]),
+      amending ? 1 : 0, amending ? 1 : 0, amending ? 1 : 0,
       now, study.id, study.status);
     if (!updated.changes) {
       throw Object.assign(new Error('invalid_transition'), { status: 409 });
@@ -2004,7 +2039,7 @@ router.get('/patients/:patientId', async (req, res) => {
     'FROM imaging_studies s LEFT JOIN patients p ON p.id = s.patient_id ' +
     'LEFT JOIN encounters e ON e.visit_id = s.visit_id WHERE ' +
     where.join(' AND ') +
-    ' ORDER BY s.created_at DESC LIMIT 100'
+    ' ORDER BY s.created_at DESC, s.id DESC LIMIT 100'
   ).all(...args);
   res.json(await studyDtosWithPayment(rows, req.user));
 });
@@ -2027,7 +2062,7 @@ router.get('/patients/all', async (req, res) => {
   const studies = await db.prepare(
     `SELECT DISTINCT s.patient_id
      FROM imaging_studies s ${ studiesWhere.length ? `WHERE ${ studiesWhere.join(' AND ' ) }` : '' }
-     ORDER BY s.created_at DESC LIMIT 500`
+     ORDER BY s.created_at DESC, s.id DESC LIMIT 500`
   ).all(...studiesArgs);
 
   const patientIds = studies.map(s => s.patient_id);

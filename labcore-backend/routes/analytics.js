@@ -921,8 +921,53 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
-// Revenue figures: money roles only.
-router.use(requireAuth, requireRole('admin', 'billing', 'receptionist'));
+// v8.9.18: every department sees its OWN logistics. Admin/billing/
+// receptionist (front desk) see the whole flow; clinical roles are
+// scoped server-side to their department with money stripped.
+router.use(requireAuth);
+
+const LOGISTICS_SCOPE = {
+  scientist: ['Laboratory'],
+  radiographer: ['Radiography'],
+  sonographer: ['Sonography'],
+  radiologist: ['Radiography', 'Sonography']
+};
+const MONEY_KEY = /billed|collected|outstanding|revenue|shareoftotal|commission|amount|price/i;
+function stripMoney(value) {
+  if (Array.isArray(value)) return value.map(stripMoney);
+  if (value && typeof value === 'object') {
+    const out = {};
+    Object.keys(value).forEach(k => { if (!MONEY_KEY.test(k)) out[k] = stripMoney(value[k]); });
+    return out;
+  }
+  return value;
+}
+function scopeLogistics(data, user) {
+  const role = user.role;
+  if (['admin', 'billing', 'receptionist'].includes(role) || user.hasAdminPower === true) {
+    return Object.assign({}, data, { scope: { departments: 'all' } });
+  }
+  let allowed = LOGISTICS_SCOPE[role];
+  if (!allowed && user.department) {
+    const canon = departments.canonicalDepartment(user.department);
+    allowed = canon ? [canon] : [];
+  }
+  if (!allowed) allowed = [];
+  const inScope = name => allowed.includes(departments.canonicalDepartment(name) || name);
+  const scoped = Object.assign({}, data, {
+    byDepartment: (data.byDepartment || []).filter(d => inScope(d.department)),
+    byLabTest: allowed.includes('Laboratory') ? (data.byLabTest || []) : [],
+    byImagingStudy: (data.byImagingStudy || []).filter(s =>
+      inScope(departments.imagingDepartment(s.studyName, s) || '')),
+    byDrug: allowed.includes('Pharmacy') ? (data.byDrug || []) : [],
+    byDoctor: [],
+    byPayerType: [],
+    byPaymentMethod: [],
+    byServiceType: (data.byServiceType || []).filter(s => inScope(s.service)),
+    scope: { departments: allowed }
+  });
+  return stripMoney(scoped);
+}
 
 router.get('/logistics', async (req, res) => {
   const from = String(req.query.from || '').trim();
@@ -947,7 +992,7 @@ router.get('/logistics', async (req, res) => {
         }
       }));
     }
-    return res.json(Object.assign({}, data, { commission: null }));
+    return res.json(Object.assign({}, scopeLogistics(data, req.user), { commission: null }));
   } catch (e) {
     console.error('[analytics] logistics failed:', e);
     res.status(e.status || 500).json({ error: e.message || 'logistics_failed' });

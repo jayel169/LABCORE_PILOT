@@ -80,11 +80,11 @@ router.get('/', async (req, res) => {
       "WHERE status != 'merged' AND (" +
       "  LOWER(full_name) LIKE ? ESCAPE '\\' OR LOWER(id) LIKE ? ESCAPE '\\' OR LOWER(mobile) LIKE ? ESCAPE '\\'" +
       ") " +
-      "ORDER BY updated_at DESC LIMIT " + limit
+      "ORDER BY created_at DESC, id DESC LIMIT " + limit
     ).all('%' + q + '%', '%' + q + '%', '%' + q + '%');
   } else {
     rows = await db.prepare(
-      "SELECT * FROM patients WHERE status != 'merged' ORDER BY updated_at DESC LIMIT " + limit
+      "SELECT * FROM patients WHERE status != 'merged' ORDER BY created_at DESC, id DESC LIMIT " + limit
     ).all();
   }
   res.json(rows.map(r => sanitizePatientForRole(rowToPatient(r), req.user.role)));
@@ -173,7 +173,7 @@ router.post('/duplicate-check',
     }
     const rows = await db.prepare(
       "SELECT id, full_name, dob, sex, mobile, alt_phone, status FROM patients " +
-      "WHERE status != 'merged' ORDER BY updated_at DESC LIMIT 5000"
+      "WHERE status != 'merged' ORDER BY created_at DESC, id DESC LIMIT 5000"
     ).all();
     res.json({ matches: duplicatePatients.findDuplicates(candidate, rows, 5) });
   });
@@ -579,6 +579,10 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       return o.id;
     }
 
+    // v8.9.18: remember which visits already existed so a re-save by
+    // someone else never rewrites who registered the patient.
+    const existingVisitIds = new Set((await db.prepare(
+      'SELECT visit_id FROM encounters WHERE patient_id = ?').all(p.id)).map(r => r.visit_id));
     // Rebuild child rows
     await deleteEncounters.run(p.id);
     await deleteOrders.run(p.id);
@@ -593,6 +597,11 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       (enc.orders || []).forEach(order => {
         if (!order.requestedByStaffId) order.requestedByStaffId = requesterId;
       });
+      if (!existingVisitIds.has(enc.visitId) && !enc.registeredBy) {
+        enc.registeredBy = req.user.name;
+        enc.registeredById = req.user.id;
+        enc.registeredAt = enc.createdAt || now;
+      }
       await insertEncounter.run(
         enc.visitId,
         p.id,

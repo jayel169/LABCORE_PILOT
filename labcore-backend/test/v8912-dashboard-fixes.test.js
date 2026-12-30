@@ -63,7 +63,7 @@ test('billed breakdown categorises lab and scan lines, not Other', async () => {
 
 test('receptionist dashboard shortcuts: Referrals, no Specimen Tracking', () => {
   const dash = fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard.html'), 'utf8');
-  // v8.9.17: shortcuts are scope-based; front-desk scope gets
+  // v8.9.18: shortcuts are scope-based; front-desk scope gets
   // Referrals and never a Specimen Tracking shortcut.
   const m = dash.match(/if \(scope\.frontdesk\) \{([\s\S]*?)\n    \}/);
   assert.ok(m, 'front-desk shortcuts found');

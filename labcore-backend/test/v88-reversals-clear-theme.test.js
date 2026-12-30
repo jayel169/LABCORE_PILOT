@@ -275,7 +275,7 @@ test('v8.8 reversals, clear-all, theme, income tabs', async (t) => {
     const preg = read('shared/pages/patient-registration.js');
     assert.ok(!preg.includes('LabCore Patient Report') && !preg.includes('LabCore Encounter Report'));
     assert.ok(preg.includes('lcFacilityLetterhead'));
-    assert.ok(!read('shared/pages/consultation.js').includes('LABCORE LABORATORY'));
+    assert.ok(!read('consultation.html').includes('LABCORE LABORATORY'));
     assert.ok(!read('labcore-backend/routes/billing.js').includes('LABCORE-'));
     assert.ok(read('shared/labcore-settings.js').includes("'Diagnostic Centre'"));
     assert.ok(!read('report-viewer.html').includes('LabCore Pilot'));

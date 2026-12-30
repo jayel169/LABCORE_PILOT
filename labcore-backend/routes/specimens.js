@@ -44,7 +44,7 @@ router.get('/', requireRole('admin', 'scientist', 'nurse', 'doctor'), async (req
       (SELECT e.status FROM specimen_events e WHERE e.specimen_id=s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1) AS status,
       (SELECT e.at FROM specimen_events e WHERE e.specimen_id=s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1) AS status_at,
       (SELECT e.by_name FROM specimen_events e WHERE e.specimen_id=s.specimen_id ORDER BY e.at DESC, e.id DESC LIMIT 1) AS status_by
-    FROM specimens s ORDER BY s.received_at DESC LIMIT 500
+    FROM specimens s ORDER BY s.received_at DESC, s.specimen_id DESC LIMIT 500
   `).all();
   res.json(rows.map(rowToSpecimen));
 });

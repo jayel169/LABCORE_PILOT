@@ -50,7 +50,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m, t) { try { window.lcToast && window.lcToast(m, t || 'info'); } catch (e) {} }
   function audit(action, extra) { try { window.auditLog && window.auditLog(action, extra); } catch (e) {} }
-  function isValidated(o) { return o && o.type === 'Laboratory' && (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed'); }
+  function isValidated(o) { return o && o.type === 'Laboratory' && (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed' || o.resultStatus === 'Delivered' || o.status === 'Delivered'); }
 
   var ov = null, st = null;
 
@@ -114,6 +114,28 @@
   }
 
   /* ---------- actions ---------- */
+  /* v8.9.18: printing or sending a validated report marks it Delivered
+     (who/when/channel on the server). Preview/opening never does. */
+  async function markDelivered(channel) {
+    if (!st || !window.lcApiFetch) return;
+    try {
+      if (st.kind === 'scan') {
+        if (st.studyId) await window.lcApiFetch('/imaging/studies/' + encodeURIComponent(st.studyId) + '/delivered',
+          { method: 'POST', body: JSON.stringify({ channel: channel }) });
+      } else {
+        var orders = selectedOrders();
+        for (var i = 0; i < orders.length; i++) {
+          await window.lcApiFetch('/encounters/' + encodeURIComponent(st.visitId) +
+            '/orders/' + encodeURIComponent(orders[i].id) + '/delivered',
+            { method: 'POST', body: JSON.stringify({ channel: channel }) });
+          orders[i].status = 'Delivered'; orders[i].resultStatus = 'Delivered';
+        }
+      }
+      if (typeof st.onChange === 'function') st.onChange();
+    } catch (e) { /* delivery marking must never block printing/sending */ }
+  }
+
+
   function printPlain() {
     if (!st) return;
     try {
@@ -127,6 +149,7 @@
         ok = window.lcPrintOpen('standard', ctxFor());
       }
       audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed from report window (' + (st.kind === 'scan' ? 'scan' : template()) + ')' });
+      markDelivered('print');
       return ok;
     } catch (e) { toast('Could not print: ' + e.message, 'error'); }
   }
@@ -140,6 +163,7 @@
     try {
       await window.lcPrintStandardWithSecureQr(ctxFor());
       audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed with secure QR from report window' });
+      markDelivered('print-qr');
     } catch (e) { toast('Could not print with QR: ' + e.message, 'error'); }
     finally { btn.disabled = false; }
   }
@@ -296,6 +320,7 @@
           }
         });
       }
+      markDelivered(st.channel || 'secure-link');
       if (typeof st.onChange === 'function') st.onChange();
     } catch (e) { toast('Could not create the link: ' + e.message, 'error'); go.disabled = false; }
   }
@@ -376,11 +401,12 @@
         foot += '<button class="rc-b" data-ch="whatsapp">Send by WhatsApp</button><button class="rc-b" data-ch="email">Send via Email</button><button class="rc-b" data-ch="telegram">Telegram</button>' +
           '<button class="rc-b" id="rcQr">Print with secure QR</button>';
       }
-      foot += '<button class="rc-b p" id="rcPrint">Print</button>';
+      foot += '<button class="rc-b" id="rcDelivered" title="Patient collected it another way">Mark delivered</button><button class="rc-b p" id="rcPrint">Print</button>';
       $('rcFoot').innerHTML = foot;
       $('rcCancel2').addEventListener('click', close);
       $('rcTell').addEventListener('click', tellPatient);
       $('rcPrint').addEventListener('click', printPlain);
+      $('rcDelivered').addEventListener('click', async function () { await markDelivered('manual'); toast('Marked as delivered to the patient', 'success'); });
       var qr = $('rcQr'); if (qr) qr.addEventListener('click', printWithQr);
       Array.prototype.forEach.call(ov.querySelectorAll('[data-ch]'), function (b) { b.addEventListener('click', function () { openSend(b.getAttribute('data-ch')); }); });
       refreshPreview();

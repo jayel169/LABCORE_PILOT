@@ -90,6 +90,131 @@ router.get('/income/summary', requireRole('admin', 'billing', 'receptionist'), a
   res.json(incomeView(data, req.user.role === 'admin' || req.user.hasAdminPower === true));
 });
 
+
+/* =========================================================
+   GET /income/visits — v8.9.18 visit-level income table.
+   One row per visit: patient, age, sex, each diagnostic request
+   with its price, total billed, discount, amount paid, balance,
+   billing status, registered by, timestamp. Newest first.
+   Filters: from/to (date or datetime), department, status,
+   method, registeredBy, q (patient/visit search).
+   ========================================================= */
+router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+  const period = parsePeriod(req);
+  if (!period) return res.status(400).json({ error: 'invalid_period' });
+  const fromTs = String(req.query.fromTs || (period.from + 'T00:00:00'));
+  const toTs = String(req.query.toTs || (period.to + 'T23:59:59.999'));
+  const encRows = await db.prepare(
+    `SELECT e.visit_id, e.patient_id, e.department, e.service, e.status,
+            e.created_at, e.data_json,
+            p.full_name, p.dob, p.sex, p.data_json AS patient_json
+       FROM encounters e JOIN patients p ON p.id = e.patient_id
+      WHERE e.deleted_at IS NULL
+        AND COALESCE(e.created_at, e.date) >= ? AND COALESCE(e.created_at, e.date) <= ?
+      ORDER BY COALESCE(e.created_at, e.date) DESC, e.visit_id DESC
+      LIMIT 5000`
+  ).all(fromTs, toTs);
+  const visitIds = encRows.map(r => r.visit_id);
+  const paymentsByVisit = {};
+  if (visitIds.length) {
+    const marks = visitIds.map(() => '?').join(',');
+    const pays = await db.prepare(
+      `SELECT visit_id, amount, method, status, refunded_amount, reversed_amount
+         FROM billing_payments WHERE visit_id IN (${marks})`
+    ).all(...visitIds);
+    pays.forEach(pay => {
+      const bucket = paymentsByVisit[pay.visit_id] ||
+        (paymentsByVisit[pay.visit_id] = { paid: 0, refunded: 0, methods: new Set() });
+      if (String(pay.status || '').toLowerCase() === 'completed' || !pay.status) {
+        bucket.paid += (Number(pay.amount) || 0) -
+          (Number(pay.refunded_amount) || 0) - (Number(pay.reversed_amount) || 0);
+        bucket.refunded += (Number(pay.refunded_amount) || 0) + (Number(pay.reversed_amount) || 0);
+        if (pay.method) bucket.methods.add(pay.method);
+      }
+    });
+  }
+  const ageOf = (dob, at) => {
+    if (!dob) return null;
+    const born = new Date(dob); const when = at ? new Date(at) : new Date();
+    if (isNaN(born) || isNaN(when)) return null;
+    let age = when.getFullYear() - born.getFullYear();
+    const m = when.getMonth() - born.getMonth();
+    if (m < 0 || (m === 0 && when.getDate() < born.getDate())) age -= 1;
+    return age >= 0 && age < 150 ? age : null;
+  };
+  const money = n => Math.round((Number(n) || 0) * 100) / 100;
+  let rows = encRows.map(r => {
+    let enc = {}; try { enc = JSON.parse(r.data_json || '{}'); } catch (e) {}
+    let pat = {}; try { pat = JSON.parse(r.patient_json || '{}'); } catch (e) {}
+    const lines = (Array.isArray(enc.billing) ? enc.billing : [])
+      .filter(l => l && !l.voided)
+      .map(l => ({
+        item: l.item || 'Item',
+        department: l.department || r.department || '',
+        price: money(l.amount != null ? l.amount : l.unitPrice)
+      }));
+    const requests = lines.length ? lines
+      : (Array.isArray(enc.orders) ? enc.orders : [])
+          .filter(o => o && o.status !== 'Cancelled' && !o.deleted)
+          .map(o => ({ item: o.item || 'Test', department: o.department || r.department || '', price: 0 }));
+    const gross = money(requests.reduce((s, l) => s + l.price, 0));
+    const discount = money(enc.discount != null ? enc.discount
+      : enc.discountAmount != null ? enc.discountAmount
+      : (Array.isArray(enc.billingAdjustments) ? enc.billingAdjustments : [])
+          .filter(a => a && a.type === 'discount')
+          .reduce((s, a) => s + (Number(a.amount) || 0), 0));
+    const billed = money(Math.max(0, gross - discount));
+    const pay = paymentsByVisit[r.visit_id] || { paid: 0, refunded: 0, methods: new Set() };
+    const paid = money(pay.paid);
+    const balance = money(billed - paid);
+    const voided = String(r.status || '').toLowerCase() === 'cancelled' ||
+      String(enc.paymentStatus || '').toLowerCase() === 'voided';
+    const status = voided ? 'Voided'
+      : balance < -0.001 ? 'Refund due'
+      : billed <= 0.001 ? (paid > 0.001 ? 'Refund due' : 'No charge')
+      : balance <= 0.001 ? 'Paid'
+      : paid > 0.001 ? 'Partial' : 'Unpaid';
+    return {
+      visitId: r.visit_id,
+      patientId: r.patient_id,
+      patientName: r.full_name || pat.fullName || 'Unknown',
+      age: ageOf(r.dob || pat.dob, r.created_at),
+      sex: r.sex || pat.sex || '',
+      requests,
+      departments: Array.from(new Set(requests.map(l => l.department).filter(Boolean))),
+      totalBilled: billed,
+      grossBilled: gross,
+      discount,
+      amountPaid: paid,
+      refunded: money(pay.refunded),
+      balance: Math.max(0, balance),
+      billingStatus: status,
+      paymentMethods: Array.from(pay.methods),
+      registeredBy: enc.registeredBy || pat.registeredBy || '',
+      registeredById: enc.registeredById || '',
+      timestamp: r.created_at || enc.createdAt || enc.date || null
+    };
+  });
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const dept = String(req.query.department || '').trim().toLowerCase();
+  const statusF = String(req.query.status || '').trim().toLowerCase();
+  const method = String(req.query.method || '').trim().toLowerCase();
+  const regBy = String(req.query.registeredBy || '').trim().toLowerCase();
+  rows = rows.filter(row =>
+    (!q || row.patientName.toLowerCase().includes(q) || row.visitId.toLowerCase().includes(q)) &&
+    (!dept || row.departments.some(d => d.toLowerCase() === dept)) &&
+    (!statusF || row.billingStatus.toLowerCase() === statusF) &&
+    (!method || row.paymentMethods.some(m => m.toLowerCase() === method)) &&
+    (!regBy || row.registeredBy.toLowerCase() === regBy));
+  const totals = rows.reduce((acc, row) => {
+    acc.billed += row.totalBilled; acc.discount += row.discount;
+    acc.paid += row.amountPaid; acc.balance += row.balance;
+    acc.refunded += row.refunded; return acc;
+  }, { billed: 0, discount: 0, paid: 0, balance: 0, refunded: 0 });
+  Object.keys(totals).forEach(k => { totals[k] = money(totals[k]); });
+  res.json({ period, rows, totals, count: rows.length });
+});
+
 router.get('/commission/summary', requireRole('admin'), async (req, res) => {
   const period = parsePeriod(req);
   if (!period) return res.status(400).json({ error: 'invalid_period' });

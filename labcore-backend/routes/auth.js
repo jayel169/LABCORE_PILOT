@@ -76,6 +76,8 @@ async function userDto(staff) {
     adminPowersEnabled: Boolean(staff.adminPowersEnabled),
     hasAdminPower: Boolean(staff.hasAdminPower),
     department: staff.department, employeeId: staff.employee_id,
+    status: staff.status || 'active', createdAt: staff.created_at || null,
+    lastLoginAt: staff.last_login_at || null, accountType: 'staff',
     wardIds: staff.ward_ids ? JSON.parse(staff.ward_ids) : [],
     mfaEnabled: Boolean(staff.mfa_enabled),
     authenticatorOptional: adminAuthenticatorOptional(staff),
@@ -480,6 +482,55 @@ router.post('/logout', requireAuth, async (req, res) => {
   await writeAudit(req, 'session.logout', { entity: 'staff', entityId: req.user.id, note: 'Logout' });
   clearSessionCookies(req, res);
   res.json({ ok: true });
+});
+
+
+// v8.9.18: change own login email. Confirms with the FULL current
+// password (not a 4-digit PIN), uniqueness server-side, audit-logged,
+// other sessions revoked. My Account previously read a legacy
+// localStorage staff registry (purged in v8.5), so every server
+// account looked like a "built-in role" with no features.
+router.post('/change-email', requireAuth, async (req, res) => {
+  const newEmail = String((req.body || {}).newEmail || '').trim().toLowerCase();
+  const currentPassword = String((req.body || {}).currentPassword || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    return res.status(400).json({ error: 'invalid_email', message: 'That does not look like a valid email.' });
+  }
+  if (newEmail === String(req.user.email || '').toLowerCase()) {
+    return res.status(400).json({ error: 'same_email', message: 'This is already your current email.' });
+  }
+  const key = 'changeemail:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+  const passwordOk = currentPassword &&
+    bcrypt.compareSync(currentPassword, req.user.password_hash || '');
+  const pinOk = currentPassword && req.user.pin_hash &&
+    bcrypt.compareSync(currentPassword, req.user.pin_hash || '');
+  if (!passwordOk && !pinOk) {
+    await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit(req, 'account.email_change_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Wrong current password' });
+    return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is incorrect.' });
+  }
+  await throttleClear(key);
+  const clash = await db.prepare(
+    'SELECT id, name FROM staff WHERE lower(email) = ? AND id != ?'
+  ).get(newEmail, req.user.id);
+  if (clash) {
+    return res.status(409).json({ error: 'email_taken',
+      message: 'That email is already used by another staff account.' });
+  }
+  const before = req.user.email || '';
+  await db.prepare('UPDATE staff SET email = ? WHERE id = ?').run(newEmail, req.user.id);
+  await db.prepare('UPDATE sessions SET revoked=1 WHERE staff_id=? AND token!=?')
+    .run(req.user.id, req.tokenHash);
+  await writeAudit(req, 'account.email_changed', {
+    entity: 'staff', entityId: req.user.id,
+    before: { email: before }, after: { email: newEmail },
+    note: 'User changed own login email; other sessions revoked'
+  });
+  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
+  res.json({ ok: true, user: await userDto(fresh) });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {

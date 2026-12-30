@@ -70,6 +70,7 @@ const RESULT_STAGES = new Set([
   'Preliminary',
   'Awaiting Validation',
   'Validated',
+  'Delivered',
   'Rejected'
 ]);
 
@@ -318,6 +319,7 @@ function orderStage(row, saved) {
   const resultStatus = String(row.result_status || (saved && saved.resultStatus) || '');
   if (row.deleted_at || status === 'Deleted' || status === 'deleted') return 'deleted';
   if (status === 'Cancelled') return 'cancelled';
+  if (resultStatus === 'Delivered' || status === 'Delivered') return 'delivered';
   if (row.validated_at || resultStatus === 'Validated' || status === 'Completed') {
     return 'validated';
   }
@@ -772,7 +774,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   const clientOrder = Object.assign({}, order);
   ['amendments', 'previousValidation', 'amended', 'auditTrail', 'enteredById',
    'submittedById', 'lastEditedById', 'validatedAt', 'validatedBy',
-   'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks'].forEach(f => delete clientOrder[f]);
+   'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks',
+   'deliveredAt', 'deliveredBy', 'deliveryChannel', 'deliveryLog', 'awaitingDelivery'].forEach(f => delete clientOrder[f]);
   const updated = Object.assign({}, savedOrder, clientOrder, {
     id: row.id,
     encounterId: row.encounter_id,
@@ -793,6 +796,12 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       (RESULT_STAGES.has(order.status) ? order.status : null) ||
       (order.status === 'Completed' ? 'Validated' : null);
 
+    if (row.rejection_id || savedOrder.rejection) {
+      return res.status(409).json({
+        error: 'specimen_rejected',
+        message: 'This specimen was rejected. Enter results on the recollection specimen instead.'
+      });
+    }
     if (!row.specimen_id) {
       return res.status(409).json({
         error: 'specimen_required',
@@ -801,6 +810,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
     }
     if (!requestedStage || !RESULT_STAGES.has(requestedStage)) {
       return res.status(400).json({ error: 'invalid_result_status' });
+    }
+    if (requestedStage === 'Delivered') {
+      return res.status(409).json({ error: 'use_delivered_endpoint',
+        message: 'A result becomes Delivered when it is printed or sent to the patient.' });
     }
     // Payment gate: results cannot be entered until reception has collected the bill.
     // Only the FIRST entry is gated; once results exist, later saves and the
@@ -870,6 +883,25 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         updated.rejectedAt = updated.rejectedSnapshot.rejectedAt;
         updated.rejectedBy = req.user.name;
       }
+      if (requestedStage === 'Validated') {
+        updated.awaitingDelivery = true;
+        if (Array.isArray(savedOrder.amendments) && savedOrder.amendments.length) {
+          updated.amendments = savedOrder.amendments.slice();
+          const pending = updated.amendments[updated.amendments.length - 1];
+          if (pending && pending.status === 'in-progress') {
+            pending.status = 'completed';
+            pending.after = {
+              results: JSON.parse(JSON.stringify(savedOrder.results || {})),
+              panelComment: savedOrder.panelComment || '',
+              comment: savedOrder.comment || savedOrder.panelComment || '',
+              validatedAt: updated.validatedAt,
+              validatedBy: updated.validatedBy
+            };
+            pending.completedAt = new Date().toISOString();
+          }
+          updated.amended = true;
+        }
+      }
       updated.auditTrail = Array.isArray(savedOrder.auditTrail) ? savedOrder.auditTrail.slice() : [];
       updated.auditTrail.push({
         event,
@@ -884,7 +916,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         Preliminary: ['Preliminary', 'Awaiting Validation'],
         Rejected: ['Draft', 'Preliminary']
       };
-      const amendment = previousStage === 'Validated' &&
+      const amendment = ['Validated', 'Delivered'].includes(previousStage) &&
         requestedStage === 'Preliminary' &&
         ['admin', 'scientist'].includes(req.user.role);
       if (!(allowedTransitions[previousStage] || []).includes(requestedStage) && !amendment) {
@@ -907,7 +939,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         updated.submittedBy = req.user.name;
         updated.submittedById = req.user.id;
       }
-      if (requestedStage === 'Preliminary' && previousStage === 'Validated') {
+      if (requestedStage === 'Preliminary' && ['Validated', 'Delivered'].includes(previousStage)) {
         if (!order.amendmentReason || !String(order.amendmentReason).trim()) {
           return res.status(400).json({ error: 'amendment_reason_required' });
         }
@@ -925,6 +957,35 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
             message: 'The 72-hour amendment window has expired. Request admin approval to change this result.'
           });
         }
+        // v8.9.18: snapshot the ORIGINAL validated copy server-side so the
+        // amended report always shows what was first issued (immutable).
+        const originalSnapshot = {
+          results: JSON.parse(JSON.stringify(savedOrder.results || {})),
+          panelComment: savedOrder.panelComment || '',
+          comment: savedOrder.comment || savedOrder.panelComment || '',
+          validatedAt: row.validated_at || savedOrder.validatedAt || null,
+          validatedBy: row.validated_by || savedOrder.validatedBy || null,
+          deliveredAt: savedOrder.deliveredAt || null,
+          deliveryChannel: savedOrder.deliveryChannel || null
+        };
+        updated.previousValidation = originalSnapshot;
+        updated.amendments = Array.isArray(savedOrder.amendments) ? savedOrder.amendments.slice() : [];
+        updated.amendments.push({
+          version: updated.amendments.length + 1,
+          status: 'in-progress',
+          before: originalSnapshot,
+          after: null,
+          reason: String(order.amendmentReason).trim(),
+          amendedBy: req.user.name,
+          amendedById: req.user.id,
+          amendedAt: new Date().toISOString(),
+          wasDelivered: previousStage === 'Delivered'
+        });
+        updated.amended = true;
+        updated.awaitingDelivery = false;
+        delete updated.deliveredAt;
+        delete updated.deliveredBy;
+        delete updated.deliveryChannel;
         updated.validatedAt = null;
         updated.validatedBy = null;
         if (elapsedMs > amendmentWindowMs) {
@@ -933,7 +994,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         }
       }
       updated.auditTrail = Array.isArray(savedOrder.auditTrail) ? savedOrder.auditTrail.slice() : [];
-      const event = previousStage === 'Validated'
+      const event = ['Validated', 'Delivered'].includes(previousStage)
         ? (updated.amendmentApprovedBy ? 'Admin-authorized amendment started' : 'Amendment started')
         : requestedStage === 'Draft'
           ? 'Result saved as Draft'
@@ -944,7 +1005,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         event,
         by: req.user.name,
         at: new Date().toISOString(),
-        note: requestedStage === 'Preliminary' && previousStage === 'Validated'
+        note: requestedStage === 'Preliminary' && ['Validated', 'Delivered'].includes(previousStage)
           ? String(order.amendmentReason).trim()
           : ''
       });
@@ -1159,6 +1220,69 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
    GET /api/encounters/patient/:patientId
    All encounters for one patient (newest first).
    ========================================================= */
+
+/* =========================================================
+   POST /api/encounters/:visitId/orders/:orderId/delivered
+   v8.9.18: a validated result becomes Delivered when printed or
+   sent to the patient (or marked delivered by hand). Reprint/resend
+   keeps Delivered and appends to the delivery log.
+   ========================================================= */
+router.post('/:visitId/orders/:orderId/delivered',
+  requireRole('admin', 'receptionist', 'scientist'), async (req, res) => {
+  const channel = String((req.body || {}).channel || 'print').trim().slice(0, 40) || 'print';
+  const row = await db.prepare(
+    "SELECT * FROM orders WHERE id = ? AND encounter_id = ? AND type = 'Laboratory'"
+  ).get(req.params.orderId, req.params.visitId);
+  if (!row) return res.status(404).json({ error: 'order_not_found' });
+  const stage = getResultStage({ resultStatus: row.result_status, status: row.status });
+  if (!['Validated', 'Delivered'].includes(stage)) {
+    return res.status(409).json({ error: 'not_validated',
+      message: 'Only a validated result can be marked delivered.' });
+  }
+  const data = row.data_json ? JSON.parse(row.data_json) : {};
+  const at = new Date().toISOString();
+  data.resultStatus = 'Delivered';
+  data.status = 'Delivered';
+  data.deliveredAt = at;
+  data.deliveredBy = req.user.name;
+  data.deliveryChannel = channel;
+  data.awaitingDelivery = false;
+  data.deliveryLog = Array.isArray(data.deliveryLog) ? data.deliveryLog : [];
+  data.deliveryLog.push({ at, by: req.user.name, byId: req.user.id, channel });
+  data.auditTrail = Array.isArray(data.auditTrail) ? data.auditTrail : [];
+  data.auditTrail.push({ event: 'Delivered to patient (' + channel + ')', by: req.user.name, at, note: '' });
+  await db.prepare(
+    "UPDATE orders SET status = 'Delivered', result_status = 'Delivered', data_json = ? WHERE id = ?"
+  ).run(JSON.stringify(data), row.id);
+  // Sync both snapshots so every list agrees.
+  for (const [table, keyCol, keyVal] of [['encounters', 'visit_id', req.params.visitId], ['patients', 'id', row.patient_id]]) {
+    const snapRow = await db.prepare('SELECT data_json FROM ' + table + ' WHERE ' + keyCol + ' = ?').get(keyVal);
+    if (!snapRow || !snapRow.data_json) continue;
+    const snap = JSON.parse(snapRow.data_json);
+    let touched = false;
+    const patch = (orders) => (orders || []).forEach(o => {
+      if (o && o.id === row.id) {
+        o.status = 'Delivered'; o.resultStatus = 'Delivered';
+        o.deliveredAt = at; o.deliveredBy = req.user.name;
+        o.deliveryChannel = channel; o.deliveryLog = data.deliveryLog;
+        o.awaitingDelivery = false; touched = true;
+      }
+    });
+    patch(snap.orders);
+    (snap.encounters || []).forEach(enc => patch(enc.orders));
+    if (touched) {
+      await db.prepare('UPDATE ' + table + ' SET data_json = ? WHERE ' + keyCol + ' = ?')
+        .run(JSON.stringify(snap), keyVal);
+    }
+  }
+  await writeAudit(req, 'result.delivered', {
+    entity: 'order', entityId: row.id, patientId: row.patient_id,
+    visitId: req.params.visitId, panel: row.item,
+    after: { deliveredAt: at, deliveredBy: req.user.name, channel }
+  });
+  res.json(rowToOrder(await db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id)));
+});
+
 // Lab-staff critical acknowledgement, persisted server-side per analyte+value.
 // The order-save path strips client-sent criticalAcks (anti-forgery), so this
 // endpoint is the only way an ack is recorded; it suppresses the popup only
@@ -1200,7 +1324,7 @@ router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scie
 
 router.get('/patient/:patientId', async (req, res) => {
   const rows = await db.prepare(
-    'SELECT * FROM encounters WHERE patient_id = ? ORDER BY created_at DESC LIMIT 500'
+    'SELECT * FROM encounters WHERE patient_id = ? ORDER BY created_at DESC, visit_id DESC LIMIT 500'
   ).all(req.params.patientId);
 
   const orderStmt = db.prepare(
@@ -1259,7 +1383,7 @@ router.get('/', async (req, res) => {
     'FROM orders o ' +
     'JOIN encounters e ON e.visit_id = o.encounter_id ' +
     (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') +
-    'ORDER BY o.ordered_at DESC LIMIT ?';
+    'ORDER BY COALESCE(o.ordered_at, e.created_at) DESC, o.id DESC LIMIT ?';
   args.push(limit);
 
   const rows = await db.prepare(sql).all(...args);

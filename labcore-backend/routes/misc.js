@@ -258,7 +258,7 @@ router.get('/receipts', requireAuth, requireRole('admin', 'billing', 'receptioni
   const rows = await db.prepare(
     'SELECT * FROM receipts' +
     (where.length ? ' WHERE ' + where.join(' AND ') : '') +
-    ' ORDER BY printed_at DESC LIMIT 500').all(...args);
+    ' ORDER BY printed_at DESC, receipt_number DESC LIMIT 500').all(...args);
   res.json(rows.map(r => Object.assign({}, JSON.parse(r.data_json || '{}'), {
     // Stored columns win over the JSON blob (no forged overrides).
     receiptNumber: r.receipt_number,
@@ -368,7 +368,7 @@ router.get('/notifications', requireAuth, async (req, res) => {
   const rows = await db.prepare(`
     SELECT * FROM notifications
     WHERE staff_name IS NULL OR staff_name = ?
-    ORDER BY at DESC LIMIT 100
+    ORDER BY at DESC, id DESC LIMIT 100
   `).all(req.user.name);
   res.json(rows.map(r => ({
     id: r.id, kind: r.kind, type: r.type, title: r.title, body: r.body,

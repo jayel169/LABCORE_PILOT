@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Billing & Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.17"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.18"></script>
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +83,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
   .stats { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -152,13 +152,13 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     <div class="stat-card">
       <div class="label">Open bills</div>
       <div class="number" id="statOpen">0</div>
-      <div class="sub">Encounters with balance</div>
+      <div class="sub">Visits with balance</div>
     </div>
   </div>
 
   <div class="card">
     <div class="card-head">
-      <h2>Encounter bills</h2>
+      <h2>Visit bills</h2>
       <div class="toolbar">
         <input class="search" id="searchInput" placeholder="Search patient, ID, visit..." oninput="renderTable()">
         <label for="dateFrom" style="font-size:12px;font-weight:600;color:var(--lc-muted,#666);align-self:center">From</label><input class="filter" id="dateFrom" type="date" aria-label="Bills from date" onchange="renderTable()">
@@ -234,24 +234,24 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     </div>
   </div>
 </div>
-<script src="shared/labcore-pricing.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-receipts.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
+<script src="shared/labcore-pricing.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-receipts.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
 
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-export.js?v=8.9.17"></script><script src="shared/labcore-nav.js?v=8.9.17"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-export.js?v=8.9.18"></script><script src="shared/labcore-nav.js?v=8.9.18"></script>
 
-<script src="shared/labcore-search.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-print.js?v=8.9.17"></script>
-<script src="shared/labcore-timeline.js?v=8.9.17"></script>
+<script src="shared/labcore-search.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-print.js?v=8.9.18"></script>
+<script src="shared/labcore-timeline.js?v=8.9.18"></script>
 <script>
 (function () {
   const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
@@ -387,7 +387,7 @@ async function loadBilling() {
 
   bills = [];
   billingPatients.forEach(function (patient) {
-    (patient.encounters || []).forEach(function (e) {
+    (patient.visits || []).forEach(function (e) {
       var items = Array.isArray(e.billing) ? e.billing.slice() : [];
       items.forEach(function (b) {
         if ((!b.amount || Number(b.amount) === 0) && b.item) {
@@ -418,13 +418,13 @@ async function loadBilling() {
         balance: hasCharges ? Math.max(0, total - paid) : 0,
         status: status,
         hasCharges: hasCharges,
-        encounter: e,
+        visit: e,
         patient: patient
       });
     });
   });
   bills.sort(function (a, b) {
-    return String(b.date).localeCompare(String(a.date));
+    return String((b.visit&&b.visit.createdAt)||b.date).localeCompare(String((a.visit&&a.visit.createdAt)||a.date));
   });
   try { updateStats(); } catch (e) { console.warn(e); }
   try { renderTable(); } catch (e) { console.warn(e); if (body) body.innerHTML = '<tr><td colspan="9" class="empty">Could not draw bills: ' + esc(e.message) + '</td></tr>'; }
@@ -444,12 +444,12 @@ function isToday(d) {
 function updateStats() {
   var billedToday = 0, collectedToday = 0, outstanding = 0, open = 0;
   bills.forEach(function (b) {
-    if (isToday(b.date) || isToday(b.encounter && b.encounter.createdAt)) billedToday += b.total;
-    (b.encounter && Array.isArray(b.encounter.payments) ? b.encounter.payments : []).forEach(function (payment) {
+    if (isToday(b.date) || isToday(b.visit && b.visit.createdAt)) billedToday += b.total;
+    (b.visit && Array.isArray(b.visit.payments) ? b.visit.payments : []).forEach(function (payment) {
       if (isToday(payment.at)) collectedToday += Number(payment.amount) || 0;
     });
-    if (!(b.encounter && Array.isArray(b.encounter.payments)) &&
-        b.encounter && isToday(b.encounter.paidAt)) collectedToday += b.paid;
+    if (!(b.visit && Array.isArray(b.visit.payments)) &&
+        b.visit && isToday(b.visit.paidAt)) collectedToday += b.paid;
     if (b.balance > 0.001) {
       outstanding += b.balance;
       open++;
@@ -529,9 +529,9 @@ function openBill(idx) {
 
   if (!currentBill.hasCharges) {
     html += '<div class="readonly-note">' +
-      '<strong>No charges recorded on this encounter.</strong><br>' +
+      '<strong>No charges recorded on this visit.</strong><br>' +
       'Charges are added automatically when the doctor places lab, pharmacy, or imaging orders. ' +
-      'If this encounter has orders but no charge lines, the encounter may have been created before ' +
+      'If this visit has orders but no charge lines, the visit may have been created before ' +
       'pricing was configured. This bill is read-only until charges exist.' +
       '</div>';
   }
@@ -1061,7 +1061,7 @@ async function updateClaim(id, status) {
 function renderMethodSummary() {
   var totals = {};
   bills.forEach(function (bill) {
-    (bill.encounter && Array.isArray(bill.encounter.payments) ? bill.encounter.payments : []).forEach(function (payment) {
+    (bill.visit && Array.isArray(bill.visit.payments) ? bill.visit.payments : []).forEach(function (payment) {
       if (!isToday(payment.at)) return;
       var method = payment.method || 'Other';
       totals[method] = (totals[method] || 0) + (Number(payment.amount) || 0);
@@ -1109,7 +1109,7 @@ function exportBilling(event) {
   var exportBills = getFilteredBills();
   window.lcExportMenu(event, function () {
     var rows = exportBills.map(function (b) {
-      var methods = Array.from(new Set((b.encounter.payments || []).map(function (payment) { return payment.method; }))).join('; ');
+      var methods = Array.from(new Set((b.visit.payments || []).map(function (payment) { return payment.method; }))).join('; ');
       var claims = insuranceClaims.filter(function (claim) { return claim.visitId === b.visitId; })
         .map(function (claim) { return claim.payer + ' ' + claim.status + ' GHS ' + Number(claim.amount).toFixed(2); }).join('; ');
       return [b.patientName, b.patientId, b.visitId, b.service, b.date, b.total, b.paid, b.balance, b.status, methods, claims];
@@ -1173,48 +1173,48 @@ function findDeepLinkBill() {
     if (byVisit >= 0) return byVisit;
   }
   if (deepLinkPatientId) {
-    // bills are newest-first, so the first match is the latest encounter
+    // bills are newest-first, so the first match is the latest visit
     return bills.findIndex(function (b) { return String(b.patientId) === String(deepLinkPatientId); });
   }
   return -1;
 }
 
-/* The encounter exists but loadBilling skipped it (no orders/charges yet),
+/* The visit exists but loadBilling skipped it (no orders/charges yet),
    or the draft invoice is not reflected in the patients payload: build a
    bill row so the modal can still open with an honest message. */
 function synthesiseDeepLinkBill(draftData) {
   var patient = (billingPatients || []).find(function (pt) {
     return String(pt.id) === String(deepLinkPatientId);
   }) || null;
-  var encounter = null;
+  var visit = null;
   if (patient) {
-    encounter = (patient.encounters || []).find(function (e) {
+    visit = (patient.visits || []).find(function (e) {
       return String(e.visitId) === String(deepLinkVisitId);
-    }) || (deepLinkVisitId ? null : (patient.encounters || []).slice(-1)[0]) || null;
+    }) || (deepLinkVisitId ? null : (patient.visits || []).slice(-1)[0]) || null;
   }
   var items = draftItemsFrom(draftData);
   if (!patient && !items.length) return -1;
   // Right patient, wrong visit, and the server made no charges: that visit
   // does not exist — say so instead of opening an empty bill for it.
-  if (deepLinkVisitId && patient && !encounter && !items.length) return -1;
-  var visitId = deepLinkVisitId || (encounter && encounter.visitId) || '';
+  if (deepLinkVisitId && patient && !visit && !items.length) return -1;
+  var visitId = deepLinkVisitId || (visit && visit.visitId) || '';
   var total = items.reduce(function (sum, it) { return sum + it.amount; }, 0);
-  var paid = Number(encounter && encounter.amountPaid) || 0;
+  var paid = Number(visit && visit.amountPaid) || 0;
   bills.unshift({
     patientId: deepLinkPatientId || (patient && patient.id) || '',
     patientName: (patient && patient.fullName) ||
       (draftData && (draftData.patientName || (draftData.patient && draftData.patient.fullName))) ||
       deepLinkPatientId || 'Patient',
     visitId: visitId,
-    service: (encounter && encounter.service) || '—',
-    date: (encounter && (encounter.date || String(encounter.createdAt || '').slice(0, 10))) || '—',
+    service: (visit && visit.service) || '—',
+    date: (visit && (visit.date || String(visit.createdAt || '').slice(0, 10))) || '—',
     items: items,
     total: total,
     paid: paid,
     balance: Math.max(0, total - paid),
     status: items.length ? computeBillStatus(total, paid) : 'nobill',
     hasCharges: items.length > 0,
-    encounter: encounter || { visitId: visitId, billing: items, payments: [] },
+    visit: visit || { visitId: visitId, billing: items, payments: [] },
     patient: patient || { id: deepLinkPatientId, fullName: deepLinkPatientId }
   });
   return 0;
@@ -1224,7 +1224,7 @@ async function handleBillingDeepLink() {
   if (deepLinkHandled || (!deepLinkPatientId && !deepLinkVisitId)) return;
   deepLinkHandled = true;
 
-  // Patient-only link: bill their latest encounter.
+  // Patient-only link: bill their latest visit.
   if (!deepLinkVisitId && deepLinkPatientId) {
     var latestIdx = findDeepLinkBill();
     if (latestIdx >= 0) deepLinkVisitId = bills[latestIdx].visitId || '';
@@ -1260,7 +1260,7 @@ async function handleBillingDeepLink() {
       (draftError
         ? 'The draft invoice could not be created (' + esc(draftError.message || 'server error') + ') and no bill exists for it yet. '
         : 'No bill exists for it yet. ') +
-      'Check the ID, or search the list below — the patient may need an encounter with tests/exams first.',
+      'Check the ID, or search the list below — the patient may need an visit with tests/exams first.',
       'error');
     var search = document.getElementById('searchInput');
     if (search) { search.value = deepLinkVisitId || deepLinkPatientId; renderTable(); }
@@ -1288,7 +1288,7 @@ async function handleBillingDeepLink() {
   if (!bill.items.length) {
     showDeepLinkNotice(
       label + ' — <strong>no charges found for this visit yet.</strong> ' +
-      'Charges come from the tests/exams ordered on the encounter; add orders first, ' +
+      'Charges come from the tests/exams ordered on the visit; add orders first, ' +
       'or check the items are priced in <a href="price-management.html">Price Management</a>.',
       'warning');
   } else if (unpriced.length) {
@@ -1318,11 +1318,11 @@ async function handleBillingDeepLink() {
 loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.17"></script>
-<script src="shared/labcore-scan.js?v=8.9.17"></script>
-<script src="shared/labcore-lively.js?v=8.9.17"></script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-connectivity.js?v=8.9.18"></script>
+<script src="shared/labcore-scan.js?v=8.9.18"></script>
+<script src="shared/labcore-lively.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 
 </html>

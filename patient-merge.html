@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Patient Merge | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
 .pm-card {
   background: #fff;
@@ -141,7 +141,7 @@
   font-size: 12px;
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 
@@ -168,7 +168,7 @@
       <h2>How this works</h2>
       <div class="sub">
         Pick a <strong>target</strong> (the record you keep) and a <strong>source</strong> (the duplicate you want to fold into it).
-        All encounters, orders, admissions, vitals, nursing notes, and handovers from the source are appended onto the target.
+        All visits, orders, admissions, vitals, nursing notes, and handovers from the source are appended onto the target.
         The source record is <strong>kept</strong> and marked as merged, so nothing is lost.
         Every merge can be undone from the history section below.
       </div>
@@ -243,20 +243,20 @@
 
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-merge.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-search.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-merge.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-search.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
 
 <script>
 (function () {
@@ -325,7 +325,7 @@
       '<div class="pmeta">' + esc(p.id) + ' · ' + esc(p.sex || '—') + ' · ' + ageFromDob(p.dob) + '</div>' +
       '<div class="pmeta">Mobile: ' + esc(p.mobile || '—') + '</div>' +
       '<div class="pmeta" style="margin-top:6px">' +
-        c.encounters + ' encounter(s) · ' + c.orders + ' order(s)' +
+        c.visits + ' visit(s) · ' + c.orders + ' order(s)' +
         (c.vitals ? ' · ' + c.vitals + ' vitals' : '') +
       '</div>' +
       '<div class="actions">' +
@@ -410,7 +410,7 @@
         '<table>' +
           '<tr><td>Target</td><td><strong>' + esc(targetPatient.fullName) + '</strong> (' + esc(targetPatient.id) + ')</td></tr>' +
           '<tr><td>Source</td><td><strong>' + esc(sourcePatient.fullName) + '</strong> (' + esc(sourcePatient.id) + ')</td></tr>' +
-          '<tr><td>Encounters added to target</td><td>' + s.encounters + ' (target currently has ' + t.encounters + ')</td></tr>' +
+          '<tr><td>Visits added to target</td><td>' + s.visits + ' (target currently has ' + t.visits + ')</td></tr>' +
           '<tr><td>Orders added to target</td><td>' + s.orders + '</td></tr>' +
           '<tr><td>Vitals added (if admission present)</td><td>' + s.vitals + '</td></tr>' +
           '<tr><td>Source after merge</td><td>marked <em>merged</em>, pointing at ' + esc(targetPatient.id) + '</td></tr>' +
@@ -426,7 +426,7 @@
     var msg =
       'Merge ' + sourcePatient.fullName + ' (' + sourcePatient.id + ')\n' +
       '      into ' + targetPatient.fullName + ' (' + targetPatient.id + ')\n\n' +
-      'All encounters, orders, and admission data from the source will be appended to the target.\n' +
+      'All visits, orders, and admission data from the source will be appended to the target.\n' +
       'The source record will be kept and marked as merged.\n\n' +
       'You can undo this from the history section.\n\nContinue?';
 
@@ -491,7 +491,7 @@
   console.log('🔀 Patient merge page ready');
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

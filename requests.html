@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -82,10 +82,10 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div id="rows" class="req-list"><div class="hint">Loading…</div></div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script><script src="shared/labcore-auth.js?v=8.9.17"></script><script src="shared/labcore-icons.js?v=8.9.17"></script><script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script><script src="shared/labcore-auth.js?v=8.9.18"></script><script src="shared/labcore-icons.js?v=8.9.18"></script><script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
@@ -102,6 +102,7 @@ function stateOf(o){
   }
   // Laboratory
   var r=o.resultStatus;
+  if(r==='Delivered'||o.status==='Delivered')return['done','Delivered','ok'];
   if(r==='Validated'||o.status==='Completed')return['done','Validated','ok'];
   if(r==='Awaiting Validation')return['review','To validate','wait'];
   if(r==='Preliminary')return['review','In review','wait'];
@@ -143,6 +144,7 @@ function itemStage(o){
     if(['with radiologist','acquired','in progress','reporting'].indexOf(st)>=0)return'progress';
     return'requested';
   }
+  if(r==='Delivered'||o.status==='Delivered')return'delivered';
   if(r==='Validated'||o.status==='Completed')return'final';
   if(r==='Awaiting Validation')return'validation';
   if(r==='Preliminary'||r==='Draft')return'progress';
@@ -152,9 +154,9 @@ function itemStage(o){
 }
 function progressOf(list){
   var active=list.filter(function(x){return itemStage(x)!=='cancelled';});
-  var done=active.filter(function(x){return itemStage(x)==='final';}).length;
+  var done=active.filter(function(x){return ['final','delivered'].indexOf(itemStage(x))>=0;}).length;
   var stages=active.map(itemStage);
-  var stage=!active.length?'cancelled':done===active.length?'final'
+  var stage=!active.length?'cancelled':stages.every(function(s){return s==='delivered';})?'delivered':done===active.length?'final'
     :stages.indexOf('validation')>=0?'awaiting validation'
     :stages.indexOf('progress')>=0?'in progress'
     :stages.indexOf('specimen')>=0?'specimen collected'
@@ -170,7 +172,7 @@ function render(){
   if(SERVICE_FILTER==='lab'&&isImaging(o))return false;
   if(SERVICE_FILTER==='xray'&&(!isImaging(o)||o._modality==='US'))return false;
   if(SERVICE_FILTER==='scan'&&(!isImaging(o)||o._modality!=='US'))return false;
-  return !q||[o.patientName,o.patientId,o.encounterId,o.item,o.specimenId,o.consultant,o.requestingDoctor,o.accessionNumber,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
+  return !q||[o.patientName,o.patientId,o.visitId,o.item,o.specimenId,o.consultant,o.requestingDoctor,o.accessionNumber,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
  rows.sort(function(a,b){return String(b.orderedAt||'').localeCompare(String(a.orderedAt||''));});
  var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,done:0,lab:0,imaging:0};
  ALL.forEach(function(o){cnt[stateOf(o)[0]]++; if(isImaging(o))cnt.imaging++; else cnt.lab++;});
@@ -186,7 +188,7 @@ function render(){
  ].map(function(t){return'<div class="tile"><small>'+t[0]+'</small><b>'+t[1]+'</b><span>'+t[2]+'</span></div>'}).join('');
  var byVisit = {};
  rows.forEach(function (o) {
-  var key = (o.patientId || '') + '|' + (o.encounterId || o.visitId || '');
+  var key = (o.patientId || '') + '|' + (o.visitId || o.visitId || '');
   if (!byVisit[key]) byVisit[key] = [];
   byVisit[key].push(o);
  });
@@ -203,7 +205,7 @@ function render(){
     : (['stat', 'emergency', 'insured'].indexOf(why) >= 0 ? '<span class="pill urgent">Allowed (' + why + ')</span>'
     : '<span class="pill ok">Paid</span>'));
   var prog = progressOf(list);
-  var dotColors={final:'#2B7A4B',validation:'#2F6FA3',progress:'#C98A12',specimen:'#8A869C',requested:'#C9CFD4',rejected:'#B3261E'};
+  var dotColors={delivered:'#0E6B61',final:'#2B7A4B',validation:'#2F6FA3',progress:'#C98A12',specimen:'#8A869C',requested:'#C9CFD4',rejected:'#B3261E'};
   var items = prog.active.map(function (x) {
     var sg=itemStage(x);
     return '<span class="req-chip"><span class="dot" style="background:'+dotColors[sg]+'"></span>'+esc(x.item || x._type)+'</span>';
@@ -235,7 +237,7 @@ function render(){
   var openBtn = '<a class="btn req-open" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">Open patient (' + prog.total + ')</a>';
   var doctor = o.requestingDoctor || o.consultant || (list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {}).requestingDoctor || '';
   return '<article class="req-row"><div class="req-who"><strong>' + esc(o.patientName) + '</strong>'
-    + '<div class="req-meta">' + esc(o.patientId) + ' · ' + esc(o.encounterId || '') + ' · ' + ago(o.orderedAt) + '</div>'
+    + '<div class="req-meta">' + esc(o.patientId) + ' · ' + esc(o.visitId || '') + ' · ' + ago(o.orderedAt) + '</div>'
     + '<div class="req-meta">' + (doctor ? 'Dr ' + esc(doctor) + ' · ' : '') + pay + '</div></div>'
     + '<div class="req-chips">' + items + '</div>' + progHtml
     + '<div class="req-actions">' + openBtn + (go ? '<div class="req-sub">' + go + '</div>' : '') + '</div></article>';
@@ -303,7 +305,7 @@ async function loadRequests() {
       s.orderedAt = s.orderedAt || s.createdAt || s.scheduledAt || s.created_at;
       s.patientName = s.patientName || s.patient_name || (s.patient && s.patient.fullName);
       s.patientId = s.patientId || s.patient_id || (s.patient && s.patient.id);
-      s.encounterId = s.encounterId || s.visitId || s.visit_id;
+      s.visitId = s.visitId || s.visitId || s.visit_id;
       s.requestingDoctor = s.requestingDoctor || s.referringDoctor || s.consultant;
       s.consultant = s.requestingDoctor;
       s.priority = s.priority || 'Routine';
@@ -318,7 +320,7 @@ async function loadRequests() {
         pendingId: p.pendingId, orderId: p.orderId,
         item: p.studyName || 'Imaging study',
         orderedAt: p.createdAt, patientName: p.patientName, patientId: p.patientId,
-        encounterId: p.visitId, visitId: p.visitId,
+        visitId: p.visitId, visitId: p.visitId,
         consultant: p.requestingDoctor || p.consultant,
         requestingDoctor: p.requestingDoctor || p.consultant,
         priority: p.priority || 'Routine', status: 'Requested'
@@ -337,7 +339,7 @@ async function loadRequests() {
 // server can never disagree.
 async function loadPayState() {
   var ids = {};
-  ALL.forEach(function (o) { var v = o.encounterId || o.visitId || o.visit_id; if (v) ids[v] = true; });
+  ALL.forEach(function (o) { var v = o.visitId || o.visitId || o.visit_id; if (v) ids[v] = true; });
   var list = Object.keys(ids);
   PAYSTATE = {};
   try {
@@ -362,7 +364,7 @@ async function loadPayState() {
     } catch (e2) {}
   }
   ALL.forEach(function (o) {
-    var st = PAYSTATE[o.encounterId || o.visitId || o.visit_id];
+    var st = PAYSTATE[o.visitId || o.visitId || o.visit_id];
     var policy = st && st.policy ? st.policy : null;
     var actionAllowed = true;
     if (isImaging(o)) {
@@ -406,7 +408,7 @@ document.getElementById('win').addEventListener('change', loadRequests);
 
 </script>
 
-<!-- v8.9.17 (Jacob point 1): receptionist/admin edit tests before validation -->
+<!-- v8.9.18 (Jacob point 1): receptionist/admin edit tests before validation -->
 <div id="editTestsModal" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.55);z-index:9000;overflow:auto;padding:18px">
   <div style="background:#fff;border-radius:14px;max-width:640px;margin:24px auto;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.25)">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
@@ -431,7 +433,7 @@ document.getElementById('win').addEventListener('change', loadRequests);
 <script>
 var EDIT_VISIT = null;
 function editStageOf(o) {
-  if (o.resultStatus === 'Validated' || o.status === 'Completed') return 'validated';
+  if (['Validated','Delivered'].indexOf(o.resultStatus) >= 0 || o.status === 'Completed' || o.status === 'Delivered') return 'validated';
   if (o.status === 'Cancelled' || o.resultStatus === 'Cancelled') return 'cancelled';
   if (o.specimenId || ['Draft','Preliminary','Awaiting Validation','Rejected'].indexOf(o.resultStatus) >= 0 ||
       ['Specimen Received','In Progress'].indexOf(o.status) >= 0) return 'in-progress';
@@ -445,7 +447,7 @@ function editStageLabel(stage) {
 async function openEditTests(visitId) {
   EDIT_VISIT = visitId;
   var list = ALL.filter(function (o) {
-    return !isImaging(o) && (o.encounterId || o.visitId) === visitId;
+    return !isImaging(o) && (o.visitId || o.visitId) === visitId;
   });
   var first = list[0] || {};
   document.getElementById('editTestsSub').textContent =
@@ -541,8 +543,8 @@ document.getElementById('editTestsAddBtn').addEventListener('click', async funct
   }
 });
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

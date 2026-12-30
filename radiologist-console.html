@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radiologist Workbench | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
   :root {
     --ink:#172033; --muted:#667085; --line:#e4e7ec; --surface:#fff; --bg:#f4f6fa;
@@ -429,8 +429,8 @@
     main{margin-left:0}
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.18">
 </head>
 <body class="lc-imaging lc-radiologist">
 
@@ -587,17 +587,17 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-messaging.js?v=8.9.17"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.17"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-messaging.js?v=8.9.18"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.18"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.18"></script>
 
 <script>
 (function () {
@@ -977,13 +977,13 @@
       }
       return true;
     });
-    // Reading queue order: awaiting-report first, STAT/urgent ahead, oldest first.
+    // Reading queue order: awaiting-report first, STAT/urgent ahead, newest first.
     state.filtered.sort(function (a, b) {
       var rank = function (s) { var l = lc(s); return l === 'submitted' ? 0 : l === 'reporting' ? 1 : 2; };
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       var d = L.priorityRank(a) - L.priorityRank(b);
       if (d) return d;
-      return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
 
     var host = $('studyList');
@@ -2318,13 +2318,13 @@
 
 })();
 </script>
-<script src="shared/labcore-print.js?v=8.9.17"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.17">
-<script src="shared/labcore-lively.js?v=8.9.17"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.17"></script>
-<script src="shared/labcore-imaging-send.js?v=8.9.17"></script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-print.js?v=8.9.18"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.18">
+<script src="shared/labcore-lively.js?v=8.9.18"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.18"></script>
+<script src="shared/labcore-imaging-send.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

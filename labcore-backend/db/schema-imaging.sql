@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS imaging_studies (
   submitted_by_name  TEXT,
   submitted_at       TEXT,
   claimed_at         TEXT,
+  delivered_at       TEXT,
+  delivered_by_name  TEXT,
+  delivery_channel   TEXT,
   -- v8.9.2: assignment (radiographer chooses the radiologist, changeable
   -- until claim) is separate from claim (radiologist takes the study,
   -- which locks the assignment; only an admin override can move it).

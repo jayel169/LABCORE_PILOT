@@ -44,12 +44,12 @@
 
       (p.encounters || []).forEach(function (e) {
         items.push({
-          type: 'encounter',
+          type: 'visit',
           label: e.visitId + ' · ' + p.fullName,
           sub: (e.service || '—') + ' · ' + (e.date || '—') + ' · ' + (e.consultant || '—'),
           keywords: (e.visitId + ' ' + p.fullName + ' ' + p.id + ' ' + (e.service || '')).toLowerCase(),
           action: function () {
-            window.location.href = 'consultation.html?patient=' + encodeURIComponent(p.id) + '&visit=' + encodeURIComponent(e.visitId);
+            window.location.href = 'requests.html?patient=' + encodeURIComponent(p.id) + '&visit=' + encodeURIComponent(e.visitId);
           }
         });
 
@@ -89,7 +89,7 @@
   var PAGE_ACTIONS = [
     { label: 'Go to Dashboard',        sub: 'dashboard.html',           action: function () { location.href = 'dashboard.html'; } },
     { label: 'New Patient',            sub: 'patient-registration.html', action: function () { location.href = 'patient-registration.html'; } },
-    { label: 'Consultation Workspace', sub: 'consultation.html',         action: function () { location.href = 'consultation.html'; } },
+    { label: 'Diagnostic Requests',  sub: 'requests.html',             action: function () { location.href = 'requests.html'; } },
     { label: 'Sample Registration',    sub: 'lab-reception.html',         action: function () { location.href = 'lab-reception.html'; } },
     { label: 'Result Entry',           sub: 'result-entry.html',          action: function () { location.href = 'result-entry.html'; } },
     { label: 'Imaging Worklist',       sub: 'imaging-worklist.html',      action: function () { location.href = 'imaging-worklist.html'; } },

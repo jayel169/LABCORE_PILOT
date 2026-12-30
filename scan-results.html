@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan Result | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
 <style>
   * { box-sizing: border-box; }
   body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); margin: 0; }
@@ -52,7 +52,7 @@
     .card-head { border-bottom: 2px solid #000; }
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -81,13 +81,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-scan.js?v=8.9.17"></script>
-<script src="shared/labcore-print.js?v=8.9.17"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-scan.js?v=8.9.18"></script>
+<script src="shared/labcore-print.js?v=8.9.18"></script>
 <script>
 (function () {
   'use strict';
@@ -146,8 +146,8 @@
 
   async function loadByVisitOnly(visitIdOnly) {
     try {
-      var enc = await window.lcApiFetch('/encounters/' + encodeURIComponent(visitIdOnly));
-      if (!enc || !enc.patientId) throw new Error('Encounter not found');
+      var enc = await window.lcApiFetch('/visits/' + encodeURIComponent(visitIdOnly));
+      if (!enc || !enc.patientId) throw new Error('Visit not found');
       load(visitIdOnly, enc.patientId);
     } catch (e) {
       showBanner('Could not resolve visit: ' + e.message, 'error');
@@ -179,7 +179,7 @@
   function render() {
     if (!data) return;
     var p = data.patient || {};
-    var e = data.encounter || {};
+    var e = data.visit || {};
     document.getElementById('headSub').textContent =
       (p.fullName || '—') + ' · ' + (p.id || '—') + ' · ' + (e.visitId || '—');
 
@@ -192,7 +192,7 @@
         cell('Date of birth', p.dob) +
         cell('Visit', e.visitId) +
         cell('Requested by', e.requestingDoctor || e.consultant) +
-        cell('Encounter date', e.date) +
+        cell('Visit date', e.date) +
       '</div></div></div>';
 
     var orders = data.orders || [];
@@ -249,9 +249,9 @@
   else startScan();
 })();
 </script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

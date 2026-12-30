@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Patients | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.17"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.18"></script>
 
 <!-- Export Libraries -->
 
 
-<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.17">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.18">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 
@@ -31,7 +31,7 @@
   <header class="top-header">
     <div>
       <h1>Patient Management</h1>
-      <small>Register patients · Open encounters · View history & billing</small>
+      <small>Register patients · Open visits · View history & billing</small>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <button class="btn btn-sm btn-outline" onclick="exportPatientList(event)" title="Export patients shown">Export patients</button>
@@ -48,7 +48,7 @@
       <div class="alert alert-warning" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span style="font-size:20px;">✕</span>
         <div style="flex:1;">
-          <strong id="deletionRequestsText">Pending encounter deletion requests</strong>
+          <strong id="deletionRequestsText">Pending visit deletion requests</strong>
         </div>
         <button class="btn btn-sm btn-primary" onclick="openDeletionRequestsModal()">Review</button>
       </div>
@@ -77,14 +77,14 @@
       </div>
       <div class="dashboard-card encounters">
         <div class="number" id="statEncounters">0</div>
-        <div class="label">Encounters</div>
+        <div class="label">Visits</div>
       </div>
     </div>
 
     <div class="toolbar">
       <div>
         <h2>Registered Patients</h2>
-        <p>Every patient has direct actions: Open Encounter · View Patient · Billing</p>
+        <p>Every patient has direct actions: Open Visit · View Patient · Billing</p>
       </div>
       <div class="toolbar-right">
         <button class="btn btn-sm btn-outline" onclick="showPatientStatistics()">Stats</button>
@@ -142,8 +142,8 @@
               <th>DOB / Age</th>
               <th>Sex</th>
               <th>Mobile</th>
-              <th>Last Encounter</th>
-              <th>Encounters</th>
+              <th>Last Visit</th>
+              <th>Visits</th>
               <th style="min-width:270px">Actions</th>
             </tr>
           </thead>
@@ -162,10 +162,10 @@
     <div class="modal-head rq-head">
       <div>
         <strong>Register New Patient</strong>
-        <div style="font-size:12px;color:#5F5B75;margin-top:2px">Creates the Patient ID and opens today's encounter</div>
+        <div style="font-size:12px;color:#5F5B75;margin-top:2px">Creates the Patient ID and opens today's visit</div>
       </div>
       <button class="close" onclick="closeModal('newPatientModal')">×</button>
-      <!-- v8.9.17: diagnostic-request progress, like Result Entry -->
+      <!-- v8.9.18: diagnostic-request progress, like Result Entry -->
       <div class="rq-progress" id="np_requestProgress">
         <div class="rq-steps" aria-label="Diagnostic request progress">
         <button type="button" class="rq-step now" data-rq-step="patient" onclick="jumpToRequestStep('np','patient')"><i aria-hidden="true">1</i><span class="rq-label">Patient</span><span class="rq-label-short" aria-hidden="true">Patient</span></button>
@@ -232,7 +232,7 @@
         <div style="display:none" ><label>Insurance / Scheme Name</label><input id="np_insName"></div>
         <div style="display:none" ><label>Policy / Membership No.</label><input id="np_insNumber"></div>
       </div>
-      <div class="section-title" id="np_stepTests">Today's Encounter</div>
+      <div class="section-title" id="np_stepTests">Today's Visit</div>
       <div id="np_serviceContainer" style="display:none"></div>
       <div id="np_procedurePicker" style="margin-top:6px;background:#f8faf9;border:1px solid #e6e4e0;border-radius:12px;padding:12px;">
         <label>Tests / Exams <span class="req">*</span></label>
@@ -355,7 +355,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('newPatientModal')">Cancel</button>
-      <button class="btn btn-success" id="np_saveBtn" onclick="saveNewPatient()">Create Patient & Open Encounter</button>
+      <button class="btn btn-success" id="np_saveBtn" onclick="saveNewPatient()">Create Patient & Open Visit</button>
     </div>
   </div>
 </div>
@@ -365,11 +365,11 @@
   <div class="modal">
     <div class="modal-head rq-head">
       <div>
-        <strong>Open Today's Encounter</strong>
+        <strong>Open Today's Visit</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px" id="encSubTitle">—</div>
       </div>
       <button class="close" onclick="closeModal('encounterModal')">×</button>
-      <!-- v8.9.17: diagnostic-request progress, like Result Entry -->
+      <!-- v8.9.18: diagnostic-request progress, like Result Entry -->
       <div class="rq-progress" id="enc_requestProgress">
         <div class="rq-steps" aria-label="Diagnostic request progress">
         <button type="button" class="rq-step done" data-rq-step="patient" onclick="jumpToRequestStep('enc','patient')"><i aria-hidden="true">✓</i><span class="rq-label">Patient</span><span class="rq-label-short" aria-hidden="true">Patient</span></button>
@@ -435,7 +435,7 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('encounterModal')">Cancel</button>
-      <button class="btn btn-success" id="enc_saveBtn" onclick="createEncounter()">Create Encounter</button>
+      <button class="btn btn-success" id="enc_saveBtn" onclick="createEncounter()">Create Visit</button>
     </div>
   </div>
 </div>
@@ -454,7 +454,7 @@
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('profileModal')">Close</button>
       <button class="btn btn-outline" id="profileEditBtn">Edit Patient</button>
-      <button class="btn btn-primary" id="profileOpenEncBtn">Open New Encounter</button>
+      <button class="btn btn-primary" id="profileOpenEncBtn">Open New Visit</button>
       <a class="btn btn-warning lc-money" id="profileBillBtn" href="billing.html" style="text-decoration:none;">Bill patient</a>
       <a class="btn btn-outline" id="profileDicomBtn" href="dicom-viewer.html" style="text-decoration:none;">DICOM / Images</a>
       <button class="btn btn-success" id="profilePrintBtn" onclick="printPatientReport()">Print Report</button>
@@ -467,7 +467,7 @@
   <div class="modal modal-lg">
     <div class="modal-head">
       <div>
-        <strong>Encounter Detail</strong>
+        <strong>Visit Detail</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px" id="encDetailSubTitle">—</div>
       </div>
       <button class="close" onclick="closeModal('encounterDetailModal')">×</button>
@@ -475,8 +475,8 @@
     <div class="modal-body" id="encounterDetailBody"></div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('encounterDetailModal')">Close</button>
-      <button class="btn btn-danger" id="encDetailDeleteBtn" style="margin-right:auto">Delete Encounter</button>
-      <button class="btn btn-primary" onclick="printEncounterReport()">Print Encounter</button>
+      <button class="btn btn-danger" id="encDetailDeleteBtn" style="margin-right:auto">Delete Visit</button>
+      <button class="btn btn-primary" onclick="printEncounterReport()">Print Visit</button>
     </div>
   </div>
 </div>
@@ -572,7 +572,7 @@
       </div>
 
       <div class="alert alert-info" style="margin-top:14px">
-        Patient ID, encounters, orders, and billing history cannot be changed here.
+        Patient ID, visits, orders, and billing history cannot be changed here.
       </div>
     </div>
     <div class="modal-foot">
@@ -586,7 +586,7 @@
   <div class="modal modal-lg">
     <div class="modal-head">
       <div>
-        <strong>Encounter Deletion Requests</strong>
+        <strong>Visit Deletion Requests</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px">Receptionist requests awaiting admin review</div>
       </div>
       <button class="close" onclick="closeModal('deletionRequestsModal')">×</button>
@@ -605,7 +605,7 @@
   <div class="modal">
     <div class="modal-head">
       <div>
-        <strong>Request Encounter Deletion</strong>
+        <strong>Request Visit Deletion</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px" id="requestDeletionSubTitle">—</div>
       </div>
       <button class="close" onclick="closeModal('requestDeletionModal')">×</button>
@@ -613,11 +613,11 @@
     <div class="modal-body">
       <div id="requestDeletionAlert"></div>
       <div class="alert alert-info">
-        Encounter deletion requires admin approval. Your request will be logged and reviewed. The encounter will not be removed until an administrator approves it.
+        Visit deletion requires admin approval. Your request will be logged and reviewed. The visit will not be removed until an administrator approves it.
       </div>
       <div class="form-group" style="margin-top:14px">
         <label>Reason for deletion <span class="req">*</span></label>
-        <textarea id="requestDeletionReason" rows="3" placeholder="e.g. Duplicate encounter created in error, patient registered twice"></textarea>
+        <textarea id="requestDeletionReason" rows="3" placeholder="e.g. Duplicate visit created in error, patient registered twice"></textarea>
       </div>
     </div>
     <div class="modal-foot">
@@ -632,7 +632,7 @@
   <div class="modal">
     <div class="modal-head">
       <div>
-        <strong>Delete Encounter</strong>
+        <strong>Delete Visit</strong>
         <div style="font-size:12px;color:#5F5B75;margin-top:2px" id="adminDeleteSubTitle">—</div>
       </div>
       <button class="close" onclick="closeModal('adminDeleteEncounterModal')">×</button>
@@ -640,16 +640,16 @@
     <div class="modal-body">
       <div id="adminDeleteAlert"></div>
       <div class="alert alert-danger">
-        This is a soft-delete. The encounter is hidden from normal views but remains in the patient record and audit trail, as required by ISO 15189. It cannot be permanently erased.
+        This is a soft-delete. The visit is hidden from normal views but remains in the patient record and audit trail, as required by ISO 15189. It cannot be permanently erased.
       </div>
       <div class="form-group" style="margin-top:14px">
         <label>Reason for deletion <span class="req">*</span></label>
-        <textarea id="adminDeleteReason" rows="3" placeholder="e.g. Duplicate encounter, created in error"></textarea>
+        <textarea id="adminDeleteReason" rows="3" placeholder="e.g. Duplicate visit, created in error"></textarea>
       </div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-outline" onclick="closeModal('adminDeleteEncounterModal')">Cancel</button>
-      <button class="btn btn-danger" onclick="confirmAdminDelete()">Soft-Delete Encounter</button>
+      <button class="btn btn-danger" onclick="confirmAdminDelete()">Soft-Delete Visit</button>
     </div>
   </div>
 </div>
@@ -675,26 +675,26 @@
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-ids.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-pricing.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-export.js?v=8.9.17"></script><script src="shared/labcore-nav.js?v=8.9.17"></script>
-<script src="shared/labcore-search.js?v=8.9.17"></script>
-<script src="shared/labcore-notifications.js?v=8.9.17"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.17"></script>
-<script src="shared/labcore-timeline.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.17">
-<script src="shared/labcore-imaging-sync.js?v=8.9.17"></script>
-<script src="shared/pages/patient-registration.js?v=8.9.17"></script>
-<script src="shared/labcore-lively.js?v=8.9.17"></script>
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-ids.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-pricing.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-export.js?v=8.9.18"></script><script src="shared/labcore-nav.js?v=8.9.18"></script>
+<script src="shared/labcore-search.js?v=8.9.18"></script>
+<script src="shared/labcore-notifications.js?v=8.9.18"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.18"></script>
+<script src="shared/labcore-timeline.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.18">
+<script src="shared/labcore-imaging-sync.js?v=8.9.18"></script>
+<script src="shared/pages/patient-registration.js?v=8.9.18"></script>
+<script src="shared/labcore-lively.js?v=8.9.18"></script>
 
 <div class="modal-bg" id="referringDoctorsModal">
   <div class="modal" style="max-width:520px">
@@ -766,7 +766,7 @@
     <div class="modal-foot"><button class="btn btn-outline" type="button" onclick="closeModal('invoiceModal')">Close</button></div>
   </div>
 </div>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

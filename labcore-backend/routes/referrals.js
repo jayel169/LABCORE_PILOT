@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
   if (to) { where.push('date_sent <= ?'); args.push(String(to).slice(0, 10)); }
   if (status && status !== 'all') { where.push('status = ?'); args.push(String(status)); }
   if (q) { where.push('(LOWER(patient_name) LIKE ? OR LOWER(test_name) LIKE ? OR LOWER(sent_to) LIKE ? OR LOWER(id) LIKE ?)'); const term = '%' + String(q).toLowerCase().replace(/[\\%_]/g, c => '\\' + c) + '%'; args.push(term, term, term, term); }
-  const rows = await db.prepare('SELECT * FROM referral_tests ' + (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY date_sent DESC, created_at DESC LIMIT 5000').all(...args);
+  const rows = await db.prepare('SELECT * FROM referral_tests ' + (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC, id DESC LIMIT 5000').all(...args);
   res.json(rows);
 });
 

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.17"></script>
-<script src="shared/labcore-messages.js?v=8.9.17"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.18"></script>
+<script src="shared/labcore-messages.js?v=8.9.18"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Analytics | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.17">
-<script src="shared/labcore-storage-guard.js?v=8.9.17"></script>
-<script src="shared/vendor/chart.umd.js?v=8.9.17"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.17"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.18">
+<script src="shared/labcore-storage-guard.js?v=8.9.18"></script>
+<script src="shared/vendor/chart.umd.js?v=8.9.18"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.18"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -78,7 +78,7 @@ tr:hover{background:#F8F7FB}
 @media (max-width:900px){.main{margin-left:0;padding-top:70px}}
 @media (max-width:600px){.cards{grid-template-columns:1fr}.profile-card{align-items:flex-start;flex-wrap:wrap}.profile-details{flex-basis:calc(100% - 70px)}.profile-actions{width:100%}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.17">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.18">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -111,7 +111,7 @@ tr:hover{background:#F8F7FB}
   </div>
 
   <div class="tabs" id="tabBar">
-    <button class="tab active" data-tab="mine">My Analytics</button>
+    <button class="tab active" data-tab="mine">My Desk</button>
     <button class="tab" data-tab="tests" data-admin="1">Test Register</button>
     <button class="tab" data-tab="users" data-admin="1">Per-User</button>
     <button class="tab" data-tab="tat" data-admin="1">TAT Breakdown</button>
@@ -365,17 +365,17 @@ tr:hover{background:#F8F7FB}
     </div>
   </div>
 </div>
-<script src="shared/labcore-api.js?v=8.9.17"></script>
-<script src="shared/labcore-utils.js?v=8.9.17"></script>
-<script src="shared/labcore-ward.js?v=8.9.17"></script>
-<script src="shared/labcore-auth.js?v=8.9.17"></script>
-<script src="shared/labcore-staff.js?v=8.9.17"></script>
-<script src="shared/labcore-audit.js?v=8.9.17"></script>
-<script src="shared/labcore-analytics.js?v=8.9.17"></script>
-<script src="shared/labcore-icons.js?v=8.9.17"></script>
-<script src="shared/labcore-settings.js?v=8.9.17"></script>
-<script src="shared/labcore-ui.js?v=8.9.17"></script>
-<script src="shared/labcore-export.js?v=8.9.17"></script><script src="shared/labcore-nav.js?v=8.9.17"></script> 
+<script src="shared/labcore-api.js?v=8.9.18"></script>
+<script src="shared/labcore-utils.js?v=8.9.18"></script>
+<script src="shared/labcore-ward.js?v=8.9.18"></script>
+<script src="shared/labcore-auth.js?v=8.9.18"></script>
+<script src="shared/labcore-staff.js?v=8.9.18"></script>
+<script src="shared/labcore-audit.js?v=8.9.18"></script>
+<script src="shared/labcore-analytics.js?v=8.9.18"></script>
+<script src="shared/labcore-icons.js?v=8.9.18"></script>
+<script src="shared/labcore-settings.js?v=8.9.18"></script>
+<script src="shared/labcore-ui.js?v=8.9.18"></script>
+<script src="shared/labcore-export.js?v=8.9.18"></script><script src="shared/labcore-nav.js?v=8.9.18"></script> 
 <script>
 (function () {
   'use strict';
@@ -399,9 +399,10 @@ tr:hover{background:#F8F7FB}
   // Which tabs each role gets. Anything not listed here shows only personal activity.
   var ROLE_TABS = {
     admin: ['mine', 'tests', 'users', 'tat', 'criticals', 'rejections', 'amendments', 'overview', 'logistics'],
-    scientist: ['mine', 'tests', 'tat', 'criticals', 'rejections', 'amendments', 'overview'],
-    radiographer: ['mine', 'tests'],
-    sonographer: ['mine', 'tests'],
+    scientist: ['mine', 'tests', 'tat', 'criticals', 'rejections', 'amendments', 'overview', 'logistics'],
+    radiographer: ['mine', 'tests', 'logistics'],
+    sonographer: ['mine', 'tests', 'logistics'],
+    radiologist: ['mine', 'tests', 'logistics'],
     billing: ['mine', 'logistics'],
     receptionist: ['mine', 'logistics']
   };
@@ -423,13 +424,13 @@ tr:hover{background:#F8F7FB}
     var mineBtn = document.querySelector('#tabBar [data-tab="mine"]');
     if (mineBtn) {
       var labels = {
-        receptionist: 'My desk analytics',
-        billing: 'My billing analytics',
-        scientist: 'My lab analytics',
-        radiographer: 'My X-ray analytics',
-        sonographer: 'My scan analytics',
-        radiologist: 'My reporting analytics',
-        admin: 'My analytics'
+        receptionist: 'My Desk',
+        billing: 'My Desk',
+        scientist: 'My Desk',
+        radiographer: 'My Desk',
+        sonographer: 'My Desk',
+        radiologist: 'My Desk',
+        admin: 'My Desk'
       };
       mineBtn.textContent = labels[role] || 'My Analytics';
     }
@@ -579,7 +580,7 @@ tr:hover{background:#F8F7FB}
     var lab = [];
     var imaging = [];
     try {
-      lab = await window.lcApiFetch('/encounters?type=Laboratory&limit=2000' +
+      lab = await window.lcApiFetch('/visits?type=Laboratory&limit=2000' +
         (from ? '&from=' + encodeURIComponent(from + 'T00:00:00.000Z') : '') +
         (to ? '&to=' + encodeURIComponent(to + 'T23:59:59.999Z') : ''));
     } catch (e) {}
@@ -821,7 +822,7 @@ tr:hover{background:#F8F7FB}
     var range = getRange();
     var o = window.lcAnalytics.overview(range);
     var lab = [], imaging = [];
-    try { lab = await window.lcApiFetch('/encounters?type=Laboratory&limit=2000'); } catch (e) {}
+    try { lab = await window.lcApiFetch('/visits?type=Laboratory&limit=2000'); } catch (e) {}
     try { imaging = await window.lcApiFetch('/imaging/studies/all?limit=2000'); } catch (e) {}
     lab = Array.isArray(lab) ? lab : [];
     imaging = Array.isArray(imaging) ? imaging : [];
@@ -1105,23 +1106,23 @@ tr:hover{background:#F8F7FB}
     document.getElementById('lgPeriodInfo').textContent =
       d.period.days + ' day(s) · ' + d.period.from + ' → ' + d.period.to;
 
-    var avgRev = d.totals.encounters ? d.totals.totalBilled / d.totals.encounters : 0;
+    var avgRev = d.totals.visits ? d.totals.totalBilled / d.totals.visits : 0;
 
     var html = '';
 
     html += '<div class="lg-kpis" data-lg-view="overview">';
-    html += lgKpi('Encounters', lgNum(d.totals.encounters),
+    html += lgKpi('Visits', lgNum(d.totals.visits),
       lgNum(d.totals.newPatients) + ' new · ' + lgNum(d.totals.returnPatients) + ' return', 'primary');
     html += lgKpi('Patients', lgNum(d.totals.patients), 'unique in period', '');
     html += lgKpi('Billed', lgMoney(d.totals.totalBilled), '', 'primary');
     html += lgKpi('Collected', lgMoney(d.totals.totalCollected), '', 'success');
     html += lgKpi('Outstanding', lgMoney(d.totals.totalOutstanding), '', 'danger');
-    html += lgKpi('Avg / encounter', lgMoney(avgRev), '', '');
+    html += lgKpi('Avg / visit', lgMoney(avgRev), '', '');
     html += '</div>';
 
     html += '<div class="lg-disc-grid" data-lg-view="overview">';
-    html += lgDiscCard('consult', 'Consultation', [
-      ['Encounters', lgNum(d.totals.encounters)],
+    html += lgDiscCard('consult', 'Other (legacy)', [
+      ['Visits', lgNum(d.totals.visits)],
       ['New patients', lgNum(d.totals.newPatients)],
       ['Billed', lgMoney(d.totals.consultsBilled), 'divider'],
       ['Collected', lgMoney(d.totals.consultsCollected)]
@@ -1168,7 +1169,7 @@ tr:hover{background:#F8F7FB}
     html += '<div style="overflow:auto"><table class="lg-table" id="lgTable-byDoctor"><thead><tr>' +
       '<th data-col="name">Doctor</th>' +
       '<th data-col="department">Department</th>' +
-      '<th class="num" data-col="encounters">Encounters</th>' +
+      '<th class="num" data-col="encounters">Visits</th>' +
       '<th class="num" data-col="patients">Patients</th>' +
       '<th class="num" data-col="consultsBilled">Consults billed</th>' +
       '<th class="num" data-col="consultsCollected">Consults collected</th>' +
@@ -1201,7 +1202,7 @@ tr:hover{background:#F8F7FB}
     html += '<div class="lg-card" data-lg-view="departments"><div class="lg-card-head"><h3>By department</h3></div>';
     html += '<div style="overflow:auto"><table class="lg-table" id="lgTable-byDepartment"><thead><tr>' +
       '<th data-col="department">Department</th>' +
-      '<th class="num" data-col="encounters">Encounters</th>' +
+      '<th class="num" data-col="encounters">Visits</th>' +
       '<th class="num" data-col="patients">Patients</th>' +
       '<th class="num" data-col="labOrdered">Lab</th>' +
       '<th class="num" data-col="imagingOrdered">Imaging</th>' +
@@ -1234,13 +1235,13 @@ tr:hover{background:#F8F7FB}
       '<table class="lg-table"><thead><tr><th>Specimen</th><th class="num">Count</th><th class="num">Avg TAT</th><th class="num">Reject %</th></tr></thead>' +
       '<tbody id="lgBody-bySpecimenType"></tbody></table></div>';
     html += '<div class="lg-card" data-lg-view="services"><div class="lg-card-head"><h3>Referral source</h3></div>' +
-      '<table class="lg-table"><thead><tr><th>Source</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<table class="lg-table"><thead><tr><th>Source</th><th class="num">Visits</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byReferralSource"></tbody></table></div>';
     html += '</div>';
 
     html += '<div class="lg-grid-4">';
     html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Day of week</h3></div>' +
-      '<table class="lg-table"><thead><tr><th>Day</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<table class="lg-table"><thead><tr><th>Day</th><th class="num">Visits</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byDayOfWeek"></tbody></table></div>';
     html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Age group</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Age</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
@@ -1249,7 +1250,7 @@ tr:hover{background:#F8F7FB}
       '<table class="lg-table"><thead><tr><th>Sex</th><th class="num">Patients</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-bySex"></tbody></table></div>';
     html += '<div class="lg-card" data-lg-view="demographics"><div class="lg-card-head"><h3>Payer type</h3></div>' +
-      '<table class="lg-table"><thead><tr><th>Type</th><th class="num">Encounters</th><th class="num">Billed</th></tr></thead>' +
+      '<table class="lg-table"><thead><tr><th>Type</th><th class="num">Visits</th><th class="num">Billed</th></tr></thead>' +
       '<tbody id="lgBody-byPayerType"></tbody></table></div>';
     html += '</div>';
 
@@ -1257,7 +1258,7 @@ tr:hover{background:#F8F7FB}
     html += '<div class="lg-card" data-lg-view="payments"><div class="lg-card-head"><h3>Payments by method</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Method</th><th class="num">Count</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byPaymentMethod"></tbody></table></div>';
-    html += '<div class="lg-card" data-lg-view="services" style="grid-column:span 2"><div class="lg-card-head"><h3>Encounters by service</h3></div>' +
+    html += '<div class="lg-card" data-lg-view="services" style="grid-column:span 2"><div class="lg-card-head"><h3>Visits by service</h3></div>' +
       '<table class="lg-table"><thead><tr><th>Service</th><th class="num">Count</th><th class="num">Billed</th><th class="num">Collected</th></tr></thead>' +
       '<tbody id="lgBody-byService"></tbody></table></div>';
     html += '</div>';
@@ -1357,7 +1358,7 @@ tr:hover{background:#F8F7FB}
       return '<tr class="clickable" onclick="lgOpenDrill(\'' + lgEsc(r.name).replace(/'/g, "\\'") + '\')">' +
         '<td><strong>' + lgEsc(r.name) + '</strong></td>' +
         '<td>' + lgEsc(r.department) + '</td>' +
-        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.visits) + '</td>' +
         '<td class="num">' + lgNum(r.patients) + '</td>' +
         '<td class="num">' + lgMoney(r.consultsBilled) + '</td>' +
         '<td class="num">' + lgMoney(r.consultsCollected) + '</td>' +
@@ -1393,7 +1394,7 @@ tr:hover{background:#F8F7FB}
     body.innerHTML = list.map(function (r) {
       return '<tr>' +
         '<td><strong>' + lgEsc(r.department) + '</strong></td>' +
-        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.visits) + '</td>' +
         '<td class="num">' + lgNum(r.patients) + '</td>' +
         '<td class="num">' + lgNum(r.labOrdered) + '</td>' +
         '<td class="num">' + lgNum(r.imagingOrdered) + '</td>' +
@@ -1498,7 +1499,7 @@ tr:hover{background:#F8F7FB}
     body.innerHTML = rows.map(function (r) {
       return '<tr>' +
         '<td><strong>' + lgEsc(r.source) + '</strong></td>' +
-        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.visits) + '</td>' +
         '<td class="num">' + lgMoney(r.totalBilled) + '</td>' +
       '</tr>';
     }).join('');
@@ -1511,7 +1512,7 @@ tr:hover{background:#F8F7FB}
     body.innerHTML = rows.map(function (r) {
       return '<tr>' +
         '<td><strong>' + lgEsc(r.day) + '</strong></td>' +
-        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.visits) + '</td>' +
         '<td class="num">' + lgMoney(r.billed) + '</td>' +
       '</tr>';
     }).join('');
@@ -1550,7 +1551,7 @@ tr:hover{background:#F8F7FB}
     body.innerHTML = rows.map(function (r) {
       return '<tr>' +
         '<td><strong>' + lgEsc(r.paymentType) + '</strong></td>' +
-        '<td class="num">' + lgNum(r.encounters) + '</td>' +
+        '<td class="num">' + lgNum(r.visits) + '</td>' +
         '<td class="num">' + lgMoney(r.billed) + '</td>' +
       '</tr>';
     }).join('');
@@ -1601,7 +1602,7 @@ tr:hover{background:#F8F7FB}
     LG.charts.rev = new Chart(revEl.getContext('2d'), {
       type: 'doughnut',
       data: {
-        labels: ['Consultation', 'Laboratory', 'X-ray / Scan'],
+        labels: ['Other (legacy)', 'Laboratory', 'X-ray / Scan'],
         datasets: [{
           data: revData,
           backgroundColor: ['#2A2656', '#0E6B61', '#C2410C'],
@@ -1622,9 +1623,9 @@ tr:hover{background:#F8F7FB}
     LG.charts.vol = new Chart(volEl.getContext('2d'), {
       type: 'bar',
       data: {
-        labels: ['Consultations', 'Laboratory', 'X-ray / Scan'],
+        labels: ['Other visits (legacy)', 'Laboratory', 'X-ray / Scan'],
         datasets: [
-          { label: 'Requests / encounters', data: [Number(t.encounters)||0, Number(t.labOrdersPlaced)||0, Number(t.imagingOrdered)||0],
+          { label: 'Requests / visits', data: [Number(t.visits)||0, Number(t.labOrdersPlaced)||0, Number(t.imagingOrdered)||0],
             backgroundColor: ['#2A2656', '#0E6B61', '#C2410C'], borderRadius: 6 }
         ]
       },
@@ -1730,7 +1731,7 @@ tr:hover{background:#F8F7FB}
     var doc = (LG.data.byDoctor || []).find(function (d) { return d.name === doctorName; });
     if (!doc) return;
     var dayRows = LG.data.byDay.map(function (d) {
-      return { date: d.date, encounters: d.encounters, billed: d.totalBilled, collected: d.totalCollected };
+      return { date: d.date, visits: d.visits, billed: d.totalBilled, collected: d.totalCollected };
     });
     var html =
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">' +
@@ -1739,9 +1740,9 @@ tr:hover{background:#F8F7FB}
         '<div class="lg-kpi"><div class="k">Share of total</div><div class="v">' + lgPct(doc.shareOfTotal) + '</div></div>' +
       '</div>' +
       '<div class="lg-card"><div class="lg-card-head"><h3>Daily activity in period</h3></div>' +
-      '<table class="lg-table"><thead><tr><th>Date</th><th class="num">Encounters</th><th class="num">Billed (all doctors)</th><th class="num">Collected (all doctors)</th></tr></thead><tbody>';
+      '<table class="lg-table"><thead><tr><th>Date</th><th class="num">Visits</th><th class="num">Billed (all doctors)</th><th class="num">Collected (all doctors)</th></tr></thead><tbody>';
     dayRows.forEach(function (r) {
-      html += '<tr><td>' + lgEsc(r.date) + '</td><td class="num">' + lgNum(r.encounters) + '</td><td class="num">' + lgMoney(r.billed) + '</td><td class="num">' + lgMoney(r.collected) + '</td></tr>';
+      html += '<tr><td>' + lgEsc(r.date) + '</td><td class="num">' + lgNum(r.visits) + '</td><td class="num">' + lgMoney(r.billed) + '</td><td class="num">' + lgMoney(r.collected) + '</td></tr>';
     });
     html += '</tbody></table></div>';
     document.getElementById('lgDrillTitle').textContent = doctorName + ' — ' + doc.department;
@@ -1808,8 +1809,8 @@ tr:hover{background:#F8F7FB}
   console.log('Reports & Analytics ready for', user && user.name);
 })();
 </script>
-<script src="shared/labcore-lively.js?v=8.9.17"></script>
-<script src="shared/labcore-animations.js?v=8.9.17"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.17">
+<script src="shared/labcore-lively.js?v=8.9.18"></script>
+<script src="shared/labcore-animations.js?v=8.9.18"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.18">
 </body>
 </html>

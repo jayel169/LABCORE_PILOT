@@ -630,7 +630,7 @@ router.get('/payments', async (req, res) => {
     "SELECT id, patient_id AS patientId, visit_id AS visitId, amount, method, status, reference, " +
     "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy, data_json AS dataJson " +
     "FROM billing_payments WHERE " + where.join(' AND ') +
-    " ORDER BY COALESCE(received_at, created_at) DESC LIMIT 200"
+    " ORDER BY COALESCE(received_at, created_at) DESC, id DESC LIMIT 200"
   ).all(...args);
   res.json(rows.map(row => {
     let data = {};
@@ -857,7 +857,7 @@ router.post('/paystack/webhook', async (req, res, next) => {
 });
 
 router.get('/claims', async (req, res) => {
-  const claims = await db.prepare('SELECT * FROM insurance_claims ORDER BY created_at DESC LIMIT 500').all();
+  const claims = await db.prepare('SELECT * FROM insurance_claims ORDER BY created_at DESC, id DESC LIMIT 500').all();
   res.json(claims.map(claim => Object.assign({}, JSON.parse(claim.data_json || '{}'), {
     id: claim.id, patientId: claim.patient_id, visitId: claim.visit_id,
     payer: claim.payer, memberNumber: claim.member_number, claimNumber: claim.claim_number,
