@@ -1604,7 +1604,7 @@ function loadProfileImaging(patientId) {
       // v8.9.8: sonographer opens/uploads/reports own US studies here instead of DICOM.
       if ((['sonographer', 'admin'].indexOf(role) >= 0 || dicomHiddenForUser()) && st.modality === 'US')
         links += '<a class="btn btn-sm btn-outline" href="sonographer.html?study=' + encodeURIComponent(st.id) + '">Sonographer</a> ';
-      // v8.9.19 (Jacob): no DICOM button on Register Patient page; DICOM stays in sidebar + radiographer/radiologist pages.
+      // v8.9.20 (Jacob): no DICOM button on Register Patient page; DICOM stays in sidebar + radiographer/radiologist pages.
       if (l === 'signed' || l === 'amended')
         links += '<a class="btn btn-sm btn-outline" href="results-ready.html">Signed report</a>';
       return '<div style="padding:10px 12px;border-bottom:1px solid #eee;font-size:12.5px">' +

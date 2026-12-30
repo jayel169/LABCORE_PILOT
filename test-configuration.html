@@ -2,22 +2,22 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.19"></script>
-<script src="shared/labcore-messages.js?v=8.9.19"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.20"></script>
+<script src="shared/labcore-messages.js?v=8.9.20"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LabCore — Test Panel Configuration</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.19">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.20">
 
     <!-- Export Libraries -->
-    <script src="shared/labcore-storage-guard.js?v=8.9.19"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.19"></script>
-    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.19"></script>
+    <script src="shared/labcore-storage-guard.js?v=8.9.20"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.20"></script>
+    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.20"></script>
 
     <!-- Fuzzy Search -->
-    <script src="shared/vendor/fuse.min.js?v=8.9.19"></script>
+    <script src="shared/vendor/fuse.min.js?v=8.9.20"></script>
 
-    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.19">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.19">
+    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.20">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.20">
 </head>
 
 <body>
@@ -116,9 +116,18 @@
                 <!-- TAB 3: REFERENCE RANGES -->
                 <div class="tab-content" id="tab-ranges">
                     <div class="ranges-controls">
-                        <select id="rangePanelSelect" onchange="renderRanges()">
-                            <option value="">Select a panel...</option>
-                        </select>
+                        <div class="panel-autocomplete" id="rangePanelAutocomplete">
+                            <label class="sr-only" for="rangePanelSearch">Select a panel</label>
+                            <input type="text" id="rangePanelSearch" role="combobox" aria-expanded="false"
+                                aria-controls="rangePanelListbox" aria-autocomplete="list" autocomplete="off"
+                                placeholder="Search panel by name, code, department or analyte...">
+                            <button type="button" class="panel-autocomplete-clear" id="rangePanelClear" aria-label="Clear selected panel" hidden>&times;</button>
+                            <button type="button" class="panel-autocomplete-toggle" id="rangePanelToggle" aria-label="Show all panels" tabindex="-1">&#9662;</button>
+                            <div class="panel-autocomplete-list" id="rangePanelListbox" role="listbox" aria-label="Panels" hidden></div>
+                            <select id="rangePanelSelect" hidden aria-hidden="true" tabindex="-1">
+                                <option value="">Select a panel...</option>
+                            </select>
+                        </div>
                         <select id="rangeAgeGroup" onchange="renderRanges()">
                             <option value="all">All Ages</option>
                             <option value="0-12 months">0-12 months</option>
@@ -782,30 +791,30 @@
 
     <!-- TOAST -->
     <div class="toast-container" id="toastContainer"></div>
-<script src="shared/labcore-api.js?v=8.9.19"></script>
-<script src="shared/labcore-utils.js?v=8.9.19"></script>
-<script src="shared/labcore-ward.js?v=8.9.19"></script>
-<script src="shared/labcore-audit.js?v=8.9.19"></script>
-<script src="shared/labcore-auth.js?v=8.9.19"></script>
-<script src="shared/labcore-staff.js?v=8.9.19"></script>
-<script src="shared/labcore-settings.js?v=8.9.19"></script>
-<script src="shared/labcore-icons.js?v=8.9.19"></script>
-<script src="shared/labcore-ui.js?v=8.9.19"></script>
-<script src="shared/labcore-export.js?v=8.9.19"></script><script src="shared/labcore-nav.js?v=8.9.19"></script>
-<script src="shared/labcore-search.js?v=8.9.19"></script>
-<script src="shared/labcore-notifications.js?v=8.9.19"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.19"></script>
-<script src="shared/labcore-timeline.js?v=8.9.19"></script>
+<script src="shared/labcore-api.js?v=8.9.20"></script>
+<script src="shared/labcore-utils.js?v=8.9.20"></script>
+<script src="shared/labcore-ward.js?v=8.9.20"></script>
+<script src="shared/labcore-audit.js?v=8.9.20"></script>
+<script src="shared/labcore-auth.js?v=8.9.20"></script>
+<script src="shared/labcore-staff.js?v=8.9.20"></script>
+<script src="shared/labcore-settings.js?v=8.9.20"></script>
+<script src="shared/labcore-icons.js?v=8.9.20"></script>
+<script src="shared/labcore-ui.js?v=8.9.20"></script>
+<script src="shared/labcore-export.js?v=8.9.20"></script><script src="shared/labcore-nav.js?v=8.9.20"></script>
+<script src="shared/labcore-search.js?v=8.9.20"></script>
+<script src="shared/labcore-notifications.js?v=8.9.20"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.20"></script>
+<script src="shared/labcore-timeline.js?v=8.9.20"></script>
 
 <!-- Dual-mode engine — used by the panel/range editor and by result-entry -->
-<script src="shared/labcore-result-values.js?v=8.9.19"></script>
-<script src="shared/labcore-dual-mode.js?v=8.9.19"></script>
+<script src="shared/labcore-result-values.js?v=8.9.20"></script>
+<script src="shared/labcore-dual-mode.js?v=8.9.20"></script>
 
-    <script src="shared/labcore-pricing.js?v=8.9.19"></script>
-    <script src="shared/labcore-unsaved.js?v=8.9.19"></script>
-<script src="shared/pages/test-configuration.js?v=8.9.19"></script>
-<script src="shared/labcore-connectivity.js?v=8.9.19"></script>
-<script src="shared/labcore-animations.js?v=8.9.19"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.20"></script>
+    <script src="shared/labcore-unsaved.js?v=8.9.20"></script>
+<script src="shared/pages/test-configuration.js?v=8.9.20"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.20"></script>
+<script src="shared/labcore-animations.js?v=8.9.20"></script>
 <script>
 window.clearAllPanels = async function(){
   var typed = prompt('Clear ALL test panels so you can enter your own?\n\nPanels used by existing orders/results are archived (hidden, history kept); unused panels are removed. Starter panels will NOT come back on restart.\n\nType CLEAR PANELS to confirm:');
@@ -817,7 +826,7 @@ window.clearAllPanels = async function(){
   } catch(e){ if (window.lcToast) window.lcToast(e.message, 'error'); else alert(e.message); }
 };
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.19">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.20">
 </body>
 
 </html>

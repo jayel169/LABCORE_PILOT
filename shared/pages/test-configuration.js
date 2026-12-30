@@ -1623,12 +1623,182 @@ function saveCategory() {
                 escapeHtml(ageGroupDisplay(panelId, k)) + '</option>').join('');
             sel.value = [...sel.options].some(o => o.value === current) ? current : 'all';
         }
+        // v8.9.20 (Jacob): Reference Ranges panel picker is a searchable
+        // autocomplete. The hidden #rangePanelSelect stays the single source
+        // of truth every existing range function already reads.
+        let rangePanelFiltered = [];
+        let rangePanelActive = -1;
+        function rangePanelDept(panel) {
+            if (!panel) return '';
+            if (panel.department || panel.categoryName) return panel.department || panel.categoryName;
+            const cat = categories.find(c => c.id === panel.categoryId);
+            return cat ? cat.name : '';
+        }
+        function rangePanelLabel(panel) {
+            if (!panel) return '';
+            const name = String(panel.name || '');
+            if (!panel.code || name.toLowerCase().endsWith('(' + String(panel.code).toLowerCase() + ')')) return name;
+            return name + ' (' + panel.code + ')';
+        }
+        function rangePanelSearchText(panel) {
+            const analytes = (panel.tests || []).map(t => (t.name || '') + ' ' + (t.code || '')).join(' ');
+            return [panel.name, panel.code, rangePanelDept(panel), analytes]
+                .join(' ').toLowerCase();
+        }
+        function rangePanelMatches(query) {
+            const q = String(query || '').trim().toLowerCase();
+            const active = panels.filter(p => p.status === 'active');
+            if (!q) return active;
+            const terms = q.split(/\s+/);
+            return active.filter(p => {
+                const hay = rangePanelSearchText(p);
+                return terms.every(t => hay.includes(t));
+            });
+        }
+        function syncRangePanelInput() {
+            const input = document.getElementById('rangePanelSearch');
+            const sel = document.getElementById('rangePanelSelect');
+            const clear = document.getElementById('rangePanelClear');
+            if (!input || !sel) return;
+            const panel = panels.find(p => p.id === sel.value);
+            input.value = panel ? rangePanelLabel(panel) : '';
+            if (clear) clear.hidden = !sel.value;
+        }
+        function closeRangePanelList(restore) {
+            const input = document.getElementById('rangePanelSearch');
+            const list = document.getElementById('rangePanelListbox');
+            if (list) list.hidden = true;
+            if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+            rangePanelActive = -1;
+            if (restore) syncRangePanelInput();
+        }
+        function renderRangePanelList(query) {
+            const input = document.getElementById('rangePanelSearch');
+            const list = document.getElementById('rangePanelListbox');
+            const sel = document.getElementById('rangePanelSelect');
+            if (!input || !list) return;
+            list.dataset.query = query || '';
+            rangePanelFiltered = rangePanelMatches(query);
+            if (rangePanelActive >= rangePanelFiltered.length) rangePanelActive = rangePanelFiltered.length - 1;
+            if (!rangePanelFiltered.length) {
+                list.innerHTML = '<div class="panel-autocomplete-empty" role="option" aria-disabled="true">No panels match &ldquo;' +
+                    escapeHtml(String(query || '').trim()) + '&rdquo;. Try a name, code, department or analyte.</div>';
+            } else {
+                list.innerHTML = rangePanelFiltered.map((panel, i) => {
+                    const dept = rangePanelDept(panel);
+                    const count = (panel.tests || []).length;
+                    const meta = [panel.code, dept, count ? count + (count === 1 ? ' analyte' : ' analytes') : '']
+                        .filter(Boolean).join(' · ');
+                    return '<button type="button" class="panel-autocomplete-option' +
+                        (i === rangePanelActive ? ' active' : '') + '" role="option" id="rangePanelOption-' + i +
+                        '" aria-selected="' + (sel && sel.value === panel.id ? 'true' : 'false') +
+                        '" data-panel-id="' + escapeHtml(panel.id) + '">' +
+                        escapeHtml(panel.name) +
+                        (meta ? '<span class="pa-meta">' + escapeHtml(meta) + '</span>' : '') + '</button>';
+                }).join('');
+            }
+            list.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            if (rangePanelActive >= 0) {
+                input.setAttribute('aria-activedescendant', 'rangePanelOption-' + rangePanelActive);
+                const el = document.getElementById('rangePanelOption-' + rangePanelActive);
+                if (el) el.scrollIntoView({ block: 'nearest' });
+            } else {
+                input.removeAttribute('aria-activedescendant');
+            }
+        }
+        function chooseRangePanel(panelId) {
+            const sel = document.getElementById('rangePanelSelect');
+            if (!sel) return;
+            if (sel.value !== panelId && window.lcUnsaved &&
+                !window.lcUnsaved.confirmDiscard('reference-ranges')) {
+                closeRangePanelList(true);
+                return;
+            }
+            sel.value = panelId;
+            closeRangePanelList(false);
+            syncRangePanelInput();
+            renderRanges();
+        }
+        function initRangePanelAutocomplete() {
+            const input = document.getElementById('rangePanelSearch');
+            const list = document.getElementById('rangePanelListbox');
+            const clear = document.getElementById('rangePanelClear');
+            const toggle = document.getElementById('rangePanelToggle');
+            if (!input || !list || input.dataset.autocompleteReady) return;
+            input.dataset.autocompleteReady = '1';
+            input.addEventListener('focus', () => {
+                input.select();
+                rangePanelActive = -1;
+                renderRangePanelList('');
+            });
+            input.addEventListener('click', () => {
+                if (list.hidden) { rangePanelActive = -1; renderRangePanelList(''); }
+            });
+            input.addEventListener('input', () => {
+                rangePanelActive = rangePanelMatches(input.value).length ? 0 : -1;
+                renderRangePanelList(input.value);
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (list.hidden) renderRangePanelList(input.value === rangePanelLabel(panels.find(p => p.id === document.getElementById('rangePanelSelect').value)) ? '' : input.value);
+                    const n = rangePanelFiltered.length;
+                    if (!n) return;
+                    rangePanelActive = e.key === 'ArrowDown'
+                        ? (rangePanelActive + 1) % n
+                        : (rangePanelActive - 1 + n) % n;
+                    renderRangePanelList(list.dataset.query !== undefined ? list.dataset.query : input.value);
+                } else if (e.key === 'Enter') {
+                    if (!list.hidden && rangePanelActive >= 0 && rangePanelFiltered[rangePanelActive]) {
+                        e.preventDefault();
+                        chooseRangePanel(rangePanelFiltered[rangePanelActive].id);
+                    }
+                } else if (e.key === 'Escape') {
+                    if (!list.hidden) { e.preventDefault(); e.stopPropagation(); closeRangePanelList(true); }
+                } else if (e.key === 'Tab') {
+                    closeRangePanelList(true);
+                }
+            });
+            list.addEventListener('mousedown', (e) => {
+                const btn = e.target.closest('[data-panel-id]');
+                if (!btn) return;
+                e.preventDefault();
+                chooseRangePanel(btn.dataset.panelId);
+            });
+            list.addEventListener('mousemove', (e) => {
+                const btn = e.target.closest('[data-panel-id]');
+                if (!btn) return;
+                const idx = rangePanelFiltered.findIndex(p => p.id === btn.dataset.panelId);
+                if (idx >= 0 && idx !== rangePanelActive) {
+                    rangePanelActive = idx;
+                    list.querySelectorAll('.panel-autocomplete-option').forEach((el, i) =>
+                        el.classList.toggle('active', i === idx));
+                    input.setAttribute('aria-activedescendant', 'rangePanelOption-' + idx);
+                }
+            });
+            if (clear) clear.addEventListener('click', () => {
+                chooseRangePanel('');
+                input.focus();
+            });
+            if (toggle) toggle.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                if (list.hidden) { input.focus(); rangePanelActive = -1; list.dataset.query = ''; renderRangePanelList(''); }
+                else closeRangePanelList(true);
+            });
+            document.addEventListener('mousedown', (e) => {
+                const wrap = document.getElementById('rangePanelAutocomplete');
+                if (wrap && !wrap.contains(e.target)) closeRangePanelList(true);
+            });
+        }
         function populateRangeSelect() {
             const sel = document.getElementById('rangePanelSelect');
             const currentVal = sel.value;
             sel.innerHTML = '<option value="">Select a panel...</option>' +
-                panels.filter(p => p.status === 'active').map(p => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.code)})</option>`).join('');
+                panels.filter(p => p.status === 'active').map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.code)})</option>`).join('');
             if (currentVal && [...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
+            initRangePanelAutocomplete();
+            syncRangePanelInput();
             populateAgeGroupSelect(sel.value);
             if (sel.value) renderRanges();
         }

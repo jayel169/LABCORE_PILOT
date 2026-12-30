@@ -171,9 +171,9 @@ test('viewer page is patient-first: banner, drop zone, IDs collapsed', () => {
   assert.match(html, /<details class="advanced">/);
   assert.doesNotMatch(html, /Patient ID \(optional\)/);
   const list = fs.readFileSync(path.join(__dirname, '..', '..', 'shared/pages/patient-registration.js'), 'utf8');
-  // v8.9.19 (Jacob): DICOM button removed from Register Patient page;
+  // v8.9.20 (Jacob): DICOM button removed from Register Patient page;
   // viewer stays reachable via sidebar/radiographer/radiologist.
   assert.doesNotMatch(list, /dicom-viewer\.html\?patientId=/);
   const sw = fs.readFileSync(path.join(__dirname, '..', '..', 'service-worker.js'), 'utf8');
-  assert.ok(sw.includes('labcore-v8.9.19'));
+  assert.ok(sw.includes('labcore-v8.9.20'));
 });
