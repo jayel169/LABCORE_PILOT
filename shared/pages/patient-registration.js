@@ -2751,7 +2751,7 @@ function exportPatientsWithReports(event) {
           'Unit': o.unit || '',
           'Flag': o.flag || '',
           'Status': o.resultStatus || o.status || '',
-          'Reported by': o.validatedBy || '',
+          'Reported by': o.validatedByDisplay || o.validatedBy || '',
           'Reported at': o.validatedAt || ''
         });
       });

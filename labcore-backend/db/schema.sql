@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS staff (
   login_count     INTEGER DEFAULT 0,
   failed_login_count INTEGER DEFAULT 0,
   locked_until    TEXT,
-  sidebar_permissions_json TEXT  -- v8.9.11: NULL = role defaults, JSON array = ticked sidebar hrefs
+  sidebar_permissions_json TEXT, -- v8.9.11: NULL = role defaults, JSON array = ticked sidebar hrefs
+  professional_title TEXT        -- v8.9.34: NULL = role default (scientist/lab_manager MLS), '' = cleared, else exact title
 );
 
 -- ---------- SESSIONS (audit-friendly) ----------

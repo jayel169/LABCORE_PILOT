@@ -11,6 +11,7 @@ const { writeAudit } = require('../utils/audit');
 const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
 const reservedIds = require('../utils/reserved-ids');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -69,6 +70,11 @@ function rowToOrder(row) {
     enteredBy: row.entered_by,
     validatedAt: row.validated_at,
     validatedBy: row.validated_by,
+    // v8.9.34 title snapshot (historical rows: null, resolved from
+    // current staff title by enrichValidatorTitle at read time).
+    validatedById: base.validatedById || null,
+    validatedByTitle: base.validatedByTitle === undefined ? null : base.validatedByTitle,
+    validatedByDisplay: base.validatedByDisplay || null,
     deletedAt: row.deleted_at || null,
     results: base.results || {}
   });
@@ -1133,6 +1139,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   const clientOrder = Object.assign({}, order);
   ['amendments', 'previousValidation', 'amended', 'auditTrail', 'enteredById',
    'submittedById', 'lastEditedById', 'validatedAt', 'validatedBy',
+   'validatedById', 'validatedByTitle', 'validatedByDisplay',
    'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks',
    'deliveredAt', 'deliveredBy', 'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
    'rejection', 'recollectionOf', 'registeredBy', 'registeredById'].forEach(f => delete clientOrder[f]);
@@ -1271,6 +1278,13 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         validatedAt: requestedStage === 'Validated' ? new Date().toISOString() : null,
         validatedBy: requestedStage === 'Validated' ? req.user.name : null
       });
+      // v8.9.34: stamp the validator's professional title snapshot
+      // (MLS for Lab Scientist / Lab Manager unless cleared/changed).
+      if (requestedStage === 'Validated') {
+        Object.assign(updated, professionalTitle.validatorSnapshot(req.user));
+      } else {
+        professionalTitle.clearValidatorSnapshot(updated);
+      }
       if (requestedStage === 'Rejected') {
         updated.rejectedSnapshot = {
           results: savedOrder.results || {},
@@ -1297,7 +1311,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
               panelComment: savedOrder.panelComment || '',
               comment: savedOrder.comment || savedOrder.panelComment || '',
               validatedAt: updated.validatedAt,
-              validatedBy: updated.validatedBy
+              validatedBy: updated.validatedBy,
+              validatedById: updated.validatedById || null,
+              validatedByTitle: updated.validatedByTitle === undefined ? null : updated.validatedByTitle,
+              validatedByDisplay: updated.validatedByDisplay || null
             };
             pending.completedAt = new Date().toISOString();
           }
@@ -1378,12 +1395,22 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         }
         // v8.9.18: snapshot the ORIGINAL validated copy server-side so the
         // amended report always shows what was first issued (immutable).
+        const originalValidator = professionalTitle.enrichValidatorTitle({
+          validatedBy: row.validated_by || savedOrder.validatedBy || null,
+          validatedById: savedOrder.validatedById || null,
+          validatedByTitle: savedOrder.validatedByTitle === undefined
+            ? null : savedOrder.validatedByTitle,
+          validatedByDisplay: savedOrder.validatedByDisplay || null
+        }, await professionalTitle.loadStaffTitleIndex(db));
         const originalSnapshot = {
           results: JSON.parse(JSON.stringify(savedOrder.results || {})),
           panelComment: savedOrder.panelComment || '',
           comment: savedOrder.comment || savedOrder.panelComment || '',
           validatedAt: row.validated_at || savedOrder.validatedAt || null,
-          validatedBy: row.validated_by || savedOrder.validatedBy || null,
+          validatedBy: originalValidator.validatedBy,
+          validatedById: originalValidator.validatedById || null,
+          validatedByTitle: originalValidator.validatedByTitle,
+          validatedByDisplay: originalValidator.validatedByDisplay,
           deliveredAt: savedOrder.deliveredAt || null,
           deliveryChannel: savedOrder.deliveryChannel || null
         };
@@ -1407,6 +1434,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         delete updated.deliveryChannel;
         updated.validatedAt = null;
         updated.validatedBy = null;
+        professionalTitle.clearValidatorSnapshot(updated);
       }
       updated.auditTrail = Array.isArray(savedOrder.auditTrail) ? savedOrder.auditTrail.slice() : [];
       const event = ['Validated', 'Delivered'].includes(previousStage)
@@ -1578,7 +1606,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         meta: {
           event: 'lab.validated', orderId: row.id, visitId: row.encounter_id,
           patientId: row.patient_id, item: row.item, validatedAt,
-          validatedBy: updated.validatedBy || null
+          validatedBy: updated.validatedBy || null,
+          validatedByDisplay: updated.validatedByDisplay || null
         }
       };
       await notifyRoles(req, ['receptionist'], note);
@@ -1615,6 +1644,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         enteredBy: updated.enteredBy,
         submittedBy: updated.submittedBy,
         validatedBy: updated.validatedBy,
+        validatedByDisplay: updated.validatedByDisplay || null,
         rejectedBy: updated.rejectedBy,
         rejectReason: updated.rejectReason
       }
@@ -1628,7 +1658,9 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
     await db.prepare("DELETE FROM settings WHERE key = ?").run('lock:order:' + req.params.orderId);
   } catch (e) { /* non-fatal */ }
 
-  res.json(rowToOrder(await db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id)));
+  res.json(professionalTitle.enrichValidatorTitle(
+    rowToOrder(await db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id)),
+    await professionalTitle.loadStaffTitleIndex(db)));
 });
 
 /* =========================================================
@@ -1695,7 +1727,9 @@ router.post('/:visitId/orders/:orderId/delivered',
     visitId: req.params.visitId, panel: row.item,
     after: { deliveredAt: at, deliveredBy: req.user.name, channel }
   });
-  res.json(rowToOrder(await db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id)));
+  res.json(professionalTitle.enrichValidatorTitle(
+    rowToOrder(await db.prepare('SELECT * FROM orders WHERE id = ?').get(row.id)),
+    await professionalTitle.loadStaffTitleIndex(db)));
 });
 
 // Lab-staff critical acknowledgement, persisted server-side per analyte+value.
@@ -1785,10 +1819,12 @@ router.get('/patient/:patientId', async (req, res) => {
     'SELECT * FROM orders WHERE encounter_id = ? ORDER BY ordered_at ASC'
   );
 
+  const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
   const out = await Promise.all(rows.map(async function (e) {
     const enc = rowToEncounter(e);
     const orderRows = await orderStmt.all(e.visit_id);
-    enc.orders = orderRows.map(rowToOrder);
+    enc.orders = professionalTitle.enrichOrdersValidatorTitles(
+      orderRows.map(rowToOrder), titleIndex);
     return enc;
   }));
 
@@ -1960,7 +1996,9 @@ router.get('/:visitId', async (req, res) => {
   const orderRows = await db.prepare(
     'SELECT * FROM orders WHERE encounter_id = ? ORDER BY ordered_at ASC'
   ).all(req.params.visitId);
-  enc.orders = orderRows.map(rowToOrder);
+  enc.orders = professionalTitle.enrichOrdersValidatorTitles(
+    orderRows.map(rowToOrder),
+    await professionalTitle.loadStaffTitleIndex(db));
   res.json(enc);
 });
 
@@ -2021,6 +2059,8 @@ router.get('/', async (req, res) => {
     });
   }));
 
+  professionalTitle.enrichOrdersValidatorTitles(
+    out, await professionalTitle.loadStaffTitleIndex(db));
   res.json(out);
 });
 
@@ -2071,7 +2111,7 @@ router.get('/admin/past-amendment-window', requireRole('admin'), async (_req, re
   try {
     const rows = await db.prepare(`
       SELECT o.id, o.patient_id, o.encounter_id, o.item, o.specimen_id,
-             o.validated_at, o.validated_by, o.status, o.result_status,
+             o.validated_at, o.validated_by, o.status, o.result_status, o.data_json,
              o.type, p.full_name AS patient_name
       FROM orders o
       JOIN patients p ON p.id = o.patient_id
@@ -2093,18 +2133,31 @@ router.get('/admin/past-amendment-window', requireRole('admin'), async (_req, re
       })
       .filter(r => r.elapsedMs > cutoff);
 
-    res.json(past.map(r => ({
-      id: r.id,
-      patientId: r.patient_id,
-      patientName: r.patient_name,
-      visitId: r.encounter_id,
-      item: r.item,
-      type: r.type,
-      specimenId: r.specimen_id,
-      validatedAt: r.validated_at,
-      validatedBy: r.validated_by,
-      minutesAgo: r.minutesAgo
-    })));
+    const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
+    res.json(past.map(r => {
+      let data = {};
+      try { data = JSON.parse(r.data_json || '{}'); } catch (e) { data = {}; }
+      const validator = professionalTitle.enrichValidatorTitle({
+        validatedBy: r.validated_by,
+        validatedById: data.validatedById || null,
+        validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+        validatedByDisplay: data.validatedByDisplay || null
+      }, titleIndex);
+      return {
+        id: r.id,
+        patientId: r.patient_id,
+        patientName: r.patient_name,
+        visitId: r.encounter_id,
+        item: r.item,
+        type: r.type,
+        specimenId: r.specimen_id,
+        validatedAt: r.validated_at,
+        validatedBy: r.validated_by,
+        validatedByTitle: validator.validatedByTitle,
+        validatedByDisplay: validator.validatedByDisplay,
+        minutesAgo: r.minutesAgo
+      };
+    }));
   } catch (error) {
     console.error('[encounters] past-amendment-window failed:', error);
     res.status(500).json({ error: 'load_failed' });

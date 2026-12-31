@@ -11,6 +11,7 @@ const { ensureEncounterCharges } = require('../utils/encounter-charges');
 const { syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
 const duplicatePatients = require('../utils/duplicate-patients');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -87,7 +88,10 @@ router.get('/', async (req, res) => {
       "SELECT * FROM patients WHERE status != 'merged' ORDER BY created_at DESC, id DESC LIMIT " + limit
     ).all();
   }
-  res.json(rows.map(r => sanitizePatientForRole(rowToPatient(r), req.user.role)));
+  const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
+  res.json(rows.map(r => sanitizePatientForRole(
+    professionalTitle.enrichPatientValidatorTitles(rowToPatient(r), titleIndex),
+    req.user.role)));
 });
 
 /** GET /api/patients/:id */
@@ -100,7 +104,10 @@ router.get('/:id', async (req, res) => {
     entity: 'patient', entityId: row.id, patientId: row.id,
     patientName: row.full_name || '', note: 'Patient record opened'
   });
-  res.json(sanitizePatientForRole(rowToPatient(row), req.user.role));
+  res.json(sanitizePatientForRole(
+    professionalTitle.enrichPatientValidatorTitles(
+      rowToPatient(row), await professionalTitle.loadStaffTitleIndex(db)),
+    req.user.role));
 });
 
 // v8.9.3: group the NEW orders of one encounter (ids the server has
@@ -312,7 +319,11 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         enteredAt: row.entered_at,
         enteredBy: row.entered_by,
         validatedAt: row.validated_at,
-        validatedBy: row.validated_by
+        validatedBy: row.validated_by,
+        validatedById: (row.data_json ? JSON.parse(row.data_json) : {}).validatedById || null,
+        validatedByTitle: (row.data_json ? JSON.parse(row.data_json) : {}).validatedByTitle === undefined
+          ? null : JSON.parse(row.data_json).validatedByTitle,
+        validatedByDisplay: (row.data_json ? JSON.parse(row.data_json) : {}).validatedByDisplay || null
       });
     }
     existingEncounterRows.forEach(function (row) {
@@ -355,7 +366,8 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             // New non-lab orders start Pending with no results/validation;
             // completion happens through imaging/pharmacy workflows.
             order.status = 'Pending';
-            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
+            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'validatedById',
+             'validatedByTitle', 'validatedByDisplay', 'enteredAt',
              'enteredBy', 'amendments', 'previousValidation',
              // v8.9.29 (A4): server-owned delivery/comment/link fields
              // cannot be forged on a brand-new order either.
@@ -370,7 +382,8 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
             order.status = existing.status;
             order.item = existing.item;
             order.type = existing.type;
-            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'enteredAt',
+            ['results', 'resultStatus', 'validatedAt', 'validatedBy', 'validatedById',
+             'validatedByTitle', 'validatedByDisplay', 'enteredAt',
              'enteredBy', 'amendments', 'previousValidation', 'report', 'findings',
              'impression', 'comment', 'panelComment', 'deliveredAt', 'deliveredBy',
              'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
@@ -385,7 +398,8 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
           [
             'resultStatus', 'results', 'panelComment', 'instrument', 'attachments',
             'paramAttachments', 'enteredAt', 'enteredBy', 'enteredById', 'submittedAt', 'submittedBy', 'submittedById', 'lastEditedById',
-            'validatedAt', 'validatedBy', 'rejectReason', 'rejectedAt', 'rejectedBy',
+            'validatedAt', 'validatedBy', 'validatedById', 'validatedByTitle',
+            'validatedByDisplay', 'rejectReason', 'rejectedAt', 'rejectedBy',
             'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
             'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
             'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',
@@ -407,7 +421,8 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
         const protectedFields = [
           'resultStatus', 'results', 'panelComment', 'instrument', 'attachments',
           'paramAttachments', 'enteredAt', 'enteredBy', 'enteredById', 'submittedAt', 'submittedBy', 'submittedById', 'lastEditedById',
-          'validatedAt', 'validatedBy', 'rejectReason', 'rejectedAt', 'rejectedBy',
+          'validatedAt', 'validatedBy', 'validatedById', 'validatedByTitle',
+            'validatedByDisplay', 'rejectReason', 'rejectedAt', 'rejectedBy',
           'rejectedSnapshot', 'criticalAcks', 'auditTrail', 'amendments', 'amended',
           'amendmentReason', 'previousValidation', 'amendmentApprovedBy',
           'amendmentApprovedAt', 'adminApprovedAmendmentRequestId',

@@ -7,6 +7,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { requestingDoctorName } = require('../utils/encounter-status');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 
@@ -38,8 +39,15 @@ router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor',
     "ORDER BY ordered_at ASC"
   ).all(visitId, patientId);
 
+  const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
   const ordersOut = orders.map(o => {
     const data = o.data_json ? JSON.parse(o.data_json) : {};
+    const validator = professionalTitle.enrichValidatorTitle({
+      validatedBy: o.validated_by || data.validatedBy || null,
+      validatedById: data.validatedById || null,
+      validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+      validatedByDisplay: data.validatedByDisplay || null
+    }, titleIndex);
     return {
       id: o.id,
       visitId: o.encounter_id,
@@ -48,7 +56,9 @@ router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor',
       item: o.item,
       specimenId: o.specimen_id || null,
       validatedAt: o.validated_at || data.validatedAt || null,
-      validatedBy: o.validated_by || data.validatedBy || null,
+      validatedBy: validator.validatedBy,
+      validatedByTitle: validator.validatedByTitle,
+      validatedByDisplay: validator.validatedByDisplay,
       panelComment: data.panelComment || '',
       results: data.results || {}
     };

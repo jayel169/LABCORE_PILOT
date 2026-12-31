@@ -8,6 +8,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const imagingSync = require('../utils/imaging-sync');
 const { buildNeedsAttention } = require('../utils/needs-attention');
 const departments = require('../utils/departments');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin', 'scientist', 'receptionist', 'nurse', 'billing', 'radiographer', 'radiologist', 'sonographer', 'doctor'));
@@ -109,15 +110,27 @@ router.get('/overview', requireRole('admin', 'scientist', 'receptionist', 'nurse
 
   /* ---- ready to hand over (validated, nothing printed or sent since) ---- */
   const labRows = await db.prepare(`
-    SELECT o.encounter_id AS visit_id, o.patient_id, p.full_name, o.item, o.validated_at, o.validated_by
+    SELECT o.encounter_id AS visit_id, o.patient_id, p.full_name, o.item, o.validated_at, o.validated_by, o.data_json
     FROM orders o JOIN patients p ON p.id = o.patient_id
     WHERE o.type = 'Laboratory' AND o.result_status = 'Validated' AND o.validated_at >= ?
     ORDER BY o.validated_at DESC LIMIT 300
   `).all(new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString());
+  const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
+  labRows.forEach(r => {
+    const data = parse(r.data_json) || {};
+    const validator = professionalTitle.enrichValidatorTitle({
+      validatedBy: r.validated_by,
+      validatedById: data.validatedById || null,
+      validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+      validatedByDisplay: data.validatedByDisplay || null
+    }, titleIndex);
+    r.validated_by_display = validator.validatedByDisplay;
+    r.validated_by_title = validator.validatedByTitle;
+  });
   const byVisit = new Map();
   for (const r of labRows) {
     let g = byVisit.get(r.visit_id);
-    if (!g) { g = { visit_id: r.visit_id, patient_id: r.patient_id, full_name: r.full_name, validated_at: r.validated_at, validated_by: r.validated_by, tests: [] }; byVisit.set(r.visit_id, g); }
+    if (!g) { g = { visit_id: r.visit_id, patient_id: r.patient_id, full_name: r.full_name, validated_at: r.validated_at, validated_by: r.validated_by, validated_by_display: r.validated_by_display, validated_by_title: r.validated_by_title, tests: [] }; byVisit.set(r.visit_id, g); }
     if (r.item) g.tests.push(r.item);
   }
   const lab = Array.from(byVisit.values()).slice(0, 60);
@@ -138,7 +151,7 @@ router.get('/overview', requireRole('admin', 'scientist', 'receptionist', 'nurse
     const d = await lastDelivery.get(r.visit_id);
     if (d && d.at && d.at >= r.validated_at) continue;
     ready.push({ kind: 'lab', visitId: r.visit_id, patientId: r.patient_id, patient: r.full_name,
-      items: r.tests, at: r.validated_at, by: r.validated_by });
+      items: r.tests, at: r.validated_at, by: r.validated_by, byDisplay: r.validated_by_display || r.validated_by });
   }
   for (const r of scans) {
     const d = await lastDelivery.get(r.visit_id);
@@ -202,7 +215,7 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
   const since = new Date(Date.now() - days * 86400000).toISOString();
 
   const labRows = await db.prepare(`
-    SELECT o.encounter_id AS visit_id, o.patient_id, p.full_name, o.item, o.validated_at, o.validated_by, o.entered_by
+    SELECT o.encounter_id AS visit_id, o.patient_id, p.full_name, o.item, o.validated_at, o.validated_by, o.entered_by, o.data_json
     FROM orders o JOIN patients p ON p.id = o.patient_id
     WHERE o.type = 'Laboratory' AND o.result_status = 'Validated' AND o.validated_at >= ?
     ORDER BY o.validated_at DESC LIMIT 1500
@@ -219,11 +232,23 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
     ORDER BY at DESC LIMIT 500
   `).all(since);
 
+  const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
+  labRows.forEach(r => {
+    const data = parse(r.data_json) || {};
+    const validator = professionalTitle.enrichValidatorTitle({
+      validatedBy: r.validated_by,
+      validatedById: data.validatedById || null,
+      validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+      validatedByDisplay: data.validatedByDisplay || null
+    }, titleIndex);
+    r.validated_by_display = validator.validatedByDisplay;
+    r.validated_by_title = validator.validatedByTitle;
+  });
   const groups = new Map();
   for (const r of labRows) {
     const key = 'lab|' + r.visit_id;
     let g = groups.get(key);
-    if (!g) { g = { kind: 'lab', visitId: r.visit_id, patientId: r.patient_id, patient: r.full_name, items: [], at: r.validated_at, by: r.validated_by, enteredBy: r.entered_by }; groups.set(key, g); }
+    if (!g) { g = { kind: 'lab', visitId: r.visit_id, patientId: r.patient_id, patient: r.full_name, items: [], at: r.validated_at, by: r.validated_by, byDisplay: r.validated_by_display || r.validated_by, enteredBy: r.entered_by }; groups.set(key, g); }
     if (r.item) g.items.push(r.item);
   }
   for (const r of scanRows) {

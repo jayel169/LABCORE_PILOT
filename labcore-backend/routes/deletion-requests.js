@@ -20,6 +20,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { checkDeletion } = require('../utils/deletion-policy');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -918,11 +919,20 @@ async function authorizeResultChange(req, request) {
 
   const now = new Date().toISOString();
   const data = safeParse(order.data_json) || {};
+  const validator = professionalTitle.enrichValidatorTitle({
+    validatedBy: order.validated_by || null,
+    validatedById: data.validatedById || null,
+    validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+    validatedByDisplay: data.validatedByDisplay || null
+  }, await professionalTitle.loadStaffTitleIndex(db));
   const before = {
     results: data.results || {},
     panelComment: data.panelComment || '',
     validatedAt: order.validated_at,
-    validatedBy: order.validated_by || null
+    validatedBy: validator.validatedBy,
+    validatedById: validator.validatedById || null,
+    validatedByTitle: validator.validatedByTitle,
+    validatedByDisplay: validator.validatedByDisplay
   };
   const reason = request.reason;
   const amendments = Array.isArray(data.amendments) ? data.amendments.slice() : [];
@@ -940,6 +950,7 @@ async function authorizeResultChange(req, request) {
   data.status = 'Preliminary';
   data.validatedAt = null;
   data.validatedBy = null;
+  professionalTitle.clearValidatorSnapshot(data);
   data.amendments = amendments;
   data.amended = true;
   data.amendmentReason = reason;
@@ -971,7 +982,10 @@ async function authorizeResultChange(req, request) {
     enteredAt: order.entered_at,
     enteredBy: order.entered_by,
     validatedAt: null,
-    validatedBy: null
+    validatedBy: null,
+    validatedById: null,
+    validatedByTitle: null,
+    validatedByDisplay: null
   });
   const actionTaken = {
     action: 'result_change_authorized',

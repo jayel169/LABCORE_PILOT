@@ -28,6 +28,7 @@ const { requireAuth } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
 const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -39,6 +40,20 @@ function safeParse(s) {
   try { return JSON.parse(s); } catch (e) { return null; }
 }
 function clone(v) { return JSON.parse(JSON.stringify(v == null ? null : v)); }
+async function validatorFields(order, data) {
+  const validator = professionalTitle.enrichValidatorTitle({
+    validatedBy: order.validated_by || null,
+    validatedById: data.validatedById || null,
+    validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+    validatedByDisplay: data.validatedByDisplay || null
+  }, await professionalTitle.loadStaffTitleIndex(db));
+  return {
+    validatedBy: validator.validatedBy,
+    validatedById: validator.validatedById || null,
+    validatedByTitle: validator.validatedByTitle,
+    validatedByDisplay: validator.validatedByDisplay
+  };
+}
 
 /* Who may ask: anyone who can do lab result work (scientist, Lab
    Manager, admin, custom lab.results via effective scientist). */
@@ -270,13 +285,12 @@ router.post('/', async (req, res) => {
     test: order.item,
     specimenId: order.specimen_id || null,
     validatedAt: order.validated_at,
-    current: {
+    current: Object.assign({
       results: clone(data.results || {}),
       panelComment: data.panelComment || '',
       comment: data.comment || data.panelComment || '',
-      validatedBy: order.validated_by || null,
       deliveredAt: data.deliveredAt || null
-    },
+    }, await validatorFields(order, data)),
     proposed: { results: built.results, panelComment: built.panelComment },
     diff: built.diff,
     changeSummary: String(body.changeSummary || '').trim().slice(0, 500)
@@ -558,15 +572,14 @@ router.post('/:id/approve', async (req, res) => {
 
   const now = new Date().toISOString();
   const data = safeParse(order.data_json) || {};
-  const before = {
+  const before = Object.assign({
     results: clone(data.results || {}),
     panelComment: data.panelComment || '',
     comment: data.comment || data.panelComment || '',
     validatedAt: order.validated_at,
-    validatedBy: order.validated_by || null,
     deliveredAt: data.deliveredAt || null,
     deliveryChannel: data.deliveryChannel || null
-  };
+  }, await validatorFields(order, data));
   const proposedResults = legacy ? clone(data.results || {}) : payload.proposed.results;
   const proposedComment = legacy
     ? (data.panelComment || '')
@@ -611,6 +624,9 @@ router.post('/:id/approve', async (req, res) => {
     resultStatus: legacy ? 'Preliminary' : 'Awaiting Validation',
     validatedAt: null,
     validatedBy: null,
+    validatedById: null,
+    validatedByTitle: null,
+    validatedByDisplay: null,
     amendments,
     amended: true,
     amendmentReason: request.reason,

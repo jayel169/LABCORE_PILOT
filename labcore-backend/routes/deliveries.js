@@ -8,6 +8,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const reservedIds = require('../utils/reserved-ids');
+const professionalTitle = require('../utils/professional-title');
 
 function hashPin(pin) {
   return bcrypt.hashSync(String(pin), 10);
@@ -375,6 +376,7 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
     await db.prepare('UPDATE deliveries SET opened=1, downloads=downloads+1, failed_attempts=0, locked_until=NULL, open_log_json=? WHERE id = ?')
       .run(JSON.stringify(openLog), d.id);
     await db.exec('COMMIT');
+    const titleIndex = await professionalTitle.loadStaffTitleIndex(db);
     return res.json({
       ok: true,
       report: {
@@ -400,12 +402,20 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
           consultant: enc.consultant || (() => { try { const d = JSON.parse(enc.data_json || '{}'); return d.referringDoctorName || d.referringDoctor || ''; } catch (e) { return ''; } })() },
         orders: orders.map(o => {
           const data = JSON.parse(o.data_json || '{}');
+          const validator = professionalTitle.enrichValidatorTitle({
+            validatedBy: o.validated_by || data.validatedBy || null,
+            validatedById: data.validatedById || null,
+            validatedByTitle: data.validatedByTitle === undefined ? null : data.validatedByTitle,
+            validatedByDisplay: data.validatedByDisplay || null
+          }, titleIndex);
           return {
             item: o.item,
             resultStatus: o.result_status,
             status: o.status,
             validatedAt: o.validated_at || data.validatedAt,
-            validatedBy: o.validated_by || data.validatedBy,
+            validatedBy: validator.validatedBy,
+            validatedByTitle: validator.validatedByTitle,
+            validatedByDisplay: validator.validatedByDisplay,
             panelComment: data.panelComment || '',
             results: data.results || {}
           };

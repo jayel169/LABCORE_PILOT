@@ -17,6 +17,7 @@ const { passwordProblem, clientIp } = require('../utils/security');
 const customRoles = require('../utils/custom-roles');
 const securityFeatures = require('../utils/security-features');
 const adminPerms = require('../utils/admin-permissions');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 const SESSION_MS = 12 * 60 * 60 * 1000;
@@ -67,6 +68,9 @@ async function userDto(staff) {
   }
   return {
     id: staff.id, name: staff.name, role: staff.role, email: staff.email,
+    professionalTitle: staff.professional_title === undefined ? null : staff.professional_title,
+    effectiveProfessionalTitle: professionalTitle.effectiveProfessionalTitle(staff),
+    displayName: professionalTitle.displayNameForStaff(staff),
     roleLabel: staff.roleLabel || customRoles.roleLabelFor(staff.role, staff.customRoleName),
     customRoleName: staff.customRoleName || null,
     permissions: staff.permissions || [],

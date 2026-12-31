@@ -1274,7 +1274,7 @@ input.lc-search-anim:focus{outline:none;border-color:var(--lc-brand-primary,#0E6
     box-sizing: border-box;
   }
   .modal-footer { flex-wrap: wrap; gap: 8px; }
-  .modal-footer .btn, .modal-footer button { flex: 1 1 auto; }
+  .modal-footer .btn, .modal-footer button { flex: 1 1 150px; min-width: min(150px, 100%); overflow-wrap: normal; word-break: normal; }
   input, select, textarea { max-width: 100%; box-sizing: border-box; }
   img, svg, canvas, video { max-width: 100%; height: auto; }
 }

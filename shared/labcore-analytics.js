@@ -130,6 +130,7 @@
             reportedAt: o.reportSentAt || null,
             enteredBy: enteredBy,
             validatedBy: validatedBy,
+            validatedByDisplay: o.validatedByDisplay || validatedBy,
             rejectedBy: rejectedBy,
             amendedBy: amendedBy,
             isAmended: !!o.amended,
@@ -347,7 +348,7 @@
           patientId: r.patientId, patientName: r.patientName,
           visitId: r.visitId, specimenId: r.specimenId,
           panel: r.panel, param: param, value: res.value, unit: res.unit, flag: f,
-          validatedBy: r.validatedBy, validatedAt: r.validatedAt,
+          validatedBy: r.validatedBy, validatedByDisplay: r.validatedByDisplay || r.validatedBy, validatedAt: r.validatedAt,
           ackedBy: ack ? ack.by : null, ackedAt: ack ? ack.at : null,
           ackDelayMin: ack && r.validatedAt ? Math.round((new Date(ack.at) - new Date(r.validatedAt)) / 60000) : null
         });

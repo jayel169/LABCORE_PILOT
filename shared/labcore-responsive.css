@@ -150,7 +150,7 @@ input,select,textarea{max-width:100%;min-width:0}
 .modal-footer,.modal-foot{position:sticky;bottom:0}
 @media(max-width:640px){
   .modal,.lc-modal{width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)}
-  .modal-footer .btn,.modal-foot .btn{flex:1 1 40%}
+  .modal-footer .btn,.modal-foot .btn{flex:1 1 150px;min-width:min(150px,100%)}
 }
 
 /* ---- floating controls: never cover actions ---- */
@@ -203,9 +203,10 @@ input:not([type=checkbox]):not([type=radio]),select{height:auto;max-height:48px;
 .rc-ov,.rc-box{box-sizing:border-box}
 .rc-box{max-width:calc(100vw - 24px)}
 @media(max-width:640px){.rc-ov{padding:8px!important}.rc-box{max-width:calc(100vw - 16px)}}
-body:has(.rc-ov.show,.modal.on,.modal.show,.modal-overlay.show,.modal-bg.show,.lc-modal-bg.show) #lcConnectivityPill,
-body:has(.rc-ov.show,.modal.on,.modal.show,.modal-overlay.show,.modal-bg.show,.lc-modal-bg.show) .lc-notif-bell--float{
-  opacity:.25;pointer-events:none!important;
+body:has(.rc-ov.show,.modal.on,.modal.show,.modal-overlay.show,.modal-overlay.active,.modal-bg.show,.lc-modal-bg.show) #lcConnectivityPill,
+body:has(.rc-ov.show,.modal.on,.modal.show,.modal-overlay.show,.modal-overlay.active,.modal-bg.show,.lc-modal-bg.show) .lc-notif-bell--float,
+body:has(.rc-ov.show,.modal.on,.modal.show,.modal-overlay.show,.modal-overlay.active,.modal-bg.show,.lc-modal-bg.show) .lc-mobile-toggle{
+  opacity:0!important;visibility:hidden!important;pointer-events:none!important;
 }
 }
 @media screen{
@@ -227,7 +228,7 @@ select{max-width:100%}
   button,.btn,.lc-btn,a.btn,input,select,textarea,.card,.panel,.tile,.stat-card{
     transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease,opacity .16s ease;
   }
-  button,.btn,.lc-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+  button,.btn,.lc-btn{max-width:100%;white-space:normal;overflow-wrap:break-word;word-break:normal;line-height:1.25}
   .btn-group,.actions,.action-row,.footer-actions,.modal-footer,.modal-foot,.acts,.row-actions{
     display:flex;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%;
   }
@@ -235,10 +236,21 @@ select{max-width:100%}
   .badge,.tag,.pill,.chip,.status-pill{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
   .sidebar a,.sidebar button{overflow-wrap:anywhere}
   @media(max-width:640px){
-    .btn-group .btn,.actions .btn,.footer-actions .btn{flex:1 1 42%}
-    .modal-footer .btn,.modal-foot .btn{flex:1 1 42%}
+    .btn-group .btn,.actions .btn,.footer-actions .btn{flex:1 1 150px;min-width:min(150px,100%)}
+    .modal-footer .btn,.modal-foot .btn{flex:1 1 150px;min-width:min(150px,100%)}
   }
   @media(prefers-reduced-motion:reduce){
     button,.btn,.lc-btn,a.btn,input,select,textarea,.card,.panel,.tile,.stat-card{transition:none!important}
+  }
+}
+
+/* v8.9.34: report action bars never squeeze labels into vertical
+   letters — buttons keep a readable width and the bar wraps/grids. */
+@media screen{
+  .modal-footer .btn,.modal-foot .btn,.report-actions .btn{
+    overflow-wrap:normal;word-break:normal;line-height:1.25;
+  }
+  @media(max-width:640px){
+    .modal-footer,.modal-foot{padding:12px}
   }
 }

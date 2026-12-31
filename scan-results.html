@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.33"></script>
-<script src="shared/labcore-messages.js?v=8.9.33"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.34"></script>
+<script src="shared/labcore-messages.js?v=8.9.34"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan Result | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.33">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.34">
 <style>
   * { box-sizing: border-box; }
   body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); margin: 0; }
@@ -58,8 +58,12 @@
     td, th, div, p, span { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
     img, svg { max-width: 100%; height: auto; }
   }
+.scan-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.scan-actions .btn{white-space:nowrap;flex:0 0 auto;min-height:42px}
+@media(max-width:640px){.scan-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.scan-actions .btn{width:100%;min-width:0}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.33">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.34">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -70,7 +74,7 @@
       <h1>Scan Result</h1>
       <div class="sub" id="headSub">Point the scanner at a printed QR or barcode</div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div class="scan-actions">
       <button class="btn" onclick="startScan()">Scan</button>
       <button class="btn" onclick="printScanResult()" id="btnPrint" style="display:none">Print</button>
       <button class="btn" onclick="saveScanResult('pdf')" id="btnSavePdf" style="display:none">Save as PDF</button>
@@ -90,13 +94,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.33"></script>
-<script src="shared/labcore-api.js?v=8.9.33"></script>
-<script src="shared/labcore-auth.js?v=8.9.33"></script>
-<script src="shared/labcore-settings.js?v=8.9.33"></script>
-<script src="shared/labcore-icons.js?v=8.9.33"></script>
-<script src="shared/labcore-scan.js?v=8.9.33"></script>
-<script src="shared/labcore-print.js?v=8.9.33"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.34"></script>
+<script src="shared/labcore-api.js?v=8.9.34"></script>
+<script src="shared/labcore-auth.js?v=8.9.34"></script>
+<script src="shared/labcore-settings.js?v=8.9.34"></script>
+<script src="shared/labcore-icons.js?v=8.9.34"></script>
+<script src="shared/labcore-scan.js?v=8.9.34"></script>
+<script src="shared/labcore-print.js?v=8.9.34"></script>
 <script>
 (function () {
   'use strict';
@@ -254,7 +258,7 @@
             '<div class="panel-meta">' +
               (o.specimenId ? 'Specimen ' + esc(o.specimenId) : '') +
               (o.validatedAt ? ' · Validated ' + new Date(o.validatedAt).toLocaleString() : '') +
-              (o.validatedBy ? ' by ' + esc(o.validatedBy) : '') +
+              ((o.validatedByDisplay || o.validatedBy) ? ' by ' + esc(o.validatedByDisplay || o.validatedBy) : '') +
             '</div>' +
           '</div>' +
           '<table><thead><tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Reference</th><th>Flag</th></tr></thead><tbody>';
@@ -298,9 +302,9 @@
   else startScan();
 })();
 </script>
-<script src="shared/labcore-settings.js?v=8.9.33"></script>
-<script src="shared/labcore-nav.js?v=8.9.33"></script>
-<script src="shared/labcore-animations.js?v=8.9.33"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.33">
+<script src="shared/labcore-settings.js?v=8.9.34"></script>
+<script src="shared/labcore-nav.js?v=8.9.34"></script>
+<script src="shared/labcore-animations.js?v=8.9.34"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.34">
 </body>
 </html>

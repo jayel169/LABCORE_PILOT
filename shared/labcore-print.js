@@ -985,11 +985,27 @@
       '<span class="flag flag-delta">Δ</span>Delta change</div>';
   }
 
+  // v8.9.34: validator display carries the professional title
+  // snapshot (e.g. "Ama Owusu, MLS") resolved server-side. The
+  // client never appends MLS blindly — a cleared/custom title and
+  // historical reports must show exactly what the server resolved.
+  function validatorDisplay(order) {
+    if (!order) return '';
+    if (order.validatedByDisplay) return String(order.validatedByDisplay);
+    var name = String(order.validatedBy || '').trim();
+    var title = String(order.validatedByTitle || '').trim();
+    if (!name) return title;
+    if (!title) return name;
+    if (new RegExp('(?:,|\\s)\\s*' + title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.?\\s*$', 'i').test(name)) return name;
+    return name + ', ' + title;
+  }
+
   function renderSignoff(orders) {
     var names = [];
     var latest = null;
     (orders || []).forEach(function (o) {
-      if (o.validatedBy && names.indexOf(o.validatedBy) === -1) names.push(o.validatedBy);
+      var display = validatorDisplay(o);
+      if (display && names.indexOf(display) === -1) names.push(display);
       if (o.validatedAt) {
         var t = new Date(o.validatedAt).getTime();
         if (!isNaN(t) && (latest == null || t > latest)) latest = t;
@@ -1000,7 +1016,7 @@
 
     var html = '<div class="signoff">';
     html += '<div class="sig"><div class="space"></div><div class="who">' +
-      esc(names.length ? names.join(', ') : '—') + '</div><div class="role">Validated by' +
+      esc(names.length ? names.join('; ') : '—') + '</div><div class="role">Validated by' +
       (latest ? ' · ' + esc(new Date(latest).toLocaleString()) : '') + '</div></div>';
     html += '<div class="sig"><div class="space"></div><div class="who">' + esc(signatory || ' ') + '</div><div class="role">' +
       esc(title) + '</div></div>';
@@ -1125,10 +1141,10 @@
       html += '<div class="panel-note"><strong>Comment:</strong> ' + esc(order.panelComment) + '</div>';
     }
 
-    if (order.validatedBy) {
+    if (order.validatedBy || order.validatedByDisplay) {
       html += '<div class="panel-valid">Validated ' +
         (order.validatedAt ? esc(new Date(order.validatedAt).toLocaleString()) : '—') +
-        ' by ' + esc(order.validatedBy) + '</div>';
+        ' by ' + esc(validatorDisplay(order)) + '</div>';
     }
 
     /* v8.9.33 (Jacob): patient-facing template shows the clean
@@ -1688,7 +1704,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.33';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.34';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1721,14 +1737,14 @@
     var toolbar =
       '<div class="no-print" style="position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#0E6B61;color:#fff;font-family:system-ui,sans-serif">' +
       '<strong style="flex:1 1 160px;overflow-wrap:anywhere">Report preview</strong>' +
-      '<button type="button" onclick="window.print()" style="font:inherit;font-weight:700;padding:9px 14px;border:0;border-radius:9px;background:#fff;color:#0E6B61;cursor:pointer">Print</button>' +
-      '<button type="button" onclick="lcToolbarSave(\'pdf\')" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as PDF</button>' +
-      '<button type="button" onclick="lcToolbarSave(\'word\')" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as Word</button>' +
-      '<button type="button" onclick="window.close()" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Close</button>' +
+      '<button type="button" onclick="window.print()" style="font:inherit;font-weight:700;padding:9px 16px;min-height:42px;white-space:nowrap;flex:0 0 auto;border:0;border-radius:9px;background:#fff;color:#0E6B61;cursor:pointer">Print</button>' +
+      '<button type="button" onclick="lcToolbarSave(\'pdf\')" style="font:inherit;font-weight:700;padding:9px 16px;min-height:42px;white-space:nowrap;flex:0 0 auto;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as PDF</button>' +
+      '<button type="button" onclick="lcToolbarSave(\'word\')" style="font:inherit;font-weight:700;padding:9px 16px;min-height:42px;white-space:nowrap;flex:0 0 auto;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as Word</button>' +
+      '<button type="button" onclick="window.close()" style="font:inherit;font-weight:700;padding:9px 16px;min-height:42px;white-space:nowrap;flex:0 0 auto;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Close</button>' +
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.33' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.34' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';

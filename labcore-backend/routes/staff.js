@@ -10,6 +10,7 @@ const sidebarPagesUtil = require('../utils/sidebar-pages');
 const reservedIds = require('../utils/reserved-ids');
 const securityFeatures = require('../utils/security-features');
 const adminPerms = require('../utils/admin-permissions');
+const professionalTitle = require('../utils/professional-title');
 
 const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
@@ -38,6 +39,11 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
     sidebarPages: resolved.sidebarPages,
     sidebarPagesSource: resolved.source,
     department: r.department,
+    // v8.9.34: stored title (null = role default, '' = cleared) plus
+    // the effective title/display name reports actually show.
+    professionalTitle: r.professional_title === undefined ? null : r.professional_title,
+    effectiveProfessionalTitle: professionalTitle.effectiveProfessionalTitle(r),
+    displayName: professionalTitle.displayNameForStaff(r),
     wardIds: r.ward_ids ? JSON.parse(r.ward_ids) : [],
     email: r.email,
     phone: r.phone,
@@ -246,7 +252,7 @@ router.get('/directory', requireAuth, async (req, res) => {
   // identify an active provider. employee_id is PII and not required here,
   // so it is not returned.
   const rows = await db.prepare(`
-    SELECT id, name, role, department
+    SELECT id, name, role, department, professional_title
     FROM staff
     WHERE status = 'active' AND (role IN ('sonographer', 'radiographer', 'radiologist')
       OR role LIKE 'custom:%')
@@ -264,6 +270,9 @@ router.get('/directory', requireAuth, async (req, res) => {
     out.push({
       id: row.id,
       name: row.name,
+      professionalTitle: row.professional_title === undefined ? null : row.professional_title,
+      effectiveProfessionalTitle: professionalTitle.effectiveProfessionalTitle(row),
+      displayName: professionalTitle.displayNameForStaff(row),
       role: row.role,
       roleLabel: customRoles.roleLabelFor(row.role, names.get(row.role)),
       department: row.department || ''
@@ -285,6 +294,8 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
         : 'Choose a main role or a custom role created in Settings > Roles.'
     });
   }
+  const titleCheck = professionalTitle.validateProfessionalTitle(p.professionalTitle);
+  if (titleCheck.error) return res.status(400).json(titleCheck);
   if (await roleNeedsStepUp(p.role)) {
     // Creating another administrator (or a custom role with admin powers
     // while that toggle is Yes) requires fresh re-authentication.
@@ -341,16 +352,17 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   await db.prepare(`
     INSERT INTO staff (id, employee_id, name, role, department, ward_ids, email, phone,
                        pin_hash, pin_expires_at, status, notes, created_at, created_by,
-                       is_owner, admin_permissions_json)
-    VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?, 0, ?)
+                       is_owner, admin_permissions_json, professional_title)
+    VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?, 0, ?, ?)
   `).run(id, employeeId, p.name, p.role, p.department || (p.role === 'lab_manager' ? 'Laboratory' : ''), JSON.stringify(p.wardIds || []),
          email, p.phone || '', hash,
          new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
          p.notes || '', now, req.user.name,
-         JSON.stringify(grantedAdminPerms));
+         JSON.stringify(grantedAdminPerms), titleCheck.title);
 
   await writeAudit(req, 'staff.created', { entity: 'staff', entityId: id,
-    after: { role: p.role, adminPermissions: grantedAdminPerms },
+    after: { role: p.role, adminPermissions: grantedAdminPerms,
+      professionalTitle: titleCheck.title },
     note: `Created ${p.name} (${employeeId})` +
       (p.role === 'admin' ? ' as delegated admin with sections: ' +
         (grantedAdminPerms.join(', ') || 'none') : '') });
@@ -388,6 +400,13 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role (Admin, Receptionist, Lab Scientist, Lab Manager, Radiographer, Radiologist, Sonographer) or a custom role created in Settings > Roles.' });
   }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
+  const titleCheck = professionalTitle.validateProfessionalTitle(p.professionalTitle);
+  if (titleCheck.error) return res.status(400).json(titleCheck);
+  // professionalTitle omitted = keep stored value; null = back to
+  // role default; '' = cleared; value = exact title.
+  const nextProfessionalTitle = p.professionalTitle === undefined
+    ? (row.professional_title === undefined ? null : row.professional_title)
+    : titleCheck.title;
   if (((p.role && p.role !== row.role) || (p.status && p.status !== row.status))) {
     // Promoting someone to administrator (or to a custom role with admin
     // powers while that toggle is Yes) requires fresh re-authentication,
@@ -448,7 +467,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   })) return;
   await db.prepare(`
     UPDATE staff SET name=?, role=?, department=?, ward_ids=?, email=?, phone=?,
-                     notes=?, employee_id=?, status=?,
+                     notes=?, employee_id=?, status=?, professional_title=?,
                      admin_permissions_json=COALESCE(?, admin_permissions_json)
     WHERE id=?
   `).run(
@@ -461,6 +480,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
     p.notes ?? row.notes,
     p.employeeId ?? row.employee_id,
     p.status ?? row.status,
+    nextProfessionalTitle,
     grantedAdminPerms === null ? null : JSON.stringify(grantedAdminPerms),
     id
   );
@@ -470,8 +490,10 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   }
   await writeAudit(req, 'staff.updated', {
     entity: 'staff', entityId: id,
-    before: { role: row.role, status: row.status, email: row.email },
+    before: { role: row.role, status: row.status, email: row.email,
+      professionalTitle: row.professional_title === undefined ? null : row.professional_title },
     after: { role: p.role ?? row.role, status: p.status ?? row.status, email,
+      professionalTitle: nextProfessionalTitle,
       adminPermissions: grantedAdminPerms === null
         ? adminPerms.parseAdminPermissions(row.admin_permissions_json) : grantedAdminPerms },
     note: 'Updated ' + (p.name || row.name) +

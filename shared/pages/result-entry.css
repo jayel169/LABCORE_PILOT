@@ -823,3 +823,114 @@ table.lc-fit .lc-pid { font-weight:600; font-size:12px; font-variant-numeric:tab
   .pipeline .pl-step { padding: 10px; gap: 8px; }
   .pl-count { font-size: 20px; }
 }
+
+/* ============================================================
+   v8.9.34 — Result Entry modal footer redesign (Jacob screenshot:
+   "The ui design here is terrible"). The validated CRP footer
+   squeezed Print / Save as PDF / Save as Word into narrow stacked
+   buttons with vertical letters beside an oversized report
+   selector. Now: report output is its own row (reasonable-width
+   selector, primary Print, PDF, Word, secure QR), More sits left
+   with Close/Amend right on the second row, the footer stays
+   sticky, and buttons can never shrink below a readable label —
+   rows wrap/grid instead. Same treatment for the print picker.
+   ============================================================ */
+#entryFooter.re-entry-footer{
+  display:flex;flex-direction:column;gap:10px;
+  padding:14px 20px;position:sticky;bottom:0;z-index:6;
+  background:#FAF9FD;border-top:1px solid var(--lc-border);
+  box-shadow:0 -8px 24px rgba(20,18,50,.08);
+  box-sizing:border-box;max-width:100%;
+}
+#entryFooter .re-report-actions{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;
+  gap:8px;min-width:0;max-width:100%;
+}
+#entryFooter .re-report-type{
+  display:inline-flex;align-items:center;gap:8px;margin-right:auto;
+  font-size:12px;font-weight:700;color:var(--lc-text-muted);
+  min-width:0;
+}
+#entryFooter .re-report-type select{
+  width:210px;max-width:100%;height:42px;box-sizing:border-box;
+  padding:0 34px 0 12px;border:1px solid var(--lc-border-strong);
+  border-radius:10px;background:#fff;color:var(--lc-text);
+  font:600 13.5px var(--lc-font);text-overflow:ellipsis;
+}
+#entryFooter .re-footer-secondary{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  justify-content:space-between;min-width:0;max-width:100%;
+}
+#entryFooter .re-footer-left,
+#entryFooter .re-footer-end{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;
+}
+#entryFooter .re-footer-end{justify-content:flex-end;margin-left:auto}
+#entryFooter .re-footer-btn,
+.re-picker-footer .re-footer-btn{
+  flex:0 0 auto;min-height:42px;padding:9px 16px;
+  white-space:nowrap;overflow-wrap:normal;word-break:normal;
+  font-size:13.5px;font-weight:700;line-height:1.2;
+  border-radius:10px;box-sizing:border-box;
+}
+#entryFooter .re-print-btn{min-width:112px}
+#entryFooter .re-more summary.re-footer-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+}
+#entryFooter .re-more-menu{
+  min-width:min(280px,calc(100vw - 48px));
+  max-width:calc(100vw - 48px);box-sizing:border-box;
+}
+#entryFooter .re-more-menu button{
+  white-space:normal;overflow-wrap:break-word;word-break:normal;
+  line-height:1.35;min-height:42px;
+}
+#entryFooter .re-auto{margin-right:0;flex-wrap:wrap}
+#entryFooter .re-auto select{max-width:100%;height:42px}
+.re-picker-footer{
+  display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;
+  position:sticky;bottom:0;background:#FAF9FD;
+}
+@media (max-width:860px){
+  #entryFooter.re-entry-footer{padding:12px 16px}
+  #entryFooter .re-report-actions{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    justify-content:stretch;
+  }
+  #entryFooter .re-report-type{grid-column:1/-1;margin-right:0}
+  #entryFooter .re-report-type select{flex:0 1 320px;width:320px;max-width:100%;min-width:0}
+  #entryFooter .re-report-actions .re-footer-btn{width:100%;min-width:0}
+  #entryFooter .re-qr-btn{grid-column:1/-1}
+  #entryFooter .re-footer-secondary{align-items:stretch}
+  #entryFooter .re-footer-left{flex:1 1 auto}
+  #entryFooter .re-footer-end{flex:1 1 auto}
+  #entryFooter .re-footer-work .re-footer-left,
+  #entryFooter .re-footer-work .re-footer-end{flex-basis:100%}
+  #entryFooter .re-footer-work .re-footer-end .re-footer-btn{flex:1 1 140px}
+}
+@media (max-width:560px){
+  #entryFooter.re-entry-footer{padding:12px}
+  #entryFooter .re-footer-secondary{
+    display:grid;grid-template-columns:minmax(0,1fr);
+  }
+  #entryFooter .re-footer-left,
+  #entryFooter .re-footer-end{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    margin-left:0;width:100%;
+  }
+  #entryFooter .re-footer-left .re-more{grid-column:1/-1}
+  #entryFooter .re-footer-left .re-more summary{width:100%}
+  #entryFooter .re-footer-left .re-auto{grid-column:1/-1}
+  #entryFooter .re-footer-left .re-auto select{flex:1 1 auto;min-width:0}
+  #entryFooter .re-footer-end .re-footer-btn{width:100%;min-width:0}
+  #entryFooter .re-more-menu{left:0;right:auto;width:min(320px,calc(100vw - 40px))}
+  .re-picker-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .re-picker-footer .re-footer-btn{width:100%;min-width:0}
+}
+@media (prefers-reduced-motion:reduce){
+  #entryFooter .re-footer-btn{transition:none}
+}
+
+@media (min-width:900px){
+  #entryModal .modal{width:min(980px,calc(100vw - 48px))!important;max-width:calc(100vw - 48px)!important}
+}

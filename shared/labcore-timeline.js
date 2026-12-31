@@ -70,7 +70,7 @@
             ['Priority', o.priority || 'Routine'],
             ['Ordered', fmtDate(orderTime) + ' ' + fmtTime(orderTime)],
             o.resultStatus ? ['Result status', o.resultStatus] : null,
-            o.validatedBy ? ['Validated by', o.validatedBy] : null,
+            (o.validatedByDisplay || o.validatedBy) ? ['Validated by', o.validatedByDisplay || o.validatedBy] : null,
             o.validatedAt ? ['Validated', fmtDate(o.validatedAt) + ' ' + fmtTime(o.validatedAt)] : null,
             o.note ? ['Note', o.note] : null
           ].filter(Boolean)
@@ -94,7 +94,7 @@
                 ['Reference', r.refText || '—'],
                 ['Flag', r.flag || 'Normal'],
                 ['Panel', o.item],
-                ['Validated by', o.validatedBy || '—']
+                ['Validated by', o.validatedByDisplay || o.validatedBy || '—']
               ]
             });
           });

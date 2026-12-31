@@ -1630,7 +1630,7 @@ function openPanelEntry(panelName) {
       historyHtml += '<div style="margin-bottom:14px;padding-bottom:12px;' + (idx < order.amendments.length - 1 ? 'border-bottom:1px dashed #DAD8E3;' : '') + '">';
       historyHtml += '<div style="font-size:11px;font-weight:700;color:#3A3577;margin-bottom:4px;">Amendment #' + actualIndex + '</div>';
       historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">' + new Date(amend.amendedAt || amend.at).toLocaleString() + ' · ' + esc(amend.amendedBy || amend.by || '—') + '</div>';
-      if (amend.before && (amend.before.validatedBy || amend.before.validatedAt)) { historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">Original validated by ' + esc(amend.before.validatedBy || '—') + (amend.before.validatedAt ? ' · ' + new Date(amend.before.validatedAt).toLocaleString() : '') + '</div>'; }
+      if (amend.before && (amend.before.validatedBy || amend.before.validatedAt)) { historyHtml += '<div style="font-size:11px;color:#5F5B75;margin-bottom:6px;">Original validated by ' + esc(amend.before.validatedByDisplay || amend.before.validatedBy || '—') + (amend.before.validatedAt ? ' · ' + new Date(amend.before.validatedAt).toLocaleString() : '') + '</div>'; }
       historyHtml += '<div style="font-size:12px;margin-bottom:8px;padding:6px 10px;background:#f8fafc;border-left:3px solid #3A3577;border-radius:3px;"><strong>Reason:</strong> ' + esc(amend.reason) + '</div>';
 
       if (amend.before && amend.after) {
@@ -1657,7 +1657,7 @@ function openPanelEntry(panelName) {
           historyHtml += '<div style="font-size:11px;color:#5F5B75;font-style:italic;padding:6px 0;">Values unchanged — comment or metadata only.</div>';
         }
         if (amend.after.validatedAt) {
-          historyHtml += '<div style="font-size:10px;color:#5F5B75;margin-top:6px;">Re-validated by ' + esc(amend.after.validatedBy || '—') + ' · ' + new Date(amend.after.validatedAt).toLocaleString() + '</div>';
+          historyHtml += '<div style="font-size:10px;color:#5F5B75;margin-top:6px;">Re-validated by ' + esc(amend.after.validatedByDisplay || amend.after.validatedBy || '—') + ' · ' + new Date(amend.after.validatedAt).toLocaleString() + '</div>';
         }
       } else {
         historyHtml += '<div style="font-size:11px;color:#9A6200;font-style:italic;padding:6px 0;">Amendment in progress — awaiting re-validation.</div>';
@@ -1676,11 +1676,8 @@ function openPanelEntry(panelName) {
   }
 
   const foot = document.getElementById("entryFooter");
-  foot.style.display = "flex";
-  foot.style.justifyContent = "flex-end";
-  foot.style.flexWrap = "wrap";
-  foot.style.alignItems = "center";
-  foot.style.gap = "8px";
+  foot.removeAttribute('style');
+  foot.classList.add('re-entry-footer');
 
   const stKey = stageKey(order);
   const safeName = String(panelName).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -1695,49 +1692,68 @@ function openPanelEntry(panelName) {
       moreItems += '<button type="button" onclick="copyPreviousValues()">📋 Copy previous values (' + Object.keys(prev).length + ')</button>';
     }
   }
-  const moreMenu = '<details class="re-more"><summary class="btn btn-sm">⋯ More</summary><div class="re-more-menu">' + moreItems + '</div></details>';
+  const moreMenu = '<details class="re-more"><summary class="btn re-footer-btn">⋯ More</summary><div class="re-more-menu">' + moreItems + '</div></details>';
   const _m = reAfter();
   const autoBox = '<label class="re-auto">After saving: <select id="reAfter" onchange="reAfterSet(this.value)">' +
     '<option value="same"' + (_m === 'same' ? ' selected' : '') + '>carry on to this test\'s next step</option>' +
     '<option value="next"' + (_m === 'next' ? ' selected' : '') + '>go to the patient\'s next test</option>' +
     '<option value="close"' + (_m === 'close' ? ' selected' : '') + '>close</option></select></label>';
-  const closeBtn = '<button class="btn" onclick="closeEntryKeepPanel()">Close</button>';
+  const closeBtn = '<button class="btn re-footer-btn" onclick="closeEntryKeepPanel()">Close</button>';
 
   if (released) {
-    const printPicker = '<span class="print-picker">' +
-      '<select id="printTemplateSelect">' +
+    /* v8.9.34 (Jacob screenshot): the old one-row footer squeezed
+       Print/Save buttons into vertical letters beside an oversized
+       report selector. Two deliberate rows instead: report output
+       first (type + Print primary + PDF/Word/secure QR), then
+       More on the left and Close/Amend on the right. CSS grids
+       these on tablet/phone; buttons never shrink below readable. */
+    const printPicker = '<div class="re-report-actions" role="group" aria-label="Report output">' +
+      '<label class="re-report-type"><span>Report</span>' +
+      '<select id="printTemplateSelect" aria-label="Report type">' +
       (window.lcPrintTemplates ? lcPrintTemplates()
         .filter(t => t.id !== 'cumulative')
         .map(t => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') : '') +
-      '</select>' +
-      '<button class="btn btn-sm" onclick="printFromPicker()">🖨️ Print</button>' +
-      '<button class="btn btn-sm" onclick="saveFromPicker(\'pdf\')">Save as PDF</button>' +
-      '<button class="btn btn-sm" onclick="saveFromPicker(\'word\')">Save as Word</button>' +
-      '<button class="btn btn-sm" onclick="openPrintedQrModal()">🔒 Print with secure QR</button>' +
-      '</span>';
-    foot.innerHTML = '<span style="margin-right:auto">' + moreMenu + '</span>' + printPicker + closeBtn +
+      '</select></label>' +
+      '<button class="btn btn-primary re-footer-btn re-print-btn" onclick="printFromPicker()">🖨️ Print</button>' +
+      '<button class="btn re-footer-btn" onclick="saveFromPicker(\'pdf\')">Save as PDF</button>' +
+      '<button class="btn re-footer-btn" onclick="saveFromPicker(\'word\')">Save as Word</button>' +
+      '<button class="btn re-footer-btn re-qr-btn" onclick="openPrintedQrModal()">🔒 Print with secure QR</button>' +
+      '</div>';
+    foot.innerHTML = printPicker +
+      '<div class="re-footer-secondary"><div class="re-footer-left">' + moreMenu + '</div>' +
+      '<div class="re-footer-end">' + closeBtn +
       (canAmendResults(order)
-        ? '<button class="btn btn-warning" onclick="startAmendment(\'' + safeName + '\')">Amend…</button>'
+        ? '<button class="btn btn-warning re-footer-btn" onclick="startAmendment(\'' + safeName + '\')">Amend…</button>'
         : canRequestAmendment(order)
-          ? '<button class="btn btn-warning" onclick="openAmendmentRequest(\'' + safeName + '\')">Request amendment…</button>'
-          : '');
+          ? '<button class="btn btn-warning re-footer-btn" onclick="openAmendmentRequest(\'' + safeName + '\')">Request amendment…</button>'
+          : '') +
+      '</div></div>';
   } else if (order.resultStatus === RESULT_STAGES.VALIDATION) {
     const canVal = reCan('canValidate');
-    foot.innerHTML = autoBox + moreMenu + closeBtn +
+    foot.innerHTML = '<div class="re-footer-secondary re-footer-work">' +
+      '<div class="re-footer-left">' + autoBox + moreMenu + '</div>' +
+      '<div class="re-footer-end">' + closeBtn +
       (canVal
-        ? '<button class="btn btn-danger" onclick="rejectResults()">Reject…</button>' +
+        ? '<button class="btn btn-danger re-footer-btn" onclick="rejectResults()">Reject…</button>' +
           (fourEyesOn() && order.enteredBy === CURRENT_USER
-            ? '<button class="btn btn-success" disabled title="Four-eyes rule: a different person must validate">✓ Validate &amp; lock</button>'
-            : '<button class="btn btn-success" onclick="approveValidation()">✓ Validate &amp; lock</button>')
-        : '<span class="re-wait">Waiting for a validator</span>');
+            ? '<button class="btn btn-success re-footer-btn" disabled title="Four-eyes rule: a different person must validate">✓ Validate &amp; lock</button>'
+            : '<button class="btn btn-success re-footer-btn" onclick="approveValidation()">✓ Validate &amp; lock</button>')
+        : '<span class="re-wait">Waiting for a validator</span>') +
+      '</div></div>';
   } else if (order.resultStatus === RESULT_STAGES.PRELIM) {
-    foot.innerHTML = autoBox + moreMenu + closeBtn +
-      `<button class="btn" onclick="saveResults('${RESULT_STAGES.PRELIM}')">Save edits</button>` +
-      `<button class="btn btn-primary" onclick="saveResults('${RESULT_STAGES.VALIDATION}')">Submit for validation ▸</button>`;
+    foot.innerHTML = '<div class="re-footer-secondary re-footer-work">' +
+      '<div class="re-footer-left">' + autoBox + moreMenu + '</div>' +
+      '<div class="re-footer-end">' + closeBtn +
+      `<button class="btn re-footer-btn" onclick="saveResults('${RESULT_STAGES.PRELIM}')">Save edits</button>` +
+      `<button class="btn btn-primary re-footer-btn" onclick="saveResults('${RESULT_STAGES.VALIDATION}')">Submit for validation ▸</button>` +
+      '</div></div>';
   } else {
-    foot.innerHTML = autoBox + moreMenu + closeBtn +
-      `<button class="btn" onclick="saveResults('${RESULT_STAGES.DRAFT}')">Save draft</button>` +
-      `<button class="btn btn-primary" onclick="saveResults('${RESULT_STAGES.PRELIM}')">Submit for review ▸</button>`;
+    foot.innerHTML = '<div class="re-footer-secondary re-footer-work">' +
+      '<div class="re-footer-left">' + autoBox + moreMenu + '</div>' +
+      '<div class="re-footer-end">' + closeBtn +
+      `<button class="btn re-footer-btn" onclick="saveResults('${RESULT_STAGES.DRAFT}')">Save draft</button>` +
+      `<button class="btn btn-primary re-footer-btn" onclick="saveResults('${RESULT_STAGES.PRELIM}')">Submit for review ▸</button>` +
+      '</div></div>';
   }
   renderEntryChrome(order, panelName, stKey);
 
@@ -3463,7 +3479,7 @@ function showPrintPicker(patient, mode) {
     overlay = document.createElement('div');
     overlay.id = 'printPickerModal';
     overlay.className = 'modal-overlay';
-    overlay.innerHTML = '<div class="modal" style="width:min(560px,100%)"><div class="modal-header"><strong>Print / save reports</strong><button class="btn btn-sm" onclick="closePrintPicker()">✕</button></div><div class="modal-body" id="printPickerBody"></div><div class="modal-footer" style="flex-wrap:wrap"><button class="btn" onclick="closePrintPicker()">Cancel</button><button class="btn" onclick="saveSelectedReports(\'pdf\')">Save as PDF</button><button class="btn" onclick="saveSelectedReports(\'word\')">Save as Word</button><button class="btn btn-primary" onclick="printSelectedReports()">Print selected</button></div></div>';
+    overlay.innerHTML = '<div class="modal" style="width:min(560px,100%)"><div class="modal-header"><strong>Print / save reports</strong><button class="btn btn-sm" onclick="closePrintPicker()">✕</button></div><div class="modal-body" id="printPickerBody"></div><div class="modal-footer re-picker-footer"><button class="btn re-footer-btn" onclick="closePrintPicker()">Cancel</button><button class="btn re-footer-btn" onclick="saveSelectedReports(\'pdf\')">Save as PDF</button><button class="btn re-footer-btn" onclick="saveSelectedReports(\'word\')">Save as Word</button><button class="btn btn-primary re-footer-btn" onclick="printSelectedReports()">Print selected</button></div></div>';
     document.body.appendChild(overlay);
   }
   window._printPickerPatient = patient;
@@ -3726,7 +3742,7 @@ function buildFullChartHtml(p) {
         });
         html += '</table>';
         if (o.panelComment) html += '<div style="padding:6px 12px;background:#F8F7FB;font-size:11px;color:#3a4a5a"><strong>Comment:</strong> ' + esc2(o.panelComment) + '</div>';
-        if (o.validatedBy) html += '<div style="padding:4px 12px;font-size:10px;color:#5F5B75;text-align:right">Validated ' + (o.validatedAt ? new Date(o.validatedAt).toLocaleString() : '—') + ' by ' + esc2(o.validatedBy) + '</div>';
+        if (o.validatedByDisplay || o.validatedBy) html += '<div style="padding:4px 12px;font-size:10px;color:#5F5B75;text-align:right">Validated ' + (o.validatedAt ? new Date(o.validatedAt).toLocaleString() : '—') + ' by ' + esc2(o.validatedByDisplay || o.validatedBy) + '</div>';
       } else html += '<div style="padding:8px 12px;font-size:11px;color:#5F5B75;font-style:italic">No values yet.</div>';
       html += '</div>';
     });
@@ -4014,7 +4030,10 @@ async function startAmendment(panelName) {
     results: deepClone(order.results),
     panelComment: order.panelComment || '',
     validatedAt: order.validatedAt || null,
-    validatedBy: order.validatedBy || null
+    validatedBy: order.validatedBy || null,
+      validatedById: order.validatedById || null,
+      validatedByTitle: order.validatedByTitle === undefined ? null : order.validatedByTitle,
+      validatedByDisplay: order.validatedByDisplay || null
   };
 
   const saved = await persistOrderUpdate(function (updated) {
@@ -4035,6 +4054,9 @@ async function startAmendment(panelName) {
     updated.previousValidation = beforeSnapshot;
     updated.validatedAt = null;
     updated.validatedBy = null;
+    updated.validatedById = null;
+    updated.validatedByTitle = null;
+    updated.validatedByDisplay = null;
     updated.auditTrail = updated.auditTrail || [];
     updated.auditTrail.push({
       event: 'Amendment started',

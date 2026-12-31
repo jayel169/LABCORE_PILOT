@@ -1,0 +1,11 @@
+-- v8.9.34 professional title for validators (Jacob: MLS title for
+-- the lab scientists who validate results).
+-- staff.professional_title: NULL = role default (Lab Scientist and
+-- Lab Manager show MLS; other/custom roles show no title),
+-- '' = an admin explicitly cleared the title, any other value is
+-- the exact title to show after the name, e.g. "Ama Owusu, MLS".
+-- The column itself is added by the migration in db/index.js
+-- (ALTER TABLE ... ADD COLUMN IF NOT EXISTS on PostgreSQL,
+-- PRAGMA-guarded ALTER on SQLite) so existing databases upgrade
+-- in place; this file documents the change for fresh installs,
+-- where schema.sql already declares the column.

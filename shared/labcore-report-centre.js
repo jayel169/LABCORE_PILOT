@@ -34,7 +34,7 @@
     '.rc-prev iframe{width:100%;height:100%;border:0;background:#fff}' +
     '.rc-msg{position:absolute;inset:0;display:grid;place-items:center;color:#6B6890;font-size:14px;padding:20px;text-align:center}' +
     '.rc-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid #E7E6F2;background:#fff}' +
-    '.rc-b{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;border-radius:10px;border:1px solid #D9D8EA;background:#fff;color:#2B2766;cursor:pointer}' +
+    '.rc-b{font:inherit;font-size:13px;font-weight:700;padding:9px 16px;min-height:42px;border-radius:10px;border:1px solid #D9D8EA;background:#fff;color:#2B2766;cursor:pointer;white-space:nowrap;flex:0 0 auto;box-sizing:border-box}' +
     '.rc-b:hover{filter:brightness(.97)}.rc-b:disabled{opacity:.5;cursor:not-allowed}' +
     '.rc-b.p{background:#3E3891;border-color:#3E3891;color:#fff}.rc-b.g{background:#1F7A4D;border-color:#1F7A4D;color:#fff}' +
     '.rc-sp{flex:1}' +
@@ -45,7 +45,7 @@
     '.rc-pin{display:flex;gap:14px;align-items:center;flex-wrap:wrap}' +
     '.rc-pin b{font-size:30px;letter-spacing:.2em;font-variant-numeric:tabular-nums;color:#1F7A4D}' +
     '.rc-pin span{font-size:12px;color:#3C5E4A;max-width:520px}' +
-    '@media(max-width:860px){.rc-ov{padding:0}.rc-box{height:100%;border-radius:0}.rc-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(260px,1fr)}.rc-side{border-right:none;border-bottom:1px solid #E7E6F2;max-height:34vh}.rc-row{grid-template-columns:minmax(0,1fr)}}';
+    '@media(max-width:860px){.rc-ov{padding:0}.rc-box{height:100%;border-radius:0}.rc-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(260px,1fr)}.rc-side{border-right:none;border-bottom:1px solid #E7E6F2;max-height:34vh}.rc-row{grid-template-columns:minmax(0,1fr)}.rc-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}.rc-foot .rc-b{width:100%;min-width:0}.rc-sp{display:none}}';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m, t) { try { window.lcToast && window.lcToast(m, t || 'info'); } catch (e) {} }
