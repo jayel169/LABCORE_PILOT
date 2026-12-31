@@ -120,6 +120,14 @@ const RULES = [
     prefix: '/imaging/procedures',
     pages: ['patient-registration.html', 'radiographer.html', 'sonographer.html', 'radiologist-console.html']
   },
+  // v8.9.31: Diagnostic Requests lists every lab/X-ray/scan request,
+  // so ticking requests.html alone must not 403 its imaging reads
+  // (unpaid imaging requests vanished for ticked-sidebar users).
+  // Writes and study detail stay imaging-page only.
+  {
+    pattern: /^\/imaging\/(pending|studies\/all|studies)$/, methods: ['GET'],
+    pages: ['radiographer.html', 'sonographer.html', 'radiologist-console.html', 'requests.html']
+  },
   { prefix: '/imaging', pages: ['radiographer.html', 'sonographer.html', 'radiologist-console.html'] },
   { prefix: '/dicom', pages: ['dicom-viewer.html', 'radiographer.html', 'radiologist-console.html'] },
 

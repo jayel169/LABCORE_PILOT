@@ -105,7 +105,14 @@ async function getVisitPayment(visitId, patientId, action) {
   let data = {};
   try { data = JSON.parse(row.data_json || '{}'); } catch (e) {}
   const money = evaluate(data, policy);
-  const out = Object.assign({ policy }, money);
+  // v8.9.31: explicit payment state for list pills. "ok" answers
+  // may-work-start (overrides/exceptions included); paymentState
+  // answers what was actually paid, so a part-paid visit is never
+  // labelled simply "Unpaid" and an unpaid one never "Paid".
+  // The key name survives money-policy stripping (amounts do not),
+  // so clinical roles see the state without seeing money.
+  const paymentState = money.ok ? 'paid' : (money.paid > 0 ? 'partial' : 'unpaid');
+  const out = Object.assign({ policy, paymentState }, money);
 
   if (!policy.enforce) return Object.assign(out, { ok: true, reason: 'enforcement_off' });
   if (action === 'specimen' && !policy.requireBeforeSpecimens) {

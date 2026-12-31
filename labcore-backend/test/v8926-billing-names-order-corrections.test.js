@@ -38,8 +38,8 @@ test('order corrections discoverable in Admin & Management', () => {
     'queue reads real requests');
 });
 
-test('version bumped to 8.9.30', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.30'));
-  assert.ok(read('billing.html').includes('?v=8.9.30'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.30"));
+test('version bumped to 8.9.31', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.31'));
+  assert.ok(read('billing.html').includes('?v=8.9.31'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.31"));
 });

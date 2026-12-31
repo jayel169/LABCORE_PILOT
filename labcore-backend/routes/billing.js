@@ -369,12 +369,15 @@ router.use(['/payments', '/claims'], (req, res, next) =>
 // DELETE same                                       -> remove the override
 router.get('/visits/:visitId/payment-status', requireAuth, async (req, res) => {
   const pay = await payment.getVisitPayment(req.params.visitId);
-  res.json({ ok: pay.ok, reason: pay.reason, billed: pay.billed, paid: pay.paid, balance: pay.balance, override: pay.override || null });
+  res.json({ ok: pay.ok, reason: pay.reason, paymentState: pay.paymentState || null, billed: pay.billed, paid: pay.paid, balance: pay.balance, override: pay.override || null });
 });
 
 // POST /api/billing/visits/payment-status  { visitIds: [...] } -> { [visitId]: {ok, reason, balance, override} }
 router.post('/visits/payment-status', requireAuth, async (req, res) => {
-  const ids = Array.from(new Set(((req.body || {}).visitIds || []).map(String))).slice(0, 200);
+  // v8.9.31: cap matches the Diagnostic Requests page chunk size.
+  // The old 200 cap silently dropped visits 201-500 of each chunk,
+  // and the page then labelled those (possibly unpaid) visits "Paid".
+  const ids = Array.from(new Set(((req.body || {}).visitIds || []).map(String))).slice(0, 500);
   const action = String((req.body || {}).action || '');
   const out = {};
   for (const id of ids) {
@@ -382,6 +385,7 @@ router.post('/visits/payment-status', requireAuth, async (req, res) => {
     out[id] = {
       ok: p.ok,
       reason: p.reason,
+      paymentState: p.paymentState || null,
       balance: p.balance,
       override: p.override || null,
       policy: p.policy || null

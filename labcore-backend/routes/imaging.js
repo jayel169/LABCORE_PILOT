@@ -400,6 +400,7 @@ async function attachPayment(dtos, rows) {
     }
     if (cache[key]) {
       dtos[i].paymentOk = cache[key].ok;
+      dtos[i].paymentState = cache[key].paymentState || null;
       dtos[i].balance = cache[key].balance;
     }
   }
@@ -626,8 +627,11 @@ router.get('/pending', async (req, res) => {
 
   const all = walkins.map(map).concat(ordered.map(map));
   // ?all=1 lets the Diagnostic Requests page list every pending scan/X-ray
-  // whatever the viewer's role; the worklist pages still filter by role.
-  const showAll = String(req.query.all || '') === '1' && ['admin', 'doctor', 'receptionist'].includes(req.user.role);
+  // whatever the viewer's role (v8.9.31: radiographer/sonographer too —
+  // the page shows every request; modality worklists never pass all=1,
+  // so their own-modality filtering is unchanged). Payment state never
+  // hides a pending request; it only blocks starting the work.
+  const showAll = String(req.query.all || '') === '1';
   const filtered = all.filter((x) =>
     (showAll || canAccessModality(req.user.role, x.modality)) &&
     (!modalityFilter.length || modalityFilter.indexOf(x.modality) !== -1)
@@ -648,6 +652,7 @@ router.get('/pending', async (req, res) => {
     const key = row.patientId + '|' + row.visitId;
     if (!payCache[key]) payCache[key] = await getVisitPayment(row.visitId, row.patientId);
     row.paymentOk = payCache[key].ok;
+    row.paymentState = payCache[key].paymentState || null;
     row.balance = payCache[key].balance;
   }
 

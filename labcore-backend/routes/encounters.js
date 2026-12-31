@@ -4,7 +4,7 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const db = require('../db');
-const { rejectIfUnpaid } = require('../utils/payment');
+const { rejectIfUnpaid, getVisitPayment } = require('../utils/payment');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { checkQcForOrder } = require('../utils/qc-gate');
 const { writeAudit } = require('../utils/audit');
@@ -1770,6 +1770,160 @@ router.get('/patient/:patientId', async (req, res) => {
   }));
 
   res.json(out);
+});
+
+/* =========================================================
+   GET /api/encounters/diagnostic-imaging
+   v8.9.31 (Jacob: unpaid diagnostic requests must still show):
+   status-only imaging rows for the Diagnostic Requests page —
+   pending X-ray/scan requests nobody has started, walk-in imaging
+   visits, and studies already created — for EVERY role that can
+   open that page. The old page read /imaging/studies/all +
+   /imaging/pending, which 403 for the lab scientist, hide the
+   other modality from radiographer/sonographer, hide studies
+   performed by someone else, and 403 for ticked-sidebar users
+   whose list lacks an imaging page — so unpaid (and paid) imaging
+   requests silently vanished depending on who was looking.
+   This summary carries no images, no report text and no amounts:
+   patient, visit, exam, modality, status, requesting doctor and
+   paymentState (paid/partial/unpaid) only. Work-start payment
+   gates are unchanged; this only makes the request visible.
+   ========================================================= */
+router.get('/diagnostic-imaging', async (req, res) => {
+  const from = req.query.from ? String(req.query.from) : '';
+  const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 500, 2000));
+  const inferModality = (name, fallback) => {
+    const n = String(name || '').toLowerCase();
+    if (/ultrasound|sonograph|doppler|echo|obstetric|pelvic|transvaginal/.test(n)) return 'US';
+    if (/\bct\b|ct scan|computed tomography/.test(n)) return 'CT';
+    if (/mri|magnetic resonance/.test(n)) return 'MRI';
+    if (/mammogram|mammograph/.test(n)) return 'MG';
+    return fallback || 'XR';
+  };
+  const rows = [];
+
+  // Studies already created (any performer, any modality).
+  const studyArgs = [];
+  let studyWhere = '';
+  if (from) { studyWhere = 'WHERE s.created_at >= ?'; studyArgs.push(from); }
+  const studies = await db.prepare(
+    `SELECT s.id, s.order_id, s.visit_id, s.patient_id, s.modality,
+            s.study_description, s.status, s.priority, s.created_at,
+            s.accession_number, p.full_name AS patient_name,
+            e.consultant, e.data_json AS encounter_data
+     FROM imaging_studies s
+     LEFT JOIN patients p ON p.id = s.patient_id
+     LEFT JOIN encounters e ON e.visit_id = s.visit_id
+     ${studyWhere}
+     ORDER BY s.created_at DESC, s.id DESC LIMIT ${limit}`
+  ).all(...studyArgs).catch(() => []);
+  const studyOrderIds = new Set();
+  for (const s of studies) {
+    if (s.order_id) studyOrderIds.add(s.order_id);
+    rows.push({
+      id: s.id, orderId: s.order_id || null, pending: false,
+      visitId: s.visit_id, patientId: s.patient_id,
+      patientName: s.patient_name || '',
+      modality: String(s.modality || '').toUpperCase() || 'XR',
+      item: s.study_description || 'Imaging study',
+      status: s.status || 'Requested', priority: s.priority || 'Routine',
+      orderedAt: s.created_at, accessionNumber: s.accession_number || null,
+      requestingDoctor: requestingDoctorName({
+        consultant: s.consultant, data_json: s.encounter_data }) || ''
+    });
+  }
+
+  // Pending imaging orders nobody has started (always shown, paid or
+  // not — payment only blocks starting the work, never visibility).
+  const pending = await db.prepare(
+    `SELECT o.id AS order_id, o.encounter_id AS visit_id, o.patient_id,
+            o.type, o.item, o.priority, o.ordered_at,
+            e.service AS encounter_service, e.created_at AS encounter_created,
+            e.consultant, e.data_json AS encounter_data,
+            p.full_name AS patient_name
+     FROM orders o
+     JOIN encounters e ON e.visit_id = o.encounter_id
+     JOIN patients p ON p.id = o.patient_id
+     WHERE o.type IN ('Radiology', 'Imaging', 'Sonography')
+       AND o.status = 'Pending'
+       AND e.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM imaging_studies s WHERE s.order_id = o.id)
+     ORDER BY COALESCE(o.ordered_at, e.created_at) DESC, o.id DESC
+     LIMIT 1000`
+  ).all().catch(() => []);
+  for (const o of pending) {
+    if (studyOrderIds.has(o.order_id)) continue;
+    const fallback = o.type === 'Sonography' ||
+      o.encounter_service === 'Sonographer' ? 'US' : 'XR';
+    rows.push({
+      id: null, orderId: o.order_id, pendingId: o.order_id, pending: true,
+      visitId: o.visit_id, patientId: o.patient_id,
+      patientName: o.patient_name || '',
+      modality: inferModality(o.item, fallback),
+      item: o.item || 'Imaging study',
+      status: 'Requested', priority: o.priority || 'Routine',
+      orderedAt: o.ordered_at || o.encounter_created,
+      accessionNumber: null,
+      requestingDoctor: requestingDoctorName({
+        consultant: o.consultant, data_json: o.encounter_data }) || ''
+    });
+  }
+
+  // Walk-in imaging visits with no order and no study yet.
+  const walkins = await db.prepare(
+    `SELECT e.visit_id, e.patient_id, e.service, e.chief_complaint,
+            e.priority, e.created_at, e.consultant,
+            e.data_json AS encounter_data, p.full_name AS patient_name
+     FROM encounters e
+     JOIN patients p ON p.id = e.patient_id
+     WHERE e.service IN ('Radiology', 'Imaging', 'Radiographer', 'Sonographer')
+       AND e.status IN ('Waiting', 'In Progress')
+       AND e.deleted_at IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM imaging_studies s
+         WHERE s.patient_id = e.patient_id AND s.visit_id = e.visit_id)
+       AND NOT EXISTS (
+         SELECT 1 FROM orders o
+         WHERE o.encounter_id = e.visit_id
+           AND o.type IN ('Radiology', 'Imaging', 'Sonography'))
+     ORDER BY e.created_at DESC, e.visit_id DESC
+     LIMIT 1000`
+  ).all().catch(() => []);
+  for (const w of walkins) {
+    let snap = {};
+    try { snap = JSON.parse(w.encounter_data || '{}'); } catch (e) { snap = {}; }
+    const item = snap.imagingExam || w.chief_complaint || w.service || 'Imaging study';
+    const fallback = w.service === 'Sonographer' ? 'US' : 'XR';
+    rows.push({
+      id: null, orderId: null,
+      pendingId: 'visit:' + w.visit_id + ':' + String(item),
+      pending: true,
+      visitId: w.visit_id, patientId: w.patient_id,
+      patientName: w.patient_name || '',
+      modality: String(snap.imagingModality || '').toUpperCase() ||
+        inferModality(item, fallback),
+      item, status: 'Requested', priority: w.priority || 'Routine',
+      orderedAt: w.created_at, accessionNumber: null,
+      requestingDoctor: requestingDoctorName({
+        consultant: w.consultant, data_json: w.encounter_data }) || ''
+    });
+  }
+
+  // Payment state per visit (status only — never amounts here).
+  const payCache = {};
+  for (const row of rows) {
+    if (!row.visitId) { row.paymentState = null; row.paymentOk = null; continue; }
+    if (!payCache[row.visitId]) {
+      payCache[row.visitId] = await getVisitPayment(row.visitId, row.patientId)
+        .catch(() => null);
+    }
+    const pay = payCache[row.visitId];
+    row.paymentState = pay ? (pay.paymentState || null) : null;
+    row.paymentOk = pay ? pay.ok : null;
+    row.paymentReason = pay ? pay.reason : '';
+  }
+  rows.sort((a, b) => String(b.orderedAt || '').localeCompare(String(a.orderedAt || '')));
+  res.json(rows.slice(0, limit + 1000));
 });
 
 /* =========================================================

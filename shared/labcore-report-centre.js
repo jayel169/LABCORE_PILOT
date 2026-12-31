@@ -59,7 +59,7 @@
       (rs === 'validated' || rs === 'delivered' || s === 'validated' || s === 'completed' || s === 'delivered');
   }
 
-  /* v8.9.30 (Jacob: validated results said "Visit not found"): the
+  /* v8.9.31 (Jacob: validated results said "Visit not found"): the
      visit id reaches this window in many shapes — order.encounterId
      vs visitId, legacy encounters keyed by id, snapshot-only visits
      (no encounters row), and callers that lost the id entirely

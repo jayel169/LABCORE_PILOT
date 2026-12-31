@@ -180,7 +180,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       const scriptSrc = (csp.match(/script-src [^;]+/) || [''])[0];
       assert.doesNotMatch(scriptSrc, /unsafe-inline/);
       assert.match(csp, /object-src 'none'/);
-      assert.match(csp, /frame-ancestors 'self'/); // v8.9.30: same-origin Payments embed; external framing still blocked
+      assert.match(csp, /frame-ancestors 'self'/); // v8.9.31: same-origin Payments embed; external framing still blocked
       assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(page.headers.get('x-powered-by'), null);
     });

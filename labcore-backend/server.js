@@ -80,7 +80,7 @@ app.use(helmet({
       'object-src': ["'none'"],
       'base-uri': ["'self'"],
       'form-action': ["'self'"],
-      'frame-ancestors': ["'self'"] // v8.9.30: Payments tab embeds income-list.html same-origin; external framing still blocked
+      'frame-ancestors': ["'self'"] // v8.9.31: Payments tab embeds income-list.html same-origin; external framing still blocked
     }
   },
   hsts: process.env.NODE_ENV === 'production'
