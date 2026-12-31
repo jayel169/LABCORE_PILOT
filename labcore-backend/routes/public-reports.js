@@ -29,15 +29,22 @@ router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor',
   if (!patient) return res.status(404).json({ error: 'not_found' });
 
   const orders = await db.prepare(
-    "SELECT * FROM orders WHERE encounter_id = ? AND type = 'Laboratory' " +
-    "AND (result_status = 'Validated' OR status = 'Validated' OR status = 'Completed') " +
-    "AND status != 'deleted' AND result_status != 'deleted' " +
+    "SELECT * FROM orders WHERE encounter_id = ? AND patient_id = ? AND type = 'Laboratory' " +
+    // Delivered included: a delivered result must still reprint.
+    "AND (result_status IN ('Validated', 'Delivered') OR status IN ('Validated', 'Delivered', 'Completed')) " +
+    "AND deleted_at IS NULL " +
+    "AND COALESCE(status, '') NOT IN ('deleted', 'Cancelled') " +
+    "AND COALESCE(result_status, '') NOT IN ('deleted', 'Cancelled') " +
     "ORDER BY ordered_at ASC"
-  ).all(visitId);
+  ).all(visitId, patientId);
 
   const ordersOut = orders.map(o => {
     const data = o.data_json ? JSON.parse(o.data_json) : {};
     return {
+      id: o.id,
+      visitId: o.encounter_id,
+      encounterId: o.encounter_id,
+      patientId: o.patient_id,
       item: o.item,
       specimenId: o.specimen_id || null,
       validatedAt: o.validated_at || data.validatedAt || null,
@@ -68,6 +75,18 @@ router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor',
     },
     encounter: {
       visitId: enc.visit_id,
+      encounterId: enc.visit_id,
+      patientId: enc.patient_id,
+      date: enc.date,
+      consultant: requestingDoctorName(enc),
+      requestingDoctor: requestingDoctorName(enc),
+      service: enc.service
+    },
+    // Alias: scan-results historically read data.visit.
+    visit: {
+      visitId: enc.visit_id,
+      encounterId: enc.visit_id,
+      patientId: enc.patient_id,
       date: enc.date,
       consultant: requestingDoctorName(enc),
       requestingDoctor: requestingDoctorName(enc),

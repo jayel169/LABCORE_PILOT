@@ -1972,14 +1972,78 @@ function onQualInput(i) {
   if (el) validateResultInput(el);
 }
 
-function printFromPicker() {
+/* v8.9.30: printing a validated result must not depend on the
+   browser-local patient copy (in-memory only, easily stale/empty).
+   Fetch the patient + visits fresh from the server, fall back to
+   the local copy, and finally to the case already on screen — a
+   validated result on screen must always print. */
+function printVisitIdOf(enc) {
+  return enc ? String(enc.visitId || enc.encounterId || enc.id || '') : '';
+}
+async function fetchPatientForPrint() {
+  let patient = null;
+  try {
+    if (window.lcApiGetPatient && window.lcGetToken && window.lcGetToken()) {
+      patient = await window.lcApiGetPatient(currentCase.patientId);
+      if (patient && window.lcApiGetEncounters) {
+        const encounters = await window.lcApiGetEncounters(currentCase.patientId);
+        if (Array.isArray(encounters) && encounters.length) patient.encounters = encounters;
+      }
+    }
+  } catch (e) { /* fall through to local/case copies */ }
+  if (!patient) {
+    try {
+      const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+      patient = patients.find(x => x.id === currentCase.patientId) || null;
+    } catch (e) {}
+  }
+  if (!patient) {
+    patient = {
+      id: currentCase.patientId, fullName: currentCase.patientName || '',
+      sex: currentCase.sex || '', dob: currentCase.dob || '', encounters: []
+    };
+  }
+  patient.encounters = [].concat(patient.encounters || [], patient.visits || []);
+  // Guarantee the current visit (with its on-screen orders) is present.
+  const visitId = String(currentCase.visitId || '');
+  let enc = patient.encounters.find(e => printVisitIdOf(e) === visitId);
+  if (!enc) {
+    enc = { visitId, date: (currentCase.receivedAt || '').slice(0, 10),
+      consultant: currentCase.doctor && currentCase.doctor !== '—' ? currentCase.doctor : '',
+      orders: currentCase.orders || [] };
+    patient.encounters.push(enc);
+  } else if (!(enc.orders || []).length && (currentCase.orders || []).length) {
+    enc = Object.assign({}, enc, { visitId, orders: currentCase.orders });
+    patient.encounters[patient.encounters.indexOf(
+      patient.encounters.find(e => printVisitIdOf(e) === visitId))] = enc;
+  } else if (!enc.visitId) {
+    enc.visitId = visitId;
+  }
+  return { patient, encounter: enc };
+}
+/* Delivered only after the print window actually opened; the
+   server stamps who/when/channel and audits it. */
+function markPrintedDelivered(visitId, orders, channel) {
+  if (!visitId || !window.lcApiFetch) return;
+  (orders || []).forEach(o => {
+    if (!o || !o.id) return;
+    const validated = ['Validated', 'Delivered'].indexOf(o.resultStatus) >= 0 ||
+      ['Validated', 'Delivered', 'Completed'].indexOf(o.status) >= 0;
+    if (!validated) return;
+    window.lcApiFetch('/encounters/' + encodeURIComponent(visitId) +
+      '/orders/' + encodeURIComponent(o.id) + '/delivered',
+      { method: 'POST', body: JSON.stringify({ channel: channel || 'print' }) })
+      .then(() => { o.status = 'Delivered'; o.resultStatus = 'Delivered'; })
+      .catch(() => {});
+  });
+}
+
+async function printFromPicker() {
   if (!currentCase || !currentPanelKey) return;
   const sel = document.getElementById('printTemplateSelect');
   const tmpl = sel ? sel.value : 'standard';
   const order = currentCase.orders.find(o => o.item === currentPanelKey);
-  const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
-  const p = patients.find(x => x.id === currentCase.patientId);
-  const enc = p ? (p.encounters || []).find(e => e.visitId === currentCase.visitId) : null;
+  const { patient: p, encounter: enc } = await fetchPatientForPrint();
   if (!p || !enc) { window.lcToast('Patient data missing', 'error'); return; }
 
   let printed = true;
@@ -2002,6 +2066,10 @@ function printFromPicker() {
   } else {
     showPrintPicker(p, 'direct');
     return;
+  }
+  if (printed && tmpl === 'cumulative') {
+    (p.encounters || []).forEach(e =>
+      markPrintedDelivered(printVisitIdOf(e), e.orders || [], 'print'));
   }
   if (printed && window.auditLog) {
     auditLog('report.printed', {
@@ -2109,9 +2177,13 @@ function showCumulativeResultSelector(patient, options) {
       }).filter(Boolean);
       const reportPatient = Object.assign({}, patient, { encounters: selectedEncounters });
       closeCumulativeResultSelector();
+      const markCumulativeDelivered = () => selectedEncounters.forEach(e =>
+        markPrintedDelivered(printVisitIdOf(e), e.orders || [], 'print'));
       const opened = window.lcPrintPreviewOpen
-        ? window.lcPrintPreviewOpen('cumulative', { patient: reportPatient })
+        ? window.lcPrintPreviewOpen('cumulative',
+            { patient: reportPatient, onPrint: markCumulativeDelivered })
         : window.lcPrintOpen('cumulative', { patient: reportPatient });
+      if (opened && !window.lcPrintPreviewOpen) markCumulativeDelivered();
       if (!opened) {
         window.lcToast('Could not open print preview. Allow popups for LabCore and try again.', 'error');
         return;
@@ -3269,28 +3341,34 @@ function openFinalReport(index) {
   const c = cases[index];
   if (!c) return;
   currentCase = c;
-  const validated = c.orders.filter(o => o.resultStatus === RESULT_STAGES.VALIDATED);
+  const validated = c.orders.filter(o =>
+    o.resultStatus === RESULT_STAGES.VALIDATED || o.resultStatus === 'Delivered' ||
+    o.status === 'Completed' || o.status === 'Delivered');
   if (!validated.length) { window.lcToast("No validated results yet", "warning"); return; }
   printFullReportDirect();
 }
-function printFullReportDirect() {
+async function printFullReportDirect() {
   if (!currentCase) { window.lcToast('No case selected', 'warning'); return; }
-  const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
-  const patient = patients.find(p => p.id === currentCase.patientId);
+  const { patient } = await fetchPatientForPrint();
   if (!patient) { window.lcToast('Patient not found', 'error'); return; }
   showPrintPicker(patient, 'direct');
 }
 
 function gatherPrintable(patient) {
   var days = {};
-  (patient.encounters || []).forEach(function (enc) {
+  [].concat(patient.encounters || [], patient.visits || []).forEach(function (enc) {
+    if (!enc || enc.deletedAt || /^(deleted|cancelled)$/i.test(String(enc.status || ''))) return;
     var day = (enc.date || (enc.createdAt || '').slice(0, 10) || 'Unknown');
     (enc.orders || []).forEach(function (o) {
       if (o.type && o.type !== 'Laboratory') return;
+      if (o.deletedAt || /^(deleted|cancelled)$/i.test(String(o.status || ''))) return;
       var validated = ['Validated','Delivered'].indexOf(o.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(o.status) >= 0;
       if (!validated) return;
       if (!days[day]) days[day] = [];
-      days[day].push({ visitId: enc.visitId, item: o.item || 'Test', order: o });
+      days[day].push({
+        visitId: printVisitIdOf(enc) || o.encounterId || o.visitId || '',
+        item: o.item || 'Test', order: o
+      });
     });
   });
   return days;
@@ -3344,10 +3422,27 @@ function printSelectedReports() {
   });
   if (!selected.length) { window.lcToast('Select at least one test', 'warning'); return; }
   var patient = window._printPickerPatient;
-  try { if (window.lcSetPrintTitle) window.lcSetPrintTitle(patient, selected[0].visitId); } catch (e) {}
+  // One visit per standard report sheet.
+  var visitId = selected[0].visitId;
+  var otherVisits = selected.filter(function (s) { return s.visitId !== visitId; });
+  selected = selected.filter(function (s) { return s.visitId === visitId; });
+  try { if (window.lcSetPrintTitle) window.lcSetPrintTitle(patient, visitId); } catch (e) {}
   if (window.lcPrintOpen) {
-    var printEncounter = (patient.encounters || []).filter(function (e) { return e.visitId === selected[0].visitId; })[0] || { visitId: selected[0].visitId };
-    window.lcPrintOpen('standard', { patient: patient, encounter: printEncounter, visitId: selected[0].visitId, orders: selected.map(function (s) { return s.order; }) });
+    var printEncounter = [].concat(patient.encounters || [], patient.visits || [])
+      .filter(function (e) { return printVisitIdOf(e) === String(visitId || ''); })[0] ||
+      { visitId: visitId };
+    var printed = window.lcPrintOpen('standard', {
+      patient: patient, encounter: printEncounter, visitId: visitId,
+      orders: selected.map(function (s) { return s.order; })
+    });
+    if (printed) {
+      markPrintedDelivered(visitId, selected.map(function (s) { return s.order; }), 'print');
+      if (otherVisits.length && window.lcToast) {
+        window.lcToast('Printed visit ' + visitId + '. Print the other visit(s) separately.', 'info');
+      }
+    } else if (window.lcToast) {
+      window.lcToast('Allow popups to print. Nothing was marked delivered.', 'warning');
+    }
   } else if (window.lcToast) {
     window.lcToast('Print module not loaded', 'error');
   }
@@ -3880,9 +3975,7 @@ async function printReportWithCurrentDelivery() {
     window.lcToast(error.message || 'Facility settings could not be loaded.', 'error');
     return;
   }
-  const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
-  const patient = patients.find(item => item.id === currentCase.patientId);
-  const encounter = patient && (patient.encounters || []).find(item => item.visitId === currentCase.visitId);
+  const { patient, encounter } = await fetchPatientForPrint();
   if (!patient || !encounter) {
     printWindow.close();
     window.lcToast('Patient or encounter data is unavailable for printing', 'error');
@@ -3904,6 +3997,7 @@ async function printReportWithCurrentDelivery() {
     printWindow
   });
   if (!opened) return;
+  markPrintedDelivered(encounter.visitId, orders, 'print-qr');
   if (window.auditLog) {
     auditLog('report.printed', {
       entity: 'encounter',

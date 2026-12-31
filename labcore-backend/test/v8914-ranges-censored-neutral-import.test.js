@@ -164,11 +164,11 @@ test('frontend: card editor, no urinalysis defaults, neutral copy', () => {
   assert.ok(html.includes('newAgeGroupFrom'), 'structured age group');
   assert.ok(re.includes('e.g. 12.5 or >30'), 'censored placeholder');
   assert.ok(re.includes('findAnalyteRange'), 'age/sex fallback in result entry');
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.29'), 'SW bumped');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.30'), 'SW bumped');
   const pages = fs.readdirSync(root).filter(f => f.endsWith('.html'));
   pages.forEach(page => {
     const refs = read(page).match(/(?:src|href)="shared\/[^"]+"/g) || [];
-    refs.forEach(ref => assert.ok(ref.includes('?v=8.9.29'), page + ' ' + ref));
+    refs.forEach(ref => assert.ok(ref.includes('?v=8.9.30'), page + ' ' + ref));
   });
 });
 

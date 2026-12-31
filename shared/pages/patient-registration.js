@@ -221,6 +221,16 @@ var patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "null") || 
       try { updateDashboardStats(); } catch (e) {}
     }
     console.log('[patients] refreshed from server:', serverPatients.length, 'records');
+    // Deep link: patient-registration.html?profile=<patientId>
+    // (e.g. "Open patient" recovery from the report window).
+    try {
+      var wanted = new URLSearchParams(window.location.search);
+      var profileId = wanted.get('profile') || wanted.get('patientId') || wanted.get('focus');
+      if (profileId && typeof openProfile === 'function' &&
+          patients.some(function (x) { return x.id === profileId; })) {
+        openProfile(profileId);
+      }
+    } catch (e) {}
   } catch (e) {
     console.warn('[patients] could not load from server:', e.message);
   }
@@ -1628,6 +1638,12 @@ function loadProfileImaging(patientId) {
 function openProfile(patientId) {
   currentProfilePatient = patients.find(function(p) { return p.id === patientId; });
   if (!currentProfilePatient) return;
+  // Legacy shapes: visits key, encounter keyed by id/encounterId.
+  currentProfilePatient.encounters = [].concat(
+    currentProfilePatient.encounters || [], currentProfilePatient.visits || []);
+  currentProfilePatient.encounters.forEach(function(e) {
+    if (e && !e.visitId) e.visitId = e.encounterId || e.id || '';
+  });
 
   document.getElementById("profileSubTitle").textContent = currentProfilePatient.fullName + " · " + currentProfilePatient.id;
   document.getElementById("profileOpenEncBtn").onclick = function() {
@@ -1785,9 +1801,20 @@ function openProfile(patientId) {
         return isLabType(o.type); 
       });
       if (labs.length) {
-        labHtml += '<div style="font-weight:600;font-size:12px;margin:10px 0 4px;padding:6px 10px;background:#eef7fd;border-radius:4px;color:var(--lc-blue);">' + 
-          e.date + ' · ' + e.visitId + 
-          ' <span style="font-weight:400;color:#5F5B75;font-size:11px;">' + e.service + '</span></div>';
+        var visitId = e.visitId || e.encounterId || e.id || '';
+        var hasValidated = labs.some(function(o) {
+          return ['Validated', 'Delivered'].indexOf(o.resultStatus) >= 0 ||
+            ['Validated', 'Delivered', 'Completed'].indexOf(o.status) >= 0;
+        });
+        labHtml += '<div style="font-weight:600;font-size:12px;margin:10px 0 4px;padding:6px 10px;background:#eef7fd;border-radius:4px;color:var(--lc-blue);">' +
+          esc(e.date || '') + ' · ' + esc(visitId) +
+          ' <span style="font-weight:400;color:#5F5B75;font-size:11px;">' + esc(e.service || '') + '</span>' +
+          (hasValidated && visitId
+            ? ' <a class="btn btn-sm btn-outline" style="float:right" href="results-ready.html?patientId=' +
+              encodeURIComponent(p.id) + '&visitId=' + encodeURIComponent(visitId) +
+              '">Print validated results</a>'
+            : '') +
+          '</div>';
         labs.forEach(function(o) {
           var statusText = o.status || 'Pending';
           var statusClass = statusText === 'Completed' || statusText === 'Validated' ? 'badge-success' : 

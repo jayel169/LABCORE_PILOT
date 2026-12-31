@@ -24,6 +24,8 @@ function rowToEncounter(row) {
   const base = row.data_json ? JSON.parse(row.data_json) : {};
   return Object.assign({}, base, {
     visitId: row.visit_id,
+    // Alias: older screens key encounters by encounterId / id.
+    encounterId: row.visit_id,
     patientId: row.patient_id,
     date: row.date,
     service: row.service,
@@ -38,6 +40,7 @@ function rowToEncounter(row) {
     triageNote: row.triage_note,
     createdAt: row.created_at,
     closedAt: row.closed_at,
+    deletedAt: row.deleted_at || null,
     orders: base.orders || []
   });
 }
@@ -48,6 +51,11 @@ function rowToOrder(row) {
   return Object.assign({}, base, {
     id: row.id,
     encounterId: row.encounter_id,
+    // v8.9.30: visitId is the same visit. Orders saved by registration
+    // carry no visitId in their snapshot, so screens reading o.visitId
+    // got undefined and validated-result printing said "Visit not
+    // found". Always emit both names from the row (never the snapshot).
+    visitId: row.encounter_id,
     patientId: row.patient_id,
     type: row.type,
     item: row.item,
@@ -61,6 +69,7 @@ function rowToOrder(row) {
     enteredBy: row.entered_by,
     validatedAt: row.validated_at,
     validatedBy: row.validated_by,
+    deletedAt: row.deleted_at || null,
     results: base.results || {}
   });
 }
@@ -722,6 +731,273 @@ router.post('/:visitId/orders', requireRole('admin', 'receptionist'),
   res.status(201).json({ ok: true,
     order: { id: newOrder.id, item, status: 'Pending' }, money,
     message: item + ' added. The lab has been notified.' });
+});
+
+
+/* =========================================================
+   v8.9.30: add / change / clear the requesting doctor on an
+   ALREADY-SAVED visit (lab, X-ray/radiography, sonography).
+   PATCH /api/encounters/:visitId/requesting-doctor
+     { doctorId }                        pick from the directory
+     { newDoctor: { name, phone, location } }  add to directory + assign
+     { clear: true }                     walk-in / not set
+     optional { reason }
+   Receptionist/admin only (same gate as editing tests before
+   validation; a custom role passes only when its ticked
+   permissions give it the receptionist/admin base role).
+   The directory itself stays GET/POST /api/referring-doctors
+   (routes/commission.js, REGISTER_ROLES); the UI creates a new
+   doctor through that POST, then assigns the returned id here.
+   newDoctor above is the same create+dedupe for API callers.
+
+   Every copy is updated in one transaction so Diagnostic
+   Requests, Open patient, imaging worklists, Admin Reports and
+   commission all agree: encounters.data_json, the encounter
+   copy inside patients.data_json, and the encounters.consultant
+   column (plus the snapshot consultant/aliases a patient re-save
+   rebuilds the column from). Orders/results are never touched —
+   a validated/delivered result keeps its values exactly.
+
+   Commission rule (transparent): utils/commission.js recomputes
+   accrual from money actually COLLECTED against the encounter's
+   current referringDoctorId/Name, so changing the doctor moves
+   the whole visit's accrued commission to the new doctor (and
+   clearing removes it); nothing is duplicated and no payout row
+   is created or altered. If the old doctor was already paid out,
+   their due floors at 0 and the excess shows as overpaid there.
+   ========================================================= */
+const REQUESTING_DOCTOR_COMMISSION_RULE =
+  'Commission is recalculated from money already collected for this visit: ' +
+  'the new requesting doctor earns it, the previous doctor no longer does, ' +
+  'and clearing the doctor removes it. No commission is duplicated.';
+
+function doctorSnapshotFields(doctor) {
+  // Registration stores "Dr. Name · 024..." in referringDoctorName.
+  const display = doctor
+    ? doctor.name + (doctor.phone ? ' · ' + doctor.phone : '') : null;
+  return {
+    referringDoctorId: doctor ? doctor.id : null,
+    referringDoctorName: display,
+    consultant: doctor ? doctor.name : null,
+    requestingDoctor: doctor ? doctor.name : null
+  };
+}
+
+function applyRequestingDoctor(snap, doctor, historyEntry) {
+  if (!snap || typeof snap !== 'object') return snap;
+  const fields = doctorSnapshotFields(doctor);
+  for (const [key, value] of Object.entries(fields)) {
+    if (value == null) delete snap[key]; else snap[key] = value;
+  }
+  // Stale aliases must not resurrect the old doctor in any reader
+  // (encounter-status/admin-reports fall back through these), and a
+  // staff consultantId must not re-attribute a cleared visit.
+  delete snap.referringDoctor;
+  delete snap.doctor;
+  delete snap.consultantId;
+  snap.requestingDoctorUpdatedAt = historyEntry.at;
+  snap.requestingDoctorUpdatedBy = historyEntry.by;
+  snap.requestingDoctorHistory = (Array.isArray(snap.requestingDoctorHistory)
+    ? snap.requestingDoctorHistory : []).concat([historyEntry]).slice(-50);
+  return snap;
+}
+
+router.patch('/:visitId/requesting-doctor',
+  requireRole('admin', 'receptionist'), async (req, res) => {
+  const body = req.body || {};
+  const reason = String(body.reason || '').trim().slice(0, 500);
+  const clear = body.clear === true;
+  const doctorId = String(body.doctorId || body.referringDoctorId || '').trim();
+  const newDoctor = body.newDoctor && typeof body.newDoctor === 'object'
+    ? body.newDoctor : null;
+  if (!clear && !doctorId && !newDoctor) {
+    return res.status(400).json({ error: 'doctor_required',
+      message: 'Choose a requesting doctor from the list, add a new doctor, or choose Clear.' });
+  }
+  if (clear && (doctorId || newDoctor)) {
+    return res.status(400).json({ error: 'ambiguous_doctor_change',
+      message: 'Choose either a requesting doctor or Clear, not both.' });
+  }
+
+  const encounterRow = await db.prepare(
+    'SELECT visit_id, patient_id, consultant, status, deleted_at, data_json ' +
+    'FROM encounters WHERE visit_id = ?'
+  ).get(req.params.visitId);
+  if (!encounterRow) {
+    return res.status(404).json({ error: 'visit_not_found',
+      message: 'That visit was not found.' });
+  }
+  if (encounterRow.deleted_at || encounterRow.status === 'Deleted') {
+    return res.status(409).json({ error: 'visit_deleted',
+      message: 'This visit was deleted, so its requesting doctor cannot be changed.' });
+  }
+  const snapshots = await loadVisitSnapshots(req.params.visitId, encounterRow.patient_id);
+  if (!snapshots) {
+    return res.status(404).json({ error: 'patient_or_encounter_not_found',
+      message: 'That visit was not found.' });
+  }
+  const { patientData, encounterData } = snapshots;
+
+  // Resolve / validate the target doctor before touching anything.
+  let doctor = null;
+  let createdDoctor = false;
+  if (!clear && doctorId) {
+    const row = await db.prepare(
+      'SELECT id, name, phone, location, active FROM referring_doctors WHERE id = ?'
+    ).get(doctorId).catch(() => null);
+    if (!row) {
+      return res.status(400).json({ error: 'doctor_not_found',
+        message: 'That doctor is not in the requesting-doctor list. ' +
+          'Pick a doctor from the list or add them as a new doctor.' });
+    }
+    if (row.active === 0 || row.active === false) {
+      return res.status(400).json({ error: 'doctor_inactive',
+        message: row.name + ' was removed from the requesting-doctor list. ' +
+          'Pick another doctor, or ask an administrator to restore them.' });
+    }
+    doctor = { id: row.id, name: row.name, phone: row.phone || '',
+      location: row.location || '' };
+  } else if (!clear && newDoctor) {
+    const name = String(newDoctor.name || '').trim().slice(0, 120);
+    const phone = String(newDoctor.phone || '').trim().slice(0, 40);
+    const location = String(newDoctor.location || '').trim().slice(0, 120);
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'doctor_name_required',
+        message: 'Enter the new requesting doctor’s name.' });
+    }
+    const dupe = phone
+      ? await db.prepare(
+          'SELECT * FROM referring_doctors WHERE LOWER(name) = LOWER(?) AND phone = ?'
+        ).get(name, phone)
+      : await db.prepare(
+          "SELECT * FROM referring_doctors WHERE LOWER(name) = LOWER(?) AND (phone IS NULL OR phone = '')"
+        ).get(name);
+    if (dupe) {
+      doctor = { id: dupe.id, name: dupe.name, phone: dupe.phone || phone,
+        location: dupe.location || location };
+      if (dupe.active === 0 || dupe.active === false) {
+        await db.prepare(
+          'UPDATE referring_doctors SET active = 1, updated_at = ? WHERE id = ?'
+        ).run(new Date().toISOString(), dupe.id);
+      }
+    } else {
+      doctor = { id: 'rd-' + uuid().slice(0, 12), name, phone, location };
+      const stamp = new Date().toISOString();
+      await db.prepare(
+        'INSERT INTO referring_doctors (id, name, phone, location, active, source, created_at, updated_at, created_by) ' +
+        'VALUES (?,?,?,?,1,?,?,?,?)'
+      ).run(doctor.id, doctor.name, doctor.phone, doctor.location,
+        'requesting-doctor-edit', stamp, stamp, req.user.name);
+      createdDoctor = true;
+    }
+  }
+
+  const previous = {
+    doctorId: String(encounterData.referringDoctorId || '').trim() || null,
+    doctorName: requestingDoctorName({
+      consultant: encounterRow.consultant, data_json: encounterRow.data_json
+    }),
+    consultant: encounterRow.consultant || null,
+    consultantId: encounterData.consultantId || null
+  };
+  const unchanged = clear
+    ? !previous.doctorId && !previous.doctorName
+    : previous.doctorId === doctor.id;
+  if (unchanged) {
+    return res.json({ ok: true, changed: false, unchanged: true,
+      visitId: req.params.visitId, patientId: encounterRow.patient_id,
+      requestingDoctor: doctor, previous,
+      commissionRule: REQUESTING_DOCTOR_COMMISSION_RULE,
+      message: clear ? 'No requesting doctor is set on this visit.'
+        : doctor.name + ' is already the requesting doctor for this visit.' });
+  }
+
+  const now = new Date().toISOString();
+  const historyEntry = {
+    at: now, by: req.user.name, byId: req.user.id || null,
+    from: { doctorId: previous.doctorId, doctorName: previous.doctorName },
+    to: { doctorId: doctor ? doctor.id : null,
+      doctorName: doctor ? doctor.name : null },
+    reason: reason || null
+  };
+  applyRequestingDoctor(encounterData, doctor, historyEntry);
+  let patientEncounter = (patientData.encounters || [])
+    .find(item => item && item.visitId === req.params.visitId);
+  if (!patientEncounter) {
+    // Open patient reads the patient snapshot: a visit missing there
+    // (legacy rows) gets the full updated encounter copy.
+    patientEncounter = JSON.parse(JSON.stringify(encounterData));
+    patientData.encounters = (patientData.encounters || []).concat([patientEncounter]);
+  } else {
+    applyRequestingDoctor(patientEncounter, doctor, historyEntry);
+  }
+
+  await db.exec('BEGIN IMMEDIATE');
+  try {
+    await db.prepare(
+      'UPDATE encounters SET consultant = ?, data_json = ? WHERE visit_id = ? AND patient_id = ?'
+    ).run(doctor ? doctor.name : null, JSON.stringify(encounterData),
+      req.params.visitId, encounterRow.patient_id);
+    await db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(patientData), now, encounterRow.patient_id);
+    await db.exec('COMMIT');
+  } catch (error) {
+    await db.exec('ROLLBACK').catch(() => {});
+    console.error('[encounters] requesting-doctor change failed:', error);
+    return res.status(500).json({ error: 'requesting_doctor_change_failed',
+      message: 'The requesting doctor could not be saved. Nothing was changed — try again.' });
+  }
+
+  const actionWord = clear ? 'cleared'
+    : previous.doctorName ? 'changed' : 'added';
+  await writeAudit(req, 'encounter.requesting_doctor_' + actionWord, {
+    entity: 'encounter', entityId: req.params.visitId,
+    patientId: encounterRow.patient_id, visitId: req.params.visitId,
+    before: previous,
+    after: { doctorId: doctor ? doctor.id : null,
+      doctorName: doctor ? doctor.name : null,
+      doctorPhone: doctor ? doctor.phone : null,
+      consultant: doctor ? doctor.name : null, createdDoctor },
+    note: 'Requesting doctor ' + actionWord + ' on visit ' + req.params.visitId +
+      ': ' + (previous.doctorName || 'Not set') + ' → ' +
+      (doctor ? doctor.name : 'Not set (walk-in)') +
+      (reason ? '. Reason: ' + reason : '') +
+      '. ' + REQUESTING_DOCTOR_COMMISSION_RULE
+  });
+  if (createdDoctor) {
+    await writeAudit(req, 'referring_doctor.saved', {
+      entity: 'referring_doctor', entityId: doctor.id,
+      patientId: encounterRow.patient_id, visitId: req.params.visitId,
+      after: doctor,
+      note: 'Referring doctor added while editing visit ' +
+        req.params.visitId + ': ' + doctor.name
+    });
+  }
+  await notifyRoles(req, ['receptionist', 'admin'], {
+    kind: 'requesting-doctor-change', type: 'info', icon: '🩺',
+    title: 'Requesting doctor ' + actionWord,
+    body: 'Visit ' + req.params.visitId + ': ' +
+      (previous.doctorName || 'Not set') + ' → ' +
+      (doctor ? doctor.name : 'Not set (walk-in)') +
+      ' (by ' + req.user.name + ').',
+    link: buildLink('requests.html', { q: req.params.visitId }),
+    dedupeKey: 'requesting-doctor:' + req.params.visitId + ':' + uuid().slice(0, 12),
+    entity: 'encounter', entityId: req.params.visitId,
+    patientId: encounterRow.patient_id, visitId: req.params.visitId,
+    meta: { event: 'encounter.requesting_doctor_' + actionWord,
+      fromDoctorId: previous.doctorId, toDoctorId: doctor ? doctor.id : null }
+  });
+
+  res.json({ ok: true, changed: true, action: actionWord,
+    visitId: req.params.visitId, patientId: encounterRow.patient_id,
+    requestingDoctor: doctor, previous, createdDoctor,
+    commissionRule: REQUESTING_DOCTOR_COMMISSION_RULE,
+    message: clear
+      ? 'Requesting doctor cleared for visit ' + req.params.visitId +
+        '. ' + REQUESTING_DOCTOR_COMMISSION_RULE
+      : 'Requesting doctor ' + actionWord + ' to ' + doctor.name +
+        ' for visit ' + req.params.visitId + '. ' +
+        REQUESTING_DOCTOR_COMMISSION_RULE });
 });
 
 /* =========================================================
@@ -1536,7 +1812,10 @@ router.get('/', async (req, res) => {
     '       e.date AS enc_date, e.service AS enc_service, e.consultant AS enc_consultant, ' +
     '       e.data_json AS enc_data ' +
     'FROM orders o ' +
-    'JOIN encounters e ON e.visit_id = o.encounter_id ' +
+    // LEFT JOIN: a legacy/migrated order whose encounter row is
+    // missing must still be listed (its validated result printable),
+    // not silently hidden by an inner join.
+    'LEFT JOIN encounters e ON e.visit_id = o.encounter_id ' +
     (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') +
     'ORDER BY COALESCE(o.ordered_at, e.created_at) DESC, o.id DESC LIMIT ?';
   args.push(limit);
@@ -1551,7 +1830,11 @@ router.get('/', async (req, res) => {
     const requestingDoctor = requestingDoctorName({
       consultant: r.enc_consultant, data_json: r.enc_data
     });
+    let encSnap = {};
+    try { encSnap = JSON.parse(r.enc_data || '{}'); } catch (e) { encSnap = {}; }
     return Object.assign(o, {
+      referringDoctorId: encSnap.referringDoctorId || null,
+      referringDoctorName: encSnap.referringDoctorName || null,
       patientName: p ? p.full_name : '',
       encounterDate: r.enc_date,
       service: r.enc_service,

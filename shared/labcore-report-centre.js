@@ -50,7 +50,112 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m, t) { try { window.lcToast && window.lcToast(m, t || 'info'); } catch (e) {} }
   function audit(action, extra) { try { window.auditLog && window.auditLog(action, extra); } catch (e) {} }
-  function isValidated(o) { return o && o.type === 'Laboratory' && (o.resultStatus === 'Validated' || o.status === 'Validated' || o.status === 'Completed' || o.resultStatus === 'Delivered' || o.status === 'Delivered'); }
+  function isValidated(o) {
+    if (!o || o.deletedAt || o.deleted) return false;
+    var rs = String(o.resultStatus || '').toLowerCase();
+    var s = String(o.status || '').toLowerCase();
+    if (s === 'deleted' || s === 'cancelled' || rs === 'deleted' || rs === 'cancelled') return false;
+    return (!o.type || o.type === 'Laboratory') &&
+      (rs === 'validated' || rs === 'delivered' || s === 'validated' || s === 'completed' || s === 'delivered');
+  }
+
+  /* v8.9.30 (Jacob: validated results said "Visit not found"): the
+     visit id reaches this window in many shapes — order.encounterId
+     vs visitId, legacy encounters keyed by id, snapshot-only visits
+     (no encounters row), and callers that lost the id entirely
+     (undefined / "undefined") but know the order. Resolve all of
+     them; only a visit that is truly gone/deleted errors, plainly. */
+  function normId(v) {
+    if (v == null) return '';
+    var s = String(v).trim();
+    return (s === '' || s === 'undefined' || s === 'null' || s === 'NaN') ? '' : s;
+  }
+  function encVisitId(e) {
+    return e ? normId(e.visitId || e.encounterId || e.id) : '';
+  }
+  function plainError(message, code) {
+    var err = new Error(message); err.code = code; return err;
+  }
+  async function resolveLabVisit(opts) {
+    opts = opts || {};
+    var patient = opts.patient || {};
+    var patientId = normId(opts.patientId || patient.id);
+    var visitId = normId(opts.visitId);
+    var orderId = normId(opts.orderId);
+    var serverEncs = Array.isArray(opts.encounters) ? opts.encounters : [];
+    var snapEncs = [].concat(patient.encounters || [], patient.visits || []);
+    var all = serverEncs.concat(snapEncs);
+
+    function byVisit(list, id) {
+      return list.find(function (e) { return encVisitId(e) === id; }) || null;
+    }
+    function byOrder(list, id) {
+      return list.find(function (e) {
+        return (e.orders || []).some(function (o) { return normId(o && o.id) === id; });
+      }) || null;
+    }
+
+    var encounter = null;
+    if (visitId) encounter = byVisit(serverEncs, visitId) || byVisit(snapEncs, visitId);
+    if (!encounter && orderId) encounter = byOrder(all, orderId);
+    if (!encounter && visitId && typeof opts.fetchEncounter === 'function') {
+      try { encounter = await opts.fetchEncounter(visitId); } catch (e) { encounter = null; }
+    }
+    if (!encounter) {
+      throw plainError(
+        'This visit could not be found, so its report cannot be printed. ' +
+        'Open the patient to check the visit, then try again.',
+        'visit_not_found');
+    }
+
+    var resolvedVisitId = encVisitId(encounter) || visitId;
+    if (!resolvedVisitId) {
+      throw plainError(
+        'This visit could not be found, so its report cannot be printed. ' +
+        'Open the patient to check the visit, then try again.',
+        'visit_not_found');
+    }
+    if (encounter.deletedAt || encounter.deleted ||
+        /^(deleted|cancelled)$/i.test(String(encounter.status || ''))) {
+      throw plainError(
+        'This visit was deleted or cancelled, so its report cannot be printed. ' +
+        'Open the patient to check what happened to the visit.',
+        'visit_deleted');
+    }
+
+    // Orders: server encounter first, snapshot copy as fallback when
+    // the row copy is empty (legacy/migrated snapshots).
+    var orders = (encounter.orders || []).filter(isValidated);
+    if (!orders.length) {
+      var snap = byVisit(snapEncs, resolvedVisitId);
+      if (snap && snap !== encounter) orders = (snap.orders || []).filter(isValidated);
+    }
+    // One patient only: never print another patient's orders under
+    // this patient, whatever shape the ids arrived in.
+    if (patientId) {
+      var foreign = orders.some(function (o) {
+        return o.patientId && normId(o.patientId) !== patientId;
+      });
+      var encPatient = normId(encounter.patientId);
+      if (foreign || (encPatient && encPatient !== patientId && !orders.length)) {
+        throw plainError(
+          'This visit belongs to a different patient, so it cannot be ' +
+          'printed from here. Open the patient and choose their own visit.',
+          'visit_patient_mismatch');
+      }
+      orders = orders.filter(function (o) {
+        return !o.patientId || normId(o.patientId) === patientId;
+      });
+    }
+    if (!orders.length) {
+      throw plainError('No validated results for this visit yet.', 'no_validated_results');
+    }
+    var outEncounter = Object.assign({}, encounter, {
+      visitId: resolvedVisitId, encounterId: resolvedVisitId,
+      patientId: encounter.patientId || patientId, orders: encounter.orders || orders
+    });
+    return { encounter: outEncounter, orders: orders, visitId: resolvedVisitId };
+  }
 
   var ov = null, st = null;
 
@@ -123,8 +228,10 @@
         if (st.studyId) await window.lcApiFetch('/imaging/studies/' + encodeURIComponent(st.studyId) + '/delivered',
           { method: 'POST', body: JSON.stringify({ channel: channel }) });
       } else {
-        var orders = selectedOrders();
+        // Cumulative prints every validated order on the visit.
+        var orders = template() === 'cumulative' ? (st.orders || []) : selectedOrders();
         for (var i = 0; i < orders.length; i++) {
+          if (!orders[i].id || !st.visitId) continue;
           await window.lcApiFetch('/encounters/' + encodeURIComponent(st.visitId) +
             '/orders/' + encodeURIComponent(orders[i].id) + '/delivered',
             { method: 'POST', body: JSON.stringify({ channel: channel }) });
@@ -148,6 +255,9 @@
         try { window.lcSetPrintTitle && window.lcSetPrintTitle(st.patient, st.encounter.visitId); } catch (e) {}
         ok = window.lcPrintOpen('standard', ctxFor());
       }
+      // Only an actually-opened print window counts as delivered:
+      // a blocked popup (ok === false) must not mark anything.
+      if (ok === false) { toast('Allow popups to print. Nothing was marked delivered.', 'warning'); return ok; }
       audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed from report window (' + (st.kind === 'scan' ? 'scan' : template()) + ')' });
       markDelivered('print');
       return ok;
@@ -161,7 +271,8 @@
     if (template() === 'cumulative') { toast('The QR code is added to the standard report. Switch the report type to Standard.', 'warning'); return; }
     var btn = $('rcQr'); btn.disabled = true;
     try {
-      await window.lcPrintStandardWithSecureQr(ctxFor());
+      var qrOk = await window.lcPrintStandardWithSecureQr(ctxFor());
+      if (qrOk === false) { toast('Allow popups to print. Nothing was marked delivered.', 'warning'); return; }
       audit('report.printed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Printed with secure QR from report window' });
       markDelivered('print-qr');
     } catch (e) { toast('Could not print with QR: ' + e.message, 'error'); }
@@ -278,6 +389,9 @@
           else opened = window.lcSendTelegramDelivery(d);
         } catch (e) { opened = false; }
         audit('report.sent', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Secure link composer opened via ' + st.channel });
+        // Delivered only once the channel actually opens (creating
+        // the link/PIN alone delivers nothing).
+        if (opened) markDelivered(st.channel || 'secure-link');
         $('rcSendNote').textContent = opened
           ? channelName + ' is open in a new tab. Press Send there, then give the patient the PIN separately.'
           : 'Your browser blocked the new tab. The PIN above is still valid — use Copy message and paste it yourself, or allow pop-ups and click Open again.';
@@ -309,6 +423,7 @@
             if (note) note.textContent = 'Email ' + (msg.status || 'queued') + ' to ' + queueTo +
               '. Give the patient the PIN separately — it is not in the email.';
             toast('Email ' + (msg.status || 'queued') + ' to ' + queueTo, 'success');
+            markDelivered('email');
           } catch (e) {
             queueBtn.disabled = false;
             var detail = ((e.data || {}).message) || e.message || 'unknown error';
@@ -320,7 +435,8 @@
           }
         });
       }
-      markDelivered(st.channel || 'secure-link');
+      // Not delivered yet: the link exists, nothing has been sent.
+      // markDelivered runs when the channel opens / email queues.
       if (typeof st.onChange === 'function') st.onChange();
     } catch (e) { toast('Could not create the link: ' + e.message, 'error'); go.disabled = false; }
   }
@@ -339,7 +455,9 @@
   async function open(opts) {
     build();
     opts = opts || {};
-    st = { kind: opts.kind === 'scan' ? 'scan' : 'lab', patientId: opts.patientId, visitId: opts.visitId, studyId: opts.studyId,
+    st = { kind: opts.kind === 'scan' ? 'scan' : 'lab', patientId: normId(opts.patientId),
+      visitId: normId(opts.visitId || opts.encounterId), orderId: normId(opts.orderId),
+      studyId: opts.studyId,
       patientName: opts.patientName || '', mobile: opts.mobile || '', email: opts.email || '', onChange: opts.onChange, orders: [] };
     var mine = st;
     $('rcTitle').innerHTML = (st.kind === 'scan' ? 'Scan report' : 'Laboratory report') + '<span class="rc-ro">Read only</span>';
@@ -356,6 +474,9 @@
       if (!window.lcPrintPreviewHTML) throw new Error('Print module is not loaded on this page.');
       var patient = await window.lcApiGetPatient(st.patientId);
       if (st !== mine) return;
+      if (!patient) {
+        throw plainError('This patient could not be found, so the report cannot be printed. Refresh the page and try again.', 'patient_not_found');
+      }
       st.patient = patient;
       if (!st.patientName) { st.patientName = patient.fullName || ''; $('rcSub').textContent = st.patientName + ' · ' + (st.visitId || ''); }
       if (!st.mobile) st.mobile = patient.mobile || '';
@@ -380,13 +501,24 @@
           (st.report.amendedReason ? '<br>Amendment: ' + esc(st.report.amendedReason) : '') + '</div>' + styleBlock() +
           '<div style="font-size:12px;color:#6B6890;margin-top:14px">Scan reports can be read and printed here. Secure links currently cover laboratory results only.</div>';
       } else {
-        var encs = await window.lcApiGetEncounters(st.patientId);
+        var encs = [];
+        try { encs = await window.lcApiGetEncounters(st.patientId) || []; } catch (e) { encs = []; }
         if (st !== mine) return;
-        st.encounter = encs.find(function (e) { return e.visitId === st.visitId; });
-        if (!st.encounter) throw new Error('Visit not found.');
-        st.patient.encounters = encs;
-        st.orders = (st.encounter.orders || []).filter(isValidated);
-        if (!st.orders.length) throw new Error('No validated results for this visit yet.');
+        var resolved = await resolveLabVisit({
+          patient: st.patient, patientId: st.patientId,
+          encounters: encs, visitId: st.visitId, orderId: st.orderId,
+          fetchEncounter: window.lcApiGetEncounter
+            ? function (id) { return window.lcApiGetEncounter(id); }
+            : null
+        });
+        if (st !== mine) return;
+        st.encounter = resolved.encounter;
+        st.visitId = resolved.visitId;
+        st.orders = resolved.orders;
+        // Cumulative preview reads patient.encounters: prefer the
+        // server list, but keep snapshot visits the server missed.
+        st.patient.encounters = encs.length ? encs : (st.patient.encounters || []);
+        $('rcSub').textContent = (st.patientName ? st.patientName + ' · ' : '') + st.visitId;
         $('rcSide').innerHTML =
           '<label class="t">Report type</label><select id="rcTemplate"><option value="standard">Standard report (this visit)</option><option value="cumulative">Cumulative report (all results)</option></select>' +
           '<label class="t">Tests in this report</label><div id="rcTests">' + st.orders.map(function (o, i) {
@@ -413,7 +545,17 @@
       audit('report.viewed', { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId, note: 'Opened in report window (read only)' });
     } catch (e) {
       if (st !== mine) return;
-      $('rcMsg').style.display = 'grid'; $('rcMsg').textContent = e.message || 'Could not load the report.';
+      var msg = $('rcMsg');
+      msg.style.display = 'grid';
+      msg.innerHTML = '<div><p style="margin:0 0 14px">' +
+        esc(e.message || 'Could not load the report.') + '</p>' +
+        (st.patientId
+          ? '<a class="rc-b p" style="text-decoration:none" href="patient-registration.html?profile=' +
+            encodeURIComponent(st.patientId) + '">Open patient</a> '
+          : '') +
+        '<button class="rc-b" id="rcErrClose">Close</button></div>';
+      var errClose = $('rcErrClose');
+      if (errClose) errClose.addEventListener('click', close);
     }
   }
 
@@ -427,6 +569,6 @@
     }).join('') + '</select>';
   }
 
-  window.lcReportCentre = { open: open, close: close };
+  window.lcReportCentre = { open: open, close: close, resolveLabVisit: resolveLabVisit };
   document.addEventListener('change', function (e) { if (ov && ov.contains(e.target) && e.target.id === 'rcTheme') refreshPreview(); });
 })();

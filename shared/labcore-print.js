@@ -1172,19 +1172,36 @@
     ctx = ctx || {};
     var patient = ctx.patient || {};
     var orders = Array.isArray(ctx.orders) ? ctx.orders : [];
+    // One patient per report, always: drop any order that belongs to
+    // a different patient (a lost visit id once grouped print
+    // siblings across patients).
+    if (patient.id) {
+      orders = orders.filter(function (o) {
+        return o && (!o.patientId || String(o.patientId) === String(patient.id));
+      });
+    }
     // Some callers pass only a top-level visitId (and a full patient with
     // encounters) instead of an encounter object. Resolve the encounter
     // from the patient record so Visit / Requested by / Collected do not
-    // print blank when the data exists.
-    var encounter = ctx.encounter || {};
-    var wantedVisit = encounter.visitId || ctx.visitId || (orders[0] && (orders[0].encounterId || orders[0].visitId));
-    if (wantedVisit && Array.isArray(patient.encounters)) {
-      var found = patient.encounters.filter(function (e) {
-        return e && (e.visitId === wantedVisit || e.encounterId === wantedVisit);
+    // print blank when the data exists. Legacy shapes: ctx.visit,
+    // patient.visits, encounter keyed by id/encounterId, and a lost
+    // visit id arriving as the string "undefined".
+    function cleanVisitId(v) {
+      var s = v == null ? '' : String(v).trim();
+      return (s === 'undefined' || s === 'null' || s === 'NaN') ? '' : s;
+    }
+    var encounter = ctx.encounter || ctx.visit || {};
+    var wantedVisit = cleanVisitId(encounter.visitId || encounter.encounterId || encounter.id) ||
+      cleanVisitId(ctx.visitId) ||
+      cleanVisitId(orders[0] && (orders[0].encounterId || orders[0].visitId));
+    var patientEncs = [].concat(patient.encounters || [], patient.visits || []);
+    if (wantedVisit && patientEncs.length) {
+      var found = patientEncs.filter(function (e) {
+        return e && cleanVisitId(e.visitId || e.encounterId || e.id) === wantedVisit;
       })[0];
       if (found) encounter = Object.assign({}, found, encounter);
     }
-    if (!encounter.visitId && wantedVisit) encounter = Object.assign({}, encounter, { visitId: wantedVisit });
+    encounter = Object.assign({}, encounter, { visitId: wantedVisit || cleanVisitId(encounter.visitId) });
     if (!encounter.consultant) {
       encounter = Object.assign({}, encounter, {
         consultant: encounter.referringDoctorName || encounter.referringDoctor ||
@@ -1334,7 +1351,11 @@
   function renderCumulative(ctx) {
     ctx = ctx || {};
     var patient = ctx.patient || {};
-    var encounters = Array.isArray(patient.encounters) ? patient.encounters.slice() : [];
+    var encounters = [].concat(patient.encounters || [], patient.visits || [])
+      .map(function (e) {
+        return e && !e.visitId && (e.encounterId || e.id)
+          ? Object.assign({}, e, { visitId: e.encounterId || e.id }) : e;
+      });
 
     encounters.sort(function (a, b) {
       return new Date(a.date || 0) - new Date(b.date || 0);
@@ -1723,9 +1744,11 @@
     }
 
     var patient = ctx.patient || {};
-    var encounter = ctx.encounter || {};
+    var encounter = ctx.encounter || ctx.visit || {};
     var pid = patient.id || 'unknown-patient';
-    var vid = encounter.visitId || '';
+    var vid = encounter.visitId || encounter.encounterId || ctx.visitId ||
+      (ctx.orders && ctx.orders[0] && (ctx.orders[0].encounterId || ctx.orders[0].visitId)) || '';
+    if (vid === 'undefined' || vid === 'null') vid = '';
     var datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
     var typeLabel = {

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
-<script src="shared/labcore-messages.js?v=8.9.29"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.30"></script>
+<script src="shared/labcore-messages.js?v=8.9.30"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Diagnostic Reports | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.30">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: var(--lc-font); background: #F8F9FA; color: var(--lc-text); }
@@ -76,10 +76,10 @@
     .main { margin-left: 0; padding-top: 70px; }
   }
 </style>
-<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
-<script src="shared/labcore-filename.js?v=8.9.29"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
+<script src="shared/labcore-storage-guard.js?v=8.9.30"></script>
+<script src="shared/labcore-filename.js?v=8.9.30"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.30">
 </head>
 <body>
 
@@ -164,19 +164,19 @@
   </div>
 </div>
 
-<script src="shared/labcore-api.js?v=8.9.29"></script>
-<script src="shared/labcore-utils.js?v=8.9.29"></script>
-<script src="shared/labcore-auth.js?v=8.9.29"></script>
-<script src="shared/labcore-staff.js?v=8.9.29"></script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-icons.js?v=8.9.29"></script>
-<script src="shared/labcore-ui.js?v=8.9.29"></script>
-<script src="shared/labcore-export.js?v=8.9.29"></script><script src="shared/labcore-nav.js?v=8.9.29"></script>
-<script src="shared/labcore-messaging.js?v=8.9.29"></script>
-<script src="shared/labcore-print.js?v=8.9.29"></script>
-<script src="shared/labcore-delivery.js?v=8.9.29"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.29"></script>
-<script src="shared/labcore-report-centre.js?v=8.9.29"></script>
+<script src="shared/labcore-api.js?v=8.9.30"></script>
+<script src="shared/labcore-utils.js?v=8.9.30"></script>
+<script src="shared/labcore-auth.js?v=8.9.30"></script>
+<script src="shared/labcore-staff.js?v=8.9.30"></script>
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-icons.js?v=8.9.30"></script>
+<script src="shared/labcore-ui.js?v=8.9.30"></script>
+<script src="shared/labcore-export.js?v=8.9.30"></script><script src="shared/labcore-nav.js?v=8.9.30"></script>
+<script src="shared/labcore-messaging.js?v=8.9.30"></script>
+<script src="shared/labcore-print.js?v=8.9.30"></script>
+<script src="shared/labcore-delivery.js?v=8.9.30"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.30"></script>
+<script src="shared/labcore-report-centre.js?v=8.9.30"></script>
 
 <script>
 (function () {
@@ -221,7 +221,9 @@
   function processOrders(orders, patients) {
     return orders.map(o => {
       const p = patients.find(x => x.id === o.patientId) || {};
-      const isFinal = ['Validated','Delivered'].indexOf(o.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(o.status) >= 0;
+      const isFinal = !o.deletedAt && !o.deleted &&
+        !/^(deleted|cancelled)$/i.test(String(o.status || '')) &&
+        (['Validated','Delivered'].indexOf(o.resultStatus) >= 0 || ['Validated','Delivered','Completed'].indexOf(o.status) >= 0);
       const isPrelim = o.resultStatus === 'Preliminary' || o.status === 'Preliminary';
       const isRejected = o.resultStatus === 'Rejected' || o.status === 'Rejected';
 
@@ -253,7 +255,9 @@
         dob: p.dob,
         panel: o.item || 'Unknown Test',
         accession: o.specimenId || '—',
-        visitId: o.visitId,
+        // Visit is encounter_id on the order row (v8.9.30: reading
+        // o.visitId alone sent "undefined" to the report window).
+        visitId: o.encounterId || o.visitId,
         date: orderTime,
         status: tabGroup,
         statusLabel: isFinal ? 'final' : isPrelim ? 'preliminary' : isRejected ? 'rejected' : 'registered',
@@ -481,7 +485,7 @@
           </td>
           <td>
             ${r.status === 'Final'
-              ? `<button class="btn-view" onclick="viewReport('${r.patientId}', '${r.visitId}', '${esc(r.panel)}', ${r.isImaging ? 'true' : 'false'}, '${r.isImaging ? r.id : ''}')">View Report ↗</button>`
+              ? `<button class="btn-view" data-view-report data-patient-id="${esc(r.patientId || '')}" data-visit-id="${esc(r.visitId || '')}" data-order-id="${r.isImaging ? '' : esc(r.id || '')}" data-study-id="${r.isImaging ? esc(r.id || '') : ''}" data-imaging="${r.isImaging ? '1' : ''}">View Report ↗</button>`
               : `<button class="btn-view" disabled style="opacity:0.5;cursor:not-allowed;" title="Report is not finalized yet">Not Final</button>`
             }
           </td>
@@ -492,10 +496,16 @@
 
   // Opens the read-only report window. Viewing never creates a secure link;
   // that only happens when the user chooses "Print with secure QR" or "Send".
-  window.viewReport = function (patientId, visitId, panelName, isImaging, studyId) {
+  window.viewReport = function (patientId, visitId, panelName, isImaging, studyId, orderId) {
     if (!window.lcReportCentre) { window.lcToast('Report window did not load. Refresh the page.', 'error'); return; }
-    window.lcReportCentre.open({ kind: isImaging && studyId ? 'scan' : 'lab', patientId: patientId, visitId: visitId, studyId: studyId });
+    window.lcReportCentre.open({ kind: isImaging && studyId ? 'scan' : 'lab', patientId: patientId, visitId: visitId, studyId: studyId, orderId: orderId });
   };
+  document.getElementById('reportBody').addEventListener('click', function (e) {
+    const b = e.target.closest('[data-view-report]');
+    if (!b) return;
+    window.viewReport(b.dataset.patientId, b.dataset.visitId, '',
+      !!b.dataset.imaging, b.dataset.studyId || '', b.dataset.orderId || '');
+  });
 
   async function printImagingReport(studyId) {
     // v8.9.29: route through the central A4 print engine so long
@@ -579,9 +589,9 @@
   loadData();
 })();
 </script>
-<script src="shared/labcore-rich-report.js?v=8.9.29"></script>
-<script src="shared/labcore-lively.js?v=8.9.29"></script>
-<script src="shared/labcore-animations.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
+<script src="shared/labcore-rich-report.js?v=8.9.30"></script>
+<script src="shared/labcore-lively.js?v=8.9.30"></script>
+<script src="shared/labcore-animations.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.30">
 </body>
 </html>

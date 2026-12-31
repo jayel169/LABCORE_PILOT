@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
-<script src="shared/labcore-messages.js?v=8.9.29"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.30"></script>
+<script src="shared/labcore-messages.js?v=8.9.30"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reports | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.30">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.30">
 <style>
   body{margin:0;background:var(--lc-bg,#F5F4FB);color:var(--lc-text,#1E1B4B)}
   .main{margin-left:var(--lc-sidebar-w,244px);padding:24px 28px 60px;max-width:1200px}
@@ -78,21 +78,21 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
-<script src="shared/labcore-api.js?v=8.9.29"></script>
-<script src="shared/labcore-utils.js?v=8.9.29"></script>
-<script src="shared/labcore-auth.js?v=8.9.29"></script>
-<script src="shared/labcore-staff.js?v=8.9.29"></script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-icons.js?v=8.9.29"></script>
-<script src="shared/labcore-ui.js?v=8.9.29"></script>
-<script src="shared/labcore-nav.js?v=8.9.29"></script>
-<script src="shared/labcore-messaging.js?v=8.9.29"></script>
-<script src="shared/labcore-print.js?v=8.9.29"></script>
-<script src="shared/labcore-delivery.js?v=8.9.29"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.29"></script>
-<script src="shared/labcore-report-centre.js?v=8.9.29"></script>
-<script src="shared/labcore-lively.js?v=8.9.29"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.30"></script>
+<script src="shared/labcore-api.js?v=8.9.30"></script>
+<script src="shared/labcore-utils.js?v=8.9.30"></script>
+<script src="shared/labcore-auth.js?v=8.9.30"></script>
+<script src="shared/labcore-staff.js?v=8.9.30"></script>
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-icons.js?v=8.9.30"></script>
+<script src="shared/labcore-ui.js?v=8.9.30"></script>
+<script src="shared/labcore-nav.js?v=8.9.30"></script>
+<script src="shared/labcore-messaging.js?v=8.9.30"></script>
+<script src="shared/labcore-print.js?v=8.9.30"></script>
+<script src="shared/labcore-delivery.js?v=8.9.30"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.30"></script>
+<script src="shared/labcore-report-centre.js?v=8.9.30"></script>
+<script src="shared/labcore-lively.js?v=8.9.30"></script>
 <script>
 (function () {
   var filter = 'all', q = '', rows = [], printTarget = null, patientMap = {};
@@ -121,6 +121,9 @@
   }
 
   function stageOf(o) {
+    if (o && (o.deletedAt || o.deleted ||
+        /^(deleted|cancelled)$/i.test(String(o.status || '')) ||
+        /^(deleted|cancelled)$/i.test(String(o.resultStatus || '')))) return 'registered';
     if (o && o.lifecycleStatus) {
       if (o.lifecycleStatus === 'signed' || o.lifecycleStatus === 'amended') return 'ready';
       if (o.lifecycleStatus === 'cancelled') return 'registered';
@@ -153,7 +156,11 @@
           kind: 'lab',
           patientId: o.patientId,
           patient: p.fullName || o.patientName || 'Unknown',
-          visitId: o.visitId || o.visitId,
+          // The visit is encounter_id on the order row; snapshots
+          // carry no visitId. Reading o.visitId alone lost the visit
+          // and printing said "Visit not found" (v8.9.30).
+          visitId: o.encounterId || o.visitId,
+          orderId: o.id,
           item: o.item || 'Test',
           stage: st,
           at: o.validatedAt || o.orderedAt || o.visitDate,
@@ -172,7 +179,7 @@
             kind: 'scan',
             patientId: s.patientId,
             patient: s.patientName || 'Unknown',
-            visitId: s.visitId,
+            visitId: s.visitId || s.encounterId,
             studyId: s.id,
             item: (s.modality || 'IMG') + ' — ' + (s.studyDescription || 'Imaging'),
             stage: st,
@@ -238,8 +245,13 @@
 
   function openPrint(x) {
     if (x.stage !== 'ready' && x.stage !== 'given') return;
-    // Checklist: all ready items for the same visit
-    var siblings = rows.filter(function (r) { return r.visitId === x.visitId && r.kind === x.kind && (r.stage === 'ready' || r.stage === 'given'); });
+    // Checklist: all ready items for the same visit — one patient
+    // only (a missing visit id must never group patients together).
+    var siblings = rows.filter(function (r) {
+      return r.patientId === x.patientId && r.visitId && r.visitId === x.visitId &&
+        r.kind === x.kind && (r.stage === 'ready' || r.stage === 'given');
+    });
+    if (!siblings.length) siblings = [x];
     printTarget = { base: x, items: siblings };
     document.getElementById('printSub').textContent = x.patient + ' · ' + (x.visitId || '') + ' — tick only the ones to print';
     document.getElementById('printChecks').innerHTML = siblings.map(function (s, i) {
@@ -254,14 +266,38 @@
     document.querySelectorAll('.pc').forEach(function (c) { if (c.checked) selected.push(printTarget.items[Number(c.dataset.i)]); });
     if (!selected.length) { if (window.lcToast) window.lcToast('Select at least one', 'warning'); return; }
     var first = selected[0];
+    // One patient, one visit on the sheet — whatever was ticked.
+    selected = selected.filter(function (s) {
+      return s.patientId === first.patientId && s.visitId === first.visitId && s.kind === first.kind;
+    });
     if (first.kind === 'scan' && window.lcReportCentre) {
       window.lcReportCentre.open({ kind: 'scan', patientId: first.patientId, visitId: first.visitId, studyId: first.studyId, patientName: first.patient });
     } else if (window.lcPrintOpen) {
       var fullPatient = patientMap[first.patientId] || { id: first.patientId, fullName: first.patient };
-      var fullVisit = (fullPatient.visits || []).filter(function (e) { return e.visitId === first.visitId; })[0] || { visitId: first.visitId };
-      window.lcPrintOpen('standard', { patient: fullPatient, visit: fullVisit, visitId: first.visitId, orders: selected.map(function (s) { return s.order; }) });
+      var encs = [].concat(fullPatient.encounters || [], fullPatient.visits || []);
+      var fullVisit = encs.filter(function (e) {
+        return e && String(e.visitId || e.encounterId || e.id || '') === String(first.visitId || '');
+      })[0] || { visitId: first.visitId };
+      var printed = window.lcPrintOpen('standard', {
+        patient: fullPatient, encounter: fullVisit, visitId: first.visitId,
+        orders: selected.map(function (s) { return s.order; })
+      });
+      if (printed) {
+        // Delivered only after the print window actually opened;
+        // the server stamps who/when/channel.
+        selected.forEach(function (s) {
+          if (!s.orderId || !window.lcApiFetch) return;
+          window.lcApiFetch('/encounters/' + encodeURIComponent(first.visitId) +
+            '/orders/' + encodeURIComponent(s.orderId) + '/delivered',
+            { method: 'POST', body: JSON.stringify({ channel: 'print' }) })
+            .then(function () { s.stage = 'given'; s.released = true; render(); })
+            .catch(function () {});
+        });
+      } else if (window.lcToast) {
+        window.lcToast('Allow popups to print. Nothing was marked delivered.', 'warning');
+      }
     } else if (window.lcReportCentre) {
-      window.lcReportCentre.open({ kind: 'lab', patientId: first.patientId, visitId: first.visitId, patientName: first.patient });
+      window.lcReportCentre.open({ kind: 'lab', patientId: first.patientId, visitId: first.visitId, orderId: first.orderId, patientName: first.patient });
     }
     closePrint();
   };
@@ -279,7 +315,7 @@
         body: JSON.stringify({ patientId: x.patientId, visitId: x.visitId, studyId: x.studyId || null, collectedBy: name, relation: 'Self' })
       }).then(function () { x.stage = 'given'; x.released = true; render(); }).catch(function () { if (window.lcToast) window.lcToast('Could not record collection', 'error'); });
     } else if (window.lcReportCentre) {
-      window.lcReportCentre.open({ kind: x.kind, patientId: x.patientId, visitId: x.visitId, studyId: x.studyId, patientName: x.patient });
+      window.lcReportCentre.open({ kind: x.kind, patientId: x.patientId, visitId: x.visitId, orderId: x.orderId, studyId: x.studyId, patientName: x.patient });
     }
   });
 
@@ -294,7 +330,7 @@
   load();
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
+<script src="shared/labcore-animations.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.30">
 </body>
 </html>

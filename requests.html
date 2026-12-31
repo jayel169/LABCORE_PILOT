@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
-<script src="shared/labcore-messages.js?v=8.9.29"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.30"></script>
+<script src="shared/labcore-messages.js?v=8.9.30"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.30">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -61,6 +61,13 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 .req-sub{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 @media(max-width:1100px){.req-row{grid-template-columns:minmax(160px,1fr) minmax(200px,1.4fr) auto}.req-prog{grid-column:1/-1;order:4}}
 @media(max-width:700px){.req-row{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px}.req-actions{align-items:stretch}.req-open{width:100%}.req-sub{justify-content:flex-start}.req-bar{width:100%}}
+.req-doctor{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:13px}
+.req-doctor .not-set{color:var(--lc-text-muted)}
+.doc-suggest{display:grid;gap:4px;margin-top:6px;max-height:220px;overflow:auto}
+.doc-suggest button{text-align:left;padding:9px 11px;border:1px solid var(--lc-border-strong);border-radius:8px;background:#fff;cursor:pointer;font:inherit}
+.doc-suggest button:hover,.doc-suggest button.sel{border-color:#0E6B61;background:#EAF4F1}
+.doc-field{display:block;font-size:13px;font-weight:600;margin-top:12px}
+.doc-field input{display:block;width:100%;margin-top:6px;padding:9px;border:1px solid #ccc;border-radius:8px;font:inherit;font-weight:400}
 
 </style>
 </head>
@@ -82,10 +89,10 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div id="rows" class="req-list"><div class="hint">Loading…</div></div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
-<script src="shared/labcore-api.js?v=8.9.29"></script><script src="shared/labcore-auth.js?v=8.9.29"></script><script src="shared/labcore-icons.js?v=8.9.29"></script><script src="shared/labcore-ui.js?v=8.9.29"></script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-nav.js?v=8.9.29"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.30"></script>
+<script src="shared/labcore-api.js?v=8.9.30"></script><script src="shared/labcore-auth.js?v=8.9.30"></script><script src="shared/labcore-icons.js?v=8.9.30"></script><script src="shared/labcore-ui.js?v=8.9.30"></script>
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-nav.js?v=8.9.30"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
@@ -163,6 +170,12 @@ function progressOf(list){
     :stages.indexOf('rejected')>=0?'specimen rejected':'requested';
   return{active:active,done:done,total:active.length,stage:stage};
 }
+function canEditRequestingDoctor(){
+  var u=(window.lcGetUser&&window.lcGetUser())||{};
+  if(u.role==='admin'||u.role==='receptionist')return true;
+  var eff=Array.isArray(u.effectiveRoles)?u.effectiveRoles:[];
+  return eff.indexOf('admin')>=0||eff.indexOf('receptionist')>=0;
+}
 function render(){
  var note=document.getElementById('capNote');
  if (LIMIT_HIT) { note.style.display='block'; note.textContent='Showing the newest 2000 requests for this period. Choose a shorter period to see the rest.'; }
@@ -235,10 +248,19 @@ function render(){
       esc(o.encounterId || o.visitId || '') + '">Edit tests</button>';
   }
   var openBtn = '<a class="btn req-open" href="patient-registration.html?profile=' + encodeURIComponent(o.patientId || '') + '">Open patient (' + prog.total + ')</a>';
-  var doctor = o.requestingDoctor || o.consultant || (list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {}).requestingDoctor || '';
+  var doctorItem = list.find(function (x) { return x.requestingDoctor || x.consultant; }) || {};
+  var doctor = o.requestingDoctor || o.consultant || doctorItem.requestingDoctor || doctorItem.consultant || '';
+  var visitId = o.encounterId || o.visitId || doctorItem.visitId || '';
+  var doctorHtml = '<div class="req-doctor"><span>Requesting doctor: ' +
+    (doctor ? '<strong>' + esc(doctor) + '</strong>' : '<span class="not-set">Not set</span>') +
+    '</span>' + pay +
+    (canEditRequestingDoctor() && visitId
+      ? '<button type="button" class="btn btn-sm" data-edit-doctor="' + esc(visitId) +
+        '" data-patient-name="' + esc(o.patientName || '') + '">' +
+        (doctor ? 'Edit' : 'Add') + '</button>' : '') + '</div>';
   return '<article class="req-row"><div class="req-who"><strong>' + esc(o.patientName) + '</strong>'
     + '<div class="req-meta">' + esc(o.patientId) + ' · ' + esc(o.visitId || '') + ' · ' + ago(o.orderedAt) + '</div>'
-    + '<div class="req-meta">' + (doctor ? 'Dr ' + esc(doctor) + ' · ' : '') + pay + '</div></div>'
+    + doctorHtml + '</div>'
     + '<div class="req-chips">' + items + '</div>' + progHtml
     + '<div class="req-actions">' + openBtn + (go ? '<div class="req-sub">' + go + '</div>' : '') + '</div></article>';
  }).join('') : '<div class="hint">No diagnostic requests match.</div>';
@@ -403,6 +425,8 @@ document.getElementById('win').addEventListener('change', loadRequests);
   sel.innerHTML = opts.map(function (d) {
     return '<option value="' + d + '"' + (d === def ? ' selected' : '') + '>' + (d === 1 ? 'Last 24 hours' : 'Last ' + d + ' days') + '</option>';
   }).join('') + '<option value="0">All time</option>';
+  var deepQ = new URLSearchParams(window.location.search).get('q');
+  if (deepQ) { document.getElementById('q').value = deepQ; sel.value = '0'; }
   loadRequests();
 })();
 
@@ -543,8 +567,214 @@ document.getElementById('editTestsAddBtn').addEventListener('click', async funct
   }
 });
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
-<script src="shared/labcore-animations.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
+
+<!-- v8.9.30: add/change/clear requesting doctor on a saved visit -->
+<div id="doctorModal" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.55);z-index:9000;overflow:auto;padding:18px">
+  <div style="background:#fff;border-radius:14px;max-width:560px;margin:24px auto;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div><h2 style="margin:0;font-size:19px">Requesting doctor</h2>
+      <p id="doctorSub" style="margin:4px 0 0;color:#666;font-size:13px"></p></div>
+      <button class="btn btn-sm" id="doctorClose" type="button">Close</button>
+    </div>
+    <div id="doctorError" role="alert" style="display:none;margin-top:14px;padding:10px 12px;border-radius:8px;background:#FBE9E7;color:#8F1D17;font-size:13.5px"></div>
+    <p style="font-size:13.5px;color:#444">Current: <strong id="doctorCurrent">Not set</strong></p>
+    <p style="font-size:13px;color:#444">This works for laboratory, X-ray and scan visits, even after the
+    request was saved. Results are not changed. Commission is recalculated from money already
+    collected for this visit: the new requesting doctor earns it, the previous doctor no longer
+    does, and clearing the doctor removes it. No commission is duplicated.</p>
+    <label class="doc-field">Choose requesting doctor
+      <input id="doctorSearch" placeholder="Type doctor name or phone…" autocomplete="off">
+    </label>
+    <div id="doctorSuggest" class="doc-suggest"></div>
+    <button class="btn btn-sm" id="doctorAddToggle" type="button" style="margin-top:12px">Add a new doctor</button>
+    <div id="doctorNew" style="display:none">
+      <label class="doc-field">New doctor name
+        <input id="doctorNewName" placeholder="Dr. …" autocomplete="off"></label>
+      <label class="doc-field">Phone (optional)
+        <input id="doctorNewPhone" placeholder="024…" autocomplete="off"></label>
+      <label class="doc-field">Location / facility (optional)
+        <input id="doctorNewLocation" autocomplete="off"></label>
+    </div>
+    <label class="doc-field">Reason (optional, saved in audit log)
+      <input id="doctorReason" placeholder="e.g. Doctor was missed at registration" autocomplete="off">
+    </label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
+      <button class="btn btn-primary" id="doctorSave" type="button">Save requesting doctor</button>
+      <button class="btn" id="doctorClear" type="button">Clear (walk-in / not set)</button>
+    </div>
+  </div>
+</div>
+<script>
+var DOCTOR_VISIT = null, DOCTOR_LIST = [], DOCTOR_SELECTED = null, DOCTOR_CURRENT = '';
+function doctorError(msg) {
+  var box = document.getElementById('doctorError');
+  box.textContent = msg || '';
+  box.style.display = msg ? 'block' : 'none';
+  if (msg && window.lcToast) window.lcToast(msg, 'error');
+}
+function renderDoctorSuggest() {
+  var q = document.getElementById('doctorSearch').value.toLowerCase().trim();
+  var matches = DOCTOR_LIST.filter(function (d) {
+    return !q || (d.name + ' ' + (d.phone || '') + ' ' + (d.location || ''))
+      .toLowerCase().indexOf(q) >= 0;
+  }).slice(0, 12);
+  document.getElementById('doctorSuggest').innerHTML = matches.length
+    ? matches.map(function (d) {
+        return '<button type="button" data-doctor-id="' + esc(d.id) + '"' +
+          (DOCTOR_SELECTED && DOCTOR_SELECTED.id === d.id ? ' class="sel"' : '') + '>' +
+          '<strong>' + esc(d.name) + '</strong>' +
+          (d.phone ? ' · ' + esc(d.phone) : '') +
+          (d.location ? ' · ' + esc(d.location) : '') + '</button>';
+      }).join('')
+    : '<p style="font-size:13px;color:#666;margin:4px 0">No doctor matches. Use “Add a new doctor” below.</p>';
+}
+async function openDoctorEditor(visitId, patientName) {
+  DOCTOR_VISIT = visitId; DOCTOR_SELECTED = null; DOCTOR_CURRENT = '';
+  doctorError('');
+  document.getElementById('doctorSub').textContent =
+    (patientName || '') + ' · ' + visitId;
+  document.getElementById('doctorCurrent').textContent = 'Loading…';
+  document.getElementById('doctorSearch').value = '';
+  document.getElementById('doctorReason').value = '';
+  document.getElementById('doctorNew').style.display = 'none';
+  ['doctorNewName','doctorNewPhone','doctorNewLocation'].forEach(function (id) {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('doctorModal').style.display = 'block';
+  try {
+    var results = await Promise.all([
+      window.lcApiFetch('/encounters/' + encodeURIComponent(visitId)),
+      window.lcApiFetch('/referring-doctors')
+    ]);
+    var enc = results[0] || {};
+    DOCTOR_LIST = Array.isArray(results[1]) ? results[1] : [];
+    DOCTOR_CURRENT = enc.requestingDoctor || enc.consultant || '';
+    document.getElementById('doctorCurrent').textContent =
+      DOCTOR_CURRENT || 'Not set';
+    if (enc.referringDoctorId) {
+      DOCTOR_SELECTED = DOCTOR_LIST.find(function (d) {
+        return d.id === enc.referringDoctorId;
+      }) || null;
+      if (DOCTOR_SELECTED) {
+        document.getElementById('doctorSearch').value = DOCTOR_SELECTED.name;
+      }
+    }
+    renderDoctorSuggest();
+  } catch (e) {
+    document.getElementById('doctorCurrent').textContent = 'Could not load';
+    doctorError(e.message || 'Could not load the requesting doctor.');
+  }
+}
+async function saveDoctorChange(payload, confirmText) {
+  if (!window.confirm(confirmText)) return;
+  doctorError('');
+  try {
+    var out = await window.lcApiFetch(
+      '/encounters/' + encodeURIComponent(DOCTOR_VISIT) + '/requesting-doctor',
+      { method: 'PATCH', body: JSON.stringify(payload) });
+    if (window.lcToast) window.lcToast(out.message || 'Requesting doctor saved.', 'success');
+    document.getElementById('doctorModal').style.display = 'none';
+    await loadRequests();
+  } catch (e) {
+    doctorError(e.message || 'Could not save the requesting doctor.');
+  }
+}
+document.addEventListener('click', function (e) {
+  var edit = e.target.closest('[data-edit-doctor]');
+  if (edit) {
+    openDoctorEditor(edit.getAttribute('data-edit-doctor'),
+      edit.getAttribute('data-patient-name'));
+    return;
+  }
+  var pick = e.target.closest('[data-doctor-id]');
+  if (pick) {
+    DOCTOR_SELECTED = DOCTOR_LIST.find(function (d) {
+      return d.id === pick.getAttribute('data-doctor-id');
+    }) || null;
+    if (DOCTOR_SELECTED) {
+      document.getElementById('doctorSearch').value = DOCTOR_SELECTED.name;
+      document.getElementById('doctorNew').style.display = 'none';
+    }
+    renderDoctorSuggest();
+    return;
+  }
+  if (e.target.id === 'doctorClose' || e.target.id === 'doctorModal') {
+    document.getElementById('doctorModal').style.display = 'none';
+  }
+});
+document.getElementById('doctorSearch').addEventListener('input', function () {
+  var typed = this.value.trim().toLowerCase();
+  if (!DOCTOR_SELECTED || DOCTOR_SELECTED.name.toLowerCase() !== typed) {
+    DOCTOR_SELECTED = DOCTOR_LIST.find(function (d) {
+      return d.name.toLowerCase() === typed;
+    }) || null;
+  }
+  renderDoctorSuggest();
+});
+document.getElementById('doctorAddToggle').addEventListener('click', function () {
+  var box = document.getElementById('doctorNew');
+  var show = box.style.display === 'none';
+  box.style.display = show ? 'block' : 'none';
+  if (show) {
+    var typed = document.getElementById('doctorSearch').value.trim();
+    if (typed && !DOCTOR_SELECTED) {
+      document.getElementById('doctorNewName').value = typed;
+    }
+    document.getElementById('doctorNewName').focus();
+  }
+});
+document.getElementById('doctorSave').addEventListener('click', async function () {
+  var reason = document.getElementById('doctorReason').value.trim();
+  var addingNew = document.getElementById('doctorNew').style.display !== 'none';
+  if (addingNew) {
+    var name = document.getElementById('doctorNewName').value.trim();
+    if (name.length < 2) { doctorError('Enter the new requesting doctor’s name.'); return; }
+    if (!window.confirm('Add ' + name + ' as requesting doctor for this visit?\n\n' +
+        'Current: ' + (DOCTOR_CURRENT || 'Not set') + '\n' +
+        'Commission is recalculated from money already collected; it is not duplicated.')) return;
+    doctorError('');
+    try {
+      var created = await window.lcApiFetch('/referring-doctors', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: name,
+          phone: document.getElementById('doctorNewPhone').value.trim(),
+          location: document.getElementById('doctorNewLocation').value.trim()
+        })
+      });
+      if (!created || !created.id) throw new Error('The new doctor could not be added.');
+      var out = await window.lcApiFetch(
+        '/encounters/' + encodeURIComponent(DOCTOR_VISIT) + '/requesting-doctor',
+        { method: 'PATCH',
+          body: JSON.stringify({ doctorId: created.id, reason: reason }) });
+      if (window.lcToast) window.lcToast(out.message || 'Requesting doctor saved.', 'success');
+      document.getElementById('doctorModal').style.display = 'none';
+      await loadRequests();
+    } catch (e) {
+      doctorError(e.message || 'Could not add the requesting doctor.');
+    }
+    return;
+  }
+  if (!DOCTOR_SELECTED) {
+    doctorError('Pick a requesting doctor from the list, or use “Add a new doctor”.');
+    return;
+  }
+  saveDoctorChange(
+    { doctorId: DOCTOR_SELECTED.id, reason: reason },
+    'Set requesting doctor to ' + DOCTOR_SELECTED.name + ' for this visit?\n\n' +
+    'Current: ' + (DOCTOR_CURRENT || 'Not set') + '\n' +
+    'Commission is recalculated from money already collected; it is not duplicated.');
+});
+document.getElementById('doctorClear').addEventListener('click', function () {
+  saveDoctorChange(
+    { clear: true, reason: document.getElementById('doctorReason').value.trim() },
+    'Clear the requesting doctor for this visit (walk-in / not set)?\n\n' +
+    'Current: ' + (DOCTOR_CURRENT || 'Not set') + '\n' +
+    'Commission for this visit will be removed when it is recalculated.');
+});
+</script>
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.30">
+<script src="shared/labcore-animations.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.30">
 </body>
 </html>

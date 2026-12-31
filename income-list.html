@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
-<script src="shared/labcore-messages.js?v=8.9.29"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.30"></script>
+<script src="shared/labcore-messages.js?v=8.9.30"></script>
 <script>
 /* v8.9.18: Income & Payments merged into income-report.html.
    Old links land on the Payments tab; ?embed=1 renders inside it. */
@@ -22,9 +22,9 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Income & Payments | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
-<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.29"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.30">
+<script src="shared/labcore-storage-guard.js?v=8.9.30"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.30"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -53,6 +53,85 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .hint{color:var(--lc-text-muted);font-size:13px;padding:36px;text-align:center}
 .subline{font-size:12px;color:var(--lc-text-subtle)}
 @media(max-width:1000px){.main{margin-left:0;padding:70px 16px 40px}}
+
+/* ---- Payment preview drawer (tap/click a row) ----
+   Right-side drawer on laptop, full-screen sheet on phone.
+   z-index stays far below the global message layer
+   (labcore-messages.js, z 2147483000) so toasts/alerts always
+   appear ABOVE this drawer, never behind it. */
+#rows tr[data-pp-visit]{cursor:pointer}
+#rows tr[data-pp-visit]:hover{background:#F3F7F5}
+#rows tr[data-pp-visit]:focus{outline:2px solid var(--lc-brand-primary,#0E6B61);outline-offset:-2px}
+.pp-open-btn{display:block;margin-top:6px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--lc-border-strong);background:#fff;font:600 12px var(--lc-font);cursor:pointer;color:var(--lc-brand-primary,#0E6B61);white-space:nowrap}
+.pp-open-btn:hover{border-color:var(--lc-brand-primary,#0E6B61)}
+.pp-overlay{position:fixed;inset:0;z-index:20000;background:rgba(24,21,56,.52);display:none;justify-content:flex-end}
+.pp-overlay.open{display:flex}
+.pp-panel{background:#F8F7FB;width:min(660px,100%);max-width:100%;height:100%;height:100dvh;display:flex;flex-direction:column;box-shadow:-18px 0 44px rgba(24,21,56,.28);animation:ppIn .22s ease}
+@keyframes ppIn{from{transform:translateX(36px);opacity:.4}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.pp-panel{animation:none}}
+.pp-head{flex:0 0 auto;background:#fff;border-bottom:1px solid var(--lc-border);padding:14px 18px;display:flex;gap:12px;align-items:flex-start}
+.pp-head-main{flex:1 1 auto;min-width:0}
+.pp-head h2{margin:0;font-size:19px;letter-spacing:-.02em;color:var(--lc-brand-primary);overflow-wrap:anywhere}
+.pp-head .pp-sub{margin:3px 0 0;font-size:13px;color:var(--lc-text-muted);overflow-wrap:anywhere}
+.pp-back{flex:0 0 auto;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--lc-border-strong);background:#fff;font:600 13px var(--lc-font);cursor:pointer;color:var(--lc-text)}
+.pp-x{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:1px solid var(--lc-border-strong);background:#fff;font-size:18px;line-height:1;cursor:pointer;color:var(--lc-text-muted)}
+.pp-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:16px 18px 24px}
+.pp-foot{flex:0 0 auto;background:#fff;border-top:1px solid var(--lc-border);padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap}
+.pp-panel [hidden]{display:none!important}
+.pp-foot .btn{height:42px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.pp-foot .btn[disabled]{opacity:.5;cursor:not-allowed}
+.pp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pp-tile{background:#fff;border:1px solid var(--lc-border);border-radius:12px;padding:11px 12px;min-width:0}
+.pp-tile small{display:block;color:var(--lc-text-muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.pp-tile b{display:block;font-size:17px;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pp-tile b.pp-green{color:#1B5E3B}.pp-tile b.pp-red{color:#B3261E}
+.pp-sec{background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:14px 16px;margin-bottom:14px;min-width:0}
+.pp-sec h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#5F5B75}
+.pp-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 18px}
+.pp-kv div{min-width:0}
+.pp-kv small{display:block;color:var(--lc-text-muted);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.pp-kv span{display:block;font-size:14px;margin-top:1px;overflow-wrap:anywhere}
+.pp-line{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--lc-rule);min-width:0}
+.pp-line:last-child{border-bottom:0}
+.pp-line .pp-line-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.pp-line .pp-line-amt{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:600;font-size:14px}
+.pp-line.pp-total{font-weight:700}
+.pp-line.pp-voided .pp-line-name{text-decoration:line-through;color:var(--lc-text-muted)}
+.pp-pay{border:1px solid var(--lc-rule);border-radius:11px;padding:11px 12px;margin-bottom:10px;min-width:0}
+.pp-pay:last-child{margin-bottom:0}
+.pp-pay-top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pp-pay-amt{font-size:16px;font-weight:800;color:#1B5E3B;font-variant-numeric:tabular-nums}
+.pp-pay-meta{font-size:12.5px;color:var(--lc-text-muted);margin-top:4px;line-height:1.55;overflow-wrap:anywhere}
+.pp-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
+.pp-note{font-size:13px;color:var(--lc-text-muted);line-height:1.55;overflow-wrap:anywhere}
+.pp-banner{border-radius:11px;padding:11px 13px;font-size:13.5px;font-weight:600;line-height:1.5;margin-bottom:14px;overflow-wrap:anywhere}
+.pp-banner.info{background:#E8F0FE;color:#174EA6}
+.pp-banner.warn{background:#FBF0DA;color:#8A5600}
+.pp-banner.bad{background:#FBE9E7;color:#B3261E}
+.pp-banner.ok{background:#E5F1EA;color:#23714c}
+.pp-form{display:grid;gap:10px}
+.pp-form label{font-size:12px;font-weight:700;color:#5F5B75;display:grid;gap:4px;min-width:0}
+.pp-form input,.pp-form select,.pp-form textarea{width:100%;min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--lc-border-strong);border-radius:9px;font:inherit;background:#fff;color:var(--lc-text)}
+.pp-receipt-pick{display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--lc-rule);cursor:pointer;min-width:0}
+.pp-receipt-pick:last-of-type{border-bottom:0}
+.pp-receipt-pick input{margin-top:3px;flex:0 0 auto}
+.pp-receipt-pick span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:13.5px;line-height:1.5}
+@media(max-width:640px){
+  .pp-panel{width:100%}
+  .pp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pp-kv{grid-template-columns:minmax(0,1fr)}
+  .pp-head,.pp-body,.pp-foot{padding-left:14px;padding-right:14px}
+  .pp-foot .btn{flex:1 1 140px}
+  .pp-back{padding:0 9px}
+  /* Inside the Payments-tab iframe the parent page's floating
+     menu/bell sit over the drawer's top corners on phones. */
+  .lc-embed .pp-head{padding-top:66px}
+}
+/* Embedded in Income & Payments → Payments: the parent page already
+   carries the title, so drop the duplicate heading/links and keep
+   only Export above the filters. */
+.lc-embed .pg-head{justify-content:flex-end;margin-bottom:12px}
+.lc-embed .pg-head>div:first-child,.lc-embed .pg-head a{display:none}
 </style>
 </head>
 <body>
@@ -63,7 +142,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="pg-head">
     <div>
       <h1>Income &amp; Payments</h1>
-      <p>Every paid visit — patient, tests / scans / X-rays, amount paid, and when.</p>
+      <p>Every paid visit — patient, tests / scans / X-rays, amount paid, and when. Tap or click a row to preview the full payment.</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="btn" href="income-report.html">Full income report</a>
@@ -118,15 +197,39 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   </div>
 </div>
 
-<script src="shared/labcore-auth.js?v=8.9.29"></script>
-<script src="shared/labcore-api.js?v=8.9.29"></script>
-<script src="shared/labcore-pricing.js?v=8.9.29"></script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-export.js?v=8.9.29"></script><script src="shared/labcore-nav.js?v=8.9.29"></script>
+<!-- Payment preview drawer: opened by tapping/clicking (or
+     Enter/Space on) a payments row. One visit at a time. -->
+<div class="pp-overlay" id="ppOverlay" hidden>
+  <aside class="pp-panel" role="dialog" aria-modal="true" aria-labelledby="ppTitle" id="ppPanel">
+    <div class="pp-head">
+      <button type="button" class="pp-back" id="ppBackBtn">← Payments</button>
+      <div class="pp-head-main">
+        <h2 id="ppTitle">Payment preview</h2>
+        <p class="pp-sub" id="ppSub"></p>
+      </div>
+      <button type="button" class="pp-x" id="ppCloseBtn" aria-label="Close payment preview">×</button>
+    </div>
+    <div class="pp-body" id="ppBody"></div>
+    <div class="pp-foot">
+      <button type="button" class="btn" id="ppFootCloseBtn">Close</button>
+      <a class="btn" id="ppCollectLink" href="billing.html" target="_top" hidden>Collect balance</a>
+      <button type="button" class="btn" id="ppRefundBtn" hidden>Refund / void / reversal…</button>
+      <button type="button" class="btn btn-primary" id="ppPrintBtn" disabled>Print receipt</button>
+    </div>
+  </aside>
+</div>
+
+<script src="shared/labcore-auth.js?v=8.9.30"></script>
+<script src="shared/labcore-api.js?v=8.9.30"></script>
+<script src="shared/labcore-pricing.js?v=8.9.30"></script>
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-receipts.js?v=8.9.30"></script>
+<script src="shared/labcore-export.js?v=8.9.30"></script><script src="shared/labcore-nav.js?v=8.9.30"></script>
 <script>
 (function () {
   var ROWS = [];
   var PAYMENTS = [];
+  var RECEIPTS = [];
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -217,32 +320,53 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       var byVisit = {};
 
       (patients || []).forEach(function (p) {
-        (p.visits || []).forEach(function (e) {
+        // The API/registration store visits as encounters; older
+        // records may carry a visits alias. Prefer encounters.
+        ((p.encounters && p.encounters.length) ? p.encounters : (p.visits || [])).forEach(function (e) {
           if (e.deleted || e.deletedAt || e.status === 'Deleted') return;
           var billed = 0;
           var items = [];
-          (e.billing || []).filter(function (b) { return !b.voided; }).forEach(function (b) {
+          var voidedItems = [];
+          (e.billing || []).forEach(function (b) {
             var amt = Number(b.amount);
             if (!Number.isFinite(amt) || amt === 0) {
               if (window.lcResolvePrice && b.item) amt = Number(window.lcResolvePrice(b.item)) || 0;
               else amt = 0;
             }
-            billed += amt;
-            items.push({
+            var line = {
               name: b.item || b.name || b.testName || 'Service',
               amount: amt,
-              service: classifyService(b, e.service)
-            });
+              service: classifyService(b, e.service),
+              department: b.department || b.category || '',
+              needsPricing: !!b.needsPricing,
+              priceKnown: true,
+              voided: !!b.voided
+            };
+            if (b.voided) voidedItems.push(line);
+            else { billed += amt; items.push(line); }
           });
           if (!items.length && Array.isArray(e.orders)) {
             e.orders.forEach(function (o) {
+              if (o && (o.deleted || o.status === 'Cancelled')) return;
               items.push({
                 name: o.testName || o.panelName || o.item || 'Lab test',
                 amount: 0,
-                service: 'lab'
+                service: 'lab',
+                department: o.department || '',
+                needsPricing: false,
+                priceKnown: false,
+                voided: false
               });
             });
           }
+          // Discount exactly as the Visit Income table reads it
+          // (routes/commission.js /income/visits): encounter.discount,
+          // else discountAmount, else discount billing adjustments.
+          var discount = Number(e.discount != null ? e.discount
+            : e.discountAmount != null ? e.discountAmount
+            : (Array.isArray(e.billingAdjustments) ? e.billingAdjustments : [])
+                .filter(function (a) { return a && a.type === 'discount'; })
+                .reduce(function (s, a) { return s + (Number(a.amount) || 0); }, 0)) || 0;
           // Amount paid: always a real number from the visit
           var paid = Number(e.amountPaid);
           if (!Number.isFinite(paid)) paid = 0;
@@ -262,12 +386,24 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
             id: visitId,
             patientId: p.id || e.patientId || '',
             patientName: p.fullName || p.name || e.patientName || '—',
+            patientSex: p.sex || e.patientSex || '',
+            patientDob: p.dob || e.patientDob || '',
             items: items,
+            voidedItems: voidedItems,
             billed: billed,
+            discount: Math.max(0, discount),
             paid: paid,
+            encounterPaid: paid,
             status: status,
+            paymentStatusRaw: e.paymentStatus || '',
             timestamp: ts,
-            service: e.service || ''
+            visitAt: e.createdAt || e.registeredAt || e.visitDate || e.date || null,
+            service: e.service || '',
+            department: e.department || '',
+            registeredBy: e.registeredBy || p.registeredBy || '',
+            paidBy: e.paidBy || '',
+            paymentMethod: e.paymentMethod || '',
+            encounterPayments: Array.isArray(e.payments) ? e.payments : []
           };
           ROWS.push(row);
           if (visitId) byVisit[visitId] = row;
@@ -297,6 +433,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
         Object.keys(paidByVisit).forEach(function (visit) {
           var row = byVisit[visit];
           if (row) {
+            row.grossPaymentsPaid = paidByVisit[visit];
             // Use the higher of visit.amountPaid and sum of successful payments
             row.paid = Math.max(Number(row.paid) || 0, paidByVisit[visit]);
             if (timeByVisit[visit]) row.timestamp = timeByVisit[visit];
@@ -319,6 +456,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
           receipts = await window.lcApiFetch('/receipts').catch(function () { return []; });
         }
         if (!Array.isArray(receipts)) receipts = (receipts && receipts.receipts) || [];
+        RECEIPTS = receipts;
         receipts.forEach(function (rc) {
           if (!rc) return;
           var visit = rc.visit_id || rc.visitId;
@@ -327,6 +465,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
           if (!Number.isFinite(amt)) amt = 0;
           var row = byVisit[visit];
           if (row) {
+            row.receiptPaid = Math.max(Number(row.receiptPaid) || 0, amt);
             row.paid = Math.max(Number(row.paid) || 0, amt);
             var t = rc.printed_at || rc.printedAt || rc.created_at || rc.createdAt;
             if (t) row.timestamp = t;
@@ -336,6 +475,38 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
             } else if (row.paid > 0) {
               row.status = 'paid';
             }
+          }
+        });
+      } catch (e) {}
+
+      // Completed refunds/voids/reversals: the gross payment/receipt
+      // overlays above would otherwise keep showing money that was
+      // handed back, so the row (and its preview) would disagree.
+      // Net paid = best of encounter amountPaid (already net),
+      // gross successful payments minus completed refunds, and
+      // largest receipt minus completed refunds.
+      try {
+        var completed = await window.lcApiFetch('/refunds?status=completed&limit=500')
+          .catch(function () { return []; });
+        var refundedByVisit = {};
+        (Array.isArray(completed) ? completed : []).forEach(function (r) {
+          if (!r || r.voidUnpaidBill || !r.visitId) return;
+          refundedByVisit[r.visitId] =
+            (refundedByVisit[r.visitId] || 0) + (Number(r.amount) || 0);
+        });
+        ROWS.forEach(function (row) {
+          var refunded = refundedByVisit[row.id] || 0;
+          if (!refunded) return;
+          row.refundedTotal = refunded;
+          row.paid = Math.max(0,
+            Number(row.encounterPaid) || 0,
+            (Number(row.grossPaymentsPaid) || 0) - refunded,
+            (Number(row.receiptPaid) || 0) - refunded);
+          if (row.billed > 0) {
+            row.status = row.paid + 0.001 >= row.billed ? 'paid'
+              : row.paid > 0 ? 'partial' : 'unpaid';
+          } else {
+            row.status = row.paid > 0 ? 'paid' : 'unpaid';
           }
         });
       } catch (e) {}
@@ -442,14 +613,16 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
       var stLabel = r.status === 'paid' ? 'Paid' : (r.status === 'partial' ? 'Partial' : 'Unpaid');
       var paidNum = Number(r.paid);
       if (!Number.isFinite(paidNum)) paidNum = 0;
-      return '<tr>' +
+      return '<tr data-pp-visit="' + esc(r.id || '') + '" tabindex="0" role="button" ' +
+        'aria-label="Preview payment for ' + esc(r.patientName) + ', visit ' + esc(r.id || '') + '">' +
         '<td>' + fmtTs(r.timestamp) + '</td>' +
         '<td><strong>' + esc(r.id || '—') + '</strong><div class="subline">' + esc(r.patientId) + '</div></td>' +
         '<td>' + esc(r.patientName) + '</td>' +
         '<td style="max-width:360px">' + tests + '</td>' +
         '<td class="num">' + money(r.billed) + '</td>' +
         '<td class="num" style="font-size:15px;font-weight:700;color:#1B5E3B">' + money(paidNum) + '</td>' +
-        '<td><span class="pill ' + stCls + '">' + stLabel + '</span></td>' +
+        '<td><span class="pill ' + stCls + '">' + stLabel + '</span>' +
+        '<button type="button" class="pp-open-btn" data-pp-open="' + esc(r.id || '') + '">Preview ›</button></td>' +
         '</tr>';
     }).join('');
   }
@@ -488,17 +661,920 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     });
   }
 
+  /* =========================================================
+     PAYMENT PREVIEW DRAWER
+     Tap/click (or Enter/Space on) a row: one visit's full
+     payment picture — patient, diagnostic requests with
+     prices, billed/discount/paid/balance, every payment for
+     the visit (method, reference, collected by, receipt),
+     refund/void/reversal state, one-person receipt
+     print/reprint, and (only for authorised roles) raising
+     a refund/void/reversal request through the existing
+     refunds flow (POST /api/refunds; admin approves).
+
+     Detail sources (existing APIs, no new backend needed):
+       GET /api/refunds/visit/:patientId/:visitId
+         billed/paid/balance, refundable/reserved, ALL
+         payments (incl. pending/rejected/voided/reversed
+         with refunded/reversed amounts), refund requests.
+       GET /api/receipts?visitId=…
+         this visit's receipts (number, amount, method,
+         printed at/by, paymentId) for reprint.
+       GET /api/billing/payments?status=successful&visitId=…
+         enriches payments with provider reference and
+         manual Mobile Money network / payer phone.
+     If the refunds detail is unavailable (e.g. a custom
+     financial-reports-only role), payments fall back to
+     GET /api/billing/payments per status and the refund
+     action stays hidden.
+     ========================================================= */
+  var PP = {
+    row: null, detail: null, token: 0, lastFocus: null,
+    paper: null, selectedReceipt: '', refundIdem: '', busy: false, justIssued: '',
+    scrollReset: false
+  };
+
+  function ppToast(msg, type) {
+    // labcore-messages.js top layer: always above this drawer.
+    if (window.lcToast) window.lcToast(msg, type || 'info');
+    else if (window.lcMessage) window.lcMessage(msg, type || 'info');
+  }
+  function ghs(n) { return 'GHS ' + money(n); }
+  function num(v) { var n = Number(v); return Number.isFinite(n) ? n : 0; }
+  function round2(n) { return Math.round(num(n) * 100) / 100; }
+
+  function ppUser() { return (window.lcGetUser && window.lcGetUser()) || null; }
+  function ppIsCustom(u) {
+    return !!(u && window.lcIsCustomRole && window.lcIsCustomRole(u.role || u.id));
+  }
+  function ppHasPerm(u, perm) {
+    return !!(u && (u.hasAdminPower || (u.permissions || []).indexOf(perm) !== -1));
+  }
+  // Mirrors routes/refunds.js: moneyRole (admin/billing/receptionist,
+  // receptionist only while she handles payments; custom roles need
+  // billing.refunds/view/payments) + customWriteGate('billing.refunds')
+  // on POST, so a view-only custom role never sees the action.
+  function canRequestRefund() {
+    var u = ppUser(); if (!u) return false;
+    if (window.lcCanSeeMoney && !window.lcCanSeeMoney()) return false;
+    if (ppIsCustom(u)) return ppHasPerm(u, 'billing.refunds');
+    return ['admin', 'billing', 'receptionist'].indexOf(u.role || u.id) !== -1;
+  }
+  // Mirrors POST /api/receipts + billing payments gates.
+  function canTakePayments() {
+    var u = ppUser(); if (!u) return false;
+    if (window.lcCanSeeMoney && !window.lcCanSeeMoney()) return false;
+    if (ppIsCustom(u)) return ppHasPerm(u, 'billing.payments');
+    return ['admin', 'billing', 'receptionist'].indexOf(u.role || u.id) !== -1;
+  }
+  function isBuiltInMoneyRole() {
+    var u = ppUser();
+    return !!u && !ppIsCustom(u) &&
+      ['admin', 'billing', 'receptionist'].indexOf(u.role || u.id) !== -1;
+  }
+
+  function ageOf(dob, at) {
+    if (!dob) return null;
+    var born = new Date(dob); var when = at ? new Date(at) : new Date();
+    if (isNaN(born.getTime()) || isNaN(when.getTime())) return null;
+    var age = when.getFullYear() - born.getFullYear();
+    var m = when.getMonth() - born.getMonth();
+    if (m < 0 || (m === 0 && when.getDate() < born.getDate())) age -= 1;
+    return age >= 0 && age < 150 ? age : null;
+  }
+
+  function payStatusInfo(status) {
+    var s = String(status || '').toLowerCase();
+    var map = {
+      successful: ['Successful', 'ok'], paid: ['Successful', 'ok'],
+      completed: ['Successful', 'ok'], pending: ['Pending', 'partial'],
+      rejected: ['Rejected', 'bad'], voided: ['Voided', 'bad'],
+      void: ['Voided', 'bad'], reversed: ['Reversed', 'bad'],
+      partially_reversed: ['Partially reversed', 'partial']
+    };
+    return map[s] || [status ? String(status) : '—', 'partial'];
+  }
+  function pill(label, cls) {
+    return '<span class="pill ' + cls + '">' + esc(label) + '</span>';
+  }
+  function isSettled(p) {
+    var s = String(p.status || '').toLowerCase();
+    return s === 'successful' || s === 'paid' || s === 'completed' ||
+      s === 'reversed' || s === 'partially_reversed' ||
+      ((s === 'voided' || s === 'void') && !!p.receivedAt);
+  }
+
+  // Normalise a payment from /refunds/visit, /billing/payments or
+  // the encounter's embedded payments[] into one shape.
+  function normPayment(p) {
+    if (!p) return null;
+    return {
+      id: p.id || p.paymentId || '',
+      amount: round2(p.amount),
+      method: p.method || '',
+      status: p.status || '',
+      reference: p.reference || '',
+      providerReference: p.providerReference || p.provider_reference || '',
+      momoNetwork: p.momoNetwork || '',
+      payerPhone: p.payerPhone || '',
+      recordedManually: !!p.recordedManually,
+      receivedAt: p.receivedAt || p.received_at || p.at || p.createdAt || p.created_at || null,
+      receivedBy: p.receivedBy || p.received_by || p.by || '',
+      refundedAmount: round2(p.refundedAmount != null ? p.refundedAmount : p.refunded_amount),
+      reversedAmount: round2(p.reversedAmount),
+      reversedAt: p.reversedAt || null,
+      voidedAt: p.voidedAt || null,
+      refundable: p.refundable != null ? round2(p.refundable) : null,
+      balanceAfter: p.balanceAfter != null ? round2(p.balanceAfter) : null
+    };
+  }
+  function normReceipt(r) {
+    if (!r) return null;
+    return Object.assign({}, r, {
+      receiptNumber: r.receiptNumber || r.id || '',
+      amountPaid: round2(r.amountPaid != null ? r.amountPaid : r.amount_paid),
+      balanceRemaining: round2(r.balanceRemaining != null ? r.balanceRemaining : r.balance_remaining),
+      paymentMethod: r.paymentMethod || r.payment_method || '',
+      printedAt: r.printedAt || r.printed_at || r.createdAt || r.created_at || null,
+      printedBy: r.printedBy || r.printed_by || '',
+      paymentId: r.paymentId || '',
+      visitId: r.visitId || r.visit_id || '',
+      patientId: r.patientId || r.patient_id || ''
+    });
+  }
+
+  function ppTotals(row, detail) {
+    var gross = round2(row.billed);
+    var discount = round2(row.discount);
+    var netBilled = round2(Math.max(0, gross - discount));
+    var payments = (detail && detail.payments) || [];
+    var grossCollected = round2(payments.filter(isSettled)
+      .reduce(function (s, p) { return s + p.amount; }, 0));
+    var refundedTotal = detail && detail.refundedTotal != null
+      ? round2(detail.refundedTotal)
+      : round2(payments.reduce(function (s, p) { return s + num(p.refundedAmount); }, 0));
+    var paidNet;
+    if (detail && detail.visitMoney) paidNet = round2(detail.visitMoney.paid);
+    else if (payments.length) paidNet = round2(Math.max(0, grossCollected - refundedTotal));
+    else paidNet = round2(row.paid);
+    var receipts = (detail && detail.receipts) || [];
+    var receiptedTotal = round2(receipts.reduce(function (s, r) { return s + num(r.amountPaid); }, 0));
+    var allVoided = row.items.length === 0 && (row.voidedItems || []).length > 0;
+    var rawStatus = String(row.paymentStatusRaw || '').toLowerCase();
+    var voided = allVoided || rawStatus === 'voided' || rawStatus === 'void' ||
+      rawStatus === 'cancelled' || rawStatus === 'canceled';
+    var balance = round2(Math.max(0, netBilled - paidNet));
+    var refundDue = round2(Math.max(0, paidNet - netBilled));
+    var status, statusCls;
+    if (voided) { status = 'Voided'; statusCls = 'bad'; }
+    else if (refundDue > 0.005) { status = 'Refund due'; statusCls = 'partial'; }
+    else if (netBilled <= 0.005) {
+      status = paidNet > 0.005 ? 'Refund due' : 'No charge';
+      statusCls = paidNet > 0.005 ? 'partial' : 'ok';
+    }
+    else if (balance <= 0.005) { status = 'Paid'; statusCls = 'ok'; }
+    else if (paidNet > 0.005) { status = 'Partial'; statusCls = 'partial'; }
+    else { status = 'Unpaid'; statusCls = 'bad'; }
+    return {
+      gross: gross, discount: discount, netBilled: netBilled,
+      grossCollected: grossCollected, refundedTotal: refundedTotal,
+      paidNet: paidNet, balance: balance, refundDue: refundDue,
+      receiptedTotal: receiptedTotal,
+      unreceipted: round2(Math.max(0, paidNet - receiptedTotal)),
+      voided: voided, status: status, statusCls: statusCls
+    };
+  }
+
+  function latestSettled(detail) {
+    var list = ((detail && detail.payments) || []).filter(isSettled);
+    return list.length ? list[list.length - 1] : null;
+  }
+  function receiptForPrint(receipt) {
+    // A receipt issued from this preview prints as an original the
+    // first time; archive receipts are reprints.
+    return Object.assign({}, receipt,
+      { isReprint: receipt.receiptNumber !== PP.justIssued });
+  }
+  function selectedReceipt(detail) {
+    var receipts = (detail && detail.receipts) || [];
+    if (!receipts.length) return null;
+    var found = receipts.filter(function (r) {
+      return r.receiptNumber === PP.selectedReceipt;
+    })[0];
+    return found || receipts[0];
+  }
+
+  function openPreview(visitId) {
+    var row = ROWS.filter(function (r) { return String(r.id) === String(visitId); })[0];
+    if (!row) { ppToast('That payment row is no longer in the list — refresh and try again.', 'warning'); return; }
+    PP.row = row;
+    PP.token += 1;
+    PP.selectedReceipt = '';
+    PP.justIssued = '';
+    PP.refundIdem = '';
+    PP.busy = false;
+    PP.scrollReset = true;
+    PP.lastFocus = document.activeElement;
+    // Instant preview from data already on the page, then fresh detail.
+    PP.detail = {
+      loading: true, error: null, refundAccess: null, visitMoney: null,
+      payments: PAYMENTS.filter(function (p) {
+        return String(p.visitId || p.visit_id || '') === String(row.id);
+      }).map(normPayment).filter(Boolean),
+      refunds: [],
+      receipts: RECEIPTS.filter(function (r) {
+        return String(r.visitId || r.visit_id || '') === String(row.id);
+      }).map(normReceipt).filter(Boolean),
+      refundable: null, refundedTotal: null, reservedTotal: null
+    };
+    var overlay = document.getElementById('ppOverlay');
+    overlay.hidden = false;
+    overlay.classList.add('open');
+    document.documentElement.style.overflow = 'hidden';
+    renderPreview();
+    // Inside the Payments-tab iframe this also scrolls the parent
+    // page so the drawer header is on screen.
+    try { overlay.scrollIntoView({ block: 'start' }); } catch (e) {}
+    var closeBtn = document.getElementById('ppCloseBtn');
+    if (closeBtn) closeBtn.focus();
+    fetchDetail(row, PP.token);
+  }
+
+  function closePreview() {
+    var overlay = document.getElementById('ppOverlay');
+    overlay.classList.remove('open');
+    overlay.hidden = true;
+    document.documentElement.style.overflow = '';
+    PP.token += 1; // drop any in-flight detail fetch
+    var visitId = PP.row && PP.row.id;
+    PP.row = null; PP.detail = null; PP.paper = null;
+    var target = PP.lastFocus;
+    PP.lastFocus = null;
+    if (!target || target === document.body || !document.contains(target)) {
+      target = visitId
+        ? document.querySelector('[data-pp-visit="' +
+            String(visitId).replace(/"/g, '\\"') + '"]')
+        : null;
+    }
+    if (target && target.focus) target.focus();
+  }
+
+  async function fetchDetail(row, token) {
+    if (!window.lcApiFetch) {
+      PP.detail.loading = false;
+      PP.detail.error = 'Payment detail needs the server connection.';
+      renderPreview();
+      return;
+    }
+    var visitId = encodeURIComponent(row.id);
+    function settle(promise) {
+      return promise.then(function (v) { return { value: v }; },
+        function (e) { return { error: e }; });
+    }
+    var results = await Promise.all([
+      row.patientId
+        ? settle(window.lcApiFetch('/refunds/visit/' +
+            encodeURIComponent(row.patientId) + '/' + visitId))
+        : Promise.resolve({ error: new Error('No patient ID on this visit') }),
+      settle(window.lcApiFetch('/receipts?visitId=' + visitId)),
+      settle(window.lcApiFetch('/billing/payments?status=successful&visitId=' + visitId))
+    ]);
+    if (token !== PP.token || !PP.row) return;
+    var vm = results[0], rc = results[1], pay = results[2];
+    var detail = PP.detail;
+    detail.loading = false;
+
+    var apiPayments = [];
+    if (!pay.error) {
+      apiPayments = (Array.isArray(pay.value) ? pay.value
+        : (pay.value && pay.value.payments) || []).map(normPayment).filter(Boolean);
+    }
+
+    if (!vm.error && vm.value) {
+      detail.visitMoney = vm.value;
+      detail.refundAccess = true;
+      detail.refundable = vm.value.refundable != null ? round2(vm.value.refundable) : null;
+      detail.refundedTotal = vm.value.refundedTotal != null ? round2(vm.value.refundedTotal) : null;
+      detail.reservedTotal = vm.value.reservedTotal != null ? round2(vm.value.reservedTotal) : null;
+      detail.refunds = Array.isArray(vm.value.refunds) ? vm.value.refunds : [];
+      var enrich = {};
+      apiPayments.forEach(function (p) { if (p.id) enrich[p.id] = p; });
+      detail.payments = (vm.value.payments || []).map(function (p) {
+        var n = normPayment(p);
+        var extra = n && enrich[n.id];
+        if (extra) {
+          n.providerReference = n.providerReference || extra.providerReference;
+          n.momoNetwork = n.momoNetwork || extra.momoNetwork;
+          n.payerPhone = n.payerPhone || extra.payerPhone;
+          n.recordedManually = n.recordedManually || extra.recordedManually;
+          n.reference = n.reference || extra.reference;
+          n.receivedBy = n.receivedBy || extra.receivedBy;
+        }
+        return n;
+      }).filter(Boolean);
+    } else {
+      // No refunds detail: fall back to per-status payment lists so
+      // pending/rejected/voided payments still show. A 403 means
+      // this role must not see refund state or raise requests.
+      detail.refundAccess = !(vm.error && vm.error.status === 403);
+      detail.error = vm.error && vm.error.status === 403
+        ? 'Refund / void / reversal details are not available to your role.'
+        : 'Full refund history could not be loaded' +
+          (vm.error && vm.error.message ? ' (' + vm.error.message + ')' : '') +
+          '. Payments and receipts below are from the billing records.';
+      var extraStatuses = await Promise.all(['pending', 'rejected', 'voided'].map(function (st) {
+        return settle(window.lcApiFetch(
+          '/billing/payments?status=' + st + '&visitId=' + visitId));
+      }));
+      if (token !== PP.token || !PP.row) return;
+      var seen = {};
+      detail.payments = [];
+      [apiPayments].concat(extraStatuses.map(function (r) {
+        return r.error ? [] : (Array.isArray(r.value) ? r.value
+          : (r.value && r.value.payments) || []).map(normPayment).filter(Boolean);
+      })).forEach(function (list) {
+        list.forEach(function (p) {
+          var key = p.id || (p.receivedAt + '|' + p.amount + '|' + p.method);
+          if (!seen[key]) { seen[key] = 1; detail.payments.push(p); }
+        });
+      });
+      detail.payments.sort(function (a, b) {
+        return String(a.receivedAt || '').localeCompare(String(b.receivedAt || ''));
+      });
+    }
+
+    if (!detail.payments.length && row.encounterPayments && row.encounterPayments.length) {
+      // Legacy visit: payments recorded only on the visit itself.
+      detail.payments = row.encounterPayments.map(normPayment).filter(Boolean);
+      detail.legacyPayments = true;
+    }
+
+    if (!rc.error) {
+      var receipts = (Array.isArray(rc.value) ? rc.value
+        : (rc.value && rc.value.receipts) || []).map(normReceipt).filter(Boolean);
+      receipts.sort(function (a, b) {
+        return String(b.printedAt || '').localeCompare(String(a.printedAt || ''));
+      });
+      detail.receipts = receipts;
+    }
+    if (!PP.selectedReceipt && detail.receipts.length) {
+      PP.selectedReceipt = detail.receipts[0].receiptNumber;
+    }
+    renderPreview();
+  }
+
+  function kv(label, value) {
+    return '<div><small>' + esc(label) + '</small><span>' +
+      (value == null || value === '' ? '—' : value) + '</span></div>';
+  }
+
+  function renderPreview() {
+    var row = PP.row, detail = PP.detail;
+    if (!row || !detail) return;
+    var t = ppTotals(row, detail);
+    var age = ageOf(row.patientDob, row.visitAt || row.timestamp);
+    var ageSex = [age != null ? age + ' yrs' : '', row.patientSex || '']
+      .filter(Boolean).join(' · ');
+    var last = latestSettled(detail);
+    var collectedBy = (last && last.receivedBy) || row.paidBy || '';
+    var lastPaidAt = last ? last.receivedAt : row.timestamp;
+
+    document.getElementById('ppTitle').textContent =
+      'Payment preview — ' + row.patientName;
+    document.getElementById('ppSub').innerHTML =
+      'Visit <span class="pp-mono">' + esc(row.id || '—') + '</span> · ' +
+      esc(fmtTs(lastPaidAt)) + ' · ' + pill(t.status, t.statusCls);
+
+    var html = '';
+    if (detail.loading) {
+      html += '<div class="pp-banner info">Loading full payment detail for this visit…</div>';
+    } else if (detail.error) {
+      html += '<div class="pp-banner warn">' + esc(detail.error) + '</div>';
+    }
+    if (!detail.loading && t.refundDue > 0.005) {
+      html += '<div class="pp-banner warn">This visit has been paid ' +
+        ghs(t.refundDue) + ' more than the billed total — a refund may be due.</div>';
+    }
+
+    html += '<div class="pp-tiles">' +
+      '<div class="pp-tile"><small>Total billed</small><b>' + ghs(t.netBilled) + '</b></div>' +
+      '<div class="pp-tile"><small>Amount paid</small><b class="pp-green">' + ghs(t.paidNet) + '</b></div>' +
+      '<div class="pp-tile"><small>' + (t.refundDue > 0.005 ? 'Refund due' : 'Balance') +
+        '</small><b class="' + (t.balance > 0.005 || t.refundDue > 0.005 ? 'pp-red' : '') + '">' +
+        ghs(t.refundDue > 0.005 ? t.refundDue : t.balance) + '</b></div>' +
+      '<div class="pp-tile"><small>Status</small><b>' + esc(t.status) + '</b></div>' +
+      '</div>';
+
+    html += '<section class="pp-sec"><h3>Patient &amp; visit</h3><div class="pp-kv">' +
+      kv('Patient', esc(row.patientName)) +
+      kv('Patient ID', '<span class="pp-mono">' + esc(row.patientId || '—') + '</span>') +
+      kv('Age / sex', esc(ageSex || '—')) +
+      kv('Visit ID', '<span class="pp-mono">' + esc(row.id || '—') + '</span>') +
+      kv('Visit date / time', esc(fmtTs(row.visitAt))) +
+      kv('Service / department', esc([row.service, row.department].filter(Boolean).join(' · ') || '—')) +
+      kv('Registered by', esc(row.registeredBy || '—')) +
+      kv('Last payment', esc(fmtTs(lastPaidAt))) +
+      kv('Collected by', esc(collectedBy || '—')) +
+      kv('Payment method', esc((last && last.method) || row.paymentMethod || '—')) +
+      '</div></section>';
+
+    // Diagnostic requests with prices (+ voided lines, struck through)
+    html += '<section class="pp-sec"><h3>Diagnostic requests</h3>';
+    if (row.items.length || (row.voidedItems || []).length) {
+      html += row.items.concat(row.voidedItems || []).map(function (i) {
+        return '<div class="pp-line' + (i.voided ? ' pp-voided' : '') + '">' +
+          '<span class="pp-line-name">' + itemTag(i.name, i.service) +
+          (i.department ? ' <span class="subline">' + esc(i.department) + '</span>' : '') +
+          (i.needsPricing ? ' <span class="pill partial">Needs pricing</span>' : '') +
+          (i.voided ? ' <span class="pill bad">Voided</span>' : '') + '</span>' +
+          '<span class="pp-line-amt">' + (i.priceKnown ? ghs(i.amount) : '—') + '</span></div>';
+      }).join('');
+    } else {
+      html += '<p class="pp-note">No diagnostic requests / bill lines on this visit.</p>';
+    }
+    html += '<div class="pp-line"><span class="pp-line-name">Subtotal</span>' +
+      '<span class="pp-line-amt">' + ghs(t.gross) + '</span></div>';
+    if (t.discount > 0.005) {
+      html += '<div class="pp-line"><span class="pp-line-name">Discount</span>' +
+        '<span class="pp-line-amt">− ' + ghs(t.discount) + '</span></div>';
+    }
+    html += '<div class="pp-line pp-total"><span class="pp-line-name">Total billed</span>' +
+      '<span class="pp-line-amt">' + ghs(t.netBilled) + '</span></div>' +
+      '<div class="pp-line"><span class="pp-line-name">Amount paid' +
+      (t.refundedTotal > 0.005 ? ' (net of refunds/reversals)' : '') + '</span>' +
+      '<span class="pp-line-amt">' + ghs(t.paidNet) + '</span></div>';
+    if (t.grossCollected > 0.005 && Math.abs(t.grossCollected - t.paidNet) > 0.005) {
+      html += '<div class="pp-line"><span class="pp-line-name">Collected before refunds/reversals</span>' +
+        '<span class="pp-line-amt">' + ghs(t.grossCollected) + '</span></div>';
+    }
+    html += '<div class="pp-line pp-total"><span class="pp-line-name">' +
+      (t.refundDue > 0.005 ? 'Refund due' : 'Balance remaining') + '</span>' +
+      '<span class="pp-line-amt">' + ghs(t.refundDue > 0.005 ? t.refundDue : t.balance) +
+      '</span></div>';
+    if (t.discount > 0.005) {
+      html += '<p class="pp-note">Discount as recorded on the visit — the same ' +
+        'reading as the Visit Income table.</p>';
+    }
+    html += '</section>';
+
+    // Every payment for this visit
+    var receiptByPayment = {};
+    (detail.receipts || []).forEach(function (r) {
+      if (r.paymentId) receiptByPayment[r.paymentId] = r.receiptNumber;
+    });
+    html += '<section class="pp-sec"><h3>Payments for this visit (' +
+      detail.payments.length + ')</h3>';
+    if (detail.loading && !detail.payments.length) {
+      html += '<p class="pp-note">Loading payments…</p>';
+    } else if (!detail.payments.length) {
+      html += '<p class="pp-note">No payment has been recorded for this visit yet.</p>';
+    } else {
+      if (detail.legacyPayments) {
+        html += '<p class="pp-note">Recorded on the visit itself (older record — ' +
+          'no separate payment rows).</p>';
+      }
+      html += detail.payments.map(function (p) {
+        var st = payStatusInfo(p.status);
+        var meta = [];
+        meta.push(esc(fmtTs(p.receivedAt)));
+        if (p.method) meta.push(esc(p.method) +
+          (p.momoNetwork ? ' · ' + esc(p.momoNetwork) : '') +
+          (p.recordedManually ? ' (recorded manually)' : ''));
+        if (p.payerPhone) meta.push('Payer ' + esc(p.payerPhone));
+        if (p.reference) meta.push('Ref <span class="pp-mono">' + esc(p.reference) + '</span>');
+        if (p.providerReference && p.providerReference !== p.reference) {
+          meta.push('Provider ref <span class="pp-mono">' + esc(p.providerReference) + '</span>');
+        }
+        if (p.receivedBy) meta.push('Collected by ' + esc(p.receivedBy));
+        if (p.id) meta.push('Payment ID <span class="pp-mono">' + esc(p.id) + '</span>');
+        if (receiptByPayment[p.id]) {
+          meta.push('Receipt <span class="pp-mono">' + esc(receiptByPayment[p.id]) + '</span>');
+        }
+        if (p.refundedAmount > 0.005) meta.push('Refunded/reversed ' + ghs(p.refundedAmount));
+        if (p.reversedAmount > 0.005) {
+          meta.push('Reversed ' + ghs(p.reversedAmount) +
+            (p.reversedAt ? ' on ' + esc(fmtTs(p.reversedAt)) : ''));
+        }
+        if (p.voidedAt) meta.push('Voided ' + esc(fmtTs(p.voidedAt)));
+        if (p.balanceAfter != null) meta.push('Balance after ' + ghs(p.balanceAfter));
+        return '<div class="pp-pay"><div class="pp-pay-top">' +
+          '<span class="pp-pay-amt">' + ghs(p.amount) + '</span>' + pill(st[0], st[1]) +
+          '</div><div class="pp-pay-meta">' + meta.join(' · ') + '</div></div>';
+      }).join('');
+    }
+    html += '</section>';
+
+    // Refund / void / reversal state
+    html += '<section class="pp-sec"><h3>Refunds, voids &amp; reversals</h3>';
+    if (detail.loading) {
+      html += '<p class="pp-note">Loading…</p>';
+    } else if (detail.refundAccess === false) {
+      html += '<p class="pp-note">Not available to your role.</p>';
+    } else {
+      var bits = [];
+      if (detail.refundable != null) bits.push('Refundable now <strong>' + ghs(detail.refundable) + '</strong>');
+      if (detail.reservedTotal > 0.005) bits.push('reserved by pending requests ' + ghs(detail.reservedTotal));
+      if (t.refundedTotal > 0.005) bits.push('already refunded/reversed ' + ghs(t.refundedTotal));
+      html += '<p class="pp-note">' + (bits.length ? bits.join(' · ') + '.' :
+        'No refund, void or reversal on this visit.') + '</p>';
+      if (detail.refunds && detail.refunds.length) {
+        html += detail.refunds.map(function (r) {
+          var kind = r.kind === 'void' ? 'Void' : r.kind === 'reversal' ? 'Reversal' : 'Refund';
+          var stCls = r.status === 'completed' ? 'ok' : r.status === 'rejected' ? 'bad' : 'partial';
+          var meta = [esc(fmtTs(r.createdAt))];
+          if (r.method) meta.push(esc(r.method));
+          if (r.requestedBy) meta.push('requested by ' + esc(r.requestedBy));
+          if (r.reviewedBy) meta.push('reviewed by ' + esc(r.reviewedBy));
+          if (r.creditNoteNumber) meta.push('<span class="pp-mono">' + esc(r.creditNoteNumber) + '</span>');
+          if (r.reason) meta.push('“' + esc(r.reason) + '”');
+          if (r.reviewNote) meta.push(esc(r.reviewNote));
+          return '<div class="pp-pay"><div class="pp-pay-top">' +
+            '<span class="pp-pay-amt" style="color:#B3261E">' + ghs(r.amount) + '</span>' +
+            pill(kind, 'partial') + pill(String(r.status || ''), stCls) +
+            '</div><div class="pp-pay-meta">' + meta.join(' · ') + '</div></div>';
+        }).join('');
+      }
+      if (canRequestRefund() && refundActionAvailable(t, detail)) {
+        html += '<button type="button" class="btn pp-refund-toggle" style="margin-top:6px">' +
+          'Request refund / void / reversal…</button>';
+      }
+      if (isBuiltInMoneyRole()) {
+        html += ' <a class="btn" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:6px" ' +
+          'href="refunds.html" target="_top">Open Refunds page</a>';
+      }
+      html += '<div id="ppRefundForm" hidden style="margin-top:14px">' +
+        refundFormHTML(row, detail, t) + '</div>';
+    }
+    html += '</section>';
+
+    // Receipt(s): choose one, paper size, live preview, print one person
+    var receipt = selectedReceipt(detail);
+    html += '<section class="pp-sec"><h3>Receipt</h3>';
+    if (detail.loading && !detail.receipts.length) {
+      html += '<p class="pp-note">Loading receipts…</p>';
+    } else if (detail.receipts.length) {
+      html += detail.receipts.map(function (r) {
+        return '<label class="pp-receipt-pick">' +
+          '<input type="radio" name="ppReceiptPick" value="' + esc(r.receiptNumber) + '"' +
+          (receipt && r.receiptNumber === receipt.receiptNumber ? ' checked' : '') + '>' +
+          '<span><strong class="pp-mono">' + esc(r.receiptNumber) + '</strong> · ' +
+          ghs(r.amountPaid) + (r.paymentMethod ? ' · ' + esc(r.paymentMethod) : '') +
+          '<br><span class="subline">' + esc(fmtTs(r.printedAt)) +
+          (r.printedBy ? ' · printed by ' + esc(r.printedBy) : '') +
+          ' · balance after ' + ghs(r.balanceRemaining) + '</span></span></label>';
+      }).join('');
+      html += (window.lcReceiptPaperControlsHTML
+        ? window.lcReceiptPaperControlsHTML('ppPaper') : '') +
+        '<div id="ppReceiptPreview" class="lc-paper-preview"></div>' +
+        '<p class="pp-note" style="margin-top:10px">Reprint is for this one patient only, ' +
+        'with the original receipt number (IDs once issued are never reused).</p>' +
+        '<button type="button" class="btn btn-primary pp-print-btn">Print / reprint receipt (one person)</button>';
+      if (t.unreceipted > 0.005 && canTakePayments()) {
+        html += '<p class="pp-note" style="margin-top:12px">' + ghs(t.unreceipted) +
+          ' of the money paid has no receipt yet.</p>' +
+          '<button type="button" class="btn pp-issue-btn">Issue receipt for ' +
+          ghs(t.unreceipted) + '</button>';
+      }
+    } else if (t.paidNet > 0.005) {
+      html += '<p class="pp-note">No receipt on the server archive for this visit yet. ' +
+        ghs(t.unreceipted) + ' has been paid.</p>';
+      if (canTakePayments()) {
+        html += (window.lcReceiptPaperControlsHTML
+          ? window.lcReceiptPaperControlsHTML('ppPaper') : '') +
+          '<button type="button" class="btn btn-primary pp-issue-btn" style="margin-top:10px">' +
+          'Issue receipt for ' + ghs(t.unreceipted) + '</button>' +
+          '<p class="pp-note">The server issues the next permanent receipt number; ' +
+          'then tap Print / reprint to print it for this one patient.</p>';
+      }
+    } else {
+      html += '<p class="pp-note">No receipt — nothing has been paid on this visit yet.</p>';
+    }
+    html += '</section>';
+
+    var ppBody = document.getElementById('ppBody');
+    ppBody.innerHTML = html;
+    if (PP.scrollReset) { ppBody.scrollTop = 0; PP.scrollReset = false; }
+    bindPreviewControls(row, detail, t);
+    updatePreviewFooter(row, detail, t);
+  }
+
+  function refundActionAvailable(t, detail) {
+    if (!detail || detail.loading || detail.refundAccess === false) return false;
+    if (detail.refundable != null && detail.refundable > 0.005) return true;
+    var hasPending = (detail.payments || []).some(function (p) {
+      return String(p.status || '').toLowerCase() === 'pending';
+    });
+    if (hasPending) return true;
+    // Voiding an unpaid bill (no money moves).
+    return t.paidNet <= 0.005 && t.gross > 0.005 && !t.voided;
+  }
+
+  function refundFormHTML(row, detail, t) {
+    var payOptions = '<option value="">Whole visit (oldest payments first)</option>' +
+      (detail.payments || []).map(function (p) {
+        var st = payStatusInfo(p.status)[0];
+        return '<option value="' + esc(p.id) + '">' + esc(p.method || 'Payment') + ' ' +
+          ghs(p.amount) + ' · ' + esc(st) +
+          (p.refundable != null ? ' · refundable ' + ghs(p.refundable) : '') + '</option>';
+      }).join('');
+    return '<form class="pp-form" id="ppRefundFormEl">' +
+      '<div class="pp-banner info" style="margin:0">This raises a request only — ' +
+      'money moves when an administrator approves it on the Refunds page. ' +
+      'The amount is reserved meanwhile, so it cannot be refunded twice.</div>' +
+      '<label>Type<select id="ppRefundKind">' +
+      '<option value="refund">Refund (money back, partial or full)</option>' +
+      '<option value="reversal">Reversal (payment recorded wrongly — full or partial)</option>' +
+      '<option value="void">Void (settled payment in full / pending payment / unpaid bill)</option>' +
+      '</select></label>' +
+      '<label>Payment<select id="ppRefundPayment">' + payOptions + '</select></label>' +
+      '<label id="ppRefundAmountWrap">Amount (GHS)' +
+      '<input id="ppRefundAmount" type="number" min="0" step="0.01" inputmode="decimal" ' +
+      'placeholder="' + (detail.refundable != null ? money(detail.refundable) : '') + '"></label>' +
+      '<label>Reason (required)<textarea id="ppRefundReason" rows="2" ' +
+      'placeholder="Why is money being returned / reversed / voided?"></textarea></label>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="submit" class="btn btn-primary" id="ppRefundSubmit">Submit request</button>' +
+      '<button type="button" class="btn pp-refund-toggle">Cancel</button></div>' +
+      '<p class="pp-note" style="margin:0">A reversal must choose the specific payment. ' +
+      'A void of a settled payment always returns its full remaining amount; ' +
+      'choose no payment to void an unpaid bill.</p></form>';
+  }
+
+  function bindPreviewControls(row, detail, t) {
+    var body = document.getElementById('ppBody');
+    body.querySelectorAll('input[name="ppReceiptPick"]').forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        PP.selectedReceipt = radio.value;
+        renderPreview();
+      });
+    });
+    body.querySelectorAll('.pp-refund-toggle').forEach(function (btn) {
+      btn.addEventListener('click', toggleRefundForm);
+    });
+    body.querySelectorAll('.pp-print-btn').forEach(function (btn) {
+      btn.addEventListener('click', printSelectedReceipt);
+    });
+    body.querySelectorAll('.pp-issue-btn').forEach(function (btn) {
+      btn.addEventListener('click', issueReceipt);
+    });
+    var kind = document.getElementById('ppRefundKind');
+    if (kind) {
+      kind.addEventListener('change', function () {
+        var wrap = document.getElementById('ppRefundAmountWrap');
+        if (wrap) wrap.style.display = kind.value === 'void' ? 'none' : '';
+      });
+    }
+    var form = document.getElementById('ppRefundFormEl');
+    if (form) form.addEventListener('submit', submitRefundRequest);
+
+    // Receipt paper controls + live one-person preview (same engine
+    // and saved paper preference as Billing / Receipts archive).
+    PP.paper = null;
+    var receipt = selectedReceipt(detail);
+    if (document.getElementById('ppPaperPick') && window.lcBindReceiptPaperControls) {
+      PP.paper = window.lcBindReceiptPaperControls('ppPaper', function (opts) {
+        var box = document.getElementById('ppReceiptPreview');
+        if (box && window.lcRenderReceiptPreview) {
+          window.lcRenderReceiptPreview(box,
+            receipt ? receiptForPrint(receipt) : null,
+            opts || { paper: 'custom' });
+        }
+      });
+      var box2 = document.getElementById('ppReceiptPreview');
+      if (box2 && receipt && window.lcRenderReceiptPreview) {
+        window.lcRenderReceiptPreview(box2,
+          receiptForPrint(receipt),
+          (PP.paper && PP.paper.get(false)) || { paper: 'a4' });
+      }
+    }
+  }
+
+  function updatePreviewFooter(row, detail, t) {
+    var receipt = selectedReceipt(detail);
+    var printBtn = document.getElementById('ppPrintBtn');
+    if (receipt) {
+      printBtn.disabled = false;
+      printBtn.textContent = 'Print / reprint receipt';
+    } else if (!detail.loading && t.unreceipted > 0.005 && canTakePayments()) {
+      printBtn.disabled = false;
+      printBtn.textContent = 'Issue receipt';
+    } else {
+      printBtn.disabled = true;
+      printBtn.textContent = detail.loading ? 'Loading…' : 'Print receipt';
+    }
+    var refundBtn = document.getElementById('ppRefundBtn');
+    refundBtn.hidden = !(canRequestRefund() && refundActionAvailable(t, detail));
+    var collect = document.getElementById('ppCollectLink');
+    var showCollect = t.balance > 0.005 && !t.voided && canTakePayments();
+    collect.hidden = !showCollect;
+    if (showCollect) {
+      collect.href = 'billing.html?patientId=' + encodeURIComponent(row.patientId || '') +
+        '&visitId=' + encodeURIComponent(row.id || '');
+      collect.textContent = 'Collect balance ' + ghs(t.balance);
+    }
+  }
+
+  function toggleRefundForm() {
+    var wrap = document.getElementById('ppRefundForm');
+    if (!wrap) return;
+    wrap.hidden = !wrap.hidden;
+    if (!wrap.hidden) {
+      if (!PP.refundIdem) {
+        PP.refundIdem = 'ui-' + Date.now() + '-' +
+          Math.random().toString(36).slice(2, 10);
+      }
+      wrap.scrollIntoView({ block: 'nearest' });
+      var reason = document.getElementById('ppRefundReason');
+      if (reason) reason.focus();
+    }
+  }
+
+  async function submitRefundRequest(event) {
+    event.preventDefault();
+    if (PP.busy || !PP.row) return;
+    var kind = document.getElementById('ppRefundKind').value;
+    var paymentId = document.getElementById('ppRefundPayment').value || null;
+    var amount = Number(document.getElementById('ppRefundAmount').value) || 0;
+    var reason = document.getElementById('ppRefundReason').value.trim();
+    if (reason.length < 5) {
+      ppToast('Give a reason (at least 5 characters) for the refund/void.', 'warning');
+      return;
+    }
+    if (kind === 'reversal' && !paymentId) {
+      ppToast('A reversal must choose the specific payment that was recorded wrongly.', 'warning');
+      return;
+    }
+    if (kind !== 'void' && !(amount > 0)) {
+      ppToast('Enter the amount to ' + (kind === 'reversal' ? 'reverse' : 'refund') + '.', 'warning');
+      return;
+    }
+    var detail = PP.detail;
+    var chosen = paymentId
+      ? (detail.payments || []).filter(function (p) { return p.id === paymentId; })[0]
+      : null;
+    var cap = chosen && chosen.refundable != null ? chosen.refundable : detail.refundable;
+    if (kind !== 'void' && cap != null && amount > cap + 0.005) {
+      ppToast('That is more than the refundable amount (' + ghs(cap) + ').', 'warning');
+      return;
+    }
+    PP.busy = true;
+    var submit = document.getElementById('ppRefundSubmit');
+    if (submit) { submit.disabled = true; submit.textContent = 'Submitting…'; }
+    try {
+      await window.lcApiFetch('/refunds', {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: PP.row.patientId, visitId: PP.row.id,
+          paymentId: paymentId, kind: kind,
+          amount: kind === 'void' ? undefined : amount,
+          reason: reason, idempotencyKey: PP.refundIdem || undefined
+        })
+      });
+      PP.refundIdem = '';
+      ppToast('Request submitted. It reserves the amount until an administrator ' +
+        'approves or rejects it on the Refunds page.', 'success');
+      // Refresh this visit's detail (reserved/refundable + request list).
+      PP.detail.loading = true;
+      renderPreview();
+      await fetchDetail(PP.row, PP.token);
+    } catch (e) {
+      ppToast(e.message || 'Could not submit the request.', 'error');
+      if (submit) { submit.disabled = false; submit.textContent = 'Submit request'; }
+    } finally {
+      PP.busy = false;
+    }
+  }
+
+  function printSelectedReceipt() {
+    var detail = PP.detail;
+    var receipt = selectedReceipt(detail);
+    if (!receipt) { issueReceipt(); return; }
+    if (!window.lcPrintReceipt) {
+      ppToast('Receipt printing is not available on this page — use Billing → Reprint receipts.', 'error');
+      return;
+    }
+    // One person only: the paper controls list one-person sizes, and
+    // any secondReceipt is stripped here as well as in the engine.
+    var opts = PP.paper ? PP.paper.get(true) : { paper: 'a4' };
+    if (!opts) return; // invalid custom size — toast shown above drawer
+    var copy = receiptForPrint(receipt);
+    delete copy.secondReceipt;
+    try { if (window.lcCacheReceipt) window.lcCacheReceipt(receipt); } catch (e) {}
+    if (copy.isReprint && window.lcRecordReceiptReprint) window.lcRecordReceiptReprint(receipt.receiptNumber);
+    if (window.lcPrintReceipt(copy, opts)) {
+      ppToast('Sent to print: ' + receipt.receiptNumber + ' (one person)', 'success');
+    }
+  }
+
+  async function issueReceipt() {
+    if (PP.busy || !PP.row || !PP.detail) return;
+    var row = PP.row, detail = PP.detail;
+    var t = ppTotals(row, detail);
+    if (t.unreceipted <= 0.005) {
+      ppToast('There is no unreceipted payment on this visit.', 'warning');
+      return;
+    }
+    if (PP.paper && !PP.paper.get(true)) return; // fix paper size first
+    var last = latestSettled(detail);
+    var opts = {
+      patientId: row.patientId, patientName: row.patientName,
+      patientSex: row.patientSex || '', patientDob: row.patientDob || '',
+      visitId: row.id, service: row.service || '',
+      encounterDate: row.visitAt ? String(row.visitAt).slice(0, 10) : '',
+      items: row.items.map(function (i) {
+        return { item: i.name, amount: i.amount, department: i.department || '' };
+      }),
+      totalCharged: t.gross, previousPaid: t.receiptedTotal,
+      amountPaid: t.unreceipted, balanceRemaining: t.balance,
+      paymentMethod: (last && last.method) || row.paymentMethod || 'Cash',
+      paymentNote: (last && (last.reference || last.providerReference)) || '',
+      paymentId: (last && last.id) || ''
+    };
+    PP.busy = true;
+    try {
+      var issued;
+      if (window.lcSaveReceiptAsync) {
+        issued = await window.lcSaveReceiptAsync(opts);
+      } else if (window.lcApiSaveReceipt) {
+        var res = await window.lcApiSaveReceipt(opts);
+        issued = Object.assign({}, opts, { receiptNumber: res && res.receiptNumber });
+      } else {
+        throw new Error('Receipt numbers are issued by the server — sign in and try again.');
+      }
+      if (!issued || !issued.receiptNumber) {
+        throw new Error('The server did not issue a receipt number.');
+      }
+      var u = ppUser();
+      var record = normReceipt(Object.assign({}, issued, {
+        printedAt: issued.printedAt || new Date().toISOString(),
+        printedBy: issued.printedBy || (u && u.name) || ''
+      }));
+      detail.receipts = [record].concat(detail.receipts || []);
+      PP.selectedReceipt = record.receiptNumber;
+      PP.justIssued = record.receiptNumber;
+      renderPreview();
+      ppToast('Receipt ' + record.receiptNumber + ' issued for this one patient. ' +
+        'Tap Print / reprint receipt to print it.', 'success');
+    } catch (e) {
+      ppToast(e.message || 'Could not issue the receipt.', 'error');
+    } finally {
+      PP.busy = false;
+    }
+  }
+
+  // Row activation: click/tap anywhere on the row, or Enter/Space
+  // when the row is focused. Delegated, so re-renders keep working.
+  var rowsBody = document.getElementById('rows');
+  rowsBody.addEventListener('click', function (event) {
+    var tr = event.target.closest ? event.target.closest('[data-pp-visit]') : null;
+    if (tr) openPreview(tr.getAttribute('data-pp-visit'));
+  });
+  rowsBody.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target && event.target.tagName === 'BUTTON') return; // button click fires
+    var tr = event.target.closest ? event.target.closest('[data-pp-visit]') : null;
+    if (tr) { event.preventDefault(); openPreview(tr.getAttribute('data-pp-visit')); }
+  });
+
+  document.getElementById('ppCloseBtn').addEventListener('click', closePreview);
+  document.getElementById('ppBackBtn').addEventListener('click', closePreview);
+  document.getElementById('ppFootCloseBtn').addEventListener('click', closePreview);
+  document.getElementById('ppPrintBtn').addEventListener('click', printSelectedReceipt);
+  document.getElementById('ppRefundBtn').addEventListener('click', toggleRefundForm);
+  document.getElementById('ppOverlay').addEventListener('click', function (event) {
+    if (event.target === this) closePreview();
+  });
+  document.addEventListener('keydown', function (event) {
+    var overlay = document.getElementById('ppOverlay');
+    if (!overlay.classList.contains('open')) return;
+    if (event.key === 'Escape') { closePreview(); return; }
+    if (event.key !== 'Tab') return;
+    // Keep keyboard focus inside the drawer while it is open.
+    var focusables = Array.prototype.filter.call(
+      overlay.querySelectorAll('button, a[href], input, select, textarea, [tabindex]'),
+      function (el) { return !el.disabled && el.offsetParent !== null; });
+    if (!focusables.length) return;
+    var first = focusables[0], lastEl = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault(); lastEl.focus();
+    } else if (!event.shiftKey && document.activeElement === lastEl) {
+      event.preventDefault(); first.focus();
+    }
+  });
+
   window.onRangeChange = onRangeChange;
   window.render = render;
   window.loadAndRender = loadAndRender;
   window.exportExcel = exportExcel;
+  window.openPaymentPreview = openPreview;
+  window.closePaymentPreview = closePreview;
 
   if (window.lcRequireAuth) window.lcRequireAuth(['admin', 'billing', 'receptionist']);
   loadAndRender();
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
-<script src="shared/labcore-animations.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.30">
+<script src="shared/labcore-animations.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.30">
 </body>
 </html>

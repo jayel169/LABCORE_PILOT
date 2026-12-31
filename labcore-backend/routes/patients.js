@@ -464,12 +464,23 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
           if (previousEncounter[key] != null) encounter[key] = previousEncounter[key];
           else delete encounter[key];
         }
-        // Commission attribution locks once money has been collected.
-        if ((Number(previousEncounter.amountPaid) || 0) > 0) {
-          for (const key of ['referringDoctorId', 'referringDoctorName', 'consultantId']) {
-            if (previousEncounter[key] != null) encounter[key] = previousEncounter[key];
+        // Commission attribution locks once money has been collected,
+        // and a requesting-doctor edit made through the dedicated
+        // endpoint (v8.9.30, marked by requestingDoctorHistory) is
+        // server-owned: a stale patient re-save cannot undo it.
+        const doctorSource = (Array.isArray(encRowData.requestingDoctorHistory) &&
+          encRowData.requestingDoctorHistory.length) ? encRowData : previousEncounter;
+        const doctorLocked = (Number(previousEncounter.amountPaid) || 0) > 0 ||
+          (Array.isArray(doctorSource.requestingDoctorHistory) &&
+            doctorSource.requestingDoctorHistory.length > 0);
+        if (doctorLocked) {
+          for (const key of ['referringDoctorId', 'referringDoctorName', 'consultantId',
+            'consultant', 'requestingDoctor', 'requestingDoctorHistory',
+            'requestingDoctorUpdatedBy', 'requestingDoctorUpdatedAt']) {
+            if (doctorSource[key] != null) encounter[key] = doctorSource[key];
             else delete encounter[key];
           }
+          delete encounter.referringDoctor; delete encounter.doctor;
         }
       } else {
         encounter.amountPaid = 0;

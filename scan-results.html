@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
-<script src="shared/labcore-messages.js?v=8.9.29"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.30"></script>
+<script src="shared/labcore-messages.js?v=8.9.30"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan Result | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.30">
 <style>
   * { box-sizing: border-box; }
   body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); margin: 0; }
@@ -59,7 +59,7 @@
     img, svg { max-width: 100%; height: auto; }
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.30">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -72,7 +72,7 @@
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" onclick="startScan()">Scan</button>
-      <button class="btn" onclick="window.print()" id="btnPrint" style="display:none">Print / PDF</button>
+      <button class="btn" onclick="printScanResult()" id="btnPrint" style="display:none">Print / PDF</button>
       <button class="btn btn-primary" onclick="if(window.lcGetToken && window.lcGetToken())window.location.href='result-entry.html';else window.location.href='login.html'">Open Result Entry</button>
     </div>
   </div>
@@ -88,13 +88,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
-<script src="shared/labcore-api.js?v=8.9.29"></script>
-<script src="shared/labcore-auth.js?v=8.9.29"></script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-icons.js?v=8.9.29"></script>
-<script src="shared/labcore-scan.js?v=8.9.29"></script>
-<script src="shared/labcore-print.js?v=8.9.29"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.30"></script>
+<script src="shared/labcore-api.js?v=8.9.30"></script>
+<script src="shared/labcore-auth.js?v=8.9.30"></script>
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-icons.js?v=8.9.30"></script>
+<script src="shared/labcore-scan.js?v=8.9.30"></script>
+<script src="shared/labcore-print.js?v=8.9.30"></script>
 <script>
 (function () {
   'use strict';
@@ -153,13 +153,35 @@
 
   async function loadByVisitOnly(visitIdOnly) {
     try {
-      var enc = await window.lcApiFetch('/visits/' + encodeURIComponent(visitIdOnly));
-      if (!enc || !enc.patientId) throw new Error('Visit not found');
+      // There is no /visits endpoint; the visit lookup is
+      // /encounters/:visitId (v8.9.30 — this always 404'd as
+      // "Visit not found").
+      var enc = await window.lcApiFetch('/encounters/' + encodeURIComponent(visitIdOnly));
+      if (!enc || !enc.patientId) {
+        throw new Error('This visit could not be found. Check the visit number and try again.');
+      }
+      if (enc.deletedAt || /^(deleted|cancelled)$/i.test(String(enc.status || ''))) {
+        throw new Error('This visit was deleted or cancelled, so its report cannot be printed.');
+      }
       load(visitIdOnly, enc.patientId);
     } catch (e) {
       showBanner('Could not resolve visit: ' + e.message, 'error');
     }
   }
+
+  window.printScanResult = function () {
+    window.print();
+    // Delivered only on actual print; server stamps who/when/channel.
+    var visit = data && (data.visit || data.encounter);
+    if (!visit || !visit.visitId || !window.lcApiFetch) return;
+    (data.orders || []).forEach(function (o) {
+      if (!o.id) return;
+      window.lcApiFetch('/encounters/' + encodeURIComponent(visit.visitId) +
+        '/orders/' + encodeURIComponent(o.id) + '/delivered',
+        { method: 'POST', body: JSON.stringify({ channel: 'print' }) })
+        .catch(function () {});
+    });
+  };
 
   async function load(c, p) {
     if (!staffMode) {
@@ -186,7 +208,7 @@
   function render() {
     if (!data) return;
     var p = data.patient || {};
-    var e = data.visit || {};
+    var e = data.visit || data.encounter || {};
     document.getElementById('headSub').textContent =
       (p.fullName || '—') + ' · ' + (p.id || '—') + ' · ' + (e.visitId || '—');
 
@@ -256,9 +278,9 @@
   else startScan();
 })();
 </script>
-<script src="shared/labcore-settings.js?v=8.9.29"></script>
-<script src="shared/labcore-nav.js?v=8.9.29"></script>
-<script src="shared/labcore-animations.js?v=8.9.29"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
+<script src="shared/labcore-settings.js?v=8.9.30"></script>
+<script src="shared/labcore-nav.js?v=8.9.30"></script>
+<script src="shared/labcore-animations.js?v=8.9.30"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.30">
 </body>
 </html>

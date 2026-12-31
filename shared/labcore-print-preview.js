@@ -11,6 +11,7 @@
   var currentHtml = '';
   var currentTitle = '';
   var currentSub = '';
+  var currentOnPrint = null;
 
   function buildOverlay() {
     if (overlay) return;
@@ -73,6 +74,7 @@
 
   function close() {
     if (!overlay) return;
+    currentOnPrint = null;
     overlay.classList.remove('show');
     document.body.style.overflow = '';
     overlay.querySelector('#lcPpBody').innerHTML = '';
@@ -80,7 +82,11 @@
 
   function confirm() {
     var copies = overlay.querySelector('#lcPpCopiesOpt').checked ? 2 : 1;
-    doPrint(currentHtml, copies);
+    var onPrint = currentOnPrint;
+    // Delivered marking hooks run only if the print window opened.
+    if (doPrint(currentHtml, copies) && typeof onPrint === 'function') {
+      try { onPrint(); } catch (e) {}
+    }
     close();
   }
 
@@ -88,7 +94,7 @@
     var win = window.open('', '_blank', 'width=900,height=1000');
     if (!win) {
       if (window.lcToast) window.lcToast('Popup blocked — allow popups to print', 'warning');
-      return;
+      return false;
     }
     var doc = win.document;
     doc.open();
@@ -111,6 +117,7 @@
         for (var i = 0; i < copies; i++) win.print();
       } catch (e) { console.warn('print failed:', e); }
     }, 500);
+    return true;
   }
 
   window.lcPrintPreviewOpen = function (templateId, data) {
@@ -139,6 +146,7 @@
       receipt: ['Payment Receipt', 'One person only']
     };
     var t = titles[templateId] || ['Print Preview', ''];
+    currentOnPrint = data && typeof data.onPrint === 'function' ? data.onPrint : null;
     open(html, t[0], t[1]);
     return true;
   };
