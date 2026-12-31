@@ -121,7 +121,7 @@ async function alertAdmins(req, alert) {
 
 /* ---------------- sensitive-action approvals ---------------- */
 
-// v8.9.28 (B3): an approval is bound to the EXACT action it was
+// v8.9.29 (B3): an approval is bound to the EXACT action it was
 // granted for — kind + target + payload — via a SHA-256 hash. The
 // payload is the caller's opts.payload/target when given, else the
 // request method/path/params/body. Only the hash is stored (bodies
@@ -250,7 +250,7 @@ async function requireSensitiveApproval(req, res, opts) {
   if (approvalId) {
     const row = await db.prepare(
       'SELECT * FROM sensitive_approvals WHERE id = ?').get(approvalId).catch(() => null);
-    // v8.9.28 (B3): kind + requester are not enough — the approved
+    // v8.9.29 (B3): kind + requester are not enough — the approved
     // payload hash must match this exact action, and consumption is
     // compare-and-swap so one approval can never execute twice
     // (concurrent retries included). Legacy approvals without a hash

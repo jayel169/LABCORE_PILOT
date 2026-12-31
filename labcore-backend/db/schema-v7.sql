@@ -23,7 +23,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_refunds_credit_note ON refund_requests(cre
 
 CREATE TABLE IF NOT EXISTS day_closes (
   id TEXT PRIMARY KEY,
-  close_date TEXT NOT NULL UNIQUE,
+  close_date TEXT NOT NULL,
+  period_start TEXT, period_end TEXT, timezone TEXT,
   status TEXT NOT NULL DEFAULT 'closed', -- closed|reopened
   totals_json TEXT, counted_json TEXT, discrepancies_json TEXT,
   commission_liability REAL DEFAULT 0,

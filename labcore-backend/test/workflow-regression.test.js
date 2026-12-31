@@ -969,7 +969,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
         findings: 'No acute findings.', impression: 'Normal study.' }
     });
     assert.equal(report.status, 201);
-    // v8.9.28 (A6): an unsigned draft report does not complete the
+    // v8.9.29 (A6): an unsigned draft report does not complete the
     // order or the visit; signing (Reported) does.
     assert.notEqual((await db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId)).status, 'Completed');
     assert.equal((await db.prepare('SELECT status FROM encounters WHERE visit_id = ?').get(visit.visitId)).status, 'In Progress');

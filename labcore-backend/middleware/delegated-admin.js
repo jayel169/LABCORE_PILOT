@@ -20,7 +20,7 @@ const RULES = [
   { prefix: '/audit', key: 'audit_log' },
   { prefix: '/backup', key: 'backup' },
   { prefix: '/golive/backup', key: 'backup' },
-  // v8.9.28 (C2): day-close is Income & Payments work, not exempt —
+  // v8.9.29 (C2): day-close is Income & Payments work, not exempt —
   // a delegated admin with no ticks could close the day / take
   // payments. Payment, receipt and day-close writes need 'income'.
   { prefix: '/golive/day-close', key: 'income' },

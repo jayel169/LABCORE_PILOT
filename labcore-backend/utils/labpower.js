@@ -548,7 +548,7 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
         Math.floor(Date.now() / 1000).toString(36).toUpperCase() + '-' + suffix;
     }
     const tests = parseJson(specimen.tests, []);
-    // v8.9.28 (A1): the recollection specimen does not exist yet — the
+    // v8.9.29 (A1): the recollection specimen does not exist yet — the
     // patient must be recalled and a fresh sample taken. It starts
     // AWAITING COLLECTION (no received_at/by, custody event
     // 'awaiting-collection'), never pre-received; registering it via
@@ -586,7 +586,7 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
         auditTrail: [{ event: 'Recollection order created', by: req.user.name, at,
           note: 'Original specimen ' + specimenId + ' rejected: ' + reason }]
       };
-      // v8.9.28 (A1): rejection_id belongs ONLY to the rejected original
+      // v8.9.29 (A1): rejection_id belongs ONLY to the rejected original
       // order. Stamping it on the recollection order made Result Entry
       // refuse the recollection's own results as "specimen rejected".
       await db.prepare(`

@@ -205,7 +205,7 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
     assertMonotonic(specimenIds, 'specimens');
 
     // ---- Receipt (misc): allocation, reprint, tombstone 409 ----
-    // On VIS-V896-2 (cash-paid, no auto-receipt yet): v8.9.28 (C3)
+    // On VIS-V896-2 (cash-paid, no auto-receipt yet): v8.9.29 (C3)
     // cumulative receipts cannot exceed net collected, and the
     // MoMo payment on VIS-V896-1 already auto-receipted its 60.
     // Remove VIS-V896-2's settlement auto-receipt so the manual
@@ -228,7 +228,7 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
     assert.equal(r.status, 409, 'tombstoned receipt number refused');
     const receiptIds = [manualReceipt];
     for (let i = 0; i < 5; i++) {
-      // v8.9.28 (C3): cumulative receipts cannot exceed net collected,
+      // v8.9.29 (C3): cumulative receipts cannot exceed net collected,
       // so the five new receipts split the collected 60 (12 each)
       // instead of each claiming the full 60 again.
       r = await request('POST', '/receipts', { role: 'billing',

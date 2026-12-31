@@ -55,6 +55,8 @@
     currentTitle = title || 'Print Preview';
     currentSub = sub || 'Verify contents before printing';
 
+    // Copies are a fresh explicit choice every time.
+    overlay.querySelector('#lcPpCopiesOpt').checked = false;
     overlay.querySelector('#lcPpTitle').textContent = currentTitle;
     overlay.querySelector('#lcPpSub').textContent = currentSub;
 
@@ -134,7 +136,7 @@
       criticalAlert: ['Critical Alert Notice', 'Urgent clinical notification'],
       rejection: ['Specimen Rejection Slip', 'Re-sample required'],
       referral: ['External Referral Form', 'Outsourced investigation'],
-      receipt: ['Payment Receipt', 'One-time receipt']
+      receipt: ['Payment Receipt', 'One person only']
     };
     var t = titles[templateId] || ['Print Preview', ''];
     open(html, t[0], t[1]);

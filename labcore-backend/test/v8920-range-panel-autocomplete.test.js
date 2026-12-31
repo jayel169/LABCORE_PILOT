@@ -46,8 +46,8 @@ test('dropdown sits above content without clipping; phone tap targets', () => {
   assert.match(css, /\.panel-autocomplete-option \{[^}]*min-height: 44px/);
 });
 
-test('version bumped (8.9.28)', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.28'));
-  assert.match(read('package.json'), /"version": "8\.9\.28"/);
-  assert.ok(read('test-configuration.html').includes('?v=8.9.28'));
+test('version bumped (8.9.29)', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.29'));
+  assert.match(read('package.json'), /"version": "8\.9\.29"/);
+  assert.ok(read('test-configuration.html').includes('?v=8.9.29'));
 });

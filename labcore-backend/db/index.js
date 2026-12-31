@@ -309,6 +309,28 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (11, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.29 shift/end-of-day period closes: a close covers an explicit
+  // [period_start, period_end) interval (Africa/Accra), so night shifts
+  // crossing midnight and multiple closes on one calendar date work.
+  // Legacy calendar closes are backfilled to that full Accra day.
+  for (const stmt of [
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS period_start TEXT',
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS period_end TEXT',
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS timezone TEXT',
+    'ALTER TABLE day_closes DROP CONSTRAINT IF EXISTS day_closes_close_date_key'
+  ]) await pool.query(stmt);
+  await pool.query(`
+    UPDATE day_closes
+    SET period_start = close_date || 'T00:00:00.000Z',
+        period_end = to_char((close_date::date + 1), 'YYYY-MM-DD') || 'T00:00:00.000Z',
+        timezone = 'Africa/Accra'
+    WHERE period_start IS NULL OR period_end IS NULL
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_day_closes_period ON day_closes(period_start, period_end, status)');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (12, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -595,6 +617,51 @@ if (!postgres) {
     for (const [name, type] of cols) if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (11, ?)')
+    .run(new Date().toISOString());
+  // v8.9.29 shift/end-of-day period closes (see PostgreSQL block).
+  try {
+    const closeCols = new Set(sqlite.prepare('PRAGMA table_info(day_closes)').all().map(c => c.name));
+    ['period_start', 'period_end', 'timezone'].forEach(name => {
+      if (!closeCols.has(name)) sqlite.exec(`ALTER TABLE day_closes ADD COLUMN ${name} TEXT`);
+    });
+    sqlite.exec(`
+      UPDATE day_closes
+      SET period_start = close_date || 'T00:00:00.000Z',
+          period_end = date(close_date, '+1 day') || 'T00:00:00.000Z',
+          timezone = 'Africa/Accra'
+      WHERE period_start IS NULL OR period_end IS NULL
+    `);
+    const closeDef = sqlite.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'day_closes'"
+    ).get();
+    if (closeDef && closeDef.sql && /close_date[^,)]*UNIQUE/i.test(closeDef.sql)) {
+      const fixed = closeDef.sql.replace(/(close_date\s+TEXT\s+NOT\s+NULL)\s+UNIQUE/i, '$1');
+      const indexes = sqlite.prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'day_closes' AND sql IS NOT NULL"
+      ).all().map(row => row.sql);
+      const newDef = fixed.replace(/CREATE TABLE\s+(IF NOT EXISTS\s+)?"?day_closes"?/i, 'CREATE TABLE day_closes_new');
+      sqlite.exec('PRAGMA foreign_keys = OFF');
+      try {
+        sqlite.exec('BEGIN');
+        sqlite.exec(newDef);
+        sqlite.exec('INSERT INTO day_closes_new SELECT * FROM day_closes');
+        sqlite.exec('DROP TABLE day_closes');
+        sqlite.exec('ALTER TABLE day_closes_new RENAME TO day_closes');
+        indexes.forEach(sql => sqlite.exec(sql));
+        sqlite.exec('COMMIT');
+      } catch (err) {
+        try { sqlite.exec('ROLLBACK'); } catch (_) {}
+        throw err;
+      } finally {
+        sqlite.exec('PRAGMA foreign_keys = ON');
+      }
+    }
+    sqlite.exec('CREATE INDEX IF NOT EXISTS idx_day_closes_period ON day_closes(period_start, period_end, status)');
+  } catch (err) {
+    console.error('[db] shift-close migration failed:', err.message);
+    throw err;
+  }
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (12, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

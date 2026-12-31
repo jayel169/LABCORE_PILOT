@@ -270,9 +270,10 @@
   var chosenPaper = null;
   var chosenPaperOpts = null;
 
-  // Receipt paper sizes (v8.9.16): A4, A5, A6, Thermal 58mm,
-  // Thermal 80mm, Custom W×H mm, plus A4 half page (two
-  // patients per sheet) and A5 two-on-A4. The spec comes from
+  // Receipt paper sizes: normal printing is one person (A4 by
+  // default). Two-patient A4 is an explicit Billing action in the
+  // receipt engine; this template downgrades any stored/settings
+  // two-up choice to its one-person equivalent. The spec comes from
   // the receipt engine when it is loaded; the fallback below
   // keeps this template correct on pages without it. The last
   // chosen size persists as a harmless preference (paper id,
@@ -286,8 +287,8 @@
       'a6': [105, 148, 'sheet'], '58mm': [58, null, 'thermal'],
       '80mm': [80, null, 'thermal'], 'custom': [null, null, 'custom']
     };
-    var id = String(opts.paper || opts.size || opts.id || 'a4-2up').toLowerCase();
-    if (!presets[id]) id = 'a4-2up';
+    var id = String(opts.paper || opts.size || opts.id || 'a4').toLowerCase();
+    if (!presets[id]) id = 'a4';
     var spec = {
       id: id, widthMm: presets[id][0], heightMm: presets[id][1],
       layout: presets[id][2], orientation: opts.orientation === 'landscape' ? 'landscape' : 'portrait',
@@ -324,7 +325,7 @@
     }
     if (!input) {
       input = {
-        paper: setting('receiptPaper', 'a4-2up'),
+        paper: setting('receiptPaper', 'a4'),
         customWidthMm: parseFloat(setting('receiptWidth', '148mm')) || 148,
         customHeightMm: parseFloat(setting('receiptHeight', '210mm')) || 210
       };
@@ -334,7 +335,10 @@
     } else if (input && typeof input === 'object' && chosenPaperOpts) {
       input = Object.assign({}, input, chosenPaperOpts);
     }
-    return receiptPaperSpec(input);
+    var spec = receiptPaperSpec(input);
+    if (spec.layout === 'a4-2up') return receiptPaperSpec('a4');
+    if (spec.layout === 'a5-2up') return receiptPaperSpec('a5');
+    return spec;
   }
 
   function setChosenPaper(ctx) {
@@ -508,7 +512,7 @@
       '.signoff .sig .role { font-size: 9.5px; color: var(--muted); }\n' +
       '.print-footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 9.5px; color: #7d8a95; display: flex; justify-content: space-between; gap: 12px; }\n' +
       '.end-mark { text-align: center; font-size: 9.5px; letter-spacing: 3px; color: var(--muted); margin: 14px 0 0; text-transform: uppercase; }\n' +
-      /* v8.9.28 A4 flow: long panels/sections must break across pages,
+      /* v8.9.29 A4 flow: long panels/sections must break across pages,
          never be pushed/clipped outside the sheet. */
       '.letterhead { flex-wrap: wrap; } .letterhead .lh-main { flex: 1 1 260px; min-width: 0; } .letterhead .lh-meta { flex: 0 1 190px; min-width: 0; }\n' +
       '.doc-title { flex-wrap: wrap; gap: 6px 12px; } .doc-title h2 { min-width: 0; }\n' +
@@ -1617,11 +1621,12 @@
         '<div class="a4-half"></div></div>';
     }
     if (spec.layout === 'a5-2up') {
-      // Two A5 receipts side by side on one A4 landscape sheet.
+      // Defensive only: currentReceiptSpec downgrades two-up, so a
+      // normal print never duplicates the same person as a COPY.
       return '<div class="a5-2up-sheet">' +
         '<div class="r-sheet">' + html + '</div>' +
         '<div class="r-cut-v"><span>✂</span></div>' +
-        '<div class="r-sheet"><div class="r-copy">COPY</div>' + html + '</div></div>';
+        '<div class="r-sheet"></div></div>';
     }
     if (spec.layout === 'thermal') {
       // Single column, cut-friendly end for the roll.

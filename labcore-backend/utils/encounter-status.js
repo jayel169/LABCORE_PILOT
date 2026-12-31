@@ -67,7 +67,7 @@ function studyState(row) {
   if (['Verified', 'Released', 'Delivered', 'Cancelled'].includes(status)) return 'terminal';
   // Ultrasound is reported by the sonographer: Reported is final there.
   // Other modalities still await radiologist verification after Reported.
-  // v8.9.28 (A6): Reported ultrasound is final only when SIGNED; an
+  // v8.9.29 (A6): Reported ultrasound is final only when SIGNED; an
   // unsigned draft (legacy rows) must not complete the visit.
   if (status === 'Reported' && String(row.modality || '').toUpperCase() === 'US' &&
       row.signed_at) return 'terminal';

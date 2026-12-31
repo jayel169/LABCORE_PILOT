@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
-<script src="shared/labcore-messages.js?v=8.9.28"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
+<script src="shared/labcore-messages.js?v=8.9.29"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Income &amp; Payments — LabCore Diagnostic</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
 <style>
   :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
   * { box-sizing:border-box; }
@@ -54,7 +54,7 @@
   html.lc-no-commission .commission-only{display:none!important}
   @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -90,7 +90,7 @@
     <button role="tab" data-tab-btn="commission" aria-selected="false" class="commission-only">Doctor Commission</button>
     <button role="tab" data-tab-btn="refunds" aria-selected="false">Refunds &amp; Reversals</button>
     <button role="tab" data-tab-btn="daily" aria-selected="false">Daily Detail</button>
-    <button role="tab" data-tab-btn="cashup" aria-selected="false">Cash-up &amp; Day-close</button>
+    <button role="tab" data-tab-btn="cashup" aria-selected="false">Cash-up &amp; Shift Close</button>
   </nav>
 
 
@@ -255,20 +255,20 @@
   </div>
 
   <div class="section" data-income-tab="cashup" hidden>
-    <h2>Cash-up &amp; day-close</h2>
+    <h2>Cash-up &amp; shift close</h2>
     <p class="sub" style="color:#6b6864;font-size:12px">Expected cash/MoMo/card for the day is gross collections minus completed refunds, voids and reversals (by original payment method, on the completion date). Collecting an unpaid balance is never blocked by a closed day — it counts on the next open day. Completing a refund/void/reversal after that day itself was closed needs an administrator reopen or override reason, so a signed-off day is never silently changed.</p>
-    <p><a href="cash-up.html">Open Cash-up</a> · <a href="day-close.html">Open Day-close (Z-report)</a> · <a href="income-report.html#tab=payments">Open Payments tab</a></p>
+    <p><a href="cash-up.html">Open Cash-up</a> · <a href="day-close.html">Open End-of-Day / Shift Close (Z-report)</a> · <a href="income-report.html#tab=payments">Open Payments tab</a></p>
     <div id="cashupTabBody"></div>
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
-<script src="shared/labcore-api.js?v=8.9.28"></script>
-<script src="shared/labcore-auth.js?v=8.9.28"></script>
-<script src="shared/labcore-settings.js?v=8.9.28"></script>
-<script src="shared/labcore-icons.js?v=8.9.28"></script>
-<script src="shared/labcore-ui.js?v=8.9.28"></script>
-<script src="shared/labcore-export.js?v=8.9.28"></script><script src="shared/labcore-nav.js?v=8.9.28"></script><script src="shared/labcore-admin-tabs.js?v=8.9.28"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
+<script src="shared/labcore-api.js?v=8.9.29"></script>
+<script src="shared/labcore-auth.js?v=8.9.29"></script>
+<script src="shared/labcore-settings.js?v=8.9.29"></script>
+<script src="shared/labcore-icons.js?v=8.9.29"></script>
+<script src="shared/labcore-ui.js?v=8.9.29"></script>
+<script src="shared/labcore-export.js?v=8.9.29"></script><script src="shared/labcore-nav.js?v=8.9.29"></script><script src="shared/labcore-admin-tabs.js?v=8.9.29"></script>
 <script>
 // Income + commission now come from the server (/api/income/summary).
 // Admin sees commission; billing and receptionist (v8.9.11) see income
@@ -667,8 +667,8 @@ if (canViewIncome) importLocalOnce().then(render);
   window.addEventListener('hashchange',function(){var mm=/tab=([a-z]+)/.exec(location.hash||'');if(mm)show(mm[1],false);});
 })();
 </script>
-<script src="shared/labcore-income-visits.js?v=8.9.28"></script>
-<script src="shared/labcore-animations.js?v=8.9.28"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
+<script src="shared/labcore-income-visits.js?v=8.9.29"></script>
+<script src="shared/labcore-animations.js?v=8.9.29"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
 </body>
 </html>

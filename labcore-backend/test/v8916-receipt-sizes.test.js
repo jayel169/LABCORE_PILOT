@@ -24,7 +24,7 @@ test('receipt engine: presets, custom bounds, @page, preference, controls, previ
     assert.ok(receipts.includes("'" + id + "'"), 'preset ' + id + ' exists');
   }
   for (const label of ['Thermal 58mm', 'Thermal 80mm', 'Custom size',
-    'two patients per sheet']) {
+    'two patients on one sheet']) {
     assert.ok(receipts.includes(label), 'label: ' + label);
   }
   // Custom dimensions validated to sensible bounds.
@@ -85,10 +85,12 @@ test('receipt engine: presets, custom bounds, @page, preference, controls, previ
 test('billing: paper pick, reprint list, receipt modal preview', () => {
   const billing = read('billing.html');
   assert.ok(billing.includes('id="receiptPaperPick"'), 'receiptPaperPick kept');
-  for (const value of ['a4-2up', 'a4', 'a5', 'a5-2up', 'a6', '58mm', '80mm', 'custom']) {
+  for (const value of ['a4', 'a5', 'a6', '58mm', '80mm', 'custom']) {
     assert.ok(billing.includes('value="' + value + '"'),
-      'billing paper option ' + value);
+      'billing one-person paper option ' + value);
   }
+  assert.ok(!billing.includes('value="a4-2up"'),
+    'two-patient paper is not a normal single-reprint option');
   assert.ok(billing.includes("lcBindReceiptPaperControls('receiptPaper'"),
     'reprint-list controls bound (orientation + custom added)');
   assert.ok(billing.includes('id="receiptPaperPreview"'), 'reprint-list preview');
@@ -237,9 +239,9 @@ test('every size renders clearly with the right @page (fictional receipt)', () =
     assert.ok(html.includes('lc-receipt-thermal'), 'thermal layout');
     assert.ok(html.includes('lc-th-cut'), 'cut-friendly end');
   }
-  // A5 two-on-A4 second half is a labelled copy by default.
-  assert.ok(sandbox.lcBuildReceiptHTML(DEMO_RECEIPT, 'a5-2up').includes('COPY'),
-    'A5 two-on-A4 copy labelled');
+  // v8.9.29: a single receipt never duplicates as a COPY.
+  assert.ok(!sandbox.lcBuildReceiptHTML(DEMO_RECEIPT, 'a5-2up').includes('COPY'),
+    'A5 two-on-A4 single has no duplicate copy');
 });
 
 test('custom size validation and preference persistence', () => {

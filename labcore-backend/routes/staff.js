@@ -534,7 +534,7 @@ router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) 
 
 router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
-  // v8.9.28 (H6): enabling was the one staff action with no 404 and
+  // v8.9.29 (H6): enabling was the one staff action with no 404 and
   // no step-up/approval — re-enabling a disabled ADMIN bypassed the
   // gates that disabling/resetting/deleting one require.
   if (!row) return res.status(404).json({ error: 'not_found' });

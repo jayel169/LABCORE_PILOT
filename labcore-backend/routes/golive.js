@@ -73,7 +73,33 @@ router.get('/day-close/list', requireRole('admin', 'billing', 'receptionist'), a
   res.json(closes.map(c => stripCommission(req, c)));
 });
 
+// v8.9.29 shift close preview: explicit start/end date+time in
+// Africa/Accra (night shift may cross midnight). No params = defaults
+// (last close end, else today 00:00 Accra, up to now).
+router.get('/day-close/preview', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+  const start = req.query.start || req.query.periodStart || null;
+  const end = req.query.end || req.query.periodEnd || null;
+  const preview = await dayClose.previewPeriod(start, end);
+  if (req.user.role === 'admin' && preview.totals) {
+    const endMs = dayClose.parseInstant(preview.period.end);
+    preview.commission = await dayClose.commissionLiability(
+      new Date(endMs - 1000).toISOString().slice(0, 10));
+  }
+  res.json(stripCommission(req, preview));
+});
+
 router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
+  const start = req.query.start || req.query.periodStart || null;
+  const end = req.query.end || req.query.periodEnd || null;
+  if (start || end) {
+    const preview = await dayClose.previewPeriod(start, end);
+    if (req.user.role === 'admin' && preview.totals) {
+      const endMs = dayClose.parseInstant(preview.period.end);
+      preview.commission = await dayClose.commissionLiability(
+        new Date(endMs - 1000).toISOString().slice(0, 10));
+    }
+    return res.json(stripCommission(req, preview));
+  }
   const date = req.query.date || dayClose.today();
   if (!dayClose.isValidDay(date)) return res.status(400).json({ error: 'invalid_date' });
   const [totals, close] = await Promise.all([
@@ -89,19 +115,32 @@ router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async 
 router.post('/day-close', requireRole('admin', 'billing', 'receptionist'),
   require('../utils/custom-roles').customWriteGate('billing.payments'), async (req, res) => {
   const body = req.body || {};
-  const closed = await dayClose.closeDay({
-    date: body.date || dayClose.today(),
-    counted: body.counted || {},
-    explanation: body.explanation,
-    actor: req.user
-  });
+  const hasPeriod = Boolean(
+    (body.periodStart || body.start) && (body.periodEnd || body.end));
+  const closed = hasPeriod
+    ? await dayClose.closePeriod({
+        periodStart: body.periodStart || body.start,
+        periodEnd: body.periodEnd || body.end,
+        counted: body.counted || {},
+        explanation: body.explanation,
+        overrideReason: body.overrideReason,
+        actor: req.user
+      })
+    : await dayClose.closeDay({
+        date: body.date || dayClose.today(),
+        counted: body.counted || {},
+        explanation: body.explanation,
+        overrideReason: body.overrideReason,
+        actor: req.user
+      });
   res.status(201).json(stripCommission(req, closed));
 });
 
 router.post('/day-close/reopen', requireRole('admin'), async (req, res) => {
   const body = req.body || {};
   res.json(await dayClose.reopenDay({
-    date: body.date, reason: body.reason, actor: req.user
+    id: body.id || body.closeId, date: body.date,
+    reason: body.reason, actor: req.user
   }));
 });
 

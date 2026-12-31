@@ -119,11 +119,13 @@
   var PAPER_PREF_KEY = 'printPaperPreference';
   var PAPER_MIN_MM = 40;
   var PAPER_MAX_MM = 420;
+  // v8.9.29 (Jacob): a normal receipt print is for ONE person.
+  // Two-patient sheets remain available only as an explicit option.
   var PAPER_PRESETS = {
-    'a4-2up': { label: 'A4 — half page (two patients per sheet)', widthMm: 210, heightMm: 297, layout: 'a4-2up' },
-    'a4':     { label: 'A4', widthMm: 210, heightMm: 297, layout: 'sheet' },
-    'a5':     { label: 'A5', widthMm: 148, heightMm: 210, layout: 'sheet' },
-    'a5-2up': { label: 'A5, two on A4', widthMm: 297, heightMm: 210, layout: 'a5-2up' },
+    'a4':     { label: 'A4 — one person', widthMm: 210, heightMm: 297, layout: 'sheet' },
+    'a5':     { label: 'A5 — one person', widthMm: 148, heightMm: 210, layout: 'sheet' },
+    'a4-2up': { label: 'Optional: A4 — two patients on one sheet', widthMm: 210, heightMm: 297, layout: 'a4-2up' },
+    'a5-2up': { label: 'Optional: A5 — two patients on one A4 sheet', widthMm: 297, heightMm: 210, layout: 'a5-2up' },
     'a6':     { label: 'A6', widthMm: 105, heightMm: 148, layout: 'sheet' },
     '58mm':   { label: 'Thermal 58mm', widthMm: 58, heightMm: null, layout: 'thermal' },
     '80mm':   { label: 'Thermal 80mm', widthMm: 80, heightMm: null, layout: 'thermal' },
@@ -148,10 +150,10 @@
     var opts = {};
     if (typeof input === 'string') opts = { paper: input };
     else if (input && typeof input === 'object') opts = input;
-    var id = String(opts.paper || opts.size || opts.id || 'a4-2up').toLowerCase();
+    var id = String(opts.paper || opts.size || opts.id || 'a4').toLowerCase();
     if (id === 'thermal-58' || id === 'thermal58') id = '58mm';
     if (id === 'thermal-80' || id === 'thermal80') id = '80mm';
-    if (!PAPER_PRESETS[id]) id = 'a4-2up';
+    if (!PAPER_PRESETS[id]) id = 'a4';
     var preset = PAPER_PRESETS[id];
     var orientation = String(opts.orientation || 'portrait').toLowerCase() === 'landscape'
       ? 'landscape' : 'portrait';
@@ -208,15 +210,18 @@
     };
   }
 
-  // Last chosen size (harmless preference), else the facility
-  // setting from Settings, else the established A4 half page.
+  // Last chosen ONE-PERSON size (harmless preference), else the
+  // facility setting, else A4 one person. A saved/settings two-up
+  // size is deliberately not restored as the normal default: Jacob
+  // asked that normal printing be one person, with two patients on
+  // one A4 only when explicitly chosen for that print.
   window.lcReceiptPaperPref = function () {
     try {
       var raw = localStorage.getItem(PAPER_PREF_KEY);
       if (raw) {
         var saved = JSON.parse(raw);
         var spec = normalizePaper(saved);
-        if (spec.valid) return paperOptsFromSpec(spec);
+        if (spec.valid && !spec.twoUp) return paperOptsFromSpec(spec);
       }
     } catch (e) {}
     try {
@@ -227,16 +232,18 @@
           customWidthMm: parseMm(s.receiptWidth),
           customHeightMm: parseMm(s.receiptHeight)
         });
-        if (fromSettings.valid) return paperOptsFromSpec(fromSettings);
+        if (fromSettings.valid && !fromSettings.twoUp) return paperOptsFromSpec(fromSettings);
       }
     } catch (e) {}
-    return { paper: 'a4-2up', orientation: 'portrait',
+    return { paper: 'a4', orientation: 'portrait',
       customWidthMm: 148, customHeightMm: 210 };
   };
 
   window.lcSaveReceiptPaperPref = function (input) {
     var spec = normalizePaper(input);
-    if (!spec.valid) return false;
+    // Two-patient sheets are one-off explicit prints, never the
+    // saved normal preference.
+    if (!spec.valid || spec.twoUp) return false;
     try {
       // Only the paper choice is stored — nothing about any
       // patient, receipt or payment.
@@ -245,8 +252,8 @@
     } catch (e) { return false; }
   };
 
-  // Resolve a caller-supplied size; no size means "the size the
-  // user last chose" (which defaults to A4 half page).
+  // Resolve a caller-supplied size; no size means the last chosen
+  // one-person size (A4 one person by default).
   function resolvePaper(input) {
     if (input == null || input === '') input = window.lcReceiptPaperPref();
     return normalizePaper(input);
@@ -284,7 +291,12 @@
   }
 
   function paperOptionsHTML() {
-    return Object.keys(PAPER_PRESETS).map(function (id) {
+    // Normal single-receipt controls list one-person sizes only.
+    // Two patients on one A4 is the explicit Billing button.
+    return Object.keys(PAPER_PRESETS).filter(function (id) {
+      return PAPER_PRESETS[id].layout !== 'a4-2up' &&
+        PAPER_PRESETS[id].layout !== 'a5-2up';
+    }).map(function (id) {
       var label = PAPER_PRESETS[id].label;
       if (id === '58mm') label = 'Thermal 58mm';
       if (id === '80mm') label = 'Thermal 80mm';
@@ -734,17 +746,15 @@
         '</div>';
     }
     if (spec.layout === 'a5-2up') {
-      // Two A5 receipts side by side on one A4 landscape sheet,
-      // cut apart. With no second patient, the second half is a
-      // clearly labelled copy of the same receipt.
+      // Optional two-patient A5 sheet. With no second patient the
+      // other half stays blank — never a surprise duplicate copy.
       var mate = r.secondReceipt || null;
       return '<div class="lc-a5-2up-sheet">' +
         buildSheetReceipt(r, f, { spec: spec, cellWidthMm: 148.5 }) +
         '<div class="lc-cut-line-v"><span>✂</span></div>' +
         (mate ? buildSheetReceipt(mate, buildFacilityForReceipt(mate),
                   { spec: spec, cellWidthMm: 148.5 })
-              : buildSheetReceipt(r, f,
-                  { spec: spec, cellWidthMm: 148.5, copyLabel: 'COPY' })) +
+              : '<div class="lc-receipt lc-receipt-sheet lc-receipt-blank" style="width:148.5mm"></div>') +
         '</div>';
     }
     return buildSheetReceipt(r, f, { spec: spec });
@@ -1130,6 +1140,18 @@
   ========================================================= */
  window.lcPrintReceipt = function (receipt, size) {
   var spec = resolvePaper(size);
+  // Normal print = exactly one person. A secondReceipt is honoured
+  // only on an explicitly chosen two-patient paper; otherwise it is
+  // stripped so no other patient can appear on the sheet.
+  if (receipt && receipt.secondReceipt && !spec.twoUp) {
+    receipt = Object.assign({}, receipt);
+    delete receipt.secondReceipt;
+  }
+  // A two-up size with no second patient is a normal one-person
+  // print, so downgrade it instead of leaving a blank/COPY half.
+  if (spec.twoUp && !(receipt && receipt.secondReceipt)) {
+    spec = normalizePaper(spec.id === 'a5-2up' ? 'a5' : 'a4');
+  }
   if (!spec.valid) {
     if (window.lcToast) window.lcToast(spec.error, 'warning');
     return false;
@@ -1176,7 +1198,7 @@
     }
     var copy = Object.assign({}, r, { isReprint: true });
     window.lcRecordReceiptReprint(receiptNumber);
-    // No size given: the size last chosen (A4 half page by default).
+    // No size given: last chosen one-person size (A4 by default).
     return window.lcPrintReceipt(copy, size);
   };
 
@@ -1190,6 +1212,11 @@
     var a = resolve(first), b = resolve(second);
     if (!a || !b) {
       if (window.lcToast) window.lcToast('Select two receipts to print on one A4 sheet', 'warning');
+      return false;
+    }
+    if ((a.receiptNumber && a.receiptNumber === b.receiptNumber) ||
+        (a.patientId && b.patientId && a.patientId === b.patientId)) {
+      if (window.lcToast) window.lcToast('Choose receipts for two different patients for the optional two-on-one-A4 print', 'warning');
       return false;
     }
     [a, b].forEach(function (r) {

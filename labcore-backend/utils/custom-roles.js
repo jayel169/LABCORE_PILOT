@@ -60,7 +60,7 @@ const PERMISSION_CATALOGUE = [
   { id: 'imaging.report', group: 'Imaging', label: 'Write & sign imaging reports',
     description: 'Draft, sign/release and amend imaging reports (incl. ultrasound).', roles: ['radiologist', 'sonographer'] },
   // Billing
-  // v8.9.28 (C1): billing.view maps to the billing base role ONLY.
+  // v8.9.29 (C1): billing.view maps to the billing base role ONLY.
   // Mapping it to receptionist let a view-only custom role pass
   // receptionist write gates (patient save, price edit, order
   // change). Money writes additionally check the ticked permission
@@ -228,7 +228,7 @@ function hasEffectiveRole(user, ...roles) {
   return roles.some(r => eff.includes(r));
 }
 
-/** v8.9.28 (C1): write gate for custom roles. A custom user may only
+/** v8.9.29 (C1): write gate for custom roles. A custom user may only
  *  perform this write when their role actually ticks `permission`
  *  (or holds admin power). Non-custom roles pass (their own role
  *  gates already applied). */

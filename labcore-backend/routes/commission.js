@@ -126,7 +126,7 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
     pays.forEach(pay => {
       const bucket = paymentsByVisit[pay.visit_id] ||
         (paymentsByVisit[pay.visit_id] = { paid: 0, refunded: 0, methods: new Set() });
-      // v8.9.28 (B1): settled payments are status 'successful' (a fully
+      // v8.9.29 (B1): settled payments are status 'successful' (a fully
       // voided settled payment stays 'voided' with received_at). The
       // old 'completed' check counted nothing, so Visit Income showed
       // paid = 0. refunded_amount already INCLUDES reversals

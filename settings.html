@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
-<script src="shared/labcore-messages.js?v=8.9.28"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
+<script src="shared/labcore-messages.js?v=8.9.29"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
 <style>
 .st-wrap { max-width: 1100px; }
 .st-card {
@@ -184,7 +184,7 @@
   .st-grid { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
 </head>
 <body>
 
@@ -530,23 +530,23 @@
                 <div class="st-hint">0 means no tax is added to bills.</div>
               </div>
               <div class="st-field">
-                <label>Auto-print receipt after payment</label>
+                <label>Receipt after payment</label>
                 <select id="f_autoPrintReceipt">
-                  <option value="on">Yes</option>
-                  <option value="off">No — print manually</option>
+                  <option value="on">Show one-person print preview</option>
+                  <option value="off">Do not show — reprint later if needed</option>
                 </select>
               </div>
               <div class="st-field">
-                <label>Receipt paper</label>
+                <label>Default receipt paper (one person)</label>
                 <select id="f_receiptPaper">
-                  <option value="a4-2up">A4 — half page (two patients per sheet)</option>
-                  <option value="a4">A4 single</option>
-                  <option value="a5">A5</option>
-                  <option value="a5-2up">A5, two on A4</option>
-                  <option value="a6">A6</option>
-                  <option value="80mm">80 mm thermal</option>
-                  <option value="custom">Custom size</option>
+                  <option value="a4">A4 — one person</option>
+                  <option value="a5">A5 — one person</option>
+                  <option value="a6">A6 — one person</option>
+                  <option value="58mm">58 mm thermal — one person</option>
+                  <option value="80mm">80 mm thermal — one person</option>
+                  <option value="custom">Custom size — one person</option>
                 </select>
+                <div class="st-hint">Two patients on one A4 remains an explicit optional print in Billing; it is never the normal default.</div>
               </div>
               <div class="st-field">
                 <label>Custom width</label>
@@ -789,20 +789,20 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
-<script src="shared/labcore-api.js?v=8.9.28"></script>
-<script src="shared/labcore-utils.js?v=8.9.28"></script>
-<script src="shared/labcore-ward.js?v=8.9.28"></script>
-<script src="shared/labcore-auth.js?v=8.9.28"></script>
-<script src="shared/labcore-staff.js?v=8.9.28"></script>
-<script src="shared/labcore-audit.js?v=8.9.28"></script>
-<script src="shared/labcore-ids.js?v=8.9.28"></script>
-<script src="shared/labcore-settings.js?v=8.9.28"></script>
-<script src="shared/labcore-icons.js?v=8.9.28"></script>
-<script src="shared/labcore-ui.js?v=8.9.28"></script>
-<script src="shared/labcore-nav.js?v=8.9.28"></script><script src="shared/labcore-admin-tabs.js?v=8.9.28"></script>
-<script src="shared/labcore-search.js?v=8.9.28"></script>
-<script src="shared/labcore-notifications.js?v=8.9.28"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
+<script src="shared/labcore-api.js?v=8.9.29"></script>
+<script src="shared/labcore-utils.js?v=8.9.29"></script>
+<script src="shared/labcore-ward.js?v=8.9.29"></script>
+<script src="shared/labcore-auth.js?v=8.9.29"></script>
+<script src="shared/labcore-staff.js?v=8.9.29"></script>
+<script src="shared/labcore-audit.js?v=8.9.29"></script>
+<script src="shared/labcore-ids.js?v=8.9.29"></script>
+<script src="shared/labcore-settings.js?v=8.9.29"></script>
+<script src="shared/labcore-icons.js?v=8.9.29"></script>
+<script src="shared/labcore-ui.js?v=8.9.29"></script>
+<script src="shared/labcore-nav.js?v=8.9.29"></script><script src="shared/labcore-admin-tabs.js?v=8.9.29"></script>
+<script src="shared/labcore-search.js?v=8.9.29"></script>
+<script src="shared/labcore-notifications.js?v=8.9.29"></script>
 
 <script>
 (function () {
@@ -915,7 +915,7 @@
     if ($('f_sessionTimeout')) $('f_sessionTimeout').value = s.sessionTimeoutMin || 30;
     if ($('f_taxRate')) $('f_taxRate').value = s.taxRate || 0;
     if ($('f_autoPrintReceipt')) $('f_autoPrintReceipt').value = s.autoPrintReceipt === false ? 'off' : 'on';
-    if ($('f_receiptPaper')) $('f_receiptPaper').value = s.receiptPaper || 'a4-2up';
+    if ($('f_receiptPaper')) $('f_receiptPaper').value = ['a4-2up','a5-2up'].includes(s.receiptPaper) ? 'a4' : (s.receiptPaper || 'a4');
     if ($('f_receiptWidth')) $('f_receiptWidth').value = s.receiptWidth || '148mm';
     if ($('f_receiptHeight')) $('f_receiptHeight').value = s.receiptHeight || '210mm';
     if ($('f_receiptFooter')) $('f_receiptFooter').value = s.receiptFooter || '';
@@ -1148,7 +1148,7 @@
       sessionTimeoutMin: Number($('f_sessionTimeout') && $('f_sessionTimeout').value) || 30,
       taxRate: Number($('f_taxRate') && $('f_taxRate').value) || 0,
       autoPrintReceipt: !($('f_autoPrintReceipt') && $('f_autoPrintReceipt').value === 'off'),
-      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a4-2up',
+      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a4',
       receiptWidth: ($('f_receiptWidth') && $('f_receiptWidth').value.trim()) || '148mm',
       receiptHeight: ($('f_receiptHeight') && $('f_receiptHeight').value.trim()) || '210mm',
       receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
@@ -1827,7 +1827,7 @@ if (facilityShortInput) {
 
 
 </script>
-<script src="shared/labcore-animations.js?v=8.9.28"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
+<script src="shared/labcore-animations.js?v=8.9.29"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
 </body>
 </html>

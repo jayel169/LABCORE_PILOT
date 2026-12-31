@@ -461,7 +461,9 @@ async function buildReport(filters, role) {
     'SELECT * FROM day_closes WHERE close_date >= ? AND close_date <= ? ORDER BY close_date', [from, to]);
   const dayCloses = (closeRows || []).map(r => {
     const out = {
-      closeDate: r.close_date, status: r.status,
+      id: r.id, closeDate: r.close_date, status: r.status,
+      periodStart: r.period_start || null, periodEnd: r.period_end || null,
+      timezone: r.timezone || 'Africa/Accra',
       signedBy: r.signed_by_name || '', signedAt: r.signed_at || null
     };
     if (isAdmin) {

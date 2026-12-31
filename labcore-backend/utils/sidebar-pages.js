@@ -35,7 +35,7 @@ const NAV_ROWS = [
   ['billing', 'Billing & Receipts', 'billing.html', 'main', ['billing', 'receptionist', 'admin']],
   ['billing', 'Income & Payments', 'income-report.html', 'main', ['billing', 'receptionist', 'admin']],
   ['billing', 'Refunds & Voids', 'refunds.html', 'main', ['billing', 'receptionist', 'admin']],
-  ['billing', 'End-of-Day Close', 'day-close.html', 'main', ['billing', 'receptionist', 'admin']],
+  ['billing', 'End-of-Day / Shift Close', 'day-close.html', 'main', ['billing', 'receptionist', 'admin']],
   ['requests', 'Diagnostic Requests', 'requests.html', 'main', null],
   ['reports', 'Validated Results', 'diagnostic-reports.html', 'main', null],
   ['specimens', 'Sample Registration', 'lab-reception.html', 'lab', ['scientist', 'nurse', 'admin']],

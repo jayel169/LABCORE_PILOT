@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.28"></script>
-<script src="shared/labcore-messages.js?v=8.9.28"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.29"></script>
+<script src="shared/labcore-messages.js?v=8.9.29"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.29">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.29">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,11 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.28</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.29</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li>End-of-Day / Shift Close: choose your exact start and end date/time (Africa/Accra) — night shifts crossing midnight work, preview shows payments/refunds/receipts by method, department and user, and overlapping a closed period is blocked unless an admin overrides with a reason.</li>
+      <li>Receipts: normal Print/Reprint is one person only (A4 by default). Two different patients on one A4 sheet is now only the explicit optional button in Billing.</li>
+      <li>Result printing: long results stay inside the A4 sheet and continue onto the next page instead of spilling outside.</li>
       <li>Safety fixes: empty results can no longer be validated, delivered reports stay locked, unsigned imaging reports are not marked delivered, and critical results cannot be acknowledged before they exist.</li>
       <li>Money fixes: Visit Income paid amounts are correct, deleting an order voids its charge, and receipts cannot exceed the amount actually paid.</li>
       <li>Access fixes: patient records, approvals, billing access, archived prices, price sync and staff re-enabling are now checked properly on the server — archived prices can no longer be billed.</li>
@@ -703,20 +706,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.28"></script>
-<script src="shared/labcore-api.js?v=8.9.28"></script>
-<script src="shared/labcore-utils.js?v=8.9.28"></script>
-<script src="shared/labcore-ward.js?v=8.9.28"></script>
-<script src="shared/labcore-nursing.js?v=8.9.28"></script>
-<script src="shared/labcore-settings.js?v=8.9.28"></script><script src="shared/labcore-nursing.js?v=8.9.28"></script>
-<script src="shared/labcore-audit.js?v=8.9.28"></script>
-<script src="shared/labcore-auth.js?v=8.9.28"></script>
-<script src="shared/labcore-staff.js?v=8.9.28"></script>
-<script src="shared/labcore-icons.js?v=8.9.28"></script>
-<script src="shared/labcore-ui.js?v=8.9.28"></script>
-<script src="shared/labcore-nav.js?v=8.9.28"></script>
-<script src="shared/labcore-search.js?v=8.9.28"></script>
-<script src="shared/labcore-notifications.js?v=8.9.28"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.29"></script>
+<script src="shared/labcore-api.js?v=8.9.29"></script>
+<script src="shared/labcore-utils.js?v=8.9.29"></script>
+<script src="shared/labcore-ward.js?v=8.9.29"></script>
+<script src="shared/labcore-nursing.js?v=8.9.29"></script>
+<script src="shared/labcore-settings.js?v=8.9.29"></script><script src="shared/labcore-nursing.js?v=8.9.29"></script>
+<script src="shared/labcore-audit.js?v=8.9.29"></script>
+<script src="shared/labcore-auth.js?v=8.9.29"></script>
+<script src="shared/labcore-staff.js?v=8.9.29"></script>
+<script src="shared/labcore-icons.js?v=8.9.29"></script>
+<script src="shared/labcore-ui.js?v=8.9.29"></script>
+<script src="shared/labcore-nav.js?v=8.9.29"></script>
+<script src="shared/labcore-search.js?v=8.9.29"></script>
+<script src="shared/labcore-notifications.js?v=8.9.29"></script>
 
 <script>
 (function () {
@@ -1446,7 +1449,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.28"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.29"></script>
 
 <script>
 (function () {
@@ -1716,8 +1719,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.28"></script>
-<script src="shared/labcore-animations.js?v=8.9.28"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.29"></script>
+<script src="shared/labcore-animations.js?v=8.9.29"></script>
 
 <script>
 (function () {
@@ -1787,6 +1790,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.28">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.29">
 </body>
 </html>

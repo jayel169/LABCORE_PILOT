@@ -207,7 +207,7 @@
     ['billing',      'Billing & Receipts',  'billing.html',                'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'Income & Payments',   'income-report.html',            'main', ['billing', 'receptionist', 'admin']],
     ['billing',      'Refunds & Voids',     'refunds.html',                'main', ['billing', 'receptionist', 'admin']],
-    ['billing',      'End-of-Day Close',    'day-close.html',              'main', ['billing', 'receptionist', 'admin']],
+    ['billing',      'End-of-Day / Shift Close',    'day-close.html',              'main', ['billing', 'receptionist', 'admin']],
     ['requests',     'Diagnostic Requests', 'requests.html',               'main', null],
     ['reports',      'Validated Results',   'diagnostic-reports.html',     'main', null],
     ['specimens',    'Sample Registration', 'lab-reception.html',          'lab',  ['scientist', 'nurse', 'admin']],
@@ -980,7 +980,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.28';
+      s.src = 'shared/labcore-auth.js?v=8.9.29';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1030,19 +1030,19 @@
     });
   }
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.28';
+  s.src = 'shared/labcore-offline.js?v=8.9.29';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.28';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.29';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.28';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.29';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1056,7 +1056,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.28';
+  s.src = 'shared/labcore-export.js?v=8.9.29';
   s.defer = true;
   document.head.appendChild(s);
 })();

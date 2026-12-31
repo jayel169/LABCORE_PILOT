@@ -236,7 +236,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
       }
     }
   }
-  // v8.9.28 (H4): sync inserts are price creation — the same
+  // v8.9.29 (H4): sync inserts are price creation — the same
   // step-up + sensitive-approval path as PUT /prices, not a bypass.
   // The gate only fires when an editor actually has missing prices
   // to insert, so ordinary page loads stay quiet.
@@ -408,7 +408,7 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
         entityType: 'receipt', entityId: p.receiptNumber });
     }
   }
-  // v8.9.28 (C3): a new receipt must belong to a REAL patient/visit,
+  // v8.9.29 (C3): a new receipt must belong to a REAL patient/visit,
   // and the CUMULATIVE receipts for the visit can never exceed the
   // NET money collected (successful minus refunds/reversals). Before,
   // each duplicate receipt could claim the full collected total, and

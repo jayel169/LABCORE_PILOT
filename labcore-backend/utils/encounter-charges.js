@@ -52,13 +52,13 @@ async function ensureEncounterCharges(encounter, previousEncounter, opts) {
   const isLiveOrder = order => {
     const previous = previousOrders.get(order.id);
     const status = String((previous && previous.status) || order.status || '');
-    // v8.9.28 (A1/B2): a recollection order replaces the rejected
+    // v8.9.29 (A1/B2): a recollection order replaces the rejected
     // original on the SAME paid request — it must never add a second
     // charge line. The original order's line stays as the one charge.
     if (order.recollectionOf || (previous && previous.recollectionOf)) return false;
     return !order.deleted && status !== 'Cancelled' && status !== 'deleted';
   };
-  // v8.9.28 (B2): a deleted/cancelled order's charge line is voided
+  // v8.9.29 (B2): a deleted/cancelled order's charge line is voided
   // (kept visible, amount excluded) instead of billing forever.
   const deadOrderIds = new Set(orders.filter(order => {
     const previous = previousOrders.get(order.id);

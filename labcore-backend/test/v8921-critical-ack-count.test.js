@@ -61,7 +61,7 @@ async function fixture(criticalAcks) {
     .run(visitId, patientId, 'Laboratory', 'Waiting', now, JSON.stringify(encounter));
   await db.prepare(`INSERT INTO orders (id, encounter_id, patient_id, type, item, priority, status, ordered_at, data_json)
     VALUES (?,?,?,'Laboratory','Electrolytes','Routine','Pending',?,?)`)
-    // v8.9.28 (A8): ack only for the CURRENT saved critical value, so
+    // v8.9.29 (A8): ack only for the CURRENT saved critical value, so
     // the fixture order carries the entered result like Result Entry.
     .run(orderId, visitId, patientId, now, JSON.stringify({ id: orderId, item: 'Electrolytes',
       criticalAcks: criticalAcks || {},
@@ -182,8 +182,8 @@ test('every counter excludes acknowledged + prompted', () => {
   assert.match(read('dashboard.html'), /summary\.unacknowledged/);
 });
 
-test('version bumped to 8.9.28', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.28'));
-  assert.match(read('package.json'), /"version": "8\.9\.28"/);
-  assert.ok(read('critical-followup.html').includes('?v=8.9.28'));
+test('version bumped to 8.9.29', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.29'));
+  assert.match(read('package.json'), /"version": "8\.9\.29"/);
+  assert.ok(read('critical-followup.html').includes('?v=8.9.29'));
 });

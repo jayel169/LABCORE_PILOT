@@ -732,7 +732,7 @@ async function performDeletion(req, request, impactMeta) {
       }
     }, now);
 
-    // And into the encounter's orders[] snapshot. v8.9.28 (B2): the
+    // And into the encounter's orders[] snapshot. v8.9.29 (B2): the
     // deleted order's charge line is VOIDED in both snapshots and the
     // visit money recomputed — deleting an order must not leave its
     // charge billing forever; money already paid against it becomes

@@ -70,7 +70,7 @@
     autoPrintReceipt: true,
     showQrOnReports: true,
     defaultPriority: 'Routine',
-    receiptPaper: 'a4-2up',
+    receiptPaper: 'a4',
     receiptFooter: '',
     taxRate: 0,
     openingHours: '',

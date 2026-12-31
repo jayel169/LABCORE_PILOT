@@ -1,4 +1,4 @@
-// v8.9.28 — Jacob 2026-12-30: "Printing results... the context
+// v8.9.29 — Jacob 2026-12-30: "Printing results... the context
 // gets out of the a4 sheet". Long result/report content must wrap
 // and flow across A4 pages, never clip outside the sheet.
 const test = require('node:test');
@@ -40,8 +40,8 @@ test('diagnostic imaging print routes through central A4 engine', () => {
   assert.ok(!/max-width:800px;margin:0 auto;padding:24px/.test(s), 'no inline unpaged print layout');
 });
 
-test('version bumped to 8.9.28', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.28'));
-  assert.match(read('package.json'), /"version": "8\.9\.28"/);
-  assert.ok(read('result-entry.html').includes('?v=8.9.28'));
+test('version bumped to 8.9.29', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.29'));
+  assert.match(read('package.json'), /"version": "8\.9\.29"/);
+  assert.ok(read('result-entry.html').includes('?v=8.9.29'));
 });

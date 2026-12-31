@@ -9,7 +9,7 @@ const reservedIds = require('../utils/reserved-ids');
 const router = express.Router();
 const TRACKING_ROLES = ['admin', 'scientist', 'nurse']; // v8.9.10 receptionist: referrals, not specimen tracking
 const NEXT_STATUSES = {
-  // v8.9.28 (A1): recollection specimens start awaiting collection;
+  // v8.9.29 (A1): recollection specimens start awaiting collection;
   // collecting one moves it to received (or straight to rejected).
   'awaiting-collection': ['received', 'rejected'],
   received: ['processing', 'rejected'],
@@ -162,7 +162,7 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
       const wasNew = !!(ret && ret.specimen_id);
 
       if (!wasNew) {
-        // v8.9.28 (A1): registering an existing AWAITING-COLLECTION
+        // v8.9.29 (A1): registering an existing AWAITING-COLLECTION
         // (recollection) specimen is its collection: stamp receipt and
         // move its orders to Specimen Received so results can be entered.
         const latest = await db.prepare(
