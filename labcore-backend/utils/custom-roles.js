@@ -52,6 +52,11 @@ const PERMISSION_CATALOGUE = [
     description: 'Register specimens, custody/rejection and tracking.', roles: ['scientist'] },
   { id: 'lab.qc', group: 'Laboratory', label: 'Quality control & analyser',
     description: 'QC runs/controls and analyser integration areas.', roles: ['scientist'] },
+  // v8.9.32: reviewing post-72-hour amendment requests is checked
+  // directly (roles: []) so ticking it does not silently grant the
+  // whole Lab Scientist area.
+  { id: 'lab.amendments.review', group: 'Laboratory', label: 'Review lab amendment requests (Lab Manager duty)',
+    description: 'Approve/reject/respond to amendment requests for results validated over 72 hours ago. Does not by itself grant result entry or money access.', roles: [] },
   // Imaging
   { id: 'imaging.view', group: 'Imaging', label: 'View imaging studies & DICOM',
     description: 'View-only: studies and DICOM viewer. No upload, no reporting.', roles: ['radiologist'] },
@@ -117,7 +122,7 @@ const PERMISSION_BY_ID = new Map(PERMISSION_CATALOGUE.map(p => [p.id, p]));
 
 // Base-role display labels (mirrors shared/labcore-auth.js ROLES).
 const BASE_ROLE_LABELS = {
-  admin: 'Administrator', receptionist: 'Receptionist', scientist: 'Lab Scientist',
+  admin: 'Administrator', receptionist: 'Receptionist', scientist: 'Lab Scientist', lab_manager: 'Lab Manager',
   radiographer: 'Radiographer', radiologist: 'Radiologist', sonographer: 'Sonographer',
   billing: 'Billing', doctor: 'Doctor', nurse: 'Nurse', pharmacist: 'Pharmacist'
 };
@@ -223,7 +228,8 @@ function hasAnyPermission(user, permissions) {
 function hasEffectiveRole(user, ...roles) {
   if (!user) return false;
   if (roles.includes(user.role)) return true;
-  if (!isCustomRole(user.role)) return false;
+  // v8.9.32: effective roles also carry built-in inheritance
+  // (Lab Manager acts as Lab Scientist for laboratory work).
   const eff = Array.isArray(user.effectiveRoles) ? user.effectiveRoles : [];
   return roles.some(r => eff.includes(r));
 }
@@ -314,6 +320,13 @@ async function attachCustomRole(db, staff) {
   staff.adminPowersEnabled = false;
   staff.hasAdminPower = false;
   staff.customRoleSidebarPages = null;
+  if (staff.role === 'lab_manager') {
+    // v8.9.32 Lab Manager: full laboratory (scientist) work plus
+    // reviewing post-72-hour amendment requests. No money, admin,
+    // imaging/DICOM or deletion powers come with it.
+    staff.effectiveRoles = ['scientist'];
+    staff.permissions = ['lab.amendments.review'];
+  }
   if (isCustomRole(staff.role)) {
     const row = await loadCustomRole(db, customSlug(staff.role));
     if (row) {

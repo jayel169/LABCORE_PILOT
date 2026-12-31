@@ -41,7 +41,10 @@ function canSeeAmendmentHistory() {
   var u = window.lcGetUser && window.lcGetUser();
   if (!u) return false;
   var role = u.role || u.id || '';
-  return role === 'scientist' || role === 'admin';
+  if (role === 'scientist' || role === 'lab_manager' || role === 'admin') return true;
+  var perms = u.permissions || [];
+  return perms.indexOf('lab.results') !== -1 ||
+    perms.indexOf('lab.amendments.review') !== -1;
 }
 
 function deepClone(obj) {
@@ -1363,11 +1366,11 @@ function openPanelEntry(panelName) {
   startAutoSave();
   ackedCriticals = {};
   Object.entries(order.criticalAcks || {}).forEach(([k, v]) => { ackedCriticals[k] = v; });
-  const released = order.resultStatus === RESULT_STAGES.VALIDATED;
+  const released = order.resultStatus === RESULT_STAGES.VALIDATED || order.resultStatus === 'Delivered' || order.status === 'Delivered';
   const locked = released || order.resultStatus === RESULT_STAGES.VALIDATION;
   document.getElementById("lockBanner").style.display = locked ? "block" : "none";
   if (locked) document.getElementById("lockBanner").textContent = released
-    ? (function(){ var hrs = hoursSinceValidation(order); var within = hrs == null || hrs <= amendmentWindowHours(); return within ? "Validated results are locked. Lab Scientists may amend within 72 hours; later changes require admin approval." : "Amendment window (72 hours after validation) has closed. Administrator approval is required to amend."; })()
+    ? (function(){ var hrs = hoursSinceValidation(order); var within = hrs == null || hrs <= amendmentWindowHours(); return within ? "Validated results are locked. Lab staff may amend within 72 hours of validation; after that, submit an amendment request to the Lab Manager." : "This result was validated over 72 hours ago. Use Request amendment… — the Lab Manager approves, rejects or responds. The result does not change until approved and revalidated."; })()
     : "Submitted results are locked while awaiting validation.";
   document.getElementById("rejectArea").style.display =
     (order.resultStatus === RESULT_STAGES.VALIDATION && !released && reCan('canValidate')) ? "block" : "none";
@@ -1708,10 +1711,16 @@ function openPanelEntry(panelName) {
         .map(t => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') : '') +
       '</select>' +
       '<button class="btn btn-sm" onclick="printFromPicker()">🖨️ Print</button>' +
+      '<button class="btn btn-sm" onclick="saveFromPicker(\'pdf\')">Save as PDF</button>' +
+      '<button class="btn btn-sm" onclick="saveFromPicker(\'word\')">Save as Word</button>' +
       '<button class="btn btn-sm" onclick="openPrintedQrModal()">🔒 Print with secure QR</button>' +
       '</span>';
     foot.innerHTML = '<span style="margin-right:auto">' + moreMenu + '</span>' + printPicker + closeBtn +
-      (canAmendResults(order) ? '<button class="btn btn-warning" onclick="startAmendment(\'' + safeName + '\')">Amend…</button>' : '');
+      (canAmendResults(order)
+        ? '<button class="btn btn-warning" onclick="startAmendment(\'' + safeName + '\')">Amend…</button>'
+        : canRequestAmendment(order)
+          ? '<button class="btn btn-warning" onclick="openAmendmentRequest(\'' + safeName + '\')">Request amendment…</button>'
+          : '');
   } else if (order.resultStatus === RESULT_STAGES.VALIDATION) {
     const canVal = reCan('canValidate');
     foot.innerHTML = autoBox + moreMenu + closeBtn +
@@ -1750,17 +1759,81 @@ function openPanelEntry(panelName) {
 function reAfter() { try { return localStorage.getItem('re_after2') || 'same'; } catch (e) { return 'same'; } }
 function reAfterSet(v) { try { localStorage.setItem('re_after2', v); } catch (e) {} }
 function fourEyesOn() { try { return !(window.lcSettings && window.lcSettings.get().fourEyes === false); } catch (e) { return true; } }
-document.addEventListener('keydown', function (e) {
-  const modal = document.getElementById('entryModal');
-  if (!modal || !modal.classList.contains('active')) return;
-  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target && e.target.matches && e.target.matches('#resultRows input.result-input')) {
-    e.preventDefault();
-    const fields = Array.from(document.querySelectorAll('#resultRows .result-input')).filter(x => !x.disabled);
-    const i = fields.indexOf(e.target);
-    if (i >= 0 && i < fields.length - 1) { fields[i + 1].focus(); if (fields[i + 1].select) fields[i + 1].select(); }
-    else { const f = document.querySelector('#entryFooter .btn-primary, #entryFooter .btn-success'); if (f) f.focus(); }
+/* v8.9.32 (Jacob): one Tab press moves straight to the NEXT
+   result input — never through Attach / critical / dual-toggle
+   buttons in between. Shift+Tab goes to the previous result
+   input. After the last result, Tab lands in the panel comment;
+   from the comment, Tab goes to the main footer action.
+   Enter also moves to the next result and never submits.
+   Works for numeric (incl. censored >30), coded selects,
+   free-text, dual-mode and batch entry. Tab elsewhere in the
+   app is untouched. */
+function reResultFields(scope) {
+  const root = scope === 'batch'
+    ? document.getElementById('batchEntryContent')
+    : document.getElementById('resultRows');
+  if (!root) return [];
+  const fields = Array.from(root.querySelectorAll('.result-input')).filter(function (x) {
+    return !x.disabled && x.offsetParent !== null;
+  });
+  if (scope !== 'batch') {
+    const comment = document.getElementById('panelComment');
+    if (comment && !comment.disabled && comment.offsetParent !== null) fields.push(comment);
   }
-  if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+  return fields;
+}
+function reFocusField(field) {
+  if (!field) return;
+  field.focus();
+  if (field.tagName === 'INPUT' && field.select) {
+    try { field.select(); } catch (e) {}
+  }
+  if (field.scrollIntoView) {
+    field.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+document.addEventListener('keydown', function (e) {
+  const entryModal = document.getElementById('entryModal');
+  const batchModal = document.getElementById('batchEntryModal');
+  const inEntry = entryModal && entryModal.classList.contains('active');
+  const inBatch = batchModal && batchModal.classList.contains('active');
+  if (!inEntry && !inBatch) return;
+  const target = e.target;
+  if (!target || !target.matches) return;
+  const scope = inBatch && target.closest && target.closest('#batchEntryContent')
+    ? 'batch' : 'entry';
+  const isResultField = scope === 'batch'
+    ? target.matches('#batchEntryContent .result-input')
+    : target.matches('#resultRows .result-input, #panelComment');
+
+  if (isResultField && (e.key === 'Tab' || e.key === 'Enter')) {
+    /* Enter inside the comment textarea keeps its newline. */
+    if (e.key === 'Enter' && target.id === 'panelComment') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const fields = reResultFields(scope);
+    const i = fields.indexOf(target);
+    if (i < 0) return;
+    const backwards = e.key === 'Tab' && e.shiftKey;
+    const next = fields[backwards ? i - 1 : i + 1];
+    if (next) {
+      e.preventDefault();
+      reFocusField(next);
+      return;
+    }
+    if (!backwards) {
+      /* Last field: Tab/Enter goes to the main action, not to a
+         random control. */
+      e.preventDefault();
+      const action = scope === 'batch'
+        ? document.querySelector('#batchEntryModal .btn-success')
+        : document.querySelector('#entryFooter .btn-primary, #entryFooter .btn-success');
+      if (action) action.focus();
+    }
+    /* Shift+Tab on the first field: let the browser move
+       naturally (modal close / previous control). */
+    return;
+  }
+  if (inEntry && e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     const chips = Array.from(document.querySelectorAll('#entryRail .re-chip'));
     const i = chips.findIndex(c => c.classList.contains('current'));
     const j = e.key === 'ArrowRight' ? i + 1 : i - 1;
@@ -2076,6 +2149,44 @@ async function printFromPicker() {
       entity: 'encounter', entityId: enc.visitId,
       patientId: p.id, visitId: enc.visitId,
       note: 'Template: ' + tmpl
+    });
+  }
+}
+/* v8.9.32: Save as PDF / Word from the result footer. Same
+   one-patient report as Print; saving never marks Delivered. */
+async function saveFromPicker(kind) {
+  if (!currentCase || !currentPanelKey) return;
+  const sel = document.getElementById('printTemplateSelect');
+  const tmpl = sel ? sel.value : 'standard';
+  const order = currentCase.orders.find(o => o.item === currentPanelKey);
+  const { patient: p, encounter: enc } = await fetchPatientForPrint();
+  if (!p || !enc) { window.lcToast('Patient data missing', 'error'); return; }
+  const save = kind === 'word' ? window.lcPrintSaveWord : window.lcPrintSavePdf;
+  if (typeof save !== 'function') { window.lcToast('Save is not available yet. Refresh and try again.', 'error'); return; }
+  let ctx = null;
+  if (tmpl === 'criticalAlert') {
+    let critParam = null;
+    if (order.results) {
+      for (const [k, v] of Object.entries(order.results)) {
+        if (v.flag === 'LL' || v.flag === 'HH') { critParam = k; break; }
+      }
+    }
+    if (!critParam) { window.lcToast('No critical value on this panel', 'warning'); return; }
+    ctx = { patient: p, encounter: enc, order, param: critParam };
+  } else if (tmpl === 'rejection') {
+    if (!order.rejectReason) { window.lcToast('Not a rejected order', 'warning'); return; }
+    ctx = { patient: p, encounter: enc, order, reason: order.rejectReason };
+  } else if (tmpl === 'referral') {
+    ctx = { patient: p, encounter: enc, order, referralLab: 'External Laboratory' };
+  } else {
+    ctx = { patient: p, encounter: enc, orders: [order] };
+  }
+  const ok = await save(tmpl === 'cumulative' ? 'standard' : tmpl, ctx);
+  if (ok && window.auditLog) {
+    auditLog(kind === 'word' ? 'report.saved_word' : 'report.saved_pdf', {
+      entity: 'encounter', entityId: enc.visitId,
+      patientId: p.id, visitId: enc.visitId,
+      note: 'Template: ' + tmpl + ' (saved from result entry)'
     });
   }
 }
@@ -3028,42 +3139,10 @@ function collectResultsFromForm() {
   return results;
 }
 async function showAmendmentBlockedModal(info) {
+  /* v8.9.32: the server refused a direct post-72-hour amendment;
+     open the Lab Manager request form with proposed values. */
   if (!currentCase || !currentPanelKey) return;
-  const order = currentCase.orders.find(o => o.item === currentPanelKey);
-  if (!order) return;
-  const reason = window.prompt(
-    'This result was validated ' + (info.elapsedMinutes == null ? 'more than 72 hours' : info.elapsedMinutes + ' minutes') + ' ago.\n\n' +
-    'The 72-hour amendment window has expired. Your request will go to Admin Orders for approval. The result will not change until an admin approves it.\n\n' +
-    'Reason for the correction (required):'
-  );
-  if (!reason || !reason.trim()) { window.lcToast('Correction request cancelled', 'info'); return; }
-  const apiBase = (window.LABCORE_API_BASE || '');
-  const url = (apiBase.endsWith('/api') ? apiBase : apiBase.replace(/\/+$/, '') + '/api') + '/deletion-requests';
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        entityType: 'result',
-        entityId: order.id,
-        requestType: 'Change validated result',
-        reason: reason.trim(),
-        patientId: currentCase.patientId,
-        patientName: currentCase.patientName,
-        visitId: currentCase.visitId,
-        department: 'Laboratory',
-        priority: order.priority === 'Urgent' || order.priority === 'STAT' ? 'urgent' : 'normal',
-        payload: { test: order.item, specimenId: order.specimenId || null, priority: order.priority || 'Routine', validatedAt: order.validatedAt }
-      })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 409 && data.error === 'already_pending') { window.lcToast('A correction request for this order is already pending with the admin.', 'info'); return; }
-    if (!res.ok) throw new Error(data.message || data.error || ('HTTP ' + res.status));
-    window.lcToast('Result change request sent to Admin Orders. The validated result remains unchanged until approved.', 'success');
-    if (window.auditLog) auditLog('deletion.request.created', { entity: 'order', entityId: order.id, patientId: currentCase.patientId, visitId: currentCase.visitId, note: 'Amendment window expired — correction requested: ' + reason.trim().slice(0, 120) });
-  } catch (err) {
-    window.lcToast('Could not send correction request: ' + (err.message || 'unknown error'), 'error');
-  }
+  openAmendmentRequest(currentPanelKey);
 }
 
 async function persistOrderUpdate(mutator, targetOrder, replacement) {
@@ -3384,7 +3463,7 @@ function showPrintPicker(patient, mode) {
     overlay = document.createElement('div');
     overlay.id = 'printPickerModal';
     overlay.className = 'modal-overlay';
-    overlay.innerHTML = '<div class="modal" style="width:560px"><div class="modal-header"><strong>Print reports</strong><button class="btn btn-sm" onclick="closePrintPicker()">✕</button></div><div class="modal-body" id="printPickerBody"></div><div class="modal-footer"><button class="btn" onclick="closePrintPicker()">Cancel</button><button class="btn btn-primary" onclick="printSelectedReports()">Print selected</button></div></div>';
+    overlay.innerHTML = '<div class="modal" style="width:min(560px,100%)"><div class="modal-header"><strong>Print / save reports</strong><button class="btn btn-sm" onclick="closePrintPicker()">✕</button></div><div class="modal-body" id="printPickerBody"></div><div class="modal-footer" style="flex-wrap:wrap"><button class="btn" onclick="closePrintPicker()">Cancel</button><button class="btn" onclick="saveSelectedReports(\'pdf\')">Save as PDF</button><button class="btn" onclick="saveSelectedReports(\'word\')">Save as Word</button><button class="btn btn-primary" onclick="printSelectedReports()">Print selected</button></div></div>';
     document.body.appendChild(overlay);
   }
   window._printPickerPatient = patient;
@@ -3447,6 +3526,42 @@ function printSelectedReports() {
     window.lcToast('Print module not loaded', 'error');
   }
   closePrintPicker();
+}
+
+/* v8.9.32: save the ticked tests as one PDF/Word report. */
+async function saveSelectedReports(kind) {
+  var day = document.getElementById('printDay').value;
+  var tests = (window._printPickerDays || {})[day] || [];
+  var selected = [];
+  document.querySelectorAll('.print-test-check').forEach(function (c) {
+    if (c.checked) selected.push(tests[Number(c.dataset.idx)]);
+  });
+  if (!selected.length) { window.lcToast('Select at least one test', 'warning'); return; }
+  var patient = window._printPickerPatient;
+  var visitId = selected[0].visitId;
+  var otherVisits = selected.filter(function (s) { return s.visitId !== visitId; });
+  selected = selected.filter(function (s) { return s.visitId === visitId; });
+  var save = kind === 'word' ? window.lcPrintSaveWord : window.lcPrintSavePdf;
+  if (typeof save !== 'function') { window.lcToast('Save is not available yet. Refresh and try again.', 'error'); return; }
+  var printEncounter = [].concat(patient.encounters || [], patient.visits || [])
+    .filter(function (e) { return printVisitIdOf(e) === String(visitId || ''); })[0] ||
+    { visitId: visitId };
+  var ok = await save('standard', {
+    patient: patient, encounter: printEncounter, visitId: visitId,
+    orders: selected.map(function (s) { return s.order; })
+  });
+  if (ok) {
+    if (window.auditLog) {
+      auditLog(kind === 'word' ? 'report.saved_word' : 'report.saved_pdf', {
+        entity: 'encounter', entityId: visitId, patientId: patient.id,
+        visitId: visitId, note: 'Saved selected tests from print picker'
+      });
+    }
+    if (otherVisits.length && window.lcToast) {
+      window.lcToast('Saved visit ' + visitId + '. Save the other visit(s) separately.', 'info');
+    }
+    closePrintPicker();
+  }
 }
 
 function openPatientFinder() {
@@ -3763,33 +3878,129 @@ function hoursSinceValidation(order) {
 
 function canAmendResults(order) {
   var roleOk = typeof window.lcCan === 'function' ? window.lcCan('canAmend') : true;
+  if (!roleOk) {
+    var u0 = window.lcGetUser && window.lcGetUser();
+    roleOk = !!(u0 && (u0.permissions || []).indexOf('lab.results') !== -1);
+  }
   if (!roleOk) return false;
   if (!order) return roleOk;
   var hours = hoursSinceValidation(order);
-  if (hours == null) return roleOk;
-  // Within 72h: lab scientist with canAmend may amend freely
-  if (hours <= amendmentWindowHours()) return roleOk;
-  // After 72h: only admin (or roles with canAdminOverride / canAmendAnytime)
+  if (hours == null) return false;
+  /* v8.9.32: direct amendment only within 72 hours of validation
+     (exactly 72h is inside). After that, everyone — admin
+     included — goes through the Lab Manager request queue. */
+  return hours <= amendmentWindowHours();
+}
+
+function canRequestAmendment(order) {
+  if (!order) return false;
+  var stage = order.resultStatus || order.status;
+  if (stage !== 'Validated' && stage !== 'Delivered' && stage !== 'Completed') return false;
+  var hours = hoursSinceValidation(order);
+  if (hours == null || hours <= amendmentWindowHours()) return false;
   var u = window.lcGetUser && window.lcGetUser();
-  var isAdmin = u && (u.role === 'admin' || u.role === 'administrator' || (u.roles && (u.roles.indexOf('admin') >= 0)));
-  var override = typeof window.lcCan === 'function' && (window.lcCan('canAdminOverride') || window.lcCan('canAmendAnytime'));
-  return !!(isAdmin || override);
+  if (!u) return false;
+  var role = u.role || u.id || '';
+  if (role === 'scientist' || role === 'lab_manager' || role === 'admin') return true;
+  return (u.permissions || []).indexOf('lab.results') !== -1;
+}
+
+/* v8.9.32 propose-mode modal: reason + exact proposed values.
+   The Lab Manager sees current vs proposed and approves, rejects
+   or responds; nothing changes until approval + revalidation. */
+function openAmendmentRequest(panelName) {
+  if (!currentCase || !panelName) return;
+  const order = currentCase.orders.find(o => o.item === panelName);
+  if (!order) return;
+  let overlay = document.getElementById('amendmentRequestModal');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'amendmentRequestModal';
+    overlay.className = 'modal-overlay';
+    document.body.appendChild(overlay);
+  }
+  const results = order.results || {};
+  const rows = Object.keys(results).map(function (param) {
+    const r = results[param] || {};
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eee">' +
+      '<div style="min-width:0"><strong>' + esc(param) + '</strong>' +
+      '<div style="font-size:11px;color:#6B6890">Validated: ' + esc(r.value == null ? '—' : r.value) +
+      (r.unit ? ' ' + esc(r.unit) : '') + (r.flag ? ' · ' + esc(r.flag) : '') + '</div></div>' +
+      '<input type="text" class="amend-proposed" data-param="' + esc(param) + '" value="' +
+      esc(r.value == null ? '' : r.value) + '" aria-label="Proposed value for ' + esc(param) +
+      '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #D9D8EA;border-radius:8px;font:inherit">' +
+      '</div>';
+  }).join('');
+  overlay.innerHTML =
+    '<div class="modal" style="width:min(640px,100%)" role="dialog" aria-modal="true" aria-label="Request amendment">' +
+    '<div class="modal-header"><div><h2>Request amendment — ' + esc(panelName) + '</h2>' +
+    '<p>Validated over 72 hours ago. The Lab Manager will approve, reject or respond. ' +
+    'The validated result stays unchanged until approval and revalidation by a third person.</p></div>' +
+    '<button type="button" class="modal-close" aria-label="Close">×</button></div>' +
+    '<div class="modal-body">' +
+    '<label style="font-weight:700;font-size:12px">Reason for the correction (required)</label>' +
+    '<textarea id="amendReason" rows="2" style="width:100%;box-sizing:border-box;margin:6px 0 12px;padding:8px 10px;border:1px solid #D9D8EA;border-radius:8px;font:inherit" placeholder="e.g. Transcription error — analyser printout shows 12.5"></textarea>' +
+    '<div style="font-weight:700;font-size:12px;margin-bottom:4px">Proposed corrected values</div>' +
+    (rows || '<p>No stored values on this result.</p>') +
+    '<label style="font-weight:700;font-size:12px;display:block;margin-top:12px">Panel comment</label>' +
+    '<textarea id="amendComment" rows="2" style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px 10px;border:1px solid #D9D8EA;border-radius:8px;font:inherit">' +
+    esc(order.panelComment || '') + '</textarea>' +
+    '<div id="amendError" style="color:#B3261E;font-weight:700;font-size:12px;margin-top:8px"></div>' +
+    '</div>' +
+    '<div class="modal-footer" style="flex-wrap:wrap">' +
+    '<button type="button" class="btn" data-amend-cancel>Cancel</button>' +
+    '<button type="button" class="btn btn-primary" data-amend-submit>Send to Lab Manager</button>' +
+    '</div></div>';
+  overlay.classList.add('active');
+  const close = function () { overlay.classList.remove('active'); };
+  overlay.querySelector('.modal-close').addEventListener('click', close);
+  overlay.querySelector('[data-amend-cancel]').addEventListener('click', close);
+  overlay.querySelector('[data-amend-submit]').addEventListener('click', async function (e) {
+    const btn = e.currentTarget;
+    const reason = document.getElementById('amendReason').value.trim();
+    const errBox = document.getElementById('amendError');
+    if (!reason) { errBox.textContent = 'Give the reason for the correction.'; return; }
+    const proposedResults = {};
+    overlay.querySelectorAll('.amend-proposed').forEach(function (input) {
+      proposedResults[input.dataset.param] = { value: input.value.trim() };
+    });
+    btn.disabled = true;
+    try {
+      await window.lcApiFetch('/lab-amendment-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId: order.id,
+          reason: reason,
+          validatedAt: order.validatedAt,
+          proposed: {
+            results: proposedResults,
+            panelComment: document.getElementById('amendComment').value.trim()
+          }
+        })
+      });
+      close();
+      window.lcToast('Amendment request sent to the Lab Manager. The validated result is unchanged until approved and revalidated.', 'success');
+    } catch (err) {
+      btn.disabled = false;
+      errBox.textContent = (err.data && err.data.message) || err.message ||
+        'Could not send the request. Try again.';
+    }
+  });
+  const first = document.getElementById('amendReason');
+  if (first) first.focus();
 }
 
 async function startAmendment(panelName) {
   if (!currentCase || !panelName) return;
   const order = currentCase.orders.find(o => o.item === panelName);
-  if (!order || order.resultStatus !== RESULT_STAGES.VALIDATED) {
+  if (!order || (order.resultStatus !== RESULT_STAGES.VALIDATED &&
+      order.resultStatus !== 'Delivered' && order.status !== 'Delivered')) {
     window.lcToast('Only validated results can be amended', 'warning');
     return;
   }
   if (!canAmendResults(order)) {
-    var hours = hoursSinceValidation(order);
-    if (hours != null && hours > amendmentWindowHours()) {
-      window.lcToast('Amendment window closed (72 hours after validation). Ask an administrator to amend.', 'warning');
-    } else {
-      window.lcToast('Your role cannot amend results', 'warning');
-    }
+    if (canRequestAmendment(order)) { openAmendmentRequest(panelName); return; }
+    window.lcToast('Your role cannot amend results', 'warning');
     return;
   }
 
@@ -3859,14 +4070,14 @@ async function startAmendment(panelName) {
       const banner = document.getElementById('lockBanner');
       if (!banner) return;
       const order = currentCase && currentCase.orders.find(o => o.item === panelName);
-      const locked = order && order.resultStatus === RESULT_STAGES.VALIDATED;
-      if (locked && canAmendResults(order)) {
+      const locked = order && (order.resultStatus === RESULT_STAGES.VALIDATED || order.resultStatus === 'Delivered');
+      if (locked && (canAmendResults(order) || canRequestAmendment(order))) {
         var hrs = hoursSinceValidation(order);
         var within = hrs == null || hrs <= amendmentWindowHours();
         banner.style.display = 'block';
         banner.textContent = within
           ? 'Validated results are locked. Lab Scientists may amend within 72 hours of validation (reason required; test returns to Review → Validate).'
-          : 'Amendment window (72 hours) has closed. Only an administrator can amend this result.';
+          : 'Validated over 72 hours ago. Use Request amendment… — the Lab Manager decides.';
       }
     }, 50);
   };

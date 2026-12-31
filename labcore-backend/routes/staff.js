@@ -15,7 +15,7 @@ const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
 // and are flagged for reassignment; they cannot be newly assigned.
 const ALLOWED_ROLES = new Set([
-  'admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'
+  'admin', 'receptionist', 'scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer'
 ]);
 
 function rowToStaff(r, customRoleName, customRoleSidebarPages) {
@@ -113,6 +113,16 @@ async function sidebarPermissionsPayload(row) {
 /** True when assigning `role` needs step-up: real admin, or a custom role
  *  holding admin powers while the admin-powers toggle is Yes. */
 async function roleNeedsStepUp(role) {
+  // Lab Manager can approve amendments to old validated results,
+  // so granting/removing it needs step-up like admin creation.
+  if (role === 'admin' || role === 'lab_manager') return true;
+  if (!customRoles.isCustomRole(role)) return false;
+  if (!(await customRoles.getAdminPowersEnabled(db))) return false;
+  const row = await customRoles.loadCustomRole(db, customRoles.customSlug(role));
+  return Boolean(row && customRoles.hasAdminPowerPermission(
+    customRoles.parsePermissions(row.permissions_json)));
+}
+async function roleNeedsSensitiveApproval(role) {
   if (role === 'admin') return true;
   if (!customRoles.isCustomRole(role)) return false;
   if (!(await customRoles.getAdminPowersEnabled(db))) return false;
@@ -293,7 +303,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   // v8.9.25: creating an admin (or admin-power custom role) is a
   // sensitive action. The owner proceeds immediately after step-up;
   // a delegated admin needs owner/second-admin approval first.
-  if (await roleNeedsStepUp(p.role) &&
+  if (await roleNeedsSensitiveApproval(p.role) &&
       !await securityFeatures.requireSensitiveApproval(req, res, {
     kind: 'role_change',
     title: 'Admin account created: ' + p.name + ' (' + p.role + ')' +
@@ -333,7 +343,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
                        pin_hash, pin_expires_at, status, notes, created_at, created_by,
                        is_owner, admin_permissions_json)
     VALUES (?,?,?,?,?,?,?,?,?,?, 'active', ?, ?, ?, 0, ?)
-  `).run(id, employeeId, p.name, p.role, p.department || '', JSON.stringify(p.wardIds || []),
+  `).run(id, employeeId, p.name, p.role, p.department || (p.role === 'lab_manager' ? 'Laboratory' : ''), JSON.stringify(p.wardIds || []),
          email, p.phone || '', hash,
          new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
          p.notes || '', now, req.user.name,
@@ -344,6 +354,15 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
     note: `Created ${p.name} (${employeeId})` +
       (p.role === 'admin' ? ' as delegated admin with sections: ' +
         (grantedAdminPerms.join(', ') || 'none') : '') });
+  if (p.role === 'lab_manager') {
+    await securityFeatures.alertAdmins(req, {
+      kind: 'privilege_change', includeActor: true,
+      title: 'Lab Manager created: ' + p.name,
+      body: (req.user.name || 'An admin') + ' created Lab Manager ' + p.name +
+        '. A Lab Manager can approve amendment requests for results validated over 72 hours ago.',
+      dedupeKey: 'security:lab-manager-created:' + id
+    });
+  }
   if (p.role === 'admin') {
     await securityFeatures.alertAdmins(req, {
       kind: 'privilege_change', includeActor: true,
@@ -366,7 +385,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   // Keeping an existing legacy role unchanged is allowed (so other fields can
   // be edited); assigning a legacy role is not.
   if (p.role && p.role !== row.role && !(await isAssignableRole(p.role))) {
-    return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role (Admin, Receptionist, Lab Scientist, Radiographer, Radiologist, Sonographer) or a custom role created in Settings > Roles.' });
+    return res.status(400).json({ error: 'invalid_role', message: 'Choose a main role (Admin, Receptionist, Lab Scientist, Lab Manager, Radiographer, Radiologist, Sonographer) or a custom role created in Settings > Roles.' });
   }
   if (p.status && !['active', 'disabled'].includes(p.status)) return res.status(400).json({ error: 'invalid_status' });
   if (((p.role && p.role !== row.role) || (p.status && p.status !== row.status))) {

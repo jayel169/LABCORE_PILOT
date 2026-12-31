@@ -1695,8 +1695,93 @@
   }
 
   /* =========================================================
-     Public entry: lcPrintOpen
+     Save as PDF / Word (v8.9.32) + public entry lcPrintOpen
      ========================================================= */
+  function reportDocTitle(templateId, ctx) {
+    ctx = ctx || {};
+    var patient = ctx.patient || {};
+    var encounter = ctx.encounter || ctx.visit || {};
+    var pid = patient.id || 'unknown-patient';
+    var vid = encounter.visitId || encounter.encounterId || ctx.visitId ||
+      (ctx.orders && ctx.orders[0] && (ctx.orders[0].encounterId || ctx.orders[0].visitId)) || '';
+    if (vid === 'undefined' || vid === 'null') vid = '';
+    var datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    var typeLabel = {
+      'standard': 'Standard', 'imaging': 'Imaging-Report',
+      'cumulative': 'Cumulative', 'criticalAlert': 'Critical-Alert',
+      'rejection': 'Rejection', 'referral': 'Referral', 'receipt': 'Receipt'
+    }[templateId] || templateId;
+    var parts = [setting('facilityShort', '') || setting('facilityName', '') || 'LABORATORY'];
+    if (templateId === 'receipt' && ctx.receiptNo) parts.push(ctx.receiptNo);
+    else { parts.push(pid); if (vid) parts.push(vid); }
+    parts.push(datePart); parts.push(typeLabel);
+    return parts.join('_');
+  }
+
+  var reportSavePromise = null;
+  function loadReportSave() {
+    if (window.lcReportSave) return Promise.resolve(window.lcReportSave);
+    if (reportSavePromise) return reportSavePromise;
+    reportSavePromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      var here = '';
+      try {
+        var scripts = document.getElementsByTagName('script');
+        for (var i = scripts.length - 1; i >= 0; i--) {
+          if (/labcore-print\.js/.test(scripts[i].src || '')) {
+            here = scripts[i].src.replace(/labcore-print\.js.*$/, '');
+            break;
+          }
+        }
+      } catch (e) {}
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.32';
+      s.onload = function () {
+        if (window.lcReportSave) resolve(window.lcReportSave);
+        else reject(new Error('Report saver did not load.'));
+      };
+      s.onerror = function () {
+        reportSavePromise = null;
+        reject(new Error('Report saver could not be loaded. Check your connection and try again.'));
+      };
+      document.head.appendChild(s);
+    });
+    return reportSavePromise;
+  }
+
+  function saveReportAs(kind, templateId, ctx) {
+    ctx = ctx || {};
+    setChosenPaper(ctx);
+    var html = lcPrintPreviewHTML(templateId, ctx);
+    var name = reportDocTitle(templateId, ctx);
+    return loadReportSave().then(function (saver) {
+      return kind === 'word' ? saver.saveWord(html, name) : saver.savePdf(html, name);
+    }).catch(function (err) {
+      try { window.lcToast && window.lcToast(err.message || 'Could not save the report.', 'error'); } catch (e) {}
+      return false;
+    });
+  }
+
+  function withSaveToolbar(html, docTitle) {
+    var payload = JSON.stringify({ html: html, filename: docTitle })
+      .replace(/</g, '\\u003c');
+    var toolbar =
+      '<div class="no-print" style="position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#0E6B61;color:#fff;font-family:system-ui,sans-serif">' +
+      '<strong style="flex:1 1 160px;overflow-wrap:anywhere">Report preview</strong>' +
+      '<button type="button" onclick="window.print()" style="font:inherit;font-weight:700;padding:9px 14px;border:0;border-radius:9px;background:#fff;color:#0E6B61;cursor:pointer">Print</button>' +
+      '<button type="button" onclick="lcToolbarSave(\'pdf\')" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as PDF</button>' +
+      '<button type="button" onclick="lcToolbarSave(\'word\')" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Save as Word</button>' +
+      '<button type="button" onclick="window.close()" style="font:inherit;font-weight:700;padding:9px 14px;border:1px solid #fff;border-radius:9px;background:transparent;color:#fff;cursor:pointer">Close</button>' +
+      '</div>' +
+      '<script>window.__lcReport=' + payload + ';' +
+      'function lcToolbarSave(kind){var s=document.createElement("script");' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.32' + '";' +
+      's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
+      's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
+      'document.head.appendChild(s);}<\/script>';
+    if (/<body[^>]*>/i.test(html)) return html.replace(/<body[^>]*>/i, function (m) { return m + toolbar; });
+    return toolbar + html;
+  }
+
   function lcPrintOpen(templateId, ctx) {
     ctx = ctx || {};
     setChosenPaper(ctx);
@@ -1743,34 +1828,7 @@
       return false;
     }
 
-    var patient = ctx.patient || {};
-    var encounter = ctx.encounter || ctx.visit || {};
-    var pid = patient.id || 'unknown-patient';
-    var vid = encounter.visitId || encounter.encounterId || ctx.visitId ||
-      (ctx.orders && ctx.orders[0] && (ctx.orders[0].encounterId || ctx.orders[0].visitId)) || '';
-    if (vid === 'undefined' || vid === 'null') vid = '';
-    var datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-
-    var typeLabel = {
-      'standard': 'Standard',
-      'imaging': 'Imaging-Report',
-      'cumulative': 'Cumulative',
-      'criticalAlert': 'Critical-Alert',
-      'rejection': 'Rejection',
-      'referral': 'Referral',
-      'receipt': 'Receipt'
-    }[templateId] || templateId;
-
-    var parts = [setting('facilityShort', '') || setting('facilityName', '') || 'LABORATORY'];
-    if (templateId === 'receipt' && ctx.receiptNo) {
-      parts.push(ctx.receiptNo);
-    } else {
-      parts.push(pid);
-      if (vid) parts.push(vid);
-    }
-    parts.push(datePart);
-    parts.push(typeLabel);
-    var docTitle = parts.join('_');
+    var docTitle = reportDocTitle(templateId, ctx);
 
     var size = templateId === 'receipt'
       ? 'width=' + Math.min(950, Math.max(360,
@@ -1782,6 +1840,9 @@
       return false;
     }
     var withTitle = html.replace(/<title>[^<]*<\/title>/i, '<title>' + esc(docTitle) + '</title>');
+    if (templateId !== 'receipt' && templateId !== 'invoice') {
+      withTitle = withSaveToolbar(withTitle, docTitle);
+    }
     w.document.open();
     w.document.write(withTitle);
     w.document.close();
@@ -1807,6 +1868,9 @@
     return html;
   };
   window.lcParametersForOrder = parametersForOrder;
+  window.lcPrintSavePdf  = function (templateId, ctx) { return saveReportAs('pdf', templateId, ctx); };
+  window.lcPrintSaveWord = function (templateId, ctx) { return saveReportAs('word', templateId, ctx); };
+  window.lcReportFilenameFor = reportDocTitle;
 
   // Print an imaging report in the lab's report layout.
   //   study  — study DTO from /api/imaging/studies/:id

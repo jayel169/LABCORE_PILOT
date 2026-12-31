@@ -48,6 +48,7 @@ app.use('/api/critical-alerts', require('../routes/critical-alerts'));
 app.use('/api/patients', require('../routes/patients'));
 app.use('/api/encounters', require('../routes/encounters'));
 app.use('/api/deletion-requests', require('../routes/deletion-requests'));
+app.use('/api/lab-amendment-requests', require('../routes/lab-amendment-requests'));
 app.use('/api/billing', require('../routes/billing'));
 app.use('/api/stock-requests', require('../routes/stock-requests'));
 app.use('/api/staff', require('../routes/staff'));
@@ -481,57 +482,38 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(expiredEdit.body.error, 'amendment_window_expired');
     assert.equal((await db.prepare('SELECT result_status FROM orders WHERE id = ?').get(oldOrderId)).result_status, 'Validated');
 
-    const changeRequest = await request('POST', '/api/deletion-requests', {
-      role: 'scientist',
-      user: 'scientist-entry',
-      body: {
-        entityType: 'result',
-        entityId: oldOrderId,
+    // v8.9.32: old deletion-request surface is closed for result changes.
+    const legacyChange = await request('POST', '/api/deletion-requests', {
+      role: 'scientist', user: 'scientist-entry',
+      body: { entityType: 'result', entityId: oldOrderId,
         requestType: 'Change validated result',
         reason: 'Correct the transcribed value.',
-        payload: { validatedAt: oldValidatedAt }
-      }
+        payload: { validatedAt: oldValidatedAt } }
     });
-    assert.equal(changeRequest.status, 201);
+    assert.equal(legacyChange.status, 410);
+
+    const changeRequest = await request('POST', '/api/lab-amendment-requests', {
+      role: 'scientist', user: 'scientist-entry',
+      body: { orderId: oldOrderId, reason: 'Correct the transcribed value.',
+        proposed: { results: { Hemoglobin: { value: '11' } } } }
+    });
+    assert.equal(changeRequest.status, 201, JSON.stringify(changeRequest.body));
     assert.equal(changeRequest.body.requestType, 'Change validated result');
-    const tooSoonRequest = await request('POST', '/api/deletion-requests', {
-      role: 'doctor',
-      body: {
-        entityType: 'result',
-        entityId: oldOrderId,
-        requestType: 'Change validated result',
-        reason: 'Not allowed.',
-        payload: { validatedAt: oldValidatedAt }
-      }
-    });
-    assert.equal(tooSoonRequest.status, 403);
 
     const approvedChange = await request('POST',
-      '/api/deletion-requests/' + encodeURIComponent(changeRequest.body.id) + '/approve', {
-        role: 'admin',
-        user: 'admin-1',
+      '/api/lab-amendment-requests/' + encodeURIComponent(changeRequest.body.id) + '/approve', {
+        role: 'lab_manager', user: 'lab-manager-1',
         body: { note: 'Correction approved.' }
       });
-    assert.equal(approvedChange.status, 200);
-    assert.equal(approvedChange.body.actionTaken.action, 'result_change_authorized');
+    assert.equal(approvedChange.status, 200, JSON.stringify(approvedChange.body));
     const reopenedOrder = await db.prepare('SELECT * FROM orders WHERE id = ?').get(oldOrderId);
-    assert.equal(reopenedOrder.result_status, 'Preliminary');
+    assert.match(reopenedOrder.result_status, /Awaiting Validation/i);
     assert.equal(reopenedOrder.validated_at, null);
-    assert.equal(JSON.parse(reopenedOrder.data_json).adminApprovedAmendmentBy, 'Test admin');
-    assert.equal(JSON.parse(reopenedOrder.data_json).amendments[0].adminApprovedBy, 'Test admin');
+    assert.equal(JSON.parse(reopenedOrder.data_json).results.Hemoglobin.value, '11');
+    assert.match(JSON.stringify(JSON.parse(reopenedOrder.data_json).amendments), /12\.1|before/i);
 
-    const revisedAfterApproval = await request('PUT', oldRoute, {
-      role: 'scientist',
-      user: 'scientist-entry',
-      body: {
-        resultStatus: 'Preliminary',
-        status: 'Preliminary',
-        amendmentReason: 'Correct the transcribed value.',
-        results: { Hemoglobin: { value: '11' } }
-      }
-    });
-    assert.equal(revisedAfterApproval.status, 200);
-    assert.equal(revisedAfterApproval.body.results.Hemoglobin.value, '11');
+    // Approval already applied the exact proposal; it now waits for
+    // revalidation by a third person (covered in v8932 test).
 
     const adminVisit = await createPatientEncounter('Laboratory');
     const adminValidatedAt = new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString(); // outside 72h window: admin approval path
@@ -564,8 +546,9 @@ test('pharmacy and imaging workflow regressions', async (t) => {
           results: { Hemoglobin: { value: '12.5' } }
         }
       });
-    assert.equal(adminAmendment.status, 200);
-    assert.equal(adminAmendment.body.amendmentApprovedBy, 'Test admin');
+    // v8.9.32: nobody, admin included, amends post-72h directly.
+    assert.equal(adminAmendment.status, 409);
+    assert.equal(adminAmendment.body.error, 'amendment_window_expired');
   });
 
   await t.test('administrator can provision an individual radiologist account', async () => {

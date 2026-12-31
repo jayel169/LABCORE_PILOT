@@ -2360,6 +2360,56 @@ function printPatientReport() {
 }
 
 
+/* v8.9.32: save the patient profile report as PDF / Word.
+   One patient, facility-branded; saving is not delivery. */
+function savePatientReport(kind) {
+  if (!currentProfilePatient) {
+    showToast('No patient selected', 'warning');
+    return;
+  }
+  if (!window.lcReportSave) {
+    showToast('Save is not available yet. Refresh and try again.', 'error');
+    return;
+  }
+  var p = currentProfilePatient;
+  var facility = window.lcFacilityName ? window.lcFacilityName() : 'Diagnostic Centre';
+  var rows = [
+    ['Name', p.fullName], ['Patient ID', p.id],
+    ['DOB / Age', (p.dob || '-') + ' (' + ageFromDob(p.dob) + ')'],
+    ['Sex', p.sex || '-'], ['Mobile', p.mobile || '-'],
+    ['Blood Group', p.bloodGroup || 'Unknown'],
+    ['Allergies', p.allergies || 'NKA'],
+    ['Payment', p.paymentType || '-'],
+    ['Encounters', (p.encounters || []).length]
+  ];
+  var encHtml = (p.encounters || []).map(function (e) {
+    return '<p><strong>' + esc(e.date || '') + ' · ' + esc(e.service || '') + '</strong>' +
+      (e.consultant ? ' · ' + esc(e.consultant) : '') +
+      ' — ' + esc(e.status || '') + '<br>' +
+      esc(e.chiefComplaint || 'No complaint') +
+      '<br>Orders: ' + (e.orders || []).length + '</p>';
+  }).join('') || '<p>No encounters recorded.</p>';
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Patient Report</title></head><body>' +
+    '<h1>' + esc(facility) + '</h1><h2>Patient Report</h2>' +
+    '<p>Generated: ' + esc(new Date().toLocaleString()) + '</p>' +
+    '<table><tbody>' + rows.map(function (r) {
+      return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1] == null ? '-' : r[1]) + '</td></tr>';
+    }).join('') + '</tbody></table>' +
+    '<h3>Encounters (' + (p.encounters || []).length + ')</h3>' + encHtml +
+    '<p>' + esc(facility) + '</p></body></html>';
+  var st = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+  var name = [st.facilityShort || facility, p.id || 'patient',
+    new Date().toISOString().slice(0, 10).replace(/-/g, ''), 'Patient-Report'].join('_');
+  if (kind === 'word') window.lcReportSave.saveWord(html, name);
+  else window.lcReportSave.savePdf(html, name);
+  if (window.lcAudit) {
+    window.lcAudit(kind === 'word' ? 'report.saved_word' : 'report.saved_pdf', {
+      entity: 'patient', entityId: p.id, patientId: p.id,
+      note: 'Patient profile report saved as ' + (kind === 'word' ? 'Word' : 'PDF')
+    });
+  }
+}
+
 // v8.8 white-label letterhead from facility settings (name/short/logo/
 // address/contact); neutral fallback when unset.
 function lcFacilityLetterhead(doc) {

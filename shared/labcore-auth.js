@@ -20,7 +20,7 @@
       defaultPin: null, // v8: no known default PINs
             pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
-        'lab-reception.html', 'result-entry.html', 'test-configuration.html',
+        'lab-reception.html', 'result-entry.html', 'amendment-requests.html', 'test-configuration.html',
         'price-management.html', 'reports.html', 'requests.html',
         'label-designer.html', 'data-management.html', 'qc.html',
         'micro-worklist.html', 'micro-report.html', 'messages.html',
@@ -28,6 +28,23 @@
         'nursing-station.html', 'ward-board.html', 'critical-followup.html'
       ],
       canEnterResults: true, canValidate: true, canAmend: true,
+      canRejectSpecimen: true, canConfig: true, canConsult: false,
+      canBill: false, canImaging: false
+    },
+    lab_manager: {
+      id: 'lab_manager', label: 'Lab Manager', short: 'LM',
+      defaultPin: null,
+      pages: [
+        'dashboard.html', 'patient-registration.html', 'patient-merge.html',
+        'lab-reception.html', 'result-entry.html', 'amendment-requests.html',
+        'test-configuration.html', 'price-management.html', 'reports.html',
+        'requests.html', 'label-designer.html', 'data-management.html',
+        'qc.html', 'micro-worklist.html', 'micro-report.html', 'messages.html',
+        'tat-board.html', 'nursing-station.html', 'ward-board.html',
+        'critical-followup.html'
+      ],
+      canEnterResults: true, canValidate: true, canAmend: true,
+      canReviewAmendments: true,
       canRejectSpecimen: true, canConfig: true, canConsult: false,
       canBill: false, canImaging: false
     },
@@ -135,7 +152,7 @@
       pages: [
         'dashboard.html','receipts.html', 'patient-registration.html', 'patient-merge.html',
         'income-report.html', 'income-list.html', 'cash-up.html',
-        'lab-reception.html', 'result-entry.html',
+        'lab-reception.html', 'result-entry.html', 'amendment-requests.html',
         'test-configuration.html', 'price-management.html', 'billing.html',
         'imaging-worklist.html', 'radiologist-console.html', 'reports.html', 'requests.html',
         'label-designer.html', 'data-management.html', 'qc.html',
@@ -150,7 +167,7 @@
 
   window.lcRoles = ROLES;
   // v8.5 main roles (legacy definitions above remain so old accounts can sign in)
-  window.lcMainRoleIds = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'];
+  window.lcMainRoleIds = ['admin', 'receptionist', 'scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer'];
   window.lcMainRoles = {};
   window.lcMainRoleIds.forEach(function (id) { window.lcMainRoles[id] = ROLES[id]; });
 
@@ -265,6 +282,7 @@
     if (!u) return [];
     var role = u.role || u.id || '';
     if (isCustomRoleId(role)) return Array.isArray(u.effectiveRoles) ? u.effectiveRoles.slice() : [];
+    if (role === 'lab_manager') return ['lab_manager', 'scientist'];
     return role ? [role] : [];
   }
   window.lcEffectiveRoles = function (u) {
@@ -361,6 +379,8 @@
       }
       return Object.assign({}, ROLES[u.role], {
         role: u.role,
+        permissions: Array.isArray(u.permissions) ? u.permissions : [],
+        effectiveRoles: Array.isArray(u.effectiveRoles) ? u.effectiveRoles : [],
         name: u.name || ROLES[u.role].label,
         sidebarPages: normalizeSidebarPages(u.sidebarPages),
         isOwner: u.isOwner === true,
@@ -648,6 +668,8 @@
               (user.permissions || []).some(function (p) {
                 return p === 'settings.view' || p === 'settings.edit_limited';
               }))) ||
+            (page === 'amendment-requests.html' && (user.hasAdminPower ||
+              (user.permissions || []).indexOf('lab.amendments.review') !== -1)) ||
             // Admin-only pages never open for custom roles unless they
             // hold admin powers (effective 'admin').
             (user.effectiveRoles || []).some(function (r) {
@@ -693,7 +715,7 @@
           'reports.financial'].indexOf(p) !== -1;
       });
     }
-    if (['scientist', 'radiographer', 'radiologist', 'sonographer'].indexOf(role) !== -1) return false;
+    if (['scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer'].indexOf(role) !== -1) return false;
     if (role !== 'receptionist') return true;
     try { return !(window.lcSettings && window.lcSettings.get && window.lcSettings.get('receptionSeesMoney') === false); }
     catch (e) { return true; }
@@ -709,8 +731,10 @@
     const user = window.lcGetUser();
     if (!user) return false;
     // Custom-role catalogue permission, e.g. lcCan('billing.payments').
-    if (isCustomRoleId(user.role) && String(permission).indexOf('.') !== -1) {
-      return user.hasAdminPower || (user.permissions || []).indexOf(permission) !== -1;
+    if ((isCustomRoleId(user.role) || user.role === 'lab_manager') &&
+        String(permission).indexOf('.') !== -1) {
+      return user.hasAdminPower || (user.permissions || []).indexOf(permission) !== -1 ||
+        (user.role === 'lab_manager' && permission === 'lab.amendments.review');
     }
     return !!user[permission];
   };

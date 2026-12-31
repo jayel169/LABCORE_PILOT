@@ -1231,6 +1231,21 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         const samePerson = editorIds.length
           ? editorIds.includes(String(req.user.id))
           : editorNames.includes(req.user.name);
+        // v8.9.32: a Lab-Manager-approved post-72-hour amendment is
+        // revalidated by a THIRD person — neither requester nor
+        // approver — whatever the facility four-eyes toggle says.
+        const pendingAmendment = Array.isArray(data.amendments) && data.amendments.length
+          ? data.amendments[data.amendments.length - 1] : null;
+        if (pendingAmendment && pendingAmendment.status === 'in-progress' &&
+            pendingAmendment.requestId &&
+            [pendingAmendment.amendedById, pendingAmendment.approvedById,
+             data.amendmentApprovedById]
+              .filter(Boolean).map(String).includes(String(req.user.id))) {
+          return res.status(403).json({
+            error: 'amendment_third_person_required',
+            message: 'This amended result must be revalidated by a third person — not the person who requested the amendment and not the Lab Manager/admin who approved it.'
+          });
+        }
         if (samePerson) {
           let fourEyes = true; // v8 default ON, fail closed
           try {
@@ -1305,7 +1320,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
       };
       const amendment = ['Validated', 'Delivered'].includes(previousStage) &&
         requestedStage === 'Preliminary' &&
-        ['admin', 'scientist'].includes(req.user.role);
+        require('../utils/custom-roles').hasEffectiveRole(req.user, 'admin', 'scientist');
       if (!(allowedTransitions[previousStage] || []).includes(requestedStage) && !amendment) {
         return res.status(409).json({
           error: 'invalid_result_transition',
@@ -1338,15 +1353,27 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         const validatedAt = row.validated_at ? new Date(row.validated_at).getTime() : NaN;
         const elapsedMs = Date.now() - validatedAt;
         const amendmentWindowMs = 72 * 60 * 60 * 1000;
-        if (!Number.isFinite(validatedAt) || elapsedMs < 0 ||
-            (elapsedMs > amendmentWindowMs && req.user.role !== 'admin')) {
+        // v8.9.32: exactly 72 hours is still inside the window;
+        // after that NOBODY (admin included) amends directly — lab
+        // staff submit an amendment request and the Lab Manager
+        // decides. Invalid/future validation times fail closed.
+        if (!Number.isFinite(validatedAt) || elapsedMs < 0) {
+          await db.prepare("DELETE FROM settings WHERE key = ?")
+            .run('lock:order:' + req.params.orderId);
+          return res.status(409).json({
+            error: 'validation_timestamp_invalid',
+            validatedAt: row.validated_at,
+            message: 'This result has no valid validation time, so the 72-hour rule cannot be applied. Ask the Lab Manager or an administrator to investigate — nothing was changed.'
+          });
+        }
+        if (elapsedMs > amendmentWindowMs) {
           await db.prepare("DELETE FROM settings WHERE key = ?")
             .run('lock:order:' + req.params.orderId);
           return res.status(409).json({
             error: 'amendment_window_expired',
-            elapsedMinutes: Number.isFinite(elapsedMs) ? Math.floor(elapsedMs / 60000) : null,
+            elapsedMinutes: Math.floor(elapsedMs / 60000),
             validatedAt: row.validated_at,
-            message: 'The 72-hour amendment window has expired. Request admin approval to change this result.'
+            message: 'This result was validated over 72 hours ago. Submit an amendment request with the reason and proposed change — the Lab Manager will approve, reject or respond.'
           });
         }
         // v8.9.18: snapshot the ORIGINAL validated copy server-side so the
@@ -1380,14 +1407,10 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         delete updated.deliveryChannel;
         updated.validatedAt = null;
         updated.validatedBy = null;
-        if (elapsedMs > amendmentWindowMs) {
-          updated.amendmentApprovedBy = req.user.name;
-          updated.amendmentApprovedAt = new Date().toISOString();
-        }
       }
       updated.auditTrail = Array.isArray(savedOrder.auditTrail) ? savedOrder.auditTrail.slice() : [];
       const event = ['Validated', 'Delivered'].includes(previousStage)
-        ? (updated.amendmentApprovedBy ? 'Admin-authorized amendment started' : 'Amendment started')
+        ? 'Amendment started'
         : requestedStage === 'Draft'
           ? 'Result saved as Draft'
           : requestedStage === 'Preliminary'

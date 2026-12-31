@@ -7,7 +7,7 @@
   var user = null;
   try { user = window.lcGetUser ? window.lcGetUser() : JSON.parse(localStorage.getItem('labcore_current_user') || 'null'); } catch (e) {}
   var role = user && (user.role || user.id);
-  if (['admin', 'scientist', 'doctor'].indexOf(role) < 0) return;
+  if (['admin', 'scientist', 'lab_manager', 'doctor'].indexOf(role) < 0) return;
 
   var STORAGE_KEY = 'labcore_critical_seen_v1';
   var seen = {};

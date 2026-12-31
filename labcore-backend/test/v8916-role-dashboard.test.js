@@ -46,7 +46,7 @@ test('standard roles map to their own work only; admin sees everything', () => {
   assert.ok(dash.includes("scope.radiography = dashRole === 'radiographer'"));
   assert.ok(dash.includes("scope.sonography = dashRole === 'sonographer'"));
   assert.ok(dash.includes("scope.reporting = dashRole === 'radiologist' || dashRole === 'doctor'"));
-  assert.ok(dash.includes("scope.lab = ['scientist', 'doctor', 'nurse'].indexOf(dashRole) >= 0"));
+  assert.ok(dash.includes("scope.lab = ['scientist', 'lab_manager', 'doctor', 'nurse'].indexOf(dashRole) >= 0"));
   assert.ok(dash.includes("scope.frontdesk = dashRole === 'receptionist' || dashRole === 'billing'"));
   assert.ok(dash.includes("effRoles.indexOf('admin') >= 0 || dashUser.hasAdminPower"),
     'admin (incl. custom admin-power) scope');
@@ -194,9 +194,9 @@ test('needs attention is scope-filtered on the client too', () => {
 });
 
 test("what's-new updated; cache-bust versions bumped", () => {
-  assert.ok(dash.includes("What's new in v8.9.31"));
+  assert.ok(dash.includes("What's new in v8.9.32"));
   assert.ok(dash.includes('Newest first everywhere'));
-  assert.ok(dash.includes('?v=8.9.31'), 'asset versions bumped to v8.9.18');
+  assert.ok(dash.includes('?v=8.9.32'), 'asset versions bumped to v8.9.18');
   assert.ok(!dash.includes('?v=8.9.16'), 'no stale v8.9.16 asset versions');
   assert.ok(!dash.includes('localStorage.setItem'),
     'dashboard stores nothing (no sensitive data) in localStorage');

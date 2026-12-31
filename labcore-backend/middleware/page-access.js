@@ -169,6 +169,12 @@ const RULES = [
     methods: ['GET'],
     pages: ['admin-orders.html', 'settings.html']
   },
+  // v8.9.32 Lab Manager amendment queue: any of these ticks opens
+  // it, so a tick list cannot lock a manager out of their core duty.
+  {
+    prefix: '/lab-amendment-requests',
+    pages: ['amendment-requests.html', 'result-entry.html', 'dashboard.html']
+  },
   {
     pattern: /^\/deletion-requests\/[^/]+\/(approve|reject)$/,
     methods: ['POST'],

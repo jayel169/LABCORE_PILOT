@@ -24,8 +24,8 @@ const router = express.Router();
 const ALLOCATE_ROLES = {
   patient: ['admin', 'receptionist'],
   visit: ['admin', 'receptionist'],
-  specimen: ['admin', 'receptionist', 'scientist', 'nurse'],
-  order: ['admin', 'receptionist', 'scientist', 'radiographer', 'sonographer'],
+  specimen: ['admin', 'receptionist', 'scientist', 'lab_manager', 'nurse'],
+  order: ['admin', 'receptionist', 'scientist', 'lab_manager', 'radiographer', 'sonographer'],
   employee: ['admin'],
   receipt: ['admin', 'billing', 'receptionist'],
   invoice: ['admin', 'billing', 'receptionist'],

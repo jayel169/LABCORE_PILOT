@@ -6,7 +6,7 @@ const { writeAudit } = require('../utils/audit');
 const { sdFor, zScore, evaluateLatest, evaluateSeries, hasReject } = require('../utils/westgard');
 
 const router = express.Router();
-const LAB_ROLES = ['admin', 'scientist'];
+const LAB_ROLES = ['admin', 'scientist', 'lab_manager'];
 router.use(requireAuth, requireRole(...LAB_ROLES));
 
 function isNumericInput(value) {

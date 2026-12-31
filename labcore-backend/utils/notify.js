@@ -234,6 +234,10 @@ async function customRoleRecipients(roleList, note) {
 async function notifyRoles(req, roles, note) {
   try {
     const roleList = (Array.isArray(roles) ? roles : [roles]).filter(Boolean);
+    // v8.9.32: lab work pings the Lab Manager too.
+    if (roleList.includes('scientist') && !roleList.includes('lab_manager')) {
+      roleList.push('lab_manager');
+    }
     if (!roleList.length) return { sent: 0, skippedDuplicates: 0, recipientIds: [] };
     const marks = roleList.map(() => '?').join(',');
     let staff = await db.prepare(

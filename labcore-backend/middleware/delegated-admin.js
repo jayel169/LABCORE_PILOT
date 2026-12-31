@@ -38,6 +38,7 @@ const RULES = [
   { prefix: '/staff', key: 'staff_roles' },
   { prefix: '/custom-roles', key: 'staff_roles' },
   { prefix: '/deletion-requests', key: 'deletion_approvals' },
+  { prefix: '/lab-amendment-requests', key: 'deletion_approvals' },
   { prefix: '/settings', methods: WRITE, key: 'settings' },
   { pattern: /^\/(email|whatsapp)\/settings/, methods: WRITE, key: 'settings' },
   { prefix: '/prices', methods: WRITE, key: 'price_management' },

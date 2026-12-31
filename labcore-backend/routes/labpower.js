@@ -14,8 +14,8 @@ const lab = require('../utils/labpower');
 const analyserUtil = require('../utils/analyser');
 
 const router = express.Router();
-const LAB = ['admin', 'scientist'];
-const TRACKING = ['admin', 'scientist', 'nurse']; // v8.9.10 receptionist excluded
+const LAB = ['admin', 'scientist', 'lab_manager'];
+const TRACKING = ['admin', 'scientist', 'lab_manager', 'nurse']; // v8.9.10 receptionist excluded
 router.use(requireAuth);
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, fieldSize: 64 * 1024 } });

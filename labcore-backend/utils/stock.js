@@ -14,18 +14,19 @@ const MOVEMENT_TYPES = ['receive', 'issue', 'adjust', 'expire'];
 // Doctor/nurse/receptionist/billing have no stock department: no access.
 const DEPT_BY_ROLE = {
   scientist: 'Laboratory',
+  lab_manager: 'Laboratory',
   radiographer: 'Radiography',
   radiologist: 'Radiography',
   sonographer: 'Sonography'
 };
 // Who may see stock levels / raise a stock request (own department only,
 // except admin who sees all).
-const VIEW_ROLES = ['admin', 'scientist', 'radiographer', 'sonographer', 'radiologist'];
+const VIEW_ROLES = ['admin', 'scientist', 'lab_manager', 'radiographer', 'sonographer', 'radiologist'];
 // Who may add/receive/issue/adjust/expire stock: the departments that hold
 // it (own department only), plus admin. Radiologist may view + request
 // Radiography stock but not adjust it (existing pattern). Approving /
 // fulfilling requests, removing items and importing stay admin-only.
-const MANAGE_ROLES = ['admin', 'scientist', 'radiographer', 'sonographer'];
+const MANAGE_ROLES = ['admin', 'scientist', 'lab_manager', 'radiographer', 'sonographer'];
 
 /** Department a user is scoped to: null = admin (all), undefined = none. */
 function scopeDepartment(user) {

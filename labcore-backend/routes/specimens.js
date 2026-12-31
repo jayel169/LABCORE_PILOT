@@ -7,7 +7,7 @@ const { writeAudit } = require('../utils/audit');
 const reservedIds = require('../utils/reserved-ids');
 
 const router = express.Router();
-const TRACKING_ROLES = ['admin', 'scientist', 'nurse']; // v8.9.10 receptionist: referrals, not specimen tracking
+const TRACKING_ROLES = ['admin', 'scientist', 'lab_manager', 'nurse']; // v8.9.10 receptionist: referrals, not specimen tracking
 const NEXT_STATUSES = {
   // v8.9.29 (A1): recollection specimens start awaiting collection;
   // collecting one moves it to received (or straight to rejected).

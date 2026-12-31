@@ -25,7 +25,7 @@ const ADMIN_PERMISSIONS = [
   ['audit_log', 'Audit Log'],
   ['price_management', 'Price management'],
   ['approvals', 'Sensitive-action approvals'],
-  ['deletion_approvals', 'Deletion approvals'],
+  ['deletion_approvals', 'Order corrections & lab amendments'],
   ['exports', 'Exports']
 ];
 const KEYS = ADMIN_PERMISSIONS.map(([key]) => key);

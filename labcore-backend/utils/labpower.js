@@ -380,7 +380,7 @@ async function runEscalationSweep(now) {
 
     const nextLevel = level + 1;
     const contact = cfg.contacts[level] || null;
-    const rolePool = ['doctor', 'scientist', 'admin'];
+    const rolePool = ['doctor', 'scientist', 'lab_manager', 'admin'];
     const escalatedTo = contact
       ? [contact.name, contact.role].filter(Boolean).join(' · ') || contact.phone
       : 'role:' + rolePool[Math.min(level, rolePool.length - 1)];

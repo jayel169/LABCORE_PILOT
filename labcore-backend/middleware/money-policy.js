@@ -33,7 +33,7 @@ const extractToken = authModule.extractToken || (req => {
   return { token: header.startsWith('Bearer ') ? header.slice(7) : null };
 });
 
-const CLINICAL_ROLES = ['scientist', 'radiographer', 'radiologist', 'sonographer'];
+const CLINICAL_ROLES = ['scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer'];
 const customRoles = require('../utils/custom-roles');
 
 // Endpoints a money-hidden user must never reach. Payment-status checks
@@ -43,9 +43,9 @@ const STATUS_ONLY_PATHS = [
   /^\/billing\/visits\/[^/]+\/payment-status$/
 ];
 const MONEY_HIDDEN_BLOCKED = ['/billing', '/analytics', '/income', '/commission', '/receipts', '/activity/money', '/management', '/refunds', '/golive'];
-const COMMISSION_BLOCKED_ROLES = ['billing', 'receptionist', 'scientist', 'radiographer',
+const COMMISSION_BLOCKED_ROLES = ['billing', 'receptionist', 'scientist', 'lab_manager', 'radiographer',
   'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
-const INCOME_BLOCKED_ROLES = ['scientist', 'radiographer',
+const INCOME_BLOCKED_ROLES = ['scientist', 'lab_manager', 'radiographer',
   'radiologist', 'sonographer', 'doctor', 'nurse', 'pharmacist'];
 
 const MONEY_KEYS = new Set([

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="shared/labcore-theme-boot.js?v=8.9.32"></script>
+<script src="shared/labcore-messages.js?v=8.9.32"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amendment Requests | LabCore</title>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.32">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.32">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--lc-bg,#F5F4FB);color:var(--lc-text,#1E1B4B);font-family:var(--lc-font,system-ui,sans-serif)}
+  .main{margin-left:var(--lc-sidebar-w,244px);padding:24px 28px 60px;max-width:1100px;min-width:0}
+  @media(max-width:960px){.main{margin-left:0;padding:16px}}
+  h1{margin:0;font-size:24px;overflow-wrap:anywhere}
+  .sub{color:#6B6890;margin:6px 0 16px;font-size:14px;line-height:1.55;max-width:760px}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+  .seg{display:inline-flex;flex-wrap:wrap;background:#fff;border:1px solid #E7E6F2;border-radius:12px;padding:3px;max-width:100%}
+  .seg button{border:none;background:none;font:inherit;font-size:13px;font-weight:700;color:#6B6890;padding:8px 12px;border-radius:9px;cursor:pointer;transition:background .15s ease,color .15s ease}
+  .seg button.on{background:#0E6B61;color:#fff}
+  .card{background:#fff;border:1px solid #E7E6F2;border-radius:16px;padding:16px;margin-bottom:12px;min-width:0;animation:amIn .2s ease}
+  @keyframes amIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .card.highlight{border-color:#E8A33D;box-shadow:0 0 0 2px #E8A33D}
+  .head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline;min-width:0}
+  .nm{font-weight:800;font-size:16px;overflow-wrap:anywhere;min-width:0}
+  .meta{font-size:12px;color:#6B6890;overflow-wrap:anywhere}
+  .tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:20px;background:#FFF4E5;color:#9A5A0E}
+  .tag.approved{background:#E6F5EC;color:#1F7A4D}
+  .tag.rejected{background:#FDE8E8;color:#B3261E}
+  .tag.cancelled{background:#F0EEF6;color:#5F5B75}
+  .reason{margin:10px 0;padding:10px 12px;background:#FAFAFE;border-left:3px solid #0E6B61;border-radius:8px;font-size:13px;overflow-wrap:anywhere}
+  table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #EEEDF7;vertical-align:top;overflow-wrap:anywhere;min-width:0}
+  th{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#6B6890;background:#F8F7FB}
+  .changed{font-weight:800;color:#9A5A0E}
+  .thread{margin-top:12px;display:grid;gap:8px}
+  .msg{padding:9px 12px;border-radius:10px;background:#F5F4FB;font-size:13px;overflow-wrap:anywhere}
+  .msg b{font-size:12px}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+  .b{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;min-height:42px;border-radius:10px;border:1px solid #D9D8EA;background:#fff;color:#2B2766;cursor:pointer;transition:filter .15s ease,transform .15s ease}
+  .b:hover{filter:brightness(.97)}
+  .b:active{transform:translateY(1px)}
+  .b.p{background:#0E6B61;border-color:#0E6B61;color:#fff}
+  .b.danger{background:#B3261E;border-color:#B3261E;color:#fff}
+  .b:disabled{opacity:.5;cursor:not-allowed}
+  textarea{width:100%;font:inherit;font-size:13px;padding:9px 11px;border:1px solid #D9D8EA;border-radius:10px;resize:vertical}
+  .respond{display:grid;gap:8px;margin-top:12px}
+  .empty{text-align:center;color:#6B6890;padding:46px 14px;background:#fff;border:1px solid #E7E6F2;border-radius:16px;line-height:1.6}
+  .err{color:#B3261E;font-weight:700;font-size:13px;margin-top:8px;overflow-wrap:anywhere}
+  @media(max-width:560px){
+    .acts .b{flex:1 1 42%}
+    th:nth-child(1),td:nth-child(1){width:34%}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .card{animation:none}
+    .b,.seg button{transition:none}
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar"></aside>
+<button class="lc-mobile-toggle" aria-label="Menu">☰</button>
+<div class="lc-sidebar-overlay"></div>
+<div class="main">
+  <h1>Amendment Requests</h1>
+  <p class="sub">Results validated <strong>within 72 hours</strong> can be amended directly in Result Entry.
+  After 72 hours, lab staff submit the reason and exact proposed change here — the
+  <strong>Lab Manager</strong> approves, rejects or responds (an administrator can also decide).
+  Approval preserves the original and sends the corrected result for revalidation by a third person.</p>
+  <div class="bar">
+    <div class="seg" id="seg" role="tablist" aria-label="Request list">
+      <button data-view="queue" class="on">Waiting for decision</button>
+      <button data-view="mine">My requests</button>
+      <button data-view="all">All decided</button>
+    </div>
+    <button class="b" id="refreshBtn" type="button">Refresh</button>
+  </div>
+  <div id="list" aria-live="polite"><div class="empty">Loading amendment requests…</div></div>
+</div>
+
+<script src="shared/labcore-storage-guard.js?v=8.9.32"></script>
+<script src="shared/labcore-api.js?v=8.9.32"></script>
+<script src="shared/labcore-utils.js?v=8.9.32"></script>
+<script src="shared/labcore-auth.js?v=8.9.32"></script>
+<script src="shared/labcore-staff.js?v=8.9.32"></script>
+<script src="shared/labcore-settings.js?v=8.9.32"></script>
+<script src="shared/labcore-icons.js?v=8.9.32"></script>
+<script src="shared/labcore-ui.js?v=8.9.32"></script>
+<script src="shared/labcore-nav.js?v=8.9.32"></script>
+<script src="shared/labcore-lively.js?v=8.9.32"></script>
+<script>
+(function () {
+  'use strict';
+  var view = 'queue';
+  var highlightId = new URLSearchParams(window.location.search).get('id') || '';
+  var me = window.lcGetUser ? window.lcGetUser() : null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(m, t) { if (window.lcToast) window.lcToast(m, t || 'info'); }
+  function when(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleString('en-GB');
+  }
+  function val(v) { return v == null || v === '' ? '—' : String(v); }
+
+  function diffTable(r) {
+    var p = r.payload || {};
+    if (!p.proposed) {
+      return '<div class="reason">This older request does not record the proposed change. ' +
+        'Ask the requester to withdraw it and submit a new request showing the exact correction.</div>';
+    }
+    var current = (p.current && p.current.results) || {};
+    var proposed = p.proposed.results || {};
+    var params = Object.keys(proposed);
+    var rows = params.map(function (param) {
+      var from = current[param] ? current[param].value : '';
+      var to = proposed[param] ? proposed[param].value : '';
+      var changed = String(from == null ? '' : from) !== String(to == null ? '' : to);
+      return '<tr><td><strong>' + esc(param) + '</strong></td>' +
+        '<td>' + esc(val(from)) + '</td>' +
+        '<td class="' + (changed ? 'changed' : '') + '">' + esc(val(to)) +
+        (changed ? ' ← changed' : '') + '</td></tr>';
+    }).join('');
+    var commentRow = '';
+    var curComment = (p.current && p.current.panelComment) || '';
+    var newComment = p.proposed.panelComment || '';
+    if (curComment !== newComment) {
+      commentRow = '<tr><td><strong>Panel comment</strong></td><td>' + esc(val(curComment)) +
+        '</td><td class="changed">' + esc(val(newComment)) + ' ← changed</td></tr>';
+    }
+    return '<table><thead><tr><th>Parameter</th><th>Validated (original)</th>' +
+      '<th>Proposed</th></tr></thead><tbody>' + rows + commentRow + '</tbody></table>';
+  }
+
+  function threadHtml(r) {
+    if (!r.responses || !r.responses.length) return '';
+    return '<div class="thread">' + r.responses.map(function (m) {
+      return '<div class="msg"><b>' + esc(m.authorName || 'Staff') +
+        (m.kind === 'needs_info' ? ' · needs more information' : '') +
+        '</b> <span class="meta">' + esc(when(m.createdAt)) + '</span><br>' +
+        esc(m.body) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function cardHtml(r, canReview) {
+    var p = r.payload || {};
+    var mine = me && String(r.requestedById) === String(me.staffId || me.id);
+    var pending = r.status === 'pending';
+    var html = '<article class="card' + (r.id === highlightId ? ' highlight' : '') +
+      '" data-id="' + esc(r.id) + '">';
+    html += '<div class="head"><span class="nm">' + esc(r.patientName || r.patientId || 'Patient') +
+      '</span><span class="tag ' + esc(r.status) + '">' + esc(r.status) + '</span>' +
+      '<span class="meta">' + esc(p.test || 'Laboratory result') + ' · Visit ' +
+      esc(r.visitId || '—') + ' · Validated ' + esc(when(p.validatedAt)) +
+      (p.current && p.current.validatedBy ? ' by ' + esc(p.current.validatedBy) : '') +
+      '</span></div>';
+    html += '<div class="meta" style="margin-top:4px">Requested by ' +
+      esc(r.requestedByName || 'lab staff') + ' · ' + esc(when(r.createdAt)) +
+      ' · Request ' + esc(r.id) + '</div>';
+    html += '<div class="reason"><strong>Reason:</strong> ' + esc(r.reason) + '</div>';
+    html += diffTable(r);
+    if (r.reviewNote) {
+      html += '<div class="reason"><strong>Decision note' +
+        (r.reviewedByName ? ' (' + esc(r.reviewedByName) + ')' : '') +
+        ':</strong> ' + esc(r.reviewNote) + '</div>';
+    }
+    html += threadHtml(r);
+    if (pending) {
+      html += '<div class="respond">' +
+        '<textarea data-respond rows="2" placeholder="Respond — ask for more information or explain…"></textarea>' +
+        '<div class="acts" style="margin-top:0">' +
+        '<button type="button" class="b" data-act="respond">Send response</button>' +
+        '<button type="button" class="b" data-act="needs-info">Needs more information</button>';
+      if (canReview && !mine) {
+        html += '<button type="button" class="b p" data-act="approve">Approve amendment</button>' +
+          '<button type="button" class="b danger" data-act="reject">Reject…</button>';
+      } else if (canReview && mine) {
+        html += '<span class="meta">Your own request — another Lab Manager or an administrator must decide it.</span>';
+      }
+      if (mine) {
+        html += '<button type="button" class="b" data-act="cancel">Withdraw request</button>';
+      }
+      html += '</div><div class="err" data-err></div></div>';
+    }
+    html += '</article>';
+    return html;
+  }
+
+  async function load() {
+    var list = document.getElementById('list');
+    list.innerHTML = '<div class="empty">Loading amendment requests…</div>';
+    try {
+      var data;
+      if (view === 'mine') {
+        data = await window.lcApiFetch('/lab-amendment-requests/mine');
+      } else if (view === 'all') {
+        try {
+          data = await window.lcApiFetch('/lab-amendment-requests?status=all');
+        } catch (e) {
+          if (e.status !== 403) throw e;
+          data = await window.lcApiFetch('/lab-amendment-requests/mine');
+        }
+      } else {
+        try {
+          data = await window.lcApiFetch('/lab-amendment-requests?status=pending');
+        } catch (e) {
+          if (e.status !== 403) throw e;
+          /* Lab staff see their own waiting requests here. */
+          data = await window.lcApiFetch('/lab-amendment-requests/mine');
+          data.requests = (data.requests || []).filter(function (r) {
+            return r.status === 'pending';
+          });
+        }
+      }
+      var requests = data.requests || [];
+      if (view === 'all') {
+        requests = requests.filter(function (r) { return r.status !== 'pending'; });
+      }
+      if (!requests.length) {
+        list.innerHTML = '<div class="empty">' +
+          (view === 'queue'
+            ? 'No amendment requests are waiting. Results validated over 72 hours ago are requested from Result Entry with “Request amendment…”.'
+            : view === 'mine'
+              ? 'You have not submitted any amendment requests.'
+              : 'No decided amendment requests yet.') + '</div>';
+        return;
+      }
+      list.innerHTML = requests.map(function (r) {
+        return cardHtml(r, data.canReview !== false && view !== 'mine' || data.canReview);
+      }).join('');
+      var hl = list.querySelector('.card.highlight');
+      if (hl) hl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    } catch (e) {
+      list.innerHTML = '<div class="empty">Could not load amendment requests: ' +
+        esc((e.data && e.data.message) || e.message) +
+        '<br><button class="b" type="button" onclick="location.reload()">Retry</button></div>';
+    }
+  }
+
+  document.getElementById('seg').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-view]');
+    if (!btn) return;
+    view = btn.dataset.view;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+    load();
+  });
+  document.getElementById('refreshBtn').addEventListener('click', load);
+
+  document.getElementById('list').addEventListener('click', async function (e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var card = btn.closest('.card');
+    var id = card.dataset.id;
+    var errBox = card.querySelector('[data-err]');
+    var respondBox = card.querySelector('[data-respond]');
+    var text = respondBox ? respondBox.value.trim() : '';
+    function fail(msg) { if (errBox) errBox.textContent = msg; }
+    btn.disabled = true;
+    try {
+      if (btn.dataset.act === 'respond' || btn.dataset.act === 'needs-info') {
+        if (!text) { fail('Write your response first.'); btn.disabled = false; return; }
+        await window.lcApiFetch('/lab-amendment-requests/' + encodeURIComponent(id) + '/respond', {
+          method: 'POST',
+          body: JSON.stringify({
+            body: text,
+            kind: btn.dataset.act === 'needs-info' ? 'needs_info' : 'comment'
+          })
+        });
+        toast('Response sent', 'success');
+      } else if (btn.dataset.act === 'approve') {
+        if (!window.confirm('Approve this amendment? The original stays preserved, the corrected result goes for revalidation by a third person, and the patient must be given the amended report after revalidation.')) {
+          btn.disabled = false; return;
+        }
+        await window.lcApiFetch('/lab-amendment-requests/' + encodeURIComponent(id) + '/approve', {
+          method: 'POST', body: JSON.stringify({ note: text })
+        });
+        toast('Amendment approved — awaiting revalidation by a third person', 'success');
+      } else if (btn.dataset.act === 'reject') {
+        if (!text) {
+          fail('Write the reason in the response box first — the requester is told why.');
+          btn.disabled = false;
+          if (respondBox) respondBox.focus();
+          return;
+        }
+        if (!window.confirm('Reject this amendment request? The validated result stays unchanged.')) {
+          btn.disabled = false; return;
+        }
+        await window.lcApiFetch('/lab-amendment-requests/' + encodeURIComponent(id) + '/reject', {
+          method: 'POST', body: JSON.stringify({ note: text })
+        });
+        toast('Amendment request rejected — result unchanged', 'success');
+      } else if (btn.dataset.act === 'cancel') {
+        if (!window.confirm('Withdraw this amendment request?')) {
+          btn.disabled = false; return;
+        }
+        await window.lcApiFetch('/lab-amendment-requests/' + encodeURIComponent(id) + '/cancel', {
+          method: 'POST', body: JSON.stringify({})
+        });
+        toast('Request withdrawn', 'success');
+      }
+      load();
+    } catch (err) {
+      btn.disabled = false;
+      fail((err.data && err.data.message) || err.message || 'That did not work. Try again.');
+    }
+  });
+
+  load();
+})();
+</script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.32">
+<script src="shared/labcore-animations.js?v=8.9.32"></script>
+</body>
+</html>

@@ -928,6 +928,7 @@ router.use(requireAuth);
 
 const LOGISTICS_SCOPE = {
   scientist: ['Laboratory'],
+  lab_manager: ['Laboratory'],
   radiographer: ['Radiography'],
   sonographer: ['Sonography'],
   radiologist: ['Radiography', 'Sonography']

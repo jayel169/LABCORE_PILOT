@@ -5,7 +5,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 
 const router = express.Router();
-const LAB_ROLES = ['admin', 'scientist'];
+const LAB_ROLES = ['admin', 'scientist', 'lab_manager'];
 const DEFAULT_ESCALATION_MINUTES = 15;
 async function escalationMinutes() {
   try {
@@ -32,7 +32,7 @@ async function notifyOverdueAlerts() {
     const recipients = await db.prepare(`
       SELECT id, name, role
       FROM staff
-      WHERE status = 'active' AND role IN ('admin', 'scientist', 'doctor')
+      WHERE status = 'active' AND role IN ('admin', 'scientist', 'lab_manager', 'doctor')
       ORDER BY role, name
     `).all();
     const doctors = new Map(recipients.filter((staff) => staff.role === 'doctor')

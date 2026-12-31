@@ -109,7 +109,7 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
   }
 
   const tables = [
-    'critical_alerts', 'deletion_requests', 'deliveries', 'notifications',
+    'critical_alerts', 'lab_amendment_responses', 'deletion_requests', 'deliveries', 'notifications',
     'specimen_events', 'specimens', 'orders',
     'imaging_files', 'imaging_reports', 'imaging_studies',
     'billing_payments', 'insurance_claims', 'receipts',

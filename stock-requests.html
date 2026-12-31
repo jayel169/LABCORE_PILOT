@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.31"></script>
-<script src="shared/labcore-messages.js?v=8.9.31"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.32"></script>
+<script src="shared/labcore-messages.js?v=8.9.32"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Stock Requests — LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.32">
 <style>
   body { margin:0; font-family:system-ui,sans-serif; background:#f6f5f3; color:#1c1b1a; }
   .main { margin-left:244px; padding:24px; }
@@ -28,7 +28,7 @@
   .tabs button.active { background:#0f6e56; color:#fff; border-color:#0f6e56; }
   .tbl { overflow-x:auto; }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.32">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -45,14 +45,14 @@
     </table>
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.31"></script>
-<script src="shared/labcore-api.js?v=8.9.31"></script>
-<script src="shared/labcore-utils.js?v=8.9.31"></script>
-<script src="shared/labcore-auth.js?v=8.9.31"></script>
-<script src="shared/labcore-icons.js?v=8.9.31"></script>
-<script src="shared/labcore-ui.js?v=8.9.31"></script>
-<script src="shared/labcore-settings.js?v=8.9.31"></script>
-<script src="shared/labcore-nav.js?v=8.9.31"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.32"></script>
+<script src="shared/labcore-api.js?v=8.9.32"></script>
+<script src="shared/labcore-utils.js?v=8.9.32"></script>
+<script src="shared/labcore-auth.js?v=8.9.32"></script>
+<script src="shared/labcore-icons.js?v=8.9.32"></script>
+<script src="shared/labcore-ui.js?v=8.9.32"></script>
+<script src="shared/labcore-settings.js?v=8.9.32"></script>
+<script src="shared/labcore-nav.js?v=8.9.32"></script>
 <script>
 var rows = [], filter = 'pending', isAdmin = false, stockItems = [];
 function usableStock(r) {
@@ -77,7 +77,7 @@ async function load() {
     isAdmin = role() === 'admin';
     if (!isAdmin) {
       filter = 'all';
-      var dept = { scientist:'Laboratory', radiographer:'Radiography', radiologist:'Radiography', sonographer:'Sonography' }[role()] || 'your department';
+      var dept = { scientist:'Laboratory', lab_manager:'Laboratory', radiographer:'Radiography', radiologist:'Radiography', sonographer:'Sonography' }[role()] || 'your department';
       document.getElementById('sub').textContent = dept + ' requests to the administrator — your department only';
     }
     render();
@@ -116,7 +116,7 @@ function render() {
 load();
 setInterval(load, 60000);
 </script>
-<script src="shared/labcore-animations.js?v=8.9.31"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.31">
+<script src="shared/labcore-animations.js?v=8.9.32"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.32">
 </body>
 </html>

@@ -79,8 +79,8 @@ test('receptionist referrals allowed', async () => {
 test('nav/page matrix + no-horizontal-scroll layer', () => {
   const root = path.join(__dirname, '..', '..');
   const nav = fs.readFileSync(path.join(root, 'shared', 'labcore-nav.js'), 'utf8');
-  assert.ok(nav.includes("'referral-tracking.html',      'lab',  ['scientist', 'receptionist', 'admin']"));
-  assert.ok(nav.includes("'specimen-tracking.html',      'lab',  ['scientist', 'nurse', 'admin']"));
+  assert.ok(nav.includes("'referral-tracking.html',      'lab',  ['scientist', 'lab_manager', 'receptionist', 'admin']"));
+  assert.ok(nav.includes("'specimen-tracking.html',      'lab',  ['scientist', 'lab_manager', 'nurse', 'admin']"));
   assert.ok(nav.includes("'admin-management.html', 'admin', ['admin', 'billing']"));
   assert.ok(nav.includes('data-messaging-link'), 'messaging nav gated on live');
   const reports = fs.readFileSync(path.join(root, 'reports.html'), 'utf8');

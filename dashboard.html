@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.31"></script>
-<script src="shared/labcore-messages.js?v=8.9.31"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.32"></script>
+<script src="shared/labcore-messages.js?v=8.9.32"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.32">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.32">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,12 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.31</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.32</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li>Save reports as PDF or editable Word from print previews, Report Centre, Result Entry, scan results, patient profile, the secure report link and Settings (sample). Saving a file does not mark a report delivered.</li>
+      <li>New Lab Manager role: results validated within 72 hours amend directly; after 72 hours lab staff request the amendment with reason and exact proposed change, and the Lab Manager (or an administrator) approves, rejects or responds in Amendment Requests. The original is preserved and a third person revalidates.</li>
+      <li>Result Entry: one Tab press moves to the next result box, Shift+Tab goes back, Ctrl+Enter saves.</li>
+      <li>Layout polish across phone, tablet, laptop and desktop: buttons wrap instead of overlapping, text stays inside its box, and transitions are smooth (reduced-motion respected).</li>
       <li>Order Corrections redesigned: summary counts, search and filters, tidy cards/table, and a detail drawer with history and approve/reject confirmation.</li>
       <li>Requesting doctor can now be added, changed or cleared on already-saved lab tests, X-rays and sonography from Diagnostic Requests (receptionist/admin), with audit history.</li>
       <li>Income &amp; Payments → Payments: tap any payment for a full preview — patient, requests and prices, billed/paid/balance, method, refunds and one-person receipt reprint.</li>
@@ -709,20 +713,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.31"></script>
-<script src="shared/labcore-api.js?v=8.9.31"></script>
-<script src="shared/labcore-utils.js?v=8.9.31"></script>
-<script src="shared/labcore-ward.js?v=8.9.31"></script>
-<script src="shared/labcore-nursing.js?v=8.9.31"></script>
-<script src="shared/labcore-settings.js?v=8.9.31"></script><script src="shared/labcore-nursing.js?v=8.9.31"></script>
-<script src="shared/labcore-audit.js?v=8.9.31"></script>
-<script src="shared/labcore-auth.js?v=8.9.31"></script>
-<script src="shared/labcore-staff.js?v=8.9.31"></script>
-<script src="shared/labcore-icons.js?v=8.9.31"></script>
-<script src="shared/labcore-ui.js?v=8.9.31"></script>
-<script src="shared/labcore-nav.js?v=8.9.31"></script>
-<script src="shared/labcore-search.js?v=8.9.31"></script>
-<script src="shared/labcore-notifications.js?v=8.9.31"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.32"></script>
+<script src="shared/labcore-api.js?v=8.9.32"></script>
+<script src="shared/labcore-utils.js?v=8.9.32"></script>
+<script src="shared/labcore-ward.js?v=8.9.32"></script>
+<script src="shared/labcore-nursing.js?v=8.9.32"></script>
+<script src="shared/labcore-settings.js?v=8.9.32"></script><script src="shared/labcore-nursing.js?v=8.9.32"></script>
+<script src="shared/labcore-audit.js?v=8.9.32"></script>
+<script src="shared/labcore-auth.js?v=8.9.32"></script>
+<script src="shared/labcore-staff.js?v=8.9.32"></script>
+<script src="shared/labcore-icons.js?v=8.9.32"></script>
+<script src="shared/labcore-ui.js?v=8.9.32"></script>
+<script src="shared/labcore-nav.js?v=8.9.32"></script>
+<script src="shared/labcore-search.js?v=8.9.32"></script>
+<script src="shared/labcore-notifications.js?v=8.9.32"></script>
 
 <script>
 (function () {
@@ -780,7 +784,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       'billing.refunds', 'reports.operational');
     scope.money = hasPerm('billing.view', 'billing.payments', 'billing.refunds');
   } else {
-    scope.lab = ['scientist', 'doctor', 'nurse'].indexOf(dashRole) >= 0;
+    scope.lab = ['scientist', 'lab_manager', 'doctor', 'nurse'].indexOf(dashRole) >= 0;
     scope.radiography = dashRole === 'radiographer';
     scope.sonography = dashRole === 'sonographer';
     scope.reporting = dashRole === 'radiologist' || dashRole === 'doctor';
@@ -1325,6 +1329,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     if (scope.lab) {
       add('lab-reception.html', '▤', 'Sample Registration');
       add('result-entry.html', '✓', 'Result Entry');
+      add('amendment-requests.html', '✎', 'Amendment Requests');
       add('reports.html', '▥', 'Reports & Audit');
       if (scope.admin || effRoles.indexOf('scientist') >= 0) {
         add('test-configuration.html', '⚙', 'Test Panels');
@@ -1372,7 +1377,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   var criticalStatsLoading = false;
   async function refreshCriticalStats() {
     var cards = [document.getElementById('critical24Card'), document.getElementById('criticalPendingCard')];
-    var canCritical = scope.lab && ['admin', 'scientist', 'doctor'].some(function (r) {
+    var canCritical = scope.lab && ['admin', 'scientist', 'lab_manager', 'doctor'].some(function (r) {
       return effRoles.indexOf(r) >= 0;
     });
     if (!canCritical) {
@@ -1452,7 +1457,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.31"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.32"></script>
 
 <script>
 (function () {
@@ -1499,7 +1504,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     }).join('');
     var sub = document.getElementById('liveSub');
     if (sub) {
-      var labels = { sonographer: 'Sonographer', radiographer: 'Radiographer', radiologist: 'Radiologist', doctor: 'Doctor', scientist: 'Scientist', nurse: 'Nurse', receptionist: 'Reception', admin: 'Administrator' };
+      var labels = { sonographer: 'Sonographer', radiographer: 'Radiographer', radiologist: 'Radiologist', doctor: 'Doctor', scientist: 'Scientist', lab_manager: 'Lab Manager', nurse: 'Nurse', receptionist: 'Reception', admin: 'Administrator' };
       sub.textContent = (labels[role] || u.label || 'Staff') + ' · Live view · numbers refresh automatically';
     }
   }
@@ -1722,8 +1727,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.31"></script>
-<script src="shared/labcore-animations.js?v=8.9.31"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.32"></script>
+<script src="shared/labcore-animations.js?v=8.9.32"></script>
 
 <script>
 (function () {
@@ -1793,6 +1798,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.32">
 </body>
 </html>

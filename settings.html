@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.31"></script>
-<script src="shared/labcore-messages.js?v=8.9.31"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.32"></script>
+<script src="shared/labcore-messages.js?v=8.9.32"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.32">
 <style>
 .st-wrap { max-width: 1100px; }
 .st-card {
@@ -184,7 +184,7 @@
   .st-grid { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.31">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.32">
 </head>
 <body>
 
@@ -360,6 +360,14 @@
               <div class="st-field full">
                 <label>Confidentiality statement</label>
                 <textarea id="f_confidentialityNote" rows="2" placeholder="e.g. This report is confidential and intended for the named patient and their clinician."></textarea>
+              </div>
+              <div class="st-field full">
+                <label>Report output — Print, Save as PDF, Save as Word</label>
+                <div class="st-hint" style="margin-bottom:8px">Every report window (Validated Results, Results Ready, Result Entry, scan reports and the print preview) now offers <strong>Print</strong>, <strong>Save as PDF</strong> and <strong>Save as Word</strong> (editable .docx). Saved files carry this facility's branding and one patient's report only, including comments, flags and amended originals. Files are made on this computer — nothing is uploaded, and saving a file does not mark the result delivered. Try it with a clearly marked sample:</div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="saveSampleReport('pdf')">Save sample as PDF</button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="saveSampleReport('word')">Save sample as Word</button>
+                </div>
               </div>
             </div>
           </div>
@@ -789,20 +797,22 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.31"></script>
-<script src="shared/labcore-api.js?v=8.9.31"></script>
-<script src="shared/labcore-utils.js?v=8.9.31"></script>
-<script src="shared/labcore-ward.js?v=8.9.31"></script>
-<script src="shared/labcore-auth.js?v=8.9.31"></script>
-<script src="shared/labcore-staff.js?v=8.9.31"></script>
-<script src="shared/labcore-audit.js?v=8.9.31"></script>
-<script src="shared/labcore-ids.js?v=8.9.31"></script>
-<script src="shared/labcore-settings.js?v=8.9.31"></script>
-<script src="shared/labcore-icons.js?v=8.9.31"></script>
-<script src="shared/labcore-ui.js?v=8.9.31"></script>
-<script src="shared/labcore-nav.js?v=8.9.31"></script><script src="shared/labcore-admin-tabs.js?v=8.9.31"></script>
-<script src="shared/labcore-search.js?v=8.9.31"></script>
-<script src="shared/labcore-notifications.js?v=8.9.31"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.32"></script>
+<script src="shared/labcore-api.js?v=8.9.32"></script>
+<script src="shared/labcore-utils.js?v=8.9.32"></script>
+<script src="shared/labcore-ward.js?v=8.9.32"></script>
+<script src="shared/labcore-auth.js?v=8.9.32"></script>
+<script src="shared/labcore-staff.js?v=8.9.32"></script>
+<script src="shared/labcore-audit.js?v=8.9.32"></script>
+<script src="shared/labcore-ids.js?v=8.9.32"></script>
+<script src="shared/labcore-settings.js?v=8.9.32"></script>
+<script src="shared/labcore-icons.js?v=8.9.32"></script>
+<script src="shared/labcore-ui.js?v=8.9.32"></script>
+<script src="shared/labcore-nav.js?v=8.9.32"></script><script src="shared/labcore-admin-tabs.js?v=8.9.32"></script>
+<script src="shared/labcore-search.js?v=8.9.32"></script>
+<script src="shared/labcore-notifications.js?v=8.9.32"></script>
+<script src="shared/labcore-print.js?v=8.9.32"></script>
+<script src="shared/labcore-report-save.js?v=8.9.32"></script>
 
 <script>
 (function () {
@@ -1046,6 +1056,30 @@
 
     var foot = $('f_reportFooter').value.trim();
     $('pvFoot').textContent = foot || '— footer text —';
+  };
+
+  /* v8.9.32: sample Save as PDF / Word from Settings. Fictional
+     sample patient only — proves branding/layout without touching
+     any real record. */
+  window.saveSampleReport = function (kind) {
+    var save = kind === 'word' ? window.lcPrintSaveWord : window.lcPrintSavePdf;
+    if (typeof save !== 'function') {
+      showAlert('Save is not available yet. Refresh Settings and try again.', 'warning');
+      return;
+    }
+    save('standard', {
+      patient: { id: 'SAMPLE-001', fullName: 'SAMPLE PATIENT (not a real person)', sex: '—', dob: '' },
+      encounter: { visitId: 'SAMPLE-VISIT', date: new Date().toISOString().slice(0, 10) },
+      orders: [{
+        item: 'Sample panel', type: 'Laboratory', status: 'Validated',
+        resultStatus: 'Validated', validatedBy: 'Sample', validatedAt: new Date().toISOString(),
+        panelComment: 'Sample comment — real reports show the panel comment here.',
+        results: {
+          'Sample result': { value: '12.5', unit: 'g/dL', flag: 'N', refText: '12.0 – 15.5' },
+          'Sample flagged result': { value: '>30', unit: '', flag: 'H', refText: '0 – 30' }
+        }
+      }]
+    });
   };
 
   /* =========================================================
@@ -1409,7 +1443,7 @@ var ROLE_PAGES = [
   ['radiologist-console.html', 'Radiologist'],
   ['settings.html', 'Settings']
 ];
-var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer']; // v8.5 main roles only
+var ROLE_LIST = ['admin', 'receptionist', 'scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer']; // v8.5 main roles only
 
   /* =========================================================
      CUSTOM ROLES (v8.9.5)
@@ -1827,7 +1861,7 @@ if (facilityShortInput) {
 
 
 </script>
-<script src="shared/labcore-animations.js?v=8.9.31"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.31">
+<script src="shared/labcore-animations.js?v=8.9.32"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.32">
 </body>
 </html>

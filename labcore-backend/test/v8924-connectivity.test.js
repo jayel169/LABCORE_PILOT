@@ -24,6 +24,6 @@ test('v8.9.25 connectivity: health first, honest states', () => {
   assert.ok(src.includes('lcRecheckConnectivity'), 'manual recheck exposed');
   // counts failure falls back to online, never unreachable
   assert.ok(/catch \(countsErr\) \{\s*renderPill\('online'\)/.test(src));
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.31'), 'SW bumped');
-  assert.ok(read('receipts.html').includes('?v=8.9.31'), 'receipts assets bumped');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.32'), 'SW bumped');
+  assert.ok(read('receipts.html').includes('?v=8.9.32'), 'receipts assets bumped');
 });

@@ -399,6 +399,12 @@ router.post('/', async (req, res) => {
   if (!reason) return res.status(400).json({ error: 'reason_required' });
 
   if (requestType === 'Change validated result') {
+    // v8.9.32: amendment requests go through the Lab Manager queue
+    // (/api/lab-amendment-requests) with reason + proposed change.
+    return res.status(410).json({
+      error: 'use_lab_amendment_requests',
+      message: 'Submit this from Result Entry / Amendment Requests so the Lab Manager receives the reason and proposed change.'
+    });
     if (entityType !== 'result' || req.user.role !== 'scientist') {
       return res.status(403).json({ error: 'result_change_request_forbidden' });
     }
@@ -1057,6 +1063,16 @@ async function authorizeResultChange(req, request) {
 // POST /:id/approve
 // ---------------------------------------------------------------------------
 router.post('/:id/approve', requireRole('admin'), async (req, res) => {
+  {
+    const _reqRow = await db.prepare('SELECT entity_type, request_type FROM deletion_requests WHERE id = ?').get(req.params.id);
+    if (_reqRow && _reqRow.entity_type === 'result' &&
+        _reqRow.request_type === 'Change validated result') {
+      return res.status(409).json({
+        error: 'use_lab_amendment_requests',
+        message: 'Amendment requests are decided in Amendment Requests (Lab Manager queue), not Order Corrections.'
+      });
+    }
+  }
   const request = await db.prepare('SELECT * FROM deletion_requests WHERE id = ?').get(req.params.id);
   if (!request) return res.status(404).json({ error: 'not_found' });
   if (request.status !== 'pending') {
@@ -1157,6 +1173,16 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
 // POST /:id/reject
 // ---------------------------------------------------------------------------
 router.post('/:id/reject', requireRole('admin'), async (req, res) => {
+  {
+    const _reqRow = await db.prepare('SELECT entity_type, request_type FROM deletion_requests WHERE id = ?').get(req.params.id);
+    if (_reqRow && _reqRow.entity_type === 'result' &&
+        _reqRow.request_type === 'Change validated result') {
+      return res.status(409).json({
+        error: 'use_lab_amendment_requests',
+        message: 'Amendment requests are decided in Amendment Requests (Lab Manager queue), not Order Corrections.'
+      });
+    }
+  }
   const request = await db.prepare('SELECT * FROM deletion_requests WHERE id = ?').get(req.params.id);
   if (!request) return res.status(404).json({ error: 'not_found' });
   if (request.status !== 'pending') {

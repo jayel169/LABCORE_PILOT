@@ -27,7 +27,7 @@ async function initializePostgres() {
   });
   pool.on('error', error => console.error('[db] unexpected PostgreSQL pool error:', error.message));
   const schema = postgresSchema(
-    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql']
+    ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql', 'schema-v8932.sql']
       .map(file => fs.readFileSync(path.join(__dirname, file), 'utf8'))
       .join('\n')
   );
@@ -331,6 +331,19 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (12, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.32 Lab Manager amendment responses (schema-v8932.sql above)
+  // + one pending request per entity. Guarded: legacy duplicate
+  // pending rows must not crash startup.
+  try {
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_dr_one_pending
+      ON deletion_requests(entity_type, entity_id) WHERE status = 'pending'`);
+  } catch (err) {
+    console.error('[db] one-pending-request index skipped:', err.message);
+  }
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (13, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -345,7 +358,7 @@ if (!postgres) {
   sqlite.exec('PRAGMA journal_mode = WAL;');
   sqlite.exec('PRAGMA busy_timeout = 5000;');
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql'].forEach(file => {
+  ['schema.sql', 'schema-imaging.sql', 'schema-pharmacy.sql', 'schema-referrals.sql', 'schema-stock-requests.sql', 'schema-stock.sql', 'schema-v7.sql', 'schema-v8.sql', 'schema-v83.sql', 'schema-v89.sql', 'schema-v896.sql', 'schema-v8923.sql', 'schema-v8932.sql'].forEach(file => {
     sqlite.exec(fs.readFileSync(path.join(__dirname, file), 'utf8'));
   });
   const staffColumns = new Set(sqlite.prepare('PRAGMA table_info(staff)').all().map(column => column.name));
@@ -662,6 +675,15 @@ if (!postgres) {
     throw err;
   }
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (12, ?)')
+    .run(new Date().toISOString());
+  // v8.9.32 Lab Manager amendment responses (schema-v8932.sql above).
+  try {
+    sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_dr_one_pending
+      ON deletion_requests(entity_type, entity_id) WHERE status = 'pending'`);
+  } catch (err) {
+    console.error('[db] one-pending-request index skipped:', err.message);
+  }
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (13, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

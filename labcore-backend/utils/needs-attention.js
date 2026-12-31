@@ -130,6 +130,37 @@ async function buildNeedsAttention(user, opts) {
       }));
   }
 
+  // v8.9.32: pending Lab Manager amendment requests.
+  const canReviewAmendments = isAdmin || roles.has('lab_manager') ||
+    (Array.isArray(user.permissions) &&
+     user.permissions.includes('lab.amendments.review'));
+  if (canReviewAmendments) {
+    try {
+      const pending = await db.prepare(`
+        SELECT id, patient_id, patient_name, visit_id, reason,
+               requested_by_name, created_at
+        FROM deletion_requests
+        WHERE entity_type = 'result'
+          AND request_type = 'Change validated result'
+          AND status = 'pending'
+        ORDER BY created_at ASC LIMIT 200`).all();
+      finish('amendment-requests', 'Amendment requests for Lab Manager',
+        'amendment-requests.html',
+        pending.map(r => {
+          const mins = ageMinutes(r.created_at, now);
+          return {
+            id: r.id, patientId: r.patient_id, patient: r.patient_name,
+            visitId: r.visit_id, since: r.created_at,
+            ageMinutes: mins, ageLabel: ageLabel(mins),
+            overdue: mins != null && mins > 24 * 60,
+            detail: 'Requested by ' + (r.requested_by_name || 'lab staff') +
+              ' · ' + String(r.reason || '').slice(0, 80),
+            link: 'amendment-requests.html?id=' + encodeURIComponent(r.id)
+          };
+        }));
+    } catch (e) { /* queue table shape on very old DBs */ }
+  }
+
   if (canMoney) {
     let moneyVisible = true;
     if (!isAdmin && roles.has('receptionist') && !roles.has('billing')) {

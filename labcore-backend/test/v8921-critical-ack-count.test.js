@@ -182,8 +182,8 @@ test('every counter excludes acknowledged + prompted', () => {
   assert.match(read('dashboard.html'), /summary\.unacknowledged/);
 });
 
-test('version bumped to 8.9.31', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.31'));
-  assert.match(read('package.json'), /"version": "8\.9\.31"/);
-  assert.ok(read('critical-followup.html').includes('?v=8.9.31'));
+test('version bumped to 8.9.32', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.32'));
+  assert.match(read('package.json'), /"version": "8\.9\.32"/);
+  assert.ok(read('critical-followup.html').includes('?v=8.9.32'));
 });

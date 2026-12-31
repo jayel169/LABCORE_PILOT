@@ -221,3 +221,24 @@ select{max-width:100%}
 @media screen{
 .queue-row,.queue-row *,[class*="row-meta"],[class*="row-top"]{white-space:normal!important;overflow-wrap:anywhere}
 }
+
+/* v8.9.32 polish: contained text, no button overlap, smooth transitions */
+@media screen{
+  button,.btn,.lc-btn,a.btn,input,select,textarea,.card,.panel,.tile,.stat-card{
+    transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease,opacity .16s ease;
+  }
+  button,.btn,.lc-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+  .btn-group,.actions,.action-row,.footer-actions,.modal-footer,.modal-foot,.acts,.row-actions{
+    display:flex;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%;
+  }
+  p,span,div,td,th,label,li,h1,h2,h3,h4{overflow-wrap:break-word}
+  .badge,.tag,.pill,.chip,.status-pill{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+  .sidebar a,.sidebar button{overflow-wrap:anywhere}
+  @media(max-width:640px){
+    .btn-group .btn,.actions .btn,.footer-actions .btn{flex:1 1 42%}
+    .modal-footer .btn,.modal-foot .btn{flex:1 1 42%}
+  }
+  @media(prefers-reduced-motion:reduce){
+    button,.btn,.lc-btn,a.btn,input,select,textarea,.card,.panel,.tile,.stat-card{transition:none!important}
+  }
+}

@@ -76,7 +76,7 @@ function validateNameDescription(body) {
   }
   // A custom role must not masquerade as a standard/admin role.
   const reserved = ['admin', 'administrator', 'receptionist', 'scientist',
-    'lab scientist', 'radiographer', 'radiologist', 'sonographer',
+    'lab scientist', 'lab_manager', 'lab manager', 'radiographer', 'radiologist', 'sonographer',
     'billing', 'doctor', 'nurse', 'pharmacist'];
   if (reserved.includes(name.toLowerCase())) {
     return {

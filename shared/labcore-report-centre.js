@@ -264,6 +264,38 @@
     } catch (e) { toast('Could not print: ' + e.message, 'error'); }
   }
 
+  /* v8.9.32: Save as PDF / Word — the same one-patient report
+     that prints. Saving a file on this computer is NOT delivery
+     to the patient, so it never marks Delivered; it is audited. */
+  async function savePlain(kind, btn) {
+    if (!st) return;
+    var save = kind === 'word' ? window.lcPrintSaveWord : window.lcPrintSavePdf;
+    if (typeof save !== 'function') { toast('Save is not available on this page yet. Refresh and try again.', 'error'); return; }
+    if (btn) btn.disabled = true;
+    try {
+      var ok;
+      if (st.kind === 'scan') {
+        ok = await save('imaging', {
+          patient: st.patient,
+          encounter: { visitId: st.study.visitId, consultant: st.study.requestingDoctor || st.study.consultant, requestingDoctor: st.study.requestingDoctor || st.study.consultant },
+          study: st.study, report: st.report, theme: theme()
+        });
+      } else if (template() === 'cumulative') {
+        ok = await save('cumulative', { patient: st.patient, theme: theme() });
+      } else {
+        var orders = selectedOrders();
+        if (!orders.length) { toast('Tick at least one test to save', 'warning'); return; }
+        ok = await save('standard', ctxFor());
+      }
+      if (ok) {
+        audit(kind === 'word' ? 'report.saved_word' : 'report.saved_pdf',
+          { entity: 'encounter', entityId: st.visitId, patientId: st.patientId, visitId: st.visitId,
+            note: 'Saved as ' + (kind === 'word' ? 'Word' : 'PDF') + ' from report window (' + (st.kind === 'scan' ? 'scan' : template()) + ')' });
+      }
+    } catch (e) { toast('Could not save: ' + e.message, 'error'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
   async function printWithQr() {
     if (!st || st.kind !== 'lab') return;
     var orders = selectedOrders();
@@ -533,11 +565,16 @@
         foot += '<button class="rc-b" data-ch="whatsapp">Send by WhatsApp</button><button class="rc-b" data-ch="email">Send via Email</button><button class="rc-b" data-ch="telegram">Telegram</button>' +
           '<button class="rc-b" id="rcQr">Print with secure QR</button>';
       }
-      foot += '<button class="rc-b" id="rcDelivered" title="Patient collected it another way">Mark delivered</button><button class="rc-b p" id="rcPrint">Print</button>';
+      foot += '<button class="rc-b" id="rcDelivered" title="Patient collected it another way">Mark delivered</button>' +
+        '<button class="rc-b" id="rcSavePdf" title="Download this report as a PDF file">Save as PDF</button>' +
+        '<button class="rc-b" id="rcSaveWord" title="Download this report as an editable Word file">Save as Word</button>' +
+        '<button class="rc-b p" id="rcPrint">Print</button>';
       $('rcFoot').innerHTML = foot;
       $('rcCancel2').addEventListener('click', close);
       $('rcTell').addEventListener('click', tellPatient);
       $('rcPrint').addEventListener('click', printPlain);
+      $('rcSavePdf').addEventListener('click', function (e) { savePlain('pdf', e.currentTarget); });
+      $('rcSaveWord').addEventListener('click', function (e) { savePlain('word', e.currentTarget); });
       $('rcDelivered').addEventListener('click', async function () { await markDelivered('manual'); toast('Marked as delivered to the patient', 'success'); });
       var qr = $('rcQr'); if (qr) qr.addEventListener('click', printWithQr);
       Array.prototype.forEach.call(ov.querySelectorAll('[data-ch]'), function (b) { b.addEventListener('click', function () { openSend(b.getAttribute('data-ch')); }); });

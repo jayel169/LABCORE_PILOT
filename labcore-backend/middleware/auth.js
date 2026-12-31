@@ -194,7 +194,8 @@ function requireRole(...roles) {
   return async (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     if (!roles.length || roles.includes(req.user.role)) return next();
-    if (customRoles.isCustomRole(req.user.role)) {
+    if (customRoles.isCustomRole(req.user.role) ||
+        (Array.isArray(req.user.effectiveRoles) && req.user.effectiveRoles.length)) {
       const eff = Array.isArray(req.user.effectiveRoles) ? req.user.effectiveRoles : [];
       const isAdminEffective = eff.includes('admin');
       if (roles.every(r => r === 'admin') && !isAdminEffective) {
@@ -203,7 +204,7 @@ function requireRole(...roles) {
           message: 'This is administrator-only.'
         });
       }
-      if (!isAdminEffective && req.method === 'DELETE' &&
+      if (customRoles.isCustomRole(req.user.role) && !isAdminEffective && req.method === 'DELETE' &&
           !CUSTOM_DELETE_EXEMPT.some(re => re.test(req.path || ''))) {
         return res.status(403).json({
           error: 'custom_role_cannot_delete',

@@ -220,6 +220,7 @@ app.use('/api/custom-roles', require('./routes/custom-roles'));
 app.use('/api/settings',     require('./routes/settings'));
 app.use('/api/backup',       require('./routes/backup'));
 app.use('/api/deletion-requests', require('./routes/deletion-requests'));
+app.use('/api/lab-amendment-requests', require('./routes/lab-amendment-requests'));
 app.use('/api/ids',          require('./routes/ids'));            // ← NEW
 app.use('/api/deliveries',   require('./routes/deliveries'));
 app.use('/api/collections', require('./routes/collections'));
