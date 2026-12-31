@@ -482,7 +482,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     assert.equal(expiredEdit.body.error, 'amendment_window_expired');
     assert.equal((await db.prepare('SELECT result_status FROM orders WHERE id = ?').get(oldOrderId)).result_status, 'Validated');
 
-    // v8.9.32: old deletion-request surface is closed for result changes.
+    // v8.9.33: old deletion-request surface is closed for result changes.
     const legacyChange = await request('POST', '/api/deletion-requests', {
       role: 'scientist', user: 'scientist-entry',
       body: { entityType: 'result', entityId: oldOrderId,
@@ -546,7 +546,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
           results: { Hemoglobin: { value: '12.5' } }
         }
       });
-    // v8.9.32: nobody, admin included, amends post-72h directly.
+    // v8.9.33: nobody, admin included, amends post-72h directly.
     assert.equal(adminAmendment.status, 409);
     assert.equal(adminAmendment.body.error, 'amendment_window_expired');
   });

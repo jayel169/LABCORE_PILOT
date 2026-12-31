@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.32"></script>
-<script src="shared/labcore-messages.js?v=8.9.32"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.33"></script>
+<script src="shared/labcore-messages.js?v=8.9.33"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.32">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.33">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.32">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.33">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,9 +423,9 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.32</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.33</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
-      <li>Save reports as PDF or editable Word from print previews, Report Centre, Result Entry, scan results, patient profile, the secure report link and Settings (sample). Saving a file does not mark a report delivered.</li>
+      <li>Save as PDF and Save as Word now look exactly like printing — same letterhead, colours, tables, flags and A4 margins — from print previews, Report Centre, Result Entry, scan results, patient profile, the secure report link and Settings (sample). Word stays editable; the PDF is a crisp print-identical image of each page, so its text is not selectable (use Print → Save as PDF if you need selectable text). Saving a file does not mark a report delivered.</li>
       <li>New Lab Manager role: results validated within 72 hours amend directly; after 72 hours lab staff request the amendment with reason and exact proposed change, and the Lab Manager (or an administrator) approves, rejects or responds in Amendment Requests. The original is preserved and a third person revalidates.</li>
       <li>Result Entry: one Tab press moves to the next result box, Shift+Tab goes back, Ctrl+Enter saves.</li>
       <li>Layout polish across phone, tablet, laptop and desktop: buttons wrap instead of overlapping, text stays inside its box, and transitions are smooth (reduced-motion respected).</li>
@@ -449,7 +449,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <li>Test Panel Configuration → Reference Ranges: the panel picker is now a search box — type a panel name, code, department or analyte and pick from the dropdown.</li>
       <li>The DICOM button has been removed from the Register Patient page. DICOM is still in the sidebar and on the radiographer/radiologist pages.</li>
       <li>Newest first everywhere: newly registered patients, specimens, bills and results appear at the top of their lists.</li>
-      <li>Amended results now show a copy of the original values, who validated them, the reason and who amended — on screen and on the printed report.</li>
+      <li>Patient reports now show the clean final result only — the “AMENDED RESULT — copy of the original” box no longer appears on the printed/PDF/Word report or secure link. The original, reason and who amended stay preserved internally in Result Entry Amendment History, the Lab Manager queue and the audit log.</li>
       <li>Delivered status: printing or sending a validated report marks it Delivered automatically.</li>
       <li>Admin &amp; Management is one area with top tabs; Income &amp; Payments and the Income Report are merged, with a visit-by-visit income table.</li>
       <li>My Account shows your real staff account, and changing email accepts your full password.</li>
@@ -713,20 +713,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.32"></script>
-<script src="shared/labcore-api.js?v=8.9.32"></script>
-<script src="shared/labcore-utils.js?v=8.9.32"></script>
-<script src="shared/labcore-ward.js?v=8.9.32"></script>
-<script src="shared/labcore-nursing.js?v=8.9.32"></script>
-<script src="shared/labcore-settings.js?v=8.9.32"></script><script src="shared/labcore-nursing.js?v=8.9.32"></script>
-<script src="shared/labcore-audit.js?v=8.9.32"></script>
-<script src="shared/labcore-auth.js?v=8.9.32"></script>
-<script src="shared/labcore-staff.js?v=8.9.32"></script>
-<script src="shared/labcore-icons.js?v=8.9.32"></script>
-<script src="shared/labcore-ui.js?v=8.9.32"></script>
-<script src="shared/labcore-nav.js?v=8.9.32"></script>
-<script src="shared/labcore-search.js?v=8.9.32"></script>
-<script src="shared/labcore-notifications.js?v=8.9.32"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.33"></script>
+<script src="shared/labcore-api.js?v=8.9.33"></script>
+<script src="shared/labcore-utils.js?v=8.9.33"></script>
+<script src="shared/labcore-ward.js?v=8.9.33"></script>
+<script src="shared/labcore-nursing.js?v=8.9.33"></script>
+<script src="shared/labcore-settings.js?v=8.9.33"></script><script src="shared/labcore-nursing.js?v=8.9.33"></script>
+<script src="shared/labcore-audit.js?v=8.9.33"></script>
+<script src="shared/labcore-auth.js?v=8.9.33"></script>
+<script src="shared/labcore-staff.js?v=8.9.33"></script>
+<script src="shared/labcore-icons.js?v=8.9.33"></script>
+<script src="shared/labcore-ui.js?v=8.9.33"></script>
+<script src="shared/labcore-nav.js?v=8.9.33"></script>
+<script src="shared/labcore-search.js?v=8.9.33"></script>
+<script src="shared/labcore-notifications.js?v=8.9.33"></script>
 
 <script>
 (function () {
@@ -1457,7 +1457,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.32"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.33"></script>
 
 <script>
 (function () {
@@ -1727,8 +1727,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.32"></script>
-<script src="shared/labcore-animations.js?v=8.9.32"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.33"></script>
+<script src="shared/labcore-animations.js?v=8.9.33"></script>
 
 <script>
 (function () {
@@ -1798,6 +1798,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.32">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.33">
 </body>
 </html>

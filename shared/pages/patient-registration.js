@@ -2382,21 +2382,52 @@ function savePatientReport(kind) {
     ['Payment', p.paymentType || '-'],
     ['Encounters', (p.encounters || []).length]
   ];
+  /* v8.9.33: identical layout to printPatientReport, so Save as
+     PDF/Word look exactly like printing the patient report. */
   var encHtml = (p.encounters || []).map(function (e) {
-    return '<p><strong>' + esc(e.date || '') + ' · ' + esc(e.service || '') + '</strong>' +
+    return '<div style="border-bottom:1px solid #ddd;padding:8px 0;">' +
+      '<strong>' + esc(e.date || '') + ' · ' + esc(e.service || '') + '</strong>' +
       (e.consultant ? ' · ' + esc(e.consultant) : '') +
-      ' — ' + esc(e.status || '') + '<br>' +
-      esc(e.chiefComplaint || 'No complaint') +
-      '<br>Orders: ' + (e.orders || []).length + '</p>';
-  }).join('') || '<p>No encounters recorded.</p>';
-  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Patient Report</title></head><body>' +
-    '<h1>' + esc(facility) + '</h1><h2>Patient Report</h2>' +
-    '<p>Generated: ' + esc(new Date().toLocaleString()) + '</p>' +
-    '<table><tbody>' + rows.map(function (r) {
-      return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1] == null ? '-' : r[1]) + '</td></tr>';
-    }).join('') + '</tbody></table>' +
-    '<h3>Encounters (' + (p.encounters || []).length + ')</h3>' + encHtml +
-    '<p>' + esc(facility) + '</p></body></html>';
+      '<span style="float:right;">' + esc(e.status || '') + '</span>' +
+      '<div style="font-size:12px;color:#666;">' + esc(e.chiefComplaint || 'No complaint') + '</div>' +
+      '<div style="font-size:11px;color:#888;">Orders: ' + (e.orders || []).length + '</div></div>';
+  }).join('') || '<div style="color:#888;">No encounters recorded.</div>';
+  var infoHtml = rows.map(function (r) {
+    return '<div><div class="label">' + esc(r[0]) + '</div>' +
+      '<div class="value">' + esc(r[1] == null ? '-' : r[1]) + '</div></div>';
+  }).join('');
+  var st0 = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
+  var logoHtml = st0.logoDataUrl
+    ? '<img src="' + esc(st0.logoDataUrl) + '" alt="" style="max-height:54px;max-width:120px;object-fit:contain;">'
+    : '';
+  var contactLine = [st0.addressLine1, st0.city, st0.phonePrimary, st0.email]
+    .filter(Boolean).join('  ·  ');
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Patient Report</title>' +
+    '<style>@page{size:A4 portrait;margin:14mm 14mm 16mm 14mm;' +
+    '@bottom-center{content:"Page " counter(page) " of " counter(pages);font-size:9px;color:#7d8a95;}}' +
+    'body{font-family:Arial,sans-serif;color:#1a1a2e;font-size:11px;line-height:1.45;margin:0;background:#fff;}' +
+    '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+    '.letterhead{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:3px solid #2A2656;}' +
+    '.letterhead h1{font-size:20px;color:#2A2656;margin:0;}' +
+    '.lh-contact{font-size:10px;color:#5F6B7A;margin-top:2px;}' +
+    'h2{color:#2A2656;border-bottom:2px solid #2A2656;padding-bottom:10px;font-size:16px;}' +
+    '.info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#F8F7FB;padding:15px;border-radius:6px;margin:10px 0;}' +
+    '.info .label{font-size:9px;text-transform:uppercase;color:#888;}' +
+    '.info .value{font-weight:600;font-size:11px;}' +
+    '.section{margin:15px 0;}.section h3{color:#3A3577;margin-bottom:8px;font-size:13px;}' +
+    '.foot{margin-top:20px;font-size:10px;color:#888;border-top:1px solid #ddd;padding-top:10px;}' +
+    '</style></head><body>' +
+    '<div class="letterhead">' + logoHtml + '<div><h1>' + esc(facility) + '</h1>' +
+    (contactLine ? '<div class="lh-contact">' + esc(contactLine) + '</div>' : '') +
+    '</div></div>' +
+    '<h2>Patient Report</h2>' +
+    '<div style="font-size:12px;color:#888;">Generated: ' + esc(new Date().toLocaleString()) + '</div>' +
+    '<div class="info">' + infoHtml + '</div>' +
+    '<div class="section"><h3>Encounters (' + (p.encounters || []).length + ')</h3>' + encHtml + '</div>' +
+    '<div class="foot">' + esc(facility) +
+    ((window.lcSettings && window.lcSettings.locationLine && window.lcSettings.locationLine())
+      ? ' — ' + esc(window.lcSettings.locationLine()) : '') + '</div>' +
+    '</body></html>';
   var st = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
   var name = [st.facilityShort || facility, p.id || 'patient',
     new Date().toISOString().slice(0, 10).replace(/-/g, ''), 'Patient-Report'].join('_');

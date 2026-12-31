@@ -382,7 +382,7 @@ test('EXDEV upload fallback copies then unlinks; other errors rethrown', async (
     'upload tmp dir on imaging filesystem');
 });
 
-test('print header: age not DOB, requested by, accession, visit, sex, amended banner', () => {
+test('print header: age not DOB, requested by, accession, visit, sex, no amended banner (v8.9.33 clean final)', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', '..', 'shared', 'labcore-print.js'), 'utf8');
   const sandbox = { window: {}, console };
   sandbox.window = sandbox; // print module attaches to window.*
@@ -407,8 +407,8 @@ test('print header: age not DOB, requested by, accession, visit, sex, amended ba
   assert.match(html, /IMG-20261224-0001/, 'accession printed');
   assert.ok(html.includes(VISIT), 'visit printed');
   assert.match(html, /Female/, 'sex printed');
-  assert.match(html, /AMENDED REPORT/, 'amended banner');
-  assert.match(html, /Demo correction/, 'amendment reason printed');
+  assert.doesNotMatch(html, /AMENDED REPORT/, 'no amended banner on patient template');
+  assert.doesNotMatch(html, /Demo correction/, 'amendment reason not on patient template');
 });
 
 test('radiologist templates cover catalogue names; sonographer catalogue includes Abdominopelvic', () => {

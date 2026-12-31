@@ -23,15 +23,14 @@ test('newest first: patients, orders, specimens, payments, receipts, notificatio
   assert.match(read('results-ready.html'), /rows\.sort\(function \(a, b\)/);
 });
 
-test('amendment snapshots the original server-side and prints it', () => {
+test('amendment snapshots the original server-side; patient print is clean final only (v8.9.33)', () => {
   const enc = read('labcore-backend/routes/encounters.js');
   assert.match(enc, /originalSnapshot/);
   assert.match(enc, /updated\.previousValidation = originalSnapshot/);
   assert.match(enc, /wasDelivered/);
   assert.match(enc, /pending\.after = \{/);
   const print = read('shared/labcore-print.js');
-  assert.match(print, /AMENDED RESULT — copy of the original/);
-  assert.match(print, /Original comment/);
+  assert.doesNotMatch(print, /AMENDED RESULT — copy of the original/);
   const entry = read('shared/pages/result-entry.js');
   assert.match(entry, /Original validated by/);
 });

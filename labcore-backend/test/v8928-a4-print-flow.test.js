@@ -40,8 +40,8 @@ test('diagnostic imaging print routes through central A4 engine', () => {
   assert.ok(!/max-width:800px;margin:0 auto;padding:24px/.test(s), 'no inline unpaged print layout');
 });
 
-test('version bumped to 8.9.32', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.32'));
-  assert.match(read('package.json'), /"version": "8\.9\.32"/);
-  assert.ok(read('result-entry.html').includes('?v=8.9.32'));
+test('version bumped to 8.9.33', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.33'));
+  assert.match(read('package.json'), /"version": "8\.9\.33"/);
+  assert.ok(read('result-entry.html').includes('?v=8.9.33'));
 });

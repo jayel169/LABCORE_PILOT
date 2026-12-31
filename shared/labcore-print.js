@@ -1131,36 +1131,11 @@
         ' by ' + esc(order.validatedBy) + '</div>';
     }
 
-    // v8.9.18: amended reports carry a copy of the ORIGINAL result.
-    if (Array.isArray(order.amendments) && order.amendments.length) {
-      var amend = order.amendments[order.amendments.length - 1] || {};
-      var before = amend.before || order.previousValidation || {};
-      var beforeResults = before.results || {};
-      html += '<div style="margin-top:8px;border:1px solid #e0b566;background:#FFFBEB;border-radius:6px;padding:8px 10px;">';
-      html += '<div style="font-weight:700;font-size:11px;color:#9a5b00;">AMENDED RESULT — copy of the original</div>';
-      html += '<div style="font-size:10.5px;color:#5F5B75;margin:3px 0 6px;">Originally validated' +
-        (before.validatedBy ? ' by ' + esc(before.validatedBy) : '') +
-        (before.validatedAt ? ' · ' + esc(new Date(before.validatedAt).toLocaleString()) : '') +
-        ' · Amended' + ((amend.amendedBy || amend.by) ? ' by ' + esc(amend.amendedBy || amend.by) : '') +
-        ((amend.amendedAt || amend.at) ? ' · ' + esc(new Date(amend.amendedAt || amend.at).toLocaleString()) : '') +
-        (amend.reason ? '<br>Reason: ' + esc(amend.reason) : '') + '</div>';
-      html += '<table class="result-table"><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><thead><tr><th>Parameter</th><th>Original</th><th>Amended</th></tr></thead><tbody>';
-      var keys = {};
-      Object.keys(beforeResults).forEach(function (k) { keys[k] = 1; });
-      Object.keys(results).forEach(function (k) { keys[k] = 1; });
-      Object.keys(keys).forEach(function (k) {
-        var bv = beforeResults[k] || {}; var av = results[k] || {};
-        var bText = bv.value != null && String(bv.value).trim() !== '' ? String(bv.value) + (bv.unit ? ' ' + bv.unit : '') + (bv.flag ? ' (' + bv.flag + ')' : '') : '—';
-        var aText = av.value != null && String(av.value).trim() !== '' ? String(av.value) + (av.unit ? ' ' + av.unit : '') + (av.flag ? ' (' + av.flag + ')' : '') : '—';
-        html += '<tr><td>' + esc(k) + '</td><td>' + esc(bText) + '</td><td><strong>' + esc(aText) + '</strong></td></tr>';
-      });
-      html += '</tbody></table>';
-      if (before.panelComment || before.comment) {
-        html += '<div style="font-size:10.5px;margin-top:5px;"><strong>Original comment:</strong> ' + esc(before.panelComment || before.comment) + '</div>';
-      }
-      html += '</div>';
-    }
-
+    /* v8.9.33 (Jacob): patient-facing template shows the clean
+       final result only — no amended-original copy box, reason or
+       AMENDED label. The original stays preserved internally in
+       Result Entry Amendment History, the Lab Manager queue and
+       the audit log. */
     html += '</div>';
     return html;
   }
@@ -1295,14 +1270,8 @@
         ['Modality', study.modality]
       ]
     });
-    if (report.amendedReason || Number(report.version) > 1) {
-      html += '<div class="crit-banner" style="background:#FBF0DA;border-color:#e0b566;color:#9a5b00;">' +
-        '<div class="ttl">AMENDED REPORT' + (report.version ? ' — version ' + esc(report.version) : '') + '</div>' +
-        (report.amendedReason ? '<div>Reason: ' + repText(report.amendedReason) +
-          '. The previous signed version is preserved in the study history.</div>' : '') +
-        '</div>';
-    }
-
+    /* v8.9.33: no AMENDED banner/reason on the patient-facing
+       imaging template; version history stays internal. */
     html += '<div class="rep-exam"><div class="t">' + esc(study.studyDescription || 'Imaging study') + '</div>';
     if (study.bodyPart) html += '<div><label>Body part</label>' + esc(study.bodyPart) + '</div>';
     if (study.priority) html += '<div><label>Priority</label>' + esc(study.priority) + '</div>';
@@ -1412,22 +1381,7 @@
         if (revised) anyRevised = true;
         anyPanel = true;
 
-        html += '<div style="position:relative;">';
-        if (revised) {
-          var lastAmend = order.amendments[order.amendments.length - 1];
-          html += '<div style="'
-            + 'background:#FBF0DA;border:1px solid #e0b566;color:#9a5b00;'
-            + 'border-radius:4px;padding:5px 10px;margin-bottom:4px;font-size:10px;'
-            + 'font-weight:700;letter-spacing:0.3px;">'
-            + '⚠ REVISED RESULT — original value superseded'
-            + (lastAmend && lastAmend.at
-                ? ' on ' + esc(new Date(lastAmend.at).toLocaleString())
-                : '')
-            + (lastAmend && lastAmend.reason
-                ? ' · reason: ' + esc(String(lastAmend.reason).slice(0, 200))
-                : '')
-            + '</div>';
-        }
+        html += '<div>';
         html += renderPanel(order, patient, enc);
         html += '</div>';
       });
@@ -1734,7 +1688,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.32';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.33';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1774,7 +1728,7 @@
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.32' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.33' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';

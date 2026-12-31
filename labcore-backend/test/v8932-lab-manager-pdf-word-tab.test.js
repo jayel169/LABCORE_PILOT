@@ -1,4 +1,4 @@
-// v8.9.32 — Jacob midnight go-live: Save as PDF/Word, Lab Manager
+// v8.9.33 — Jacob midnight go-live: Save as PDF/Word, Lab Manager
 // post-72-hour amendment queue, responsive polish, one-Tab result entry.
 // Fictional demo data only, fresh isolated DB, ephemeral port.
 const test = require('node:test');
@@ -81,9 +81,9 @@ async function seedValidatedOrder(id, validatedAt, value) {
       'Validated', now, validatedAt, 'Demo Validator', JSON.stringify(orderData));
 }
 
-test('v8.9.32 static wiring: version, save PDF/Word, Lab Manager, Tab, responsive', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.32'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.32"));
+test('v8.9.33 static wiring: version, save PDF/Word, Lab Manager, Tab, responsive', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.33'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.33"));
   const save = read('shared/labcore-report-save.js');
   assert.match(save, /savePdf/); assert.match(save, /saveWord/);
   assert.doesNotMatch(save, /localStorage\.setItem|sessionStorage\.setItem/);
