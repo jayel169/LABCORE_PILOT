@@ -86,8 +86,8 @@ async function start() {
 }
 
 test('v8.9.39 static: encrypted user-bound queue, honest states, blocked actions, drafts', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.40'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.40"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.41'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.41"));
   const off = read('shared/labcore-offline.js');
   assert.match(off, /AES-GCM/);
   assert.match(off, /extractable|generateKey\([\s\S]*?false/);

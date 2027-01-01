@@ -47,7 +47,7 @@ test('dropdown sits above content without clipping; phone tap targets', () => {
 });
 
 test('version bumped (8.9.36)', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.40'));
-  assert.match(read('package.json'), /"version": "8\.9\.40"/);
-  assert.ok(read('test-configuration.html').includes('?v=8.9.40'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.41'));
+  assert.match(read('package.json'), /"version": "8\.9\.41"/);
+  assert.ok(read('test-configuration.html').includes('?v=8.9.41'));
 });

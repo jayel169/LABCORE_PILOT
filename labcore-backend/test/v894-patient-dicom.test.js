@@ -175,5 +175,5 @@ test('viewer page is patient-first: banner, drop zone, IDs collapsed', () => {
   // viewer stays reachable via sidebar/radiographer/radiologist.
   assert.doesNotMatch(list, /dicom-viewer\.html\?patientId=/);
   const sw = fs.readFileSync(path.join(__dirname, '..', '..', 'service-worker.js'), 'utf8');
-  assert.ok(sw.includes('labcore-v8.9.40'));
+  assert.ok(sw.includes('labcore-v8.9.41'));
 });

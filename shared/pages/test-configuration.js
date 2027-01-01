@@ -1055,10 +1055,10 @@ function saveCategory() {
                 t.resultType = 'qualitative';
                 t.primaryMode = primaryMode;
                 t.numericRange = {
-                    min: minRaw === '' ? null : Number(minRaw),
-                    max: maxRaw === '' ? null : Number(maxRaw),
-                    criticalLow: cLowRaw === '' ? null : Number(cLowRaw),
-                    criticalHigh: cHighRaw === '' ? null : Number(cHighRaw)
+                    min: minRaw === '' ? null : Number(String(minRaw).replace(/,/g, '')),
+                    max: maxRaw === '' ? null : Number(String(maxRaw).replace(/,/g, '')),
+                    criticalLow: cLowRaw === '' ? null : Number(String(cLowRaw).replace(/,/g, '')),
+                    criticalHigh: cHighRaw === '' ? null : Number(String(cHighRaw).replace(/,/g, ''))
                 };
                 t.codedOptions = codedOptions;
             }
@@ -1126,10 +1126,10 @@ function saveCategory() {
                 }
                 testRecord.primaryMode = document.getElementById('newTestPrimaryMode').value === 'coded' ? 'coded' : 'numeric';
                 testRecord.numericRange = {
-                    min: minRaw === '' ? null : Number(minRaw),
-                    max: maxRaw === '' ? null : Number(maxRaw),
-                    criticalLow: cLowRaw === '' ? null : Number(cLowRaw),
-                    criticalHigh: cHighRaw === '' ? null : Number(cHighRaw)
+                    min: minRaw === '' ? null : Number(String(minRaw).replace(/,/g, '')),
+                    max: maxRaw === '' ? null : Number(String(maxRaw).replace(/,/g, '')),
+                    criticalLow: cLowRaw === '' ? null : Number(String(cLowRaw).replace(/,/g, '')),
+                    criticalHigh: cHighRaw === '' ? null : Number(String(cHighRaw).replace(/,/g, ''))
                 };
                 testRecord.codedOptions = codedOptions;
             }
@@ -1293,7 +1293,7 @@ function saveCategory() {
             const snomedCode = (document.getElementById('panelSnomed').value || '').trim();
             const tatRaw = String(document.getElementById('panelTatHours').value || '').trim();
             const tatUnit = document.getElementById('panelTatUnit').value === 'minutes' ? 'minutes' : 'hours';
-            const tatValue = tatRaw === '' ? null : Number(tatRaw);
+            const tatValue = tatRaw === '' ? null : Number(String(tatRaw).replace(/,/g, ''));
             if (tatValue != null && (!Number.isFinite(tatValue) || tatValue <= 0 ||
                 (tatUnit === 'minutes' ? tatValue > 43200 : tatValue > 720))) {
                 showToast('Enter a TAT greater than 0 and no more than 720 hours (43200 minutes), or leave blank for the global default', 'error');
@@ -1538,6 +1538,14 @@ function saveCategory() {
             const declaredMode = test.resultMode || cfg.resultMode;
             if (declaredMode === 'numeric' || (!declaredMode &&
                 (test.resultType === 'quantitative' || test.resultType === 'numeric'))) return 'numeric';
+            // v8.9.41: an analyte with a numeric reference range is
+            // numeric even inside a qualitative panel (Parasite
+            // Density in Malaria Panel) — panel type must not force
+            // coded urine-style values onto it.
+            if (!declaredMode && range && (range.type === 'quantitative' ||
+                range.min != null || range.max != null ||
+                (range.numericRange && (range.numericRange.min != null ||
+                 range.numericRange.max != null)))) return 'numeric';
             if (declaredMode === 'dual' || (range && range.type === 'dual')) return 'dual';
             if (declaredMode === 'coded' || declaredMode === 'freeText' ||
                 test.resultType === 'qualitative' || test.resultType === 'categorical') {
@@ -2002,7 +2010,7 @@ function saveCategory() {
                 '" placeholder="e.g. 0" oninput="markRangeChanged(this)"></div>' +
                 '<div class="range-field"><label>Maximum</label>' +
                 '<input type="text" inputmode="decimal" autocomplete="off" class="range-max" value="' + v(values.max) +
-                '" placeholder="e.g. 5" oninput="markRangeChanged(this)"></div>' +
+                '" placeholder="e.g. 30,000" oninput="markRangeChanged(this)"></div>' +
                 '<div class="range-field"><label>Unit</label>' +
                 '<input type="text" class="range-unit" value="' + escapeHtml(unit || '') +
                 '" placeholder="e.g. /HPF" readonly title="Unit comes from the parameter settings"></div>' +
@@ -2033,7 +2041,8 @@ function saveCategory() {
                 ' | Sex: ' + (sex === 'all' ? 'All Sexes' : sex);
 
             let content = '<p style="font-size:12px;color:var(--lc-muted);margin-bottom:14px;">' +
-                'Type the <strong>Minimum</strong> and <strong>Maximum</strong> for numeric tests. ' +
+                'Set <strong>your own</strong> <strong>Minimum</strong> and <strong>Maximum</strong> for each numeric test — ' +
+                'there is no hidden cap (type 30,000, >=30,000 or any larger value; commas and >, <, >=, <= are understood). ' +
                 'Critical limits are optional. Coded values can all be <strong>No flag (neutral)</strong> ' +
                 '— for example pregnancy Positive and Negative.</p><div class="range-cards">';
 
@@ -2117,7 +2126,7 @@ function saveCategory() {
                 const num = cls => {
                     const el = card.querySelector(cls);
                     if (!el || el.value.trim() === '') return null;
-                    const n = Number(el.value.trim());
+                    const n = Number(el.value.trim().replace(/^(>=|<=|>|<|=|≥|≤)\s*/, '').replace(/,/g, '')); // >=30,000 etc allowed
                     return Number.isFinite(n) ? n : NaN;
                 };
                 if (mode === 'numeric' || mode === 'dual') {
@@ -2251,8 +2260,8 @@ function saveCategory() {
             const unit = document.getElementById('newAgeGroupUnit').value;
             const name = document.getElementById('newAgeGroupName').value.trim();
             const sex = document.getElementById('newAgeGroupSex').value;
-            const ageFrom = fromRaw === '' ? null : Number(fromRaw);
-            const ageTo = toRaw === '' ? null : Number(toRaw);
+            const ageFrom = fromRaw === '' ? null : Number(String(fromRaw).replace(/,/g, ''));
+            const ageTo = toRaw === '' ? null : Number(String(toRaw).replace(/,/g, ''));
             if (!panelId) { showToast('No panel selected', 'error'); return; }
             if (ageFrom == null || !Number.isFinite(ageFrom) || ageFrom < 0) {
                 showToast('Enter the age this group starts from, e.g. 1', 'error');

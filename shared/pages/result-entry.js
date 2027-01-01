@@ -337,10 +337,11 @@ function resolveSexKey(sex, sexes) {
   return S.find(x => /^(all|all sexes)$/i.test(String(x).trim())) || null;
 }
 function formatRangeText(min, max, unit) {
+  const fmt = v => Number(v).toLocaleString('en-GB', { maximumFractionDigits: 6 });
   if (min == null && max == null) return "—";
-  if (min != null && max != null) return min + " – " + max + (unit ? " " + unit : "");
-  if (min != null) return "≥ " + min + (unit ? " " + unit : "");
-  return "≤ " + max + (unit ? " " + unit : "");
+  if (min != null && max != null) return fmt(min) + " – " + fmt(max) + (unit ? " " + unit : "");
+  if (min != null) return "≥ " + fmt(min) + (unit ? " " + unit : "");
+  return "≤ " + fmt(max) + (unit ? " " + unit : "");
 }
 function buildRangeObject(baseRange, testCfg, panelTest, instrument, meta) {
   meta = meta || {};
@@ -1538,7 +1539,7 @@ function openPanelEntry(panelName) {
         ' oninput="updateFlagDisplay(' + i + '); validateResultInput(this)" ' +
         ' onchange="onResultChange(' + i + ')" ' +
         ' type="text" inputmode="text" autocomplete="off" ' +
-        ' placeholder="e.g. 12.5 or >30">';
+        ' placeholder="e.g. 12.5 or 30,000">';
     }
 
     const paramAtt = (order.paramAttachments && order.paramAttachments[p.name]) || [];
@@ -2522,7 +2523,7 @@ async function saveBatchResults() {
   if (invalidInput) {
     invalidInput.classList.add('lc-input-error');
     invalidInput.focus();
-    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number, or >30 / <0.5 style)', 'error');
+    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number like 30,000, or >=30,000 / <0.5 style)', 'error');
     return;
   }
   if (!saved) { window.lcToast('No results to save', 'warning'); return; }
@@ -2686,7 +2687,7 @@ function validateResultInput(input) {
     input.classList.remove('lc-input-success', 'lc-input-warning');
     input.classList.add('lc-input-error');
     input.setAttribute('aria-invalid', 'true');
-    input.title = 'Enter a number, or a censored result like >30 or <0.5';
+    input.title = 'Enter a number (commas allowed, e.g. 30,000), or >=30,000 / <0.5 style';
     return;
   }
   input.removeAttribute('aria-invalid');
@@ -3140,7 +3141,7 @@ function collectResultsFromForm() {
   });
   if (invalidInput) {
     validateResultInput(invalidInput);
-    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number, or >30 / <0.5 style)', 'error');
+    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number like 30,000, or >=30,000 / <0.5 style)', 'error');
     invalidInput.focus();
     return null;
   }

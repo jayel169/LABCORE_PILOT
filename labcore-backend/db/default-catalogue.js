@@ -177,6 +177,7 @@ const PANELS = [
         "name": "Parasite Density",
         "code": "PDENS",
         "unit": "parasites/µL",
+        "resultType": "quantitative",
         "required": 0
       }
     ]

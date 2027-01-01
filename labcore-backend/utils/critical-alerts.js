@@ -20,7 +20,7 @@ function isCriticalFlag(flag) {
 // numerically so 30 / 30.0 / " 30 " are the same acknowledged value, while
 // a genuinely changed value (30 -> 31, >30 -> 30) is a new event.
 function normalizeCriticalValue(v) {
-  return String(v == null ? '' : v).trim().replace(/\s+/g, '');
+  return String(v == null ? '' : v).trim().replace(/[\s,]/g, ''); // 30,000 == 30000
 }
 function criticalValuesEqual(a, b) {
   const x = normalizeCriticalValue(a), y = normalizeCriticalValue(b);

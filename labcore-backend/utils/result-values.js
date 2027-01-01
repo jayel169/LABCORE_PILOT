@@ -1,4 +1,5 @@
-// Result values core (v8.9.14): censored numeric results (>30, <0.5),
+// Result values core (v8.9.14, commas/wording v8.9.41): censored
+// numeric results (>30, <0.5, >=30,000, '30,000 and over'),
 // neutral coded roles, and structured age groups. One logic, used by
 // result entry, dual-mode, print, analyser import and delta checks.
 (function (root, factory) {
@@ -7,22 +8,43 @@
   if (root) root.lcResultValues = api;
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
-  const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
-  const CENSORED_RE = new RegExp('^\\s*(>=|<=|>|<|≥|≤)?\\s*(' + NUM + ')\\s*$', 'i');
+  // Thousands commas are part of the number (30,000 parasites/µL):
+  // grouping must be valid (30,000 yes; 30,00 no) so a comma can
+  // never silently truncate a large result to its first group.
+  const NUM = '[+-]?(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d*)?|\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?';
+  const CENSORED_RE = new RegExp('^\\s*(>=|<=|>|<|=|≥|≤)?\\s*(' + NUM + ')\\s*$', 'i');
+  // Wording scientists actually write: "30,000 and over" / "or more"
+  // / "and above" mean >= ; "over 30,000" means >.
+  const AND_OVER_RE = new RegExp('^\\s*(' + NUM + ')\\s+(?:and\\s+over|or\\s+more|and\\s+above|or\\s+above)\\s*$', 'i');
+  const OR_UNDER_RE = new RegExp('^\\s*(' + NUM + ')\\s+(?:or\\s+under|or\\s+less|and\\s+under|and\\s+below)\\s*$', 'i');
+  const WORD_PREFIX_RE = new RegExp('^\\s*(over|above|under|below|at\\s+least|at\\s+most)\\s+(' + NUM + ')\\s*$', 'i');
+  const WORD_OP = { over: '>', above: '>', under: '<', below: '<',
+    'at least': '>=', 'at most': '<=' };
 
   function parseNumericResult(value) {
     if (value == null) return null;
     const raw = String(value).trim();
     if (!raw) return null;
+    let op = '', numText = null, wording = false;
     const m = raw.match(CENSORED_RE);
-    if (!m) return null;
-    const n = Number(m[2]);
+    if (m) { op = m[1] || ''; numText = m[2]; }
+    else {
+      const a = raw.match(AND_OVER_RE);
+      const u = a ? null : raw.match(OR_UNDER_RE);
+      const o = (a || u) ? null : raw.match(WORD_PREFIX_RE);
+      if (a) { op = '>='; numText = a[1]; wording = true; }
+      else if (u) { op = '<='; numText = u[1]; wording = true; }
+      else if (o) { op = WORD_OP[o[1].toLowerCase().replace(/\s+/g, ' ')]; numText = o[2]; wording = true; }
+      else return null;
+    }
+    const n = Number(numText.replace(/,/g, ''));
     if (!Number.isFinite(n)) return null;
-    let op = m[1] || '';
     if (op === '≥') op = '>=';
     if (op === '≤') op = '<=';
-    return { operator: op, value: n, raw, censored: Boolean(op),
-      display: (op ? op + ' ' : '') + m[2].replace(/^\+/, '') };
+    return { operator: op, value: n, raw, censored: Boolean(op) && op !== '=',
+      // Preserve exactly what was entered (commas and wording);
+      // only operator spacing is normalised for symbol forms.
+      display: wording ? raw : (op ? op + ' ' : '') + numText.replace(/^\+/, '') };
   }
   function isNumericResult(value) { return Boolean(parseNumericResult(value)); }
 
@@ -61,7 +83,7 @@
     if (definitelyAbove(cHigh)) return { code: 'HH', cls: 'flag-HH', abnormal: true };
     if (definitelyBelow(min)) return { code: 'L', cls: 'flag-L', abnormal: true };
     if (definitelyAbove(max)) return { code: 'H', cls: 'flag-H', abnormal: true };
-    if (!op) {
+    if (!op || op === '=') {
       // Plain number inside (or on) the bounds that exist.
       if ((min == null || x >= min) && (max == null || x <= max) &&
           (cLow == null || x >= cLow) && (cHigh == null || x <= cHigh)) {

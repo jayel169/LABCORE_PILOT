@@ -123,7 +123,7 @@ async function previousValidatedResult(patientId, panel, analyte, excludeOrderId
     if (entry.value == null || String(entry.value).trim() === '') continue;
     const parsedPrev = resultValues.parseNumericResult(entry.value);
     if (!parsedPrev || parsedPrev.censored) continue;
-    return { orderId: row.id, value: Number(entry.value), unit: entry.unit || '',
+    return { orderId: row.id, value: parsedPrev.value, unit: entry.unit || '',
       validatedAt: row.validated_at || data.validatedAt || null };
   }
   return null;

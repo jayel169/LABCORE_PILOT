@@ -210,8 +210,8 @@ test('v8.9.35 MLS title + footer redesign', async (t) => {
     }
     assert.match(read('labcore-backend/db/index.js'),
       /professional_title/);
-    assert.match(read('service-worker.js'), /labcore-v8\.9\.40/);
-    assert.match(read('dashboard.html'), /What's new in v8\.9\.40/);
+    assert.match(read('service-worker.js'), /labcore-v8\.9\.41/);
+    assert.match(read('dashboard.html'), /What's new in v8\.9\.41/);
   });
 
   await t.test('static: footer redesign, no squeezed vertical buttons', () => {

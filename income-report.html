@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.40"></script>
-<script src="shared/labcore-messages.js?v=8.9.40"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.41"></script>
+<script src="shared/labcore-messages.js?v=8.9.41"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Income &amp; Payments — LabCore Diagnostic</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.40">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.41">
 <style>
   :root { --bg:#f6f5f3; --card:#fff; --border:#e6e4e0; --text:#1c1b1a; --muted:#6b6864; --accent:#0f6e56; --lab:#3b82f6; --rad:#f59e0b; --sono:#8b5cf6; }
   * { box-sizing:border-box; }
@@ -54,7 +54,7 @@
   html.lc-no-commission .commission-only{display:none!important}
   @media print{.income-tabs{display:none!important}[data-income-tab][hidden]{display:block!important}html.lc-no-commission .commission-only{display:none!important}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.40">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.41">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -262,13 +262,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.40"></script>
-<script src="shared/labcore-api.js?v=8.9.40"></script>
-<script src="shared/labcore-auth.js?v=8.9.40"></script>
-<script src="shared/labcore-settings.js?v=8.9.40"></script>
-<script src="shared/labcore-icons.js?v=8.9.40"></script>
-<script src="shared/labcore-ui.js?v=8.9.40"></script>
-<script src="shared/labcore-export.js?v=8.9.40"></script><script src="shared/labcore-nav.js?v=8.9.40"></script><script src="shared/labcore-admin-tabs.js?v=8.9.40"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.41"></script>
+<script src="shared/labcore-api.js?v=8.9.41"></script>
+<script src="shared/labcore-auth.js?v=8.9.41"></script>
+<script src="shared/labcore-settings.js?v=8.9.41"></script>
+<script src="shared/labcore-icons.js?v=8.9.41"></script>
+<script src="shared/labcore-ui.js?v=8.9.41"></script>
+<script src="shared/labcore-export.js?v=8.9.41"></script><script src="shared/labcore-nav.js?v=8.9.41"></script><script src="shared/labcore-admin-tabs.js?v=8.9.41"></script>
 <script>
 // Income + commission now come from the server (/api/income/summary).
 // Admin sees commission; billing and receptionist (v8.9.11) see income
@@ -667,8 +667,8 @@ if (canViewIncome) importLocalOnce().then(render);
   window.addEventListener('hashchange',function(){var mm=/tab=([a-z]+)/.exec(location.hash||'');if(mm)show(mm[1],false);});
 })();
 </script>
-<script src="shared/labcore-income-visits.js?v=8.9.40"></script>
-<script src="shared/labcore-animations.js?v=8.9.40"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.40">
+<script src="shared/labcore-income-visits.js?v=8.9.41"></script>
+<script src="shared/labcore-animations.js?v=8.9.41"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.41">
 </body>
 </html>

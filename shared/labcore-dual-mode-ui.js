@@ -52,7 +52,7 @@
     let inputHtml = '';
     if (chosen === 'numeric') {
       const safeVal = escapeAttr(currentValue || '');
-      const unitHint = param.unit ? ' placeholder="e.g. 12.5 or >30 (' + escapeAttr(param.unit) + ')"' : ' placeholder="e.g. 12.5 or >30"';
+      const unitHint = param.unit ? ' placeholder="e.g. 12.5 or 30,000 (' + escapeAttr(param.unit) + ')"' : ' placeholder="e.g. 12.5 or 30,000"';
       inputHtml =
         '<input class="result-input" id="res-' + index + '" data-param="' + safeName + '" ' +
                'data-mode="numeric" ' +
