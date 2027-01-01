@@ -47,8 +47,8 @@ test('Test Configuration pricing heading uses Sonography & Radiography', () => {
 });
 
 test('version bumped to 8.9.39', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.43'));
-  assert.match(read('package.json'), /"version": "8\.9\.43"/);
-  assert.ok(read('price-management.html').includes('?v=8.9.43'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.43"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.44'));
+  assert.match(read('package.json'), /"version": "8\.9\.44"/);
+  assert.ok(read('price-management.html').includes('?v=8.9.44'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.44"));
 });

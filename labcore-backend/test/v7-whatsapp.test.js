@@ -85,6 +85,9 @@ async function insertPatient(id, fullName, mobile) {
 
 test.before(async () => {
   await db.ready;
+  await db.prepare(
+    'INSERT OR IGNORE INTO staff (id, name, role, pin_hash, password_hash, status, created_at, is_owner, is_builder_admin) VALUES (?,?,?,?,?,?,?,?,?)'
+  ).run('test-admin', 'Test admin', 'admin', 'x', 'hash', 'active', new Date().toISOString(), 1, 1);
   await db.prepare("INSERT INTO settings (key, value) VALUES ('facility', ?)")
     .run(JSON.stringify({ facilityName: 'Demo Diagnostic Centre' }));
   await insertPatient('PAT-AMA', 'Ama Serwaa (Demo)', '0244123456');

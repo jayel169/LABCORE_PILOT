@@ -46,6 +46,9 @@ app.use('/api/whatsapp', require('../routes/whatsapp'));
 let server; let base;
 test.before(async () => {
   await db.ready;
+  await db.prepare(
+    'INSERT OR IGNORE INTO staff (id, name, role, pin_hash, password_hash, status, created_at, is_owner, is_builder_admin) VALUES (?,?,?,?,?,?,?,?,?)'
+  ).run('test-admin', 'Test admin', 'admin', 'x', 'hash', 'active', new Date().toISOString(), 1, 1);
   const now = new Date().toISOString();
   await db.prepare('INSERT INTO patients (id, full_name, email, mobile, created_at, updated_at) VALUES (?,?,?,?,?,?)')
     .run('PAT-DEMO', 'Demo Patient', 'demo@example.test', '0244123456', now, now);

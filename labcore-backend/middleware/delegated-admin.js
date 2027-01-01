@@ -1,7 +1,7 @@
 // middleware/delegated-admin.js — v8.9.23 owner/delegated-admin gate.
 //
-// The owner admin passes everything. A delegated admin (main admin who
-// is not the owner, or a custom role with admin powers) may only use
+// Either Owner Admin passes everything. A delegated admin (main admin who
+// is not an owner, or a custom role with admin powers) may only use
 // the Admin & Management APIs ticked for them; everything else in
 // Admin & Management answers 403 admin_permission_required. Non-admin
 // roles are untouched here (their own role gates still apply), and
@@ -63,8 +63,8 @@ function delegatedAdminGate(req, res, next) {
     return res.status(403).json({
       error: 'admin_permission_required',
       permission: rule.key,
-      message: 'The owner admin has not given you access to this Admin & Management section. ' +
-        'Ask the owner to tick it for you in Staff & Roles.'
+      message: 'An Owner Admin has not given you access to this Admin & Management section. ' +
+        'Ask an Owner Admin to tick it for you in Staff & Roles.'
     });
   }
   return next();

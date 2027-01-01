@@ -78,7 +78,7 @@ router.get('/download', requireStepUp, async (req, res) => {
 async function requireOwner(req, res, next) {
   if (!await securityFeatures.isOwnerActor(req)) {
     return res.status(403).json({ error: 'owner_only',
-      message: 'Only the owner admin can clear patient data. Delegated admins cannot run this.' });
+      message: 'Only an Owner Admin can clear patient data. Delegated admins cannot run this.' });
   }
   next();
 }

@@ -283,7 +283,11 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
       if (!firstStaffId) firstStaffId = r.body.id;
     }
     assertMonotonic(employeeIds, 'employees');
-    r = await request('DELETE', '/staff/' + firstStaffId, { role: 'admin', user: 'admin-9' });
+    await db.prepare(
+      'INSERT OR IGNORE INTO staff (id, name, role, pin_hash, password_hash, status, created_at, is_owner, is_builder_admin) VALUES (?,?,?,?,?,?,?,?,?)'
+    ).run('admin-9', 'Owner Demo', 'admin', 'x', 'hash', 'active', new Date().toISOString(), 1, 1);
+    r = await request('DELETE', '/staff/' + firstStaffId,
+      { role: 'admin', user: 'admin-9', body: { confirm: employeeIds[0] } });
     assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
     r = await request('POST', '/staff', { role: 'admin',
       body: { name: 'Staff Reuse Demo', role: 'receptionist', pin: '123456',

@@ -71,6 +71,7 @@
       sidebarPages: Array.isArray(apiUser.sidebarPages)
         ? apiUser.sidebarPages.slice() : null,
       isOwner: apiUser.isOwner === true,
+      isBuilderAdmin: apiUser.isBuilderAdmin === true,
       delegatedAdmin: apiUser.delegatedAdmin === true,
       adminPermissions: Array.isArray(apiUser.adminPermissions)
         ? apiUser.adminPermissions.slice() : [],

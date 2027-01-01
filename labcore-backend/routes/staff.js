@@ -54,8 +54,13 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
     lastLoginAt: r.last_login_at,
     loginCount: r.login_count,
     isOwner: adminPerms.isOwner(r),
+    isBuilderAdmin: r.is_builder_admin === 1 || r.is_builder_admin === true,
     adminPermissions: adminPerms.permissionsFor(r),
-    delegatedAdmin: r.role === 'admin' && !adminPerms.isOwner(r)
+    delegatedAdmin: r.role === 'admin' && !adminPerms.isOwner(r),
+    // v8.9.44: boolean only — never expose the hash. The Make Owner
+    // Admin UI uses this to explain why a temporary-PIN-only admin
+    // cannot become an Owner Admin yet.
+    passwordSet: Boolean(r.password_hash)
   };
 }
 
@@ -142,14 +147,76 @@ async function isAssignableRole(role) {
   return Boolean(await customRoles.loadCustomRole(db, customRoles.customSlug(role)));
 }
 
-// v8.9.23 owner protection + delegated grant rules.
+// v8.9.23 owner protection + delegated grant rules, extended in
+// v8.9.44 for TWO Owner Administrators: neither owner can change,
+// restrict, disable, delete or PIN-reset the OTHER owner, and a
+// delegated admin cannot touch either owner. An owner editing their
+// own profile is allowed; stepping down is its own guarded flow.
 function ownerProtected(req, res, row) {
-  if (row && adminPerms.isOwner(row) && !adminPerms.isOwner(req.user)) {
+  if (row && (row.is_builder_admin === 1 || row.is_builder_admin === true) &&
+      row.id !== req.user.id) {
+    res.status(403).json({ error: 'builder_protected',
+      message: 'The Builder (primary technical owner) account cannot be changed, restricted, ' +
+        'disabled, deleted or password-reset by anyone else.' });
+    return true;
+  }
+  if (row && adminPerms.isOwner(row) && row.id !== req.user.id) {
     res.status(403).json({ error: 'owner_protected',
-      message: 'The owner admin cannot be changed, restricted, deactivated, deleted or password-reset by another admin.' });
+      message: 'An Owner Admin cannot be changed, restricted, disabled, deleted or password-reset by anyone else. ' +
+        'Only that owner can step down themselves, and only while another Owner Admin remains.' });
     return true;
   }
   return false;
+}
+function isDeletedStaff(row) { return Boolean(row && row.deleted_at); }
+/** Fresh owner check for owner-only staff actions. */
+async function actorIsOwner(req) {
+  const row = await db.prepare(
+    'SELECT role, status, is_owner, deleted_at FROM staff WHERE id = ?')
+    .get(req.user.id).catch(() => null);
+  return Boolean(row && row.role === 'admin' && row.status === 'active' &&
+    !row.deleted_at && adminPerms.isOwner(row));
+}
+/** Does this account have history that must keep its attribution?
+ *  Login/audit/session/approval/clinical/financial references. Any
+ *  doubt resolves to history (tombstone), never to orphaning. */
+async function staffHistory(row) {
+  const reasons = [];
+  if ((row.login_count || 0) > 0 || row.last_login_at) reasons.push('sign-in history');
+  const refs = [
+    ['audit_log', 'staff_id', 'audit history'],
+    ['sessions', 'staff_id', 'session history'],
+    ['sensitive_approvals', 'requested_by', 'approval history'],
+    ['sensitive_approvals', 'approved_by', 'approval history'],
+    ['orders', 'requested_by_staff_id', 'clinical request history'],
+    ['critical_alerts', 'requesting_staff_id', 'critical-alert history'],
+    ['imaging_studies', 'performed_by_id', 'imaging history'],
+    ['imaging_studies', 'reported_by_id', 'imaging history'],
+    ['imaging_studies', 'verified_by_id', 'imaging history'],
+    ['imaging_studies', 'safety_checked_by_id', 'imaging history'],
+    ['imaging_studies', 'submitted_by_id', 'imaging history'],
+    ['imaging_studies', 'assigned_to_id', 'imaging history'],
+    ['billing_payments', 'received_by_id', 'payment history'],
+    ['receipts', 'printed_by_id', 'receipt history'],
+    ['day_closes', 'collector_id', 'shift-close history']
+  ];
+  for (const [table, column, label] of refs) {
+    try {
+      const hit = await db.prepare(
+        'SELECT COUNT(*) AS n FROM ' + table + ' WHERE ' + column + ' = ?')
+        .get(row.id);
+      if (hit && Number(hit.n) > 0 && !reasons.includes(label)) reasons.push(label);
+    } catch (e) { /* table/column absent in this deployment */ }
+  }
+  try {
+    const acted = await db.prepare(
+      'SELECT COUNT(*) AS n FROM audit_log WHERE LOWER(by_name) = LOWER(?)')
+      .get(row.name);
+    if (acted && Number(acted.n) > 0 && !reasons.includes('audit history')) {
+      reasons.push('audit history');
+    }
+  } catch (e) {}
+  return reasons;
 }
 function checkGrant(req, res, requested) {
   // Returns validated permissions array, or null after sending an error.
@@ -177,7 +244,8 @@ router.get('/admin-permissions-catalogue', requireAuth, requireRole('admin'), as
 });
 
 router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
-  const rows = await db.prepare('SELECT * FROM staff ORDER BY name').all();
+  const rows = await db.prepare(
+    'SELECT * FROM staff WHERE deleted_at IS NULL ORDER BY name').all();
   const info = await customRoleInfo();
   res.json(rows.map(r => rowToStaff(r, info.names.get(r.role), info.sidebarByRole.get(r.role))));
 });
@@ -206,8 +274,12 @@ router.get('/:id/sidebar-permissions', requireAuth, requireRole('admin'), async 
 // Applies immediately: auth DTO + page-access read it fresh per request.
 router.put('/:id/sidebar-permissions', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;
+  if (adminPerms.isOwner(row)) {
+    return res.status(400).json({ error: 'owner_full_access',
+      message: 'An Owner Admin always has the full sidebar and every Admin & Management section. Ticks do not restrict an owner.' });
+  }
   const body = req.body || {};
   if (!('sidebarPages' in body) && !('pages' in body)) {
     return res.status(400).json({
@@ -254,7 +326,7 @@ router.get('/directory', requireAuth, async (req, res) => {
   const rows = await db.prepare(`
     SELECT id, name, role, department, professional_title
     FROM staff
-    WHERE status = 'active' AND (role IN ('sonographer', 'radiographer', 'radiologist')
+    WHERE status = 'active' AND deleted_at IS NULL AND (role IN ('sonographer', 'radiographer', 'radiologist')
       OR role LIKE 'custom:%')
     ORDER BY name
   `).all();
@@ -392,8 +464,17 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const id = req.params.id;
   const p = req.body || {};
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;
+  // v8.9.44: an owner cannot demote/disable/restrict themselves
+  // through the ordinary editor. Stepping down has its own typed,
+  // step-up flow that requires another active owner to remain.
+  if (adminPerms.isOwner(row) && row.id === req.user.id &&
+      ((p.role && p.role !== row.role) || (p.status && p.status !== row.status) ||
+       p.adminPermissions != null)) {
+    return res.status(400).json({ error: 'owner_step_down_required',
+      message: 'Owner Admin status cannot be removed here. Use “Remove my Owner Admin status” in Staff Accounts — it needs another active Owner Admin to remain.' });
+  }
   // Keeping an existing legacy role unchanged is allowed (so other fields can
   // be edited); assigning a legacy role is not.
   if (p.role && p.role !== row.role && !(await isAssignableRole(p.role))) {
@@ -519,10 +600,15 @@ router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res
     return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
   }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;
   const hash = bcrypt.hashSync(String(newPin), 12);
-  if (row.role === 'admin' && row.id !== req.user.id) {
+  if (adminPerms.isOwner(row) && row.id === req.user.id) {
+    // Resetting your own owner credential needs fresh password proof.
+    let stepped = false;
+    await requireStepUp(req, res, () => { stepped = true; });
+    if (!stepped) return;
+  } else if (row.role === 'admin' && row.id !== req.user.id) {
     let stepped = false;
     await requireStepUp(req, res, () => { stepped = true; });
     if (!stepped) return;
@@ -550,8 +636,12 @@ router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res
 router.post('/:id/disable', requireAuth, requireRole('admin'), async (req, res) => {
   const id = req.params.id;
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;
+  if (adminPerms.isOwner(row)) {
+    return res.status(400).json({ error: 'owner_step_down_required',
+      message: 'An Owner Admin cannot be disabled. Step down as owner first (another Owner Admin must remain), then disable the account.' });
+  }
 
   if (row.role === 'admin') {
     const activeAdmins = await db.prepare("SELECT COUNT(*) as n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(id);
@@ -578,7 +668,7 @@ router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) =
   // v8.9.29 (H6): enabling was the one staff action with no 404 and
   // no step-up/approval — re-enabling a disabled ADMIN bypassed the
   // gates that disabling/resetting/deleting one require.
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;
   if (row.role === 'admin' && row.id !== req.user.id) {
     let stepped = false;
@@ -603,72 +693,322 @@ router.post('/:id/enable', requireAuth, requireRole('admin'), async (req, res) =
   res.json({ ok: true });
 });
 
-router.delete('/:id', requireAuth, requireRole('admin'), async (req, res) => {
-  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
-  if (ownerProtected(req, res, row)) return;
-  if (row.id === req.user.id) return res.status(400).json({ error: 'cannot_delete_self' });
+// v8.9.44 Delete Staff Account (Jacob): clearly visible, Owner
+// Admins only. Typed confirmation (employee ID, or name when no
+// employee ID) + step-up password. No-history accounts are hard-
+// deleted with the employee ID reserved forever. Accounts WITH
+// login/clinical/financial/audit history are tombstoned: sessions
+// revoked, credentials scrubbed, hidden from staff list/selectors,
+// sign-in impossible, employee ID/email never reusable, while
+// historical records keep their attribution untouched.
+async function deletionBlocker(req, row) {
+  if (!row || isDeletedStaff(row)) {
+    return { status: 404, body: { error: 'not_found',
+      message: 'That staff account was not found. Nothing was changed.' } };
+  }
+  if (row.id === req.user.id) {
+    return { status: 400, body: { error: 'cannot_delete_self',
+      message: 'You cannot delete your own account. Nothing was changed.' } };
+  }
+  if (row.is_builder_admin === 1 || row.is_builder_admin === true) {
+    return { status: 403, body: { error: 'builder_protected',
+      message: row.name + ' is the Builder (primary technical owner) and cannot be deleted. Nothing was changed.' } };
+  }
+  if (adminPerms.isOwner(row)) {
+    return { status: 403, body: { error: 'owner_protected',
+      message: row.name + ' is an Owner Admin and cannot be deleted by anyone else. ' +
+        'Only they can step down as owner first, while another Owner Admin remains. Nothing was changed.' } };
+  }
   if (row.role === 'admin' && row.status === 'active') {
     const others = await db.prepare(
-      "SELECT COUNT(*) AS n FROM staff WHERE role='admin' AND status='active' AND id != ?").get(row.id);
-    if (Number(others.n) === 0) return res.status(400).json({ error: 'last_admin' });
+      "SELECT COUNT(*) AS n FROM staff WHERE role='admin' AND status='active' " +
+      'AND deleted_at IS NULL AND id != ?').get(row.id);
+    if (Number(others.n) === 0) {
+      return { status: 400, body: { error: 'last_admin',
+        message: 'This is the last active admin account and cannot be deleted. Nothing was changed.' } };
+    }
   }
-  if ((row.login_count || 0) > 0) return res.status(400).json({ error: 'has_history' });
-  if (row.role === 'admin') {
-    let stepped = false;
-    await requireStepUp(req, res, () => { stepped = true; });
-    if (!stepped) return;
-    if (!await securityFeatures.requireSensitiveApproval(req, res, {
-      kind: 'role_change', title: 'Admin deleted: ' + row.name, detail: 'Staff ' + row.id
-    })) return;
-  }
-  // The employee ID stays reserved forever, even though the row goes.
-  if (row.employee_id) await reservedIds.reserveId('employee', row.employee_id, {
-    ownerRef: row.id, source: 'staff-deletion' });
-  await db.prepare('DELETE FROM staff WHERE id = ?').run(req.params.id);
-  await writeAudit(req, 'staff.deleted', { entity: 'staff', entityId: req.params.id, note: 'Deleted ' + row.name });
-  res.json({ ok: true });
-});
+  return null;
+}
+function deletionConfirmValue(row) {
+  return String(row.employee_id || row.name || '').trim();
+}
 
-// v8.9.23 transfer ownership: owner only, step-up, audit + alert. The
-// previous owner becomes a delegated admin with every section ticked.
-router.post('/:id/transfer-ownership', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
-  if (!adminPerms.isOwner(req.user)) {
+router.get('/:id/deletion-preview', requireAuth, requireRole('admin'), async (req, res) => {
+  if (!await actorIsOwner(req)) {
     return res.status(403).json({ error: 'owner_only',
-      message: 'Only the owner admin can transfer ownership.' });
+      message: 'Only an Owner Admin can delete a staff account.' });
   }
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
-  if (row.id === req.user.id) {
-    return res.status(400).json({ error: 'already_owner', message: 'You are already the owner.' });
+  const blocker = await deletionBlocker(req, row);
+  if (blocker) return res.status(blocker.status).json(blocker.body);
+  const reasons = await staffHistory(row);
+  res.json({
+    ok: true, id: row.id, name: row.name, employeeId: row.employee_id || '',
+    role: row.role, status: row.status,
+    mode: reasons.length ? 'history_retained' : 'permanent',
+    historyReasons: reasons,
+    confirmValue: deletionConfirmValue(row),
+    confirmLabel: row.employee_id ? 'employee ID' : 'full name'
+  });
+});
+
+router.delete('/:id', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (!await actorIsOwner(req)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only an Owner Admin can delete a staff account. Nothing was changed.' });
   }
-  if (row.role !== 'admin' || row.status !== 'active') {
-    return res.status(400).json({ error: 'not_active_admin',
-      message: 'Ownership can only move to an active admin.' });
-  }
-  if (String((req.body || {}).confirm || '') !== 'TRANSFER OWNERSHIP') {
+  const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.params.id);
+  const blocker = await deletionBlocker(req, row);
+  if (blocker) return res.status(blocker.status).json(blocker.body);
+  const expected = deletionConfirmValue(row);
+  if (String((req.body || {}).confirm || '').trim() !== expected) {
     return res.status(400).json({ error: 'confirm_required',
-      message: 'Send { "confirm": "TRANSFER OWNERSHIP" } to proceed.' });
+      message: 'Type ' + (row.employee_id ? 'the employee ID ' : 'the full name ') +
+        expected + ' exactly to delete this account. Nothing was changed.' });
   }
-  await db.prepare(
-    'UPDATE staff SET is_owner = 0, admin_permissions_json = ? WHERE id = ?'
-  ).run(JSON.stringify(adminPerms.KEYS), req.user.id);
-  await db.prepare('UPDATE staff SET is_owner = 1 WHERE id = ?').run(row.id);
-  await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id IN (?, ?)')
-    .run(req.user.id, row.id);
-  await writeAudit(req, 'staff.ownership_transferred', {
+  const reasons = await staffHistory(row);
+  const mode = reasons.length ? 'history_retained' : 'permanent';
+  // The employee ID stays reserved forever, whichever mode applies.
+  if (row.employee_id) await reservedIds.reserveId('employee', row.employee_id, {
+    ownerRef: row.id, source: 'staff-deletion' });
+  await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(row.id);
+  if (mode === 'permanent') {
+    await db.prepare('DELETE FROM notifications WHERE staff_name = ?').run(row.name)
+      .catch(() => {});
+    await db.prepare('DELETE FROM staff WHERE id = ?').run(row.id);
+  } else {
+    // Jacob: fresh staff list. Remove/anonymise login, contact and
+    // profile details so the email can be reused for a fresh account.
+    // Keep only name/employee ID/title tombstone for attribution;
+    // employee ID remains reserved forever.
+    await db.prepare(
+      "UPDATE staff SET status = 'disabled', deleted_at = ?, deleted_by = ?, " +
+      'is_owner = 0, is_builder_admin = 0, password_hash = NULL, pin_hash = ?, ' +
+      'pin_expires_at = NULL, email = ?, phone = ?, department = ?, ' +
+      'ward_ids = ?, notes = ?, sidebar_permissions_json = NULL, ' +
+      'admin_permissions_json = NULL, mfa_secret_enc = NULL, mfa_enabled = 0, ' +
+      'mfa_recovery_hashes = NULL, locked_until = NULL WHERE id = ?'
+    ).run(new Date().toISOString(), req.user.name,
+      bcrypt.hashSync(uuid() + uuid(), 12),
+      'deleted-' + row.id + '@deleted.invalid', '', '', '[]', '', row.id);
+  }
+  await writeAudit(req, 'staff.deleted', {
     entity: 'staff', entityId: row.id,
-    before: { owner: req.user.name }, after: { owner: row.name },
-    note: 'Ownership transferred from ' + req.user.name + ' to ' + row.name
+    before: { name: row.name, employeeId: row.employee_id, role: row.role },
+    after: { mode, historyReasons: reasons },
+    note: 'Deleted staff account ' + row.name + ' (' + (row.employee_id || row.id) + ') — ' +
+      (mode === 'permanent'
+        ? 'permanent delete, no history; employee ID reserved forever'
+        : 'account deleted and removed from Staff Accounts; old records keep name for audit/history (' +
+          reasons.join(', ') + '); sign-in disabled, employee ID reserved forever')
   });
   await securityFeatures.alertAdmins(req, {
     kind: 'privilege_change', includeActor: true,
-    title: 'Ownership transferred to ' + row.name,
-    body: req.user.name + ' transferred owner-admin ownership to ' + row.name +
-      '. Both were signed out and must sign in fresh.',
-    dedupeKey: 'security:ownership-transfer:' + row.id + ':' + new Date().toISOString().slice(0, 16)
+    title: 'Staff account deleted: ' + row.name,
+    body: (req.user.name || 'An Owner Admin') + ' deleted the staff account for ' +
+      row.name + ' (' + (row.employee_id || row.role) + '). ' +
+      (mode === 'permanent'
+        ? 'The account had no history and was permanently deleted.'
+        : 'The login/profile is gone; historical records keep their attribution for audit.') +
+      ' The employee ID can never be reused.',
+    dedupeKey: 'security:staff-deleted:' + row.id
   });
-  res.json({ ok: true, ownerId: row.id, ownerName: row.name });
+  res.json({ ok: true, mode, historyReasons: reasons,
+    message: mode === 'permanent'
+      ? row.name + '’s account was permanently deleted. Employee ID ' +
+        (row.employee_id || '') + ' stays reserved forever.'
+      : row.name + '’s account was deleted and removed from Staff Accounts. They can no longer ' +
+        'sign in; old records keep their name for audit/history. Their email can be reused ' +
+        'for a fresh account. Employee ID ' + (row.employee_id || '') + ' stays reserved forever.' });
+});
+
+// v8.9.44 Make Owner Admin (Jacob: two Owner Administrators).
+// An existing owner promotes another active admin who has completed
+// password enrolment. Jacob stays Owner Admin; the promoted admin
+// becomes the second owner with full access regardless of ticks.
+// Max two owners, enforced inside one transaction with actor/target
+// re-read and re-validated. Target sessions are revoked so their
+// next sign-in picks up Owner status; the acting owner stays signed
+// in (their own privileges do not change). Temporary-PIN-only
+// admins are refused: the acting owner knows that PIN, and nobody
+// may PIN-reset an owner if it expires or is lost.
+router.post('/:id/make-owner', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (!adminPerms.isOwner(req.user)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only an Owner Admin can make another admin an Owner Admin.' });
+  }
+  if (String((req.body || {}).confirm || '') !== 'MAKE OWNER ADMIN') {
+    return res.status(400).json({ error: 'confirm_required',
+      message: 'Type MAKE OWNER ADMIN exactly to proceed. Nothing was changed.' });
+  }
+  let target = null;
+  let actor = null;
+  let ownerCount = 0;
+  try {
+    await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
+    const lock = db.postgres ? ' FOR UPDATE' : '';
+    actor = await db.prepare('SELECT * FROM staff WHERE id = ?' + lock).get(req.user.id);
+    if (!actor || actor.role !== 'admin' || actor.status !== 'active' ||
+        actor.deleted_at || !adminPerms.isOwner(actor)) {
+      await db.exec('ROLLBACK');
+      return res.status(403).json({ error: 'owner_only',
+        message: 'Only an Owner Admin can make another admin an Owner Admin. Nothing was changed.' });
+    }
+    target = await db.prepare('SELECT * FROM staff WHERE id = ?' + lock).get(req.params.id);
+    if (!target || target.deleted_at) {
+      await db.exec('ROLLBACK');
+      return res.status(404).json({ error: 'not_found',
+        message: 'That staff account was not found. Nothing was changed.' });
+    }
+    if (target.id === actor.id || adminPerms.isOwner(target)) {
+      await db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'already_owner',
+        message: target.name + ' is already an Owner Admin. Nothing was changed.' });
+    }
+    if (target.role !== 'admin' || target.status !== 'active') {
+      await db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'not_active_admin',
+        message: 'Only an active admin can become an Owner Admin. Nothing was changed.' });
+    }
+    if (!target.password_hash) {
+      await db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'password_setup_required',
+        message: target.name + ' has not set their own password yet. ' +
+          'They must sign in with their temporary PIN, set their password, ' +
+          'then sign in again before they can become an Owner Admin. Nothing was changed.' });
+    }
+    const owners = await db.prepare(
+      'SELECT id FROM staff WHERE is_owner = 1 AND status = ? AND deleted_at IS NULL' + lock
+    ).all('active');
+    ownerCount = owners.length;
+    if (ownerCount >= 2) {
+      await db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'two_owners_max',
+        message: 'LabCore already has two Owner Administrators, which is the maximum. ' +
+          'One owner must step down themselves before another admin can become an owner. Nothing was changed.' });
+    }
+    const promote = await db.prepare(
+      'UPDATE staff SET is_owner = 1 WHERE id = ? AND role = ? AND status = ? ' +
+      'AND deleted_at IS NULL AND password_hash IS NOT NULL AND is_owner = 0'
+    ).run(target.id, 'admin', 'active');
+    if (!promote || Number(promote.changes) !== 1) {
+      throw new Error('target changed during make-owner');
+    }
+    const after = await db.prepare(
+      'SELECT COUNT(*) AS n FROM staff WHERE is_owner = 1 AND status = ? AND deleted_at IS NULL'
+    ).get('active');
+    if (Number(after.n) !== ownerCount + 1 || Number(after.n) > 2) {
+      throw new Error('make-owner would exceed two owners');
+    }
+    await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(target.id);
+    await db.exec('COMMIT');
+    ownerCount = Number(after.n);
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch (e) {}
+    console.error('[staff] make-owner failed:', error.message);
+    return res.status(500).json({ error: 'make_owner_failed',
+      message: 'The admin was not made an Owner Admin. Nothing was changed — please try again.' });
+  }
+  await writeAudit(req, 'staff.owner_admin_granted', {
+    entity: 'staff', entityId: target.id,
+    before: { isOwner: false }, after: { isOwner: true, ownerCount },
+    note: actor.name + ' made ' + target.name + ' an Owner Admin; both remain ' +
+      'Owner Administrators with full access; ' + target.name +
+      '’s sessions were revoked so their next sign-in picks up Owner status'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'New Owner Admin: ' + target.name,
+    body: actor.name + ' made ' + target.name + ' an Owner Admin with complete control. ' +
+      actor.name + ' remains an Owner Admin too. ' + target.name +
+      ' was signed out and must sign in fresh to pick up Owner status.',
+    dedupeKey: 'security:make-owner:' + target.id + ':' + new Date().toISOString().slice(0, 16)
+  });
+  res.json({
+    ok: true, ownerId: target.id, ownerName: target.name, ownerCount,
+    targetSignInRequired: true,
+    message: target.name + ' is now an Owner Admin with complete control. ' +
+      'You remain an Owner Admin too. ' + target.name +
+      ' must sign in fresh to pick up Owner status.'
+  });
+});
+
+// v8.9.44 self step-down: the ONLY way owner status is removed.
+// Typed confirmation + step-up, another active owner must remain
+// (never zero owners), own sessions revoked, audit + alert. The
+// person stays an admin with every section ticked for support.
+// There is deliberately no unilateral removal of the other owner.
+router.post('/me/step-down-owner', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (!adminPerms.isOwner(req.user)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only an Owner Admin can step down as owner.' });
+  }
+  if (String((req.body || {}).confirm || '') !== 'REMOVE MY OWNER ADMIN') {
+    return res.status(400).json({ error: 'confirm_required',
+      message: 'Type REMOVE MY OWNER ADMIN exactly to proceed. Nothing was changed.' });
+  }
+  let actor = null;
+  try {
+    await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
+    const lock = db.postgres ? ' FOR UPDATE' : '';
+    actor = await db.prepare('SELECT * FROM staff WHERE id = ?' + lock).get(req.user.id);
+    if (!actor || actor.role !== 'admin' || actor.status !== 'active' ||
+        actor.deleted_at || !adminPerms.isOwner(actor)) {
+      await db.exec('ROLLBACK');
+      return res.status(403).json({ error: 'owner_only',
+        message: 'Only an Owner Admin can step down as owner. Nothing was changed.' });
+    }
+    const owners = await db.prepare(
+      'SELECT id FROM staff WHERE is_owner = 1 AND status = ? AND deleted_at IS NULL' + lock
+    ).all('active');
+    if (owners.length < 2) {
+      await db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'last_owner',
+        message: 'You are the only Owner Admin, so you cannot step down — LabCore must always ' +
+          'have at least one owner. Make another admin an Owner Admin first. Nothing was changed.' });
+    }
+    const demote = await db.prepare(
+      'UPDATE staff SET is_owner = 0, admin_permissions_json = ? WHERE id = ? AND is_owner = 1'
+    ).run(JSON.stringify(adminPerms.KEYS), actor.id);
+    if (!demote || Number(demote.changes) !== 1) {
+      throw new Error('owner changed during step-down');
+    }
+    await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(actor.id);
+    await db.exec('COMMIT');
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch (e) {}
+    console.error('[staff] owner step-down failed:', error.message);
+    return res.status(500).json({ error: 'step_down_failed',
+      message: 'You were not stepped down as owner. Nothing was changed — please try again.' });
+  }
+  await writeAudit(req, 'staff.owner_admin_stepped_down', {
+    entity: 'staff', entityId: actor.id,
+    before: { isOwner: true }, after: { isOwner: false },
+    note: actor.name + ' removed their own Owner Admin status; remains an admin ' +
+      'with all Admin & Management sections ticked; own sessions revoked'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Owner Admin stepped down: ' + actor.name,
+    body: actor.name + ' removed their own Owner Admin status and remains an admin ' +
+      'with all Admin & Management sections ticked. They were signed out and must sign in fresh.',
+    dedupeKey: 'security:owner-step-down:' + actor.id + ':' + new Date().toISOString().slice(0, 16)
+  });
+  res.json({
+    ok: true, signInRequired: true,
+    message: 'You are no longer an Owner Admin. You remain an admin with all ' +
+      'Admin & Management sections ticked. Sign in fresh to continue.'
+  });
+});
+
+// The old one-owner transfer is gone: it demoted the acting owner.
+// No hidden path may demote an owner; use Make Owner Admin (second
+// owner) or the self step-down above.
+router.post('/:id/transfer-ownership', requireAuth, requireRole('admin'), async (req, res) => {
+  return res.status(410).json({ error: 'transfer_removed',
+    message: 'Ownership transfer has been replaced. Use “Make Owner Admin” to add a ' +
+      'second Owner Admin — you remain an Owner Admin too. Nothing was changed.' });
 });
 
 module.exports = router;

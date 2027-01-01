@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.43"></script>
-<script src="shared/labcore-messages.js?v=8.9.43"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
+<script src="shared/labcore-messages.js?v=8.9.44"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Account | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
 <style>
 .ma-card {
   background: #fff;
@@ -124,7 +124,7 @@
   .ma-row .k { padding-top: 0; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
 </head>
 <body>
 
@@ -147,8 +147,27 @@
     <!-- Identity -->
     <div class="ma-card">
       <h2>Profile</h2>
-      <div class="sub">Your role, department, and assignments — read-only. Contact an administrator to change these.</div>
+      <div class="sub">Your role, department, and assignments are read-only. You can change your own name and password below.</div>
       <div id="profileRows"></div>
+    </div>
+
+    <!-- Change name -->
+    <div class="ma-card">
+      <h2>Change name</h2>
+      <div class="sub">Change the name shown for your future work. Old signed reports and audit history keep the name they were signed with.</div>
+      <div class="ma-error" id="nameError"></div>
+      <div class="ma-form-row">
+        <label for="newName">Full name</label>
+        <input type="text" id="newName" placeholder="Your full name" autocomplete="name" maxlength="80">
+      </div>
+      <div class="ma-form-row">
+        <label for="nameCurrentPassword">Confirm with your current password</label>
+        <input type="password" id="nameCurrentPassword" autocomplete="current-password"
+               placeholder="Your full current password">
+      </div>
+      <div class="ma-actions">
+        <button class="btn lc-btn-primary" id="saveNameBtn" onclick="saveName()">Save name</button>
+      </div>
     </div>
 
     <!-- Email -->
@@ -177,7 +196,7 @@
     <!-- SIGN-IN SECURITY -->
     <div class="ma-card">
       <h2>Sign-in security</h2>
-      <div class="sub">LabCore requires a strong password. Change your password in account security.</div>
+      <div class="sub">Change your own password: Manage account security → Change password. You will sign in fresh with the new password.</div>
       <div class="ma-actions">
         <a class="btn lc-btn-primary" href="security.html">Manage account security</a>
       </div>
@@ -185,19 +204,19 @@
 
   </div>
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.43"></script>
-<script src="shared/labcore-api.js?v=8.9.43"></script>
-<script src="shared/labcore-utils.js?v=8.9.43"></script>
-<script src="shared/labcore-ward.js?v=8.9.43"></script>
-<script src="shared/labcore-auth.js?v=8.9.43"></script>
-<script src="shared/labcore-staff.js?v=8.9.43"></script>
-<script src="shared/labcore-audit.js?v=8.9.43"></script>
-<script src="shared/labcore-icons.js?v=8.9.43"></script>
-<script src="shared/labcore-ui.js?v=8.9.43"></script>
-<script src="shared/labcore-settings.js?v=8.9.43"></script>
-<script src="shared/labcore-nav.js?v=8.9.43"></script>
-<script src="shared/labcore-search.js?v=8.9.43"></script>
-<script src="shared/labcore-notifications.js?v=8.9.43"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
+<script src="shared/labcore-api.js?v=8.9.44"></script>
+<script src="shared/labcore-utils.js?v=8.9.44"></script>
+<script src="shared/labcore-ward.js?v=8.9.44"></script>
+<script src="shared/labcore-auth.js?v=8.9.44"></script>
+<script src="shared/labcore-staff.js?v=8.9.44"></script>
+<script src="shared/labcore-audit.js?v=8.9.44"></script>
+<script src="shared/labcore-icons.js?v=8.9.44"></script>
+<script src="shared/labcore-ui.js?v=8.9.44"></script>
+<script src="shared/labcore-settings.js?v=8.9.44"></script>
+<script src="shared/labcore-nav.js?v=8.9.44"></script>
+<script src="shared/labcore-search.js?v=8.9.44"></script>
+<script src="shared/labcore-notifications.js?v=8.9.44"></script>
 
 <script>
 (function () {
@@ -240,6 +259,7 @@
       return '<div class="ma-row"><div class="k">'+esc(r[0])+'</div><div class="v">'+esc(r[1])+'</div></div>';
     }).join('');
     document.getElementById('newEmail').value=staff.email||'';
+    document.getElementById('newName').value=staff.name||'';
   }
   async function loadMe(){
     try{ staff=await window.lcApiFetch('/auth/me'); }
@@ -254,6 +274,31 @@
     this.setAttribute('aria-label',show?'Hide password':'Show password');
     input.focus();
   });
+  window.saveName=async function(){
+    if(!staff){showPageAlert('Your staff account is not loaded. Sign in with your staff email and password first.','error');return;}
+    var newName=document.getElementById('newName').value.trim().replace(/\s+/g,' ');
+    var currentPassword=document.getElementById('nameCurrentPassword').value;
+    var err=document.getElementById('nameError');
+    function fail(msg){err.textContent=msg;err.classList.add('show');window.lcToast&&window.lcToast(msg,'error');}
+    err.classList.remove('show');
+    if(newName.length<2||newName.length>80){fail('Enter your full name (2–80 characters). Nothing was changed.');return;}
+    if(newName===staff.name){fail('That is already your current name. Nothing was changed.');return;}
+    if(!currentPassword){fail('Enter your full current password to confirm. Nothing was changed.');return;}
+    var btn=document.getElementById('saveNameBtn');btn.disabled=true;btn.textContent='Saving…';
+    try{
+      var result=await window.lcApiFetch('/auth/change-name',{
+        method:'POST',body:JSON.stringify({name:newName,currentPassword:currentPassword})
+      });
+      staff=result.user||staff;
+      document.getElementById('nameCurrentPassword').value='';
+      renderProfile();
+      if(window.lcRefreshUserFromServer)await window.lcRefreshUserFromServer();
+      showPageAlert(result.message||'Name changed.','success');
+      window.lcToast&&window.lcToast('Name changed to '+newName,'success');
+    }catch(e){
+      fail((e&&e.data&&e.data.message)||(e&&e.message)||'Could not change name. Nothing was changed.');
+    }finally{btn.disabled=false;btn.textContent='Save name';}
+  };
   window.saveEmail=async function(){
     if(!staff){showFormError('Your staff account is not loaded. Sign in with your staff email and password first.');return;}
     var newEmail=document.getElementById('newEmail').value.trim();
@@ -276,7 +321,7 @@
   loadMe();
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.43"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.43">
+<script src="shared/labcore-animations.js?v=8.9.44"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
 </body>
 </html>

@@ -1,12 +1,13 @@
 // routes/golive.js — go-live checklist, CSV import, backups,
 // connectivity and end-of-day close (v7).
-// Checklist/import/backup/mode: admin only. Day close: admin + billing
+// Checklist/import/mode: Builder only (v8.9.44). Backup: admin/owners. Day close: admin + billing
 // (reopen own shift or admin; commission liability is admin-only and stripped
 // for billing). Connectivity: any signed-in role, counts only.
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const golive = require('../utils/golive');
 const dayClose = require('../utils/day-close');
+const { requireBuilder } = require('../utils/builder-admin');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -19,30 +20,30 @@ router.get('/connectivity', async (req, res) => {
   res.json(data);
 });
 
-router.get('/checklist', requireRole('admin'), async (req, res) => {
+router.get('/checklist', requireBuilder('readiness'), async (req, res) => {
   res.json(await golive.checklist());
 });
 
-router.post('/mode', requireRole('admin'), async (req, res) => {
+router.post('/mode', requireBuilder('readiness'), async (req, res) => {
   const body = req.body || {};
   res.json(await golive.setGoLiveMode({
     live: Boolean(body.live), overrideReason: body.overrideReason, actor: req.user
   }));
 });
 
-router.post('/import/prices/preview', requireRole('admin'), async (req, res) => {
+router.post('/import/prices/preview', requireBuilder('readiness'), async (req, res) => {
   res.json(await golive.previewPrices((req.body || {}).csv || ''));
 });
-router.post('/import/prices/apply', requireRole('admin'), async (req, res) => {
+router.post('/import/prices/apply', requireBuilder('readiness'), async (req, res) => {
   res.json(await golive.applyPrices((req.body || {}).csv || '', req.user));
 });
-router.post('/import/ranges/preview', requireRole('admin'), async (req, res) => {
+router.post('/import/ranges/preview', requireBuilder('readiness'), async (req, res) => {
   res.json(await golive.previewRanges((req.body || {}).csv || ''));
 });
-router.post('/import/ranges/apply', requireRole('admin'), async (req, res) => {
+router.post('/import/ranges/apply', requireBuilder('readiness'), async (req, res) => {
   res.json(await golive.applyRanges((req.body || {}).csv || '', req.user));
 });
-router.get('/import/samples', requireRole('admin'), (req, res) => {
+router.get('/import/samples', requireBuilder('readiness'), (req, res) => {
   res.json({ prices: golive.SAMPLE_PRICES_CSV, ranges: golive.SAMPLE_RANGES_CSV });
 });
 

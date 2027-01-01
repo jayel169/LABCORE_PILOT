@@ -143,7 +143,7 @@ async function requireAuth(req, res, next) {
   }
 
   const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(payload.sub);
-  if (!staff || staff.status !== 'active') {
+  if (!staff || staff.status !== 'active' || staff.deleted_at) {
     return res.status(401).json({ error: 'Account inactive' });
   }
   if (staff.locked_until && Date.parse(staff.locked_until) > Date.now()) {
@@ -168,7 +168,7 @@ async function requireAuth(req, res, next) {
   // fresh from the DB on every request, so editing a role (or removing a
   // permission) applies immediately, not at next login.
   await customRoles.attachCustomRole(db, staff);
-  // v8.9.23: the owner always has full access, whatever tick lists say.
+  // v8.9.44: either Owner Admin always has full access, whatever tick lists say.
   if (staff.is_owner === 1 || staff.is_owner === true) staff.sidebarPages = null;
 
   req.user = staff;

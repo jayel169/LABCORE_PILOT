@@ -82,6 +82,7 @@ async function userDto(staff) {
     adminPowersEnabled: Boolean(staff.adminPowersEnabled),
     hasAdminPower: Boolean(staff.hasAdminPower),
     isOwner: adminPerms.isOwner(staff),
+    isBuilderAdmin: staff.is_builder_admin === 1 || staff.is_builder_admin === true,
     adminPermissions: adminPerms.permissionsFor(staff),
     delegatedAdmin: adminPerms.isDelegatedAdmin(staff),
     department: staff.department, employeeId: staff.employee_id,
@@ -213,7 +214,7 @@ function verifyChallenge(kind) {
     const session = await db.prepare(
       'SELECT revoked, expires_at FROM sessions WHERE token=? AND staff_id=?'
     ).get(hashToken(token), payload.sub);
-    const staff = await db.prepare('SELECT * FROM staff WHERE id=? AND status=?').get(payload.sub, 'active');
+    const staff = await db.prepare('SELECT * FROM staff WHERE id=? AND status=? AND deleted_at IS NULL').get(payload.sub, 'active');
     if (!session || session.revoked || Date.parse(session.expires_at) <= Date.now() || !staff) {
       return res.status(401).json({ error: 'Session expired' });
     }
@@ -237,7 +238,7 @@ router.post('/login', async (req, res) => {
 
   const staff = await db.prepare('SELECT * FROM staff WHERE LOWER(email) = ?')
     .get(String(email).trim().toLowerCase());
-  if (!staff || staff.status !== 'active') {
+  if (!staff || staff.status !== 'active' || staff.deleted_at) {
     bcrypt.compareSync(credential, DUMMY_HASH); // equalise timing
     await throttleFail(ipKey, 30, LOCKOUT_MS);
     await writeAudit({ user: { name: 'Unknown', role: '' }, ip }, 'session.login_failed',
@@ -576,6 +577,53 @@ router.post('/logout', requireAuth, async (req, res) => {
 // other sessions revoked. My Account previously read a legacy
 // localStorage staff registry (purged in v8.5), so every server
 // account looked like a "built-in role" with no features.
+// v8.9.44: change own display name (Jacob: people can change their
+// names themselves). Only the signed-in user's name changes — never
+// role/department/employee ID/email/permissions/owner/builder/title.
+// Historical validated/signed snapshots and audit attribution stay
+// exactly as they were; future work uses the new name.
+router.post('/change-name', requireAuth, async (req, res) => {
+  const { name, currentPassword } = req.body || {};
+  const newName = String(name || '').trim().replace(/\s+/g, ' ');
+  if (newName.length < 2 || newName.length > 80 || /[\u0000-\u001f<>]/.test(newName)) {
+    return res.status(400).json({ error: 'invalid_name',
+      message: 'Enter your full name (2–80 characters). Nothing was changed.' });
+  }
+  const key = 'changename:' + req.user.id;
+  const state = await throttleState(key);
+  if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+  if (!bcrypt.compareSync(String(currentPassword || ''), req.user.password_hash || '')) {
+    await throttleFail(key, 5, LOCKOUT_MS);
+    await writeAudit(req, 'account.name_change_failed',
+      { entity: 'staff', entityId: req.user.id, note: 'Wrong current password' });
+    return res.status(401).json({ error: 'invalid_credentials',
+      message: 'Current password is incorrect. Nothing was changed.' });
+  }
+  await throttleClear(key);
+  const before = req.user.name || '';
+  if (newName === before) {
+    return res.status(400).json({ error: 'name_unchanged',
+      message: 'That is already your current name. Nothing was changed.' });
+  }
+  await db.prepare('UPDATE staff SET name = ? WHERE id = ?').run(newName, req.user.id);
+  await writeAudit(req, 'account.name_changed', {
+    entity: 'staff', entityId: req.user.id,
+    before: { name: before }, after: { name: newName },
+    note: 'User changed own name from ' + before + ' to ' + newName +
+      '; historical records keep the name they were signed with'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Name changed: ' + before + ' → ' + newName,
+    body: before + ' (' + req.user.role + ') changed their own name to ' + newName +
+      '. Future work uses the new name; old signed records keep the old name.',
+    dedupeKey: 'security:name-changed:' + req.user.id + ':' + new Date().toISOString().slice(0, 16)
+  });
+  const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
+  res.json({ ok: true, user: await userDto(fresh),
+    message: 'Name changed to ' + newName + '. Future work will use your new name; old signed records keep the old name.' });
+});
+
 router.post('/change-email', requireAuth, async (req, res) => {
   const newEmail = String((req.body || {}).newEmail || '').trim().toLowerCase();
   const currentPassword = String((req.body || {}).currentPassword || '');

@@ -18,8 +18,8 @@ async function bootstrapFirstAdmin() {
   const existing = await db.prepare('SELECT COUNT(*) AS n FROM staff').get();
   if (Number(existing.n) > 0) return;
   await db.prepare(`
-    INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash, pin_expires_at, status, created_at, created_by, is_owner)
-    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap', 1)
+    INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash, pin_expires_at, status, created_at, created_by, is_owner, is_builder_admin)
+    VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap', 1, 1)
   `).run(uuid(), 'EMP-00001', name, email, bcrypt.hashSync(pin, 12),
     new Date(Date.now() + 72 * 3600 * 1000).toISOString(), new Date().toISOString());
   console.log('[bootstrap] First admin created for', email, '- sign in and set a password, then remove ADMIN_* variables.');

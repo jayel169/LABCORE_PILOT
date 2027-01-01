@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.43"></script>
-<script src="shared/labcore-messages.js?v=8.9.43"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
+<script src="shared/labcore-messages.js?v=8.9.44"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Email Messages | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); }
@@ -74,7 +74,7 @@ tr:hover { background: #F8F7FB; }
 }
 @media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
 </head>
 <body>
 
@@ -93,7 +93,7 @@ tr:hover { background: #F8F7FB; }
     </div>
     <div>
       <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
-      <button class="btn btn-sm btn-primary admin-only" onclick="runScan()">Run scan now</button>
+      <button class="btn btn-sm btn-primary builder-only" onclick="runScan()">Run scan now</button>
     </div>
   </div>
 
@@ -183,7 +183,7 @@ tr:hover { background: #F8F7FB; }
     </div>
 
 
-    <div class="card admin-only" id="gmailWizard">
+    <div class="card builder-only" id="gmailWizard">
       <div class="card-head">Connect Gmail — setup wizard</div>
       <div class="card-body">
         <ol style="margin:0;padding-left:20px;line-height:1.9">
@@ -196,8 +196,8 @@ tr:hover { background: #F8F7FB; }
         </ol>
       </div>
     </div>
-    <div class="card admin-only">
-      <div class="card-head">Settings <span class="hint">Administrators only. Sender details are editable anytime; the App Password is stored encrypted on the server and never shown again.</span></div>
+    <div class="card builder-only">
+      <div class="card-head">Settings <span class="hint">Builder only. Sender details are editable anytime; the App Password is stored encrypted on the server and never shown again.</span></div>
       <div class="card-body">
         <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
         <label class="switch-row"><input type="checkbox" id="setEnabled">
@@ -251,16 +251,16 @@ tr:hover { background: #F8F7FB; }
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.43"></script>
-<script src="shared/labcore-api.js?v=8.9.43"></script>
-<script src="shared/labcore-utils.js?v=8.9.43"></script>
-<script src="shared/labcore-auth.js?v=8.9.43"></script>
-<script src="shared/labcore-icons.js?v=8.9.43"></script>
-<script src="shared/labcore-ui.js?v=8.9.43"></script>
-<script src="shared/labcore-settings.js?v=8.9.43"></script>
-<script src="shared/labcore-nav.js?v=8.9.43"></script>
-<script src="shared/labcore-messaging.js?v=8.9.43"></script>
-<script src="shared/labcore-notifications.js?v=8.9.43"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
+<script src="shared/labcore-api.js?v=8.9.44"></script>
+<script src="shared/labcore-utils.js?v=8.9.44"></script>
+<script src="shared/labcore-auth.js?v=8.9.44"></script>
+<script src="shared/labcore-icons.js?v=8.9.44"></script>
+<script src="shared/labcore-ui.js?v=8.9.44"></script>
+<script src="shared/labcore-settings.js?v=8.9.44"></script>
+<script src="shared/labcore-nav.js?v=8.9.44"></script>
+<script src="shared/labcore-messaging.js?v=8.9.44"></script>
+<script src="shared/labcore-notifications.js?v=8.9.44"></script>
 <script>
 (function () {
   'use strict';
@@ -280,6 +280,7 @@ tr:hover { background: #F8F7FB; }
     catch (e) { return ''; }
   }
   function isAdmin() { return role() === 'admin'; }
+  function isBuilder() { var u = window.lcGetUser ? window.lcGetUser() : null; return Boolean(u && u.isBuilderAdmin); }
   function toast(msg, kind) { if (window.lcToast) window.lcToast(msg, kind || 'info'); }
   function errMsg(e, fallback) {
     return (e && e.data && (e.data.message || e.data.error)) || (e && e.message) || fallback;
@@ -303,12 +304,12 @@ tr:hover { background: #F8F7FB; }
     if (cfg.inProgress) {
       banner.className = 'banner show simulated';
       banner.innerHTML = '<strong>Email — in progress.</strong> Setup is not finished, so messages are not sending yet. ' +
-        (isAdmin() ? 'You can continue setup below (wizard, settings, test send), then tick “Mark email live” and Save to unmask it for staff.'
+        (isBuilder() ? 'You can continue setup below (wizard, settings, test send), then tick “Mark email live” and Save to unmask it for staff.'
                    : 'Coming soon — an administrator is finishing the setup. Please use print / secure link delivery meanwhile.');
     } else if (!cfg.enabled) {
       banner.className = 'banner show off';
       banner.innerHTML = '<strong>Email notifications are switched off.</strong> ' +
-        (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
+        (isBuilder() ? 'Enable them in Settings below.' : 'Ask the Builder to enable them.');
     } else if (!cfg.connected) {
       banner.className = 'banner show simulated';
       banner.innerHTML = '<strong>Not connected — enter the Gmail App Password below.</strong> ' +
@@ -336,7 +337,7 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('statFailed').textContent =
       stats.failed != null ? stats.failed : (by.failed || 0);
     document.getElementById('queueHint').textContent = cfg.connected ? '' : 'Not connected — queued mail fails visibly until the App Password is entered.';
-    if (isAdmin() && !settingsDirty) {
+    if (isBuilder() && !settingsDirty) {
       document.getElementById('setEnabled').checked = !!cfg.enabled;
       document.getElementById('setLive').checked = cfg.live === true;
       var mode = document.getElementById('setProviderMode');
@@ -359,7 +360,7 @@ tr:hover { background: #F8F7FB; }
       attachPdfWasOn = !!cfg.attachPdfReport;
       document.getElementById('setAttachPdf').checked = attachPdfWasOn;
     }
-    if (isAdmin()) {
+    if (isBuilder()) {
       document.getElementById('configSummary').innerHTML =
         'Provider: <strong>' + esc(cfg.provider || '—') + '</strong>' +
         ' · App Password: <strong>' + (cfg.appPasswordConfigured ? 'saved (encrypted)' : 'not entered') + '</strong>' +
@@ -509,7 +510,7 @@ tr:hover { background: #F8F7FB; }
   };
 
   async function loadTemplates() {
-    if (!isAdmin() || templatesDirty) return;
+    if (!isBuilder() || templatesDirty) return;
     var data = await window.lcApiFetch('/email/templates');
     templates = data.templates || (Array.isArray(data) ? data : []);
     var box = document.getElementById('templateEditors');
@@ -671,6 +672,9 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('forbidden').style.display = 'block';
     document.getElementById('content').style.display = 'none';
   } else {
+    if (!isBuilder()) {
+      document.querySelectorAll('.builder-only').forEach(function (el) { el.style.display = 'none'; });
+    }
     if (!isAdmin()) {
       document.querySelectorAll('.admin-only').forEach(function (el) { el.style.display = 'none'; });
     }
@@ -682,7 +686,7 @@ tr:hover { background: #F8F7FB; }
   }
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.43"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.43">
+<script src="shared/labcore-animations.js?v=8.9.44"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
 </body>
 </html>

@@ -139,8 +139,8 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
         tests: [{ name: 'Hemoglobin', unit: 'g/dL' }, { name: 'WBC', unit: 'x10^9/L' }]
       }));
     await db.prepare(
-      'INSERT INTO staff (id, name, role, pin_hash, password_hash, status, created_at) VALUES (?,?,?,?,?,?,?)'
-    ).run('staff-admin1', 'Admin One (Demo)', 'admin', 'x', 'hash', 'active', now);
+      'INSERT INTO staff (id, name, role, pin_hash, password_hash, status, created_at, is_owner, is_builder_admin) VALUES (?,?,?,?,?,?,?,?,?)'
+    ).run('staff-admin1', 'Admin One (Demo)', 'admin', 'x', 'hash', 'active', now, 1, 1);
     await db.prepare(
       'INSERT INTO staff (id, name, role, pin_hash, password_hash, status, created_at) VALUES (?,?,?,?,?,?,?)'
     ).run('staff-sci1', 'Scientist (Demo)', 'scientist', 'x', null, 'active', now);

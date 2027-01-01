@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.43"></script>
-<script src="shared/labcore-messages.js?v=8.9.43"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
+<script src="shared/labcore-messages.js?v=8.9.44"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WhatsApp Messages | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-text); }
@@ -69,7 +69,7 @@ tr:hover { background: #F8F7FB; }
 }
 @media (max-width: 600px) { .stats { grid-template-columns: 1fr; } }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
 </head>
 <body>
 
@@ -87,12 +87,12 @@ tr:hover { background: #F8F7FB; }
     </div>
     <div>
       <button class="btn btn-sm" onclick="refreshAll()">Refresh</button>
-      <button class="btn btn-sm btn-primary admin-only" onclick="runScan()">Run scan now</button>
+      <button class="btn btn-sm btn-primary builder-only" onclick="runScan()">Run scan now</button>
     </div>
   </div>
 
   <div id="providerBanner" class="banner"></div>
-  <div class="card" id="waSetupChecklist" style="margin:14px 0;padding:16px 18px;">
+  <div class="card builder-only" id="waSetupChecklist" style="margin:14px 0;padding:16px 18px;">
     <h3 style="margin:0 0 8px;">Go-live setup checklist — WhatsApp</h3>
     <p style="margin:0 0 10px;" class="muted">Lab results <strong>and signed X-ray/scan reports</strong> already send the same way: secure link + PIN instructions only — never result values, findings, or the PIN itself. Until the token + phone-number-id are entered below, status shows <strong>Not connected</strong> and sends fail visibly — no simulation.</p>
     <ol style="margin:0;padding-left:20px;line-height:1.9;">
@@ -190,8 +190,8 @@ tr:hover { background: #F8F7FB; }
       </div>
     </div>
 
-    <div class="card admin-only">
-      <div class="card-head">Settings <span class="hint">Administrators only. Sender number editable anytime; token/secrets stored encrypted, never shown again.</span></div>
+    <div class="card builder-only">
+      <div class="card-head">Settings <span class="hint">Builder only. Sender number editable anytime; token/secrets stored encrypted, never shown again.</span></div>
       <div class="card-body">
         <div id="configSummary" class="muted" style="margin-bottom:14px"></div>
         <label class="switch-row"><input type="checkbox" id="setEnabled"> WhatsApp notifications enabled</label>
@@ -230,16 +230,16 @@ tr:hover { background: #F8F7FB; }
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.43"></script>
-<script src="shared/labcore-api.js?v=8.9.43"></script>
-<script src="shared/labcore-utils.js?v=8.9.43"></script>
-<script src="shared/labcore-auth.js?v=8.9.43"></script>
-<script src="shared/labcore-icons.js?v=8.9.43"></script>
-<script src="shared/labcore-ui.js?v=8.9.43"></script>
-<script src="shared/labcore-settings.js?v=8.9.43"></script>
-<script src="shared/labcore-nav.js?v=8.9.43"></script>
-<script src="shared/labcore-messaging.js?v=8.9.43"></script>
-<script src="shared/labcore-notifications.js?v=8.9.43"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
+<script src="shared/labcore-api.js?v=8.9.44"></script>
+<script src="shared/labcore-utils.js?v=8.9.44"></script>
+<script src="shared/labcore-auth.js?v=8.9.44"></script>
+<script src="shared/labcore-icons.js?v=8.9.44"></script>
+<script src="shared/labcore-ui.js?v=8.9.44"></script>
+<script src="shared/labcore-settings.js?v=8.9.44"></script>
+<script src="shared/labcore-nav.js?v=8.9.44"></script>
+<script src="shared/labcore-messaging.js?v=8.9.44"></script>
+<script src="shared/labcore-notifications.js?v=8.9.44"></script>
 <script>
 (function () {
   'use strict';
@@ -256,6 +256,7 @@ tr:hover { background: #F8F7FB; }
     catch (e) { return ''; }
   }
   function isAdmin() { return role() === 'admin'; }
+  function isBuilder() { var u = window.lcGetUser ? window.lcGetUser() : null; return Boolean(u && u.isBuilderAdmin); }
   function toast(msg, kind) { if (window.lcToast) window.lcToast(msg, kind || 'info'); }
   function fmtDate(iso) {
     if (!iso) return '—';
@@ -275,12 +276,12 @@ tr:hover { background: #F8F7FB; }
     if (cfg.inProgress) {
       banner.className = 'banner show simulated';
       banner.innerHTML = '<strong>WhatsApp — in progress.</strong> Setup is not finished, so messages are not sending yet. ' +
-        (isAdmin() ? 'You can continue setup below (checklist, settings, test send), then tick “Mark WhatsApp live” and Save to unmask it for staff.'
+        (isBuilder() ? 'You can continue setup below (checklist, settings, test send), then tick “Mark WhatsApp live” and Save to unmask it for staff.'
                    : 'Coming soon — an administrator is finishing the setup. Please use print / secure link delivery meanwhile.');
     } else if (!cfg.enabled) {
       banner.className = 'banner show off';
       banner.innerHTML = '<strong>WhatsApp notifications are switched off.</strong> ' +
-        (isAdmin() ? 'Enable them in Settings below.' : 'Ask an administrator to enable them.');
+        (isBuilder() ? 'Enable them in Settings below.' : 'Ask the Builder to enable them.');
     } else if (!cfg.connected) {
       banner.className = 'banner show simulated';
       banner.innerHTML = '<strong>Not connected — enter the Cloud API token + phone-number-id below.</strong> ' +
@@ -302,7 +303,7 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('statSentSub').textContent = 'sent / delivered / read';
     document.getElementById('statFailed').textContent = stats.failed || 0;
     document.getElementById('queueHint').textContent = cfg.connected ? '' : 'Not connected — queued messages fail visibly until token + phone-number-id are entered.';
-    if (isAdmin()) {
+    if (isBuilder()) {
       document.getElementById('setEnabled').checked = !!cfg.enabled;
       document.getElementById('setLive').checked = cfg.live === true;
       document.getElementById('setProviderMode').value = 'meta';
@@ -443,7 +444,7 @@ tr:hover { background: #F8F7FB; }
   };
 
   async function loadTemplates() {
-    if (!isAdmin()) return;
+    if (!isBuilder()) return;
     var data = await window.lcApiFetch('/whatsapp/templates');
     templates = data.templates;
     document.getElementById('templateEditors').innerHTML = templates.map(function (t) {
@@ -532,6 +533,9 @@ tr:hover { background: #F8F7FB; }
     document.getElementById('forbidden').style.display = 'block';
     document.getElementById('content').style.display = 'none';
   } else {
+    if (!isBuilder()) {
+      document.querySelectorAll('.builder-only').forEach(function (el) { el.style.display = 'none'; });
+    }
     if (!isAdmin()) {
       document.querySelectorAll('.admin-only').forEach(function (el) { el.style.display = 'none'; });
     }
@@ -543,7 +547,7 @@ tr:hover { background: #F8F7FB; }
   }
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.43"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.43">
+<script src="shared/labcore-animations.js?v=8.9.44"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
 </body>
 </html>

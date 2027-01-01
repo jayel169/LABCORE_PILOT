@@ -41,7 +41,7 @@ test('diagnostic imaging print routes through central A4 engine', () => {
 });
 
 test('version bumped to 8.9.36', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.43'));
-  assert.match(read('package.json'), /"version": "8\.9\.43"/);
-  assert.ok(read('result-entry.html').includes('?v=8.9.43'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.44'));
+  assert.match(read('package.json'), /"version": "8\.9\.44"/);
+  assert.ok(read('result-entry.html').includes('?v=8.9.44'));
 });

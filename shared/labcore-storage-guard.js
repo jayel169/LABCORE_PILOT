@@ -45,7 +45,7 @@
   }
   function sessionKey(key) { return key === 'labcore_current_user' || key === 'labcore_current_session'; }
   var PROFILE_FIELDS = ['role', 'roleLabel', 'customRoleName', 'name', 'id', 'staffId',
-    'sidebarPages', 'isOwner', 'delegatedAdmin', 'adminPermissions',
+    'sidebarPages', 'isOwner', 'isBuilderAdmin', 'delegatedAdmin', 'adminPermissions',
     'permissions', 'effectiveRoles', 'loggedInAt', 'lastActivityAt'];
   function sanitizeProfile(value) {
     try {

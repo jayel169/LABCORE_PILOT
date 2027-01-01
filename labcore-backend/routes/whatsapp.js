@@ -21,6 +21,7 @@ const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth'
 const customRoles = require('../utils/custom-roles');
 const secretStore = require('../utils/secret-store');
 const { writeAudit } = require('../utils/audit');
+const { requireBuilder, actorIsBuilder } = require('../utils/builder-admin');
 const wa = require('../utils/whatsapp');
 
 const router = express.Router();
@@ -90,14 +91,16 @@ router.use(async (req, res, next) => {
 });
 
 function isAdmin(req) { return req.user.role === 'admin'; }
+// v8.9.44: setup config details are Builder-only; operational
+// status (live/in-progress + queue stats) stays available.
 
 router.get('/status', async (req, res) => {
-  const config = await wa.publicConfig(isAdmin(req));
+  const config = await wa.publicConfig(await actorIsBuilder(req));
   const stats = await wa.stats();
   res.json({ config, stats, role: req.user.role });
 });
 
-router.get('/templates', requireRole('admin'), async (req, res) => {
+router.get('/templates', requireBuilder('whatsapp-setup'), async (req, res) => {
   const overrides = await wa.getTemplateOverrides();
   const templates = Object.keys(wa.TEMPLATES).map(key => {
     const def = wa.TEMPLATES[key];
@@ -115,7 +118,7 @@ router.get('/templates', requireRole('admin'), async (req, res) => {
   res.json({ templates });
 });
 
-router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) => {
+router.put('/settings', requireBuilder('whatsapp-setup'), requireStepUp, async (req, res) => {
   const body = req.body || {};
   const before = await wa.publicConfig(true);
   const { settings, templates } = await wa.saveSettings(
@@ -307,7 +310,7 @@ router.post('/send', async (req, res) => {
   res.status(201).json({ ok: true, queued: true, message: await wa.getMessage(result.id) });
 });
 
-router.post('/test', requireRole('admin'), async (req, res) => {
+router.post('/test', requireBuilder('whatsapp-setup'), async (req, res) => {
   const body = req.body || {};
   const result = await wa.enqueueTemplate({
     template: 'test_message',
@@ -332,7 +335,7 @@ router.post('/test', requireRole('admin'), async (req, res) => {
 
 // Admin: run the event scan + queue drain now instead of waiting for the
 // worker interval (also the manual backfill lever with { since }).
-router.post('/scan', requireRole('admin'), async (req, res) => {
+router.post('/scan', requireBuilder('whatsapp-setup'), async (req, res) => {
   const since = req.body && req.body.since ? String(req.body.since) : null;
   if (since && Number.isNaN(Date.parse(since))) {
     return res.status(400).json({ error: 'invalid_since' });

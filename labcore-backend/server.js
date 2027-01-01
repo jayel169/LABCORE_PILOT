@@ -281,14 +281,12 @@ app.use('/api/admin-reports', require('./routes/admin-reports')); // v8.9.12 adm
 app.use('/api/security',     require('./routes/security'));
 app.use('/api',              require('./routes/misc'));
 
-/* ---------- TELEGRAM BOT STATUS (admin, no secrets) ---------- */
-app.get('/api/telegram/status', (req, res) => {
-  const role = req.user && req.user.role;
-  if (role !== 'admin' && !(req.user && req.user.isOwner)) {
-    return res.status(403).json({ error: 'forbidden', message: 'Admin only.' });
-  }
-  res.json(require('./utils/telegram').status());
-});
+/* ---------- TELEGRAM BOT STATUS (Builder only, no secrets) ---------- */
+app.get('/api/telegram/status',
+  require('./utils/builder-admin').requireBuilder('telegram-setup'),
+  (req, res) => {
+    res.json(require('./utils/telegram').status());
+  });
 
 /* ---------- HEALTH ---------- */
 // v8.9.39 uptime-monitor health: fast, no patient data, honest

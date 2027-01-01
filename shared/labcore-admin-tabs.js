@@ -13,7 +13,7 @@
     ['Staff & Roles', 'staff-accounts.html', ['admin'], 'staff_roles'],
     ['Settings', 'settings.html', ['admin'], 'settings'],
     ['Security', 'security-dashboard.html', ['admin'], 'security'],
-    ['Readiness', 'go-live.html', ['admin'], 'readiness'],
+    ['Readiness', 'go-live.html', ['admin'], 'readiness', true], // builder-only
     ['Backup', 'backup.html', ['admin'], 'backup'],
     ['Audit Log', 'audit-log.html', ['admin'], 'audit_log']
   ];
@@ -30,6 +30,8 @@
   // v8.9.23: owner sees everything; delegated admins only their ticks.
   function tabAllowed(tab) {
     var u = currentUser();
+    // v8.9.44: Readiness/go-live is Builder-only, even for co-owner.
+    if (tab[4]) return Boolean(u && u.isBuilderAdmin);
     if (!u || u.isOwner || !u.delegatedAdmin) return true;
     return Array.isArray(u.adminPermissions) &&
       u.adminPermissions.indexOf(tab[3]) !== -1;
@@ -47,7 +49,7 @@
     var hereTab = TABS.filter(function (t) { return t[1] === here; })[0];
     if (hereTab && !tabAllowed(hereTab)) {
       if (window.lcToast) {
-        window.lcToast('The owner admin has not given you access to this section.', 'warning');
+        window.lcToast(hereTab[4] ? 'Readiness/go-live setup is builder-only.' : 'An Owner Admin has not given you access to this section.', 'warning');
       }
       location.replace('dashboard.html');
       return;

@@ -5,6 +5,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { validateDataUrlsDeep } = require('../utils/security');
 const customRoles = require('../utils/custom-roles');
+const { actorIsBuilder } = require('../utils/builder-admin');
 
 const router = express.Router();
 
@@ -54,6 +55,13 @@ router.get('/', async (req, res) => {
     try { settings = JSON.parse(row.value) || {}; } catch (e) {}
   }
   settings = normaliseVisitIdFormat(settings);
+  if (!await actorIsBuilder(req)) {
+    // v8.9.44: WhatsApp/Telegram setup keys are Builder-only even
+    // for the co-owner. Facility contact email stays operational.
+    for (const k of Object.keys(settings)) {
+      if (/whatsapp|telegram/i.test(k)) delete settings[k];
+    }
+  }
   if (req.user.role !== 'admin') {
     // Non-admins get operational settings only: no escalation contacts,
     // integration secrets/config, or security policy internals.
@@ -124,6 +132,16 @@ router.put('/', async (req, res, next) => {
   const dataUrlError = validateDataUrlsDeep(req.body || {});
   if (dataUrlError) return res.status(400).json({ error: dataUrlError, message: 'Logo/signature must be a PNG/JPEG/WebP image within size limits.' });
   const merged = normaliseVisitIdFormat(Object.assign({}, current, req.body || {}));
+  if (!await actorIsBuilder(req)) {
+    // Preserve builder setup keys; a co-owner settings save must not
+    // create/change WhatsApp/Telegram configuration as a side effect.
+    for (const k of Object.keys(merged)) {
+      if (/whatsapp|telegram/i.test(k)) {
+        if (current[k] === undefined) delete merged[k];
+        else merged[k] = current[k];
+      }
+    }
+  }
   // The admin-powers toggle changes ONLY via PUT /custom-roles/admin-powers
   // (step-up + audit + warning), never as a side effect of a settings save.
   if (current.customRolesAdminPowers == null) delete merged.customRolesAdminPowers;

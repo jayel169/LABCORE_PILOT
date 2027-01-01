@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.43"></script>
-<script src="shared/labcore-messages.js?v=8.9.43"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
+<script src="shared/labcore-messages.js?v=8.9.44"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Accounts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.43">
-<script src="shared/labcore-storage-guard.js?v=8.9.43"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.43"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
+<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.44"></script>
 <style>
 /* ============================================================
    STAFF ACCOUNTS — LabCore 3.0 clinical theme
@@ -157,6 +157,10 @@
   justify-content: flex-end;
 }
 .sa-drawer-bg.show { display: flex; }
+/* Floating controls must not cover the drawer close button. */
+body:has(.sa-drawer-bg.show) .lc-notif-bell--float,
+body:has(.sa-drawer-bg.show) #lcConnectivityPill,
+body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 .sa-drawer {
   width: min(560px, 100%);
   height: 100vh;
@@ -249,6 +253,62 @@
   color: var(--lc-text-muted);
   font-weight: 400;
   font-style: italic;
+}
+
+/* v8.9.44 Make Owner Admin */
+.sa-owner-transfer {
+  border: 1px solid #d9b45b;
+  background: #fff8e6;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 22px;
+  color: var(--lc-text);
+}
+.sa-owner-transfer h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.sa-owner-transfer p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--lc-text-muted);
+}
+.sa-owner-transfer .btn { min-height: 42px; }
+.sa-owner-transfer .btn:disabled { opacity: .55; cursor: not-allowed; }
+.sa-make-owner-list { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; font-size: 14px; }
+.sa-make-owner-list li { margin-bottom: 6px; }
+.sa-make-owner-error {
+  display: none;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fbe9e7;
+  color: #8f1d17;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sa-make-owner-error.show { display: block; }
+.sa-owner-panel { margin-bottom: 18px; }
+.sa-owner-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid #ead9a8;
+}
+.sa-owner-panel-row:first-of-type { border-top: 0; }
+.sa-owner-panel-name { font-weight: 700; }
+.sa-owner-panel-state { font-size: 12px; color: var(--lc-text-muted); margin-top: 2px; line-height: 1.45; }
+.sa-owner-panel-row .btn { min-height: 42px; }
+@media (max-width: 560px) {
+  .sa-owner-panel-row { align-items: stretch; }
+  .sa-owner-panel-row .btn { width: 100%; }
+  .sa-owner-transfer .btn { width: 100%; }
+  #makeOwnerModal .lc-modal-foot, #deleteAccountModal .lc-modal-foot, #stepDownModal .lc-modal-foot { flex-direction: column-reverse; }
+  #makeOwnerModal .lc-modal-foot .btn, #deleteAccountModal .lc-modal-foot .btn, #stepDownModal .lc-modal-foot .btn { width: 100%; min-height: 44px; }
 }
 
 /* Productivity tiles */
@@ -487,7 +547,7 @@
   .sa-drawer { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
 </head>
 <body>
 
@@ -577,6 +637,10 @@
         <span id="resultCount" style="font-size:var(--lc-fs-xs);color:var(--lc-text-muted)"></span>
       </div>
     </div>
+
+    <!-- v8.9.44: owner-only handover panel, visible without
+         scrolling the wide staff table sideways. -->
+    <div id="ownerMakePanel" class="sa-owner-transfer sa-owner-panel" style="display:none"></div>
 
     <!-- Table -->
     <div class="lc-card">
@@ -737,7 +801,7 @@
       <div id="adminPermsWrap" style="display:none">
         <div class="sa-section-title" style="margin-top:20px">Admin &amp; Management access (delegated admin)</div>
         <div class="sa-form-hint" style="margin-bottom:10px;line-height:1.55">
-          The <strong>owner admin</strong> has access to everything. This admin only gets the
+          <strong>Owner Administrators</strong> have access to everything. This admin only gets the
           sections ticked here — unticked sections are hidden and blocked on the server.
           Default is <strong>none</strong>.
         </div>
@@ -748,6 +812,11 @@
         </div>
         <div id="adminPermsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px"></div>
         <div class="sa-form-hint" id="adminPermsStatus" role="status" style="margin-top:8px"></div>
+      </div>
+
+      <div id="ownerMakeWrap" style="display:none">
+        <div class="sa-section-title" style="margin-top:20px">Owner Admin</div>
+        <div class="sa-owner-transfer" id="ownerMakeEditCard"></div>
       </div>
 
       <div class="sa-section-title" style="margin-top:20px">Sidebar pages</div>
@@ -838,19 +907,103 @@
   </div>
 </div>
 
+<!-- ============================================================
+     MAKE OWNER ADMIN MODAL (v8.9.44)
+     ============================================================ -->
+<div class="lc-modal-bg" id="makeOwnerModal">
+  <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="makeOwnerTitle" style="width:min(560px,100%)">
+    <div class="lc-modal-head">
+      <div>
+        <h2 id="makeOwnerTitle">Make Owner Admin</h2>
+        <div class="sub" id="makeOwnerSub">Read this carefully before you continue.</div>
+      </div>
+      <button class="lc-modal-close" onclick="closeMakeOwnerModal()" aria-label="Close transfer owner admin">×</button>
+    </div>
+    <div class="lc-modal-body">
+      <ul class="sa-make-owner-list" id="makeOwnerFacts"></ul>
+      <div class="sa-form-group">
+        <label for="makeOwnerConfirm">Type <strong>MAKE OWNER ADMIN</strong> to confirm</label>
+        <input type="text" id="makeOwnerConfirm" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="MAKE OWNER ADMIN" style="width:100%">
+        <div class="sa-form-hint">You will then be asked for your password. Cancelling or entering the wrong password changes nothing.</div>
+        <div class="sa-make-owner-error" id="makeOwnerError" role="alert"></div>
+      </div>
+    </div>
+    <div class="lc-modal-foot">
+      <button class="btn lc-btn-outline" id="makeOwnerCancelBtn" onclick="closeMakeOwnerModal()">Cancel</button>
+      <button class="btn lc-btn-danger" id="makeOwnerSubmitBtn" onclick="submitMakeOwner()" disabled>
+        Make Owner Admin
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE STAFF ACCOUNT MODAL (v8.9.44, Owner Admins only) -->
+<div class="lc-modal-bg" id="deleteAccountModal">
+  <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="deleteAccountTitle" style="width:min(560px,100%)">
+    <div class="lc-modal-head">
+      <div>
+        <h2 id="deleteAccountTitle">Delete Account</h2>
+        <div class="sub" id="deleteAccountSub">Read this carefully before you continue.</div>
+      </div>
+      <button class="lc-modal-close" onclick="closeDeleteAccountModal()" aria-label="Close delete account">×</button>
+    </div>
+    <div class="lc-modal-body">
+      <ul class="sa-make-owner-list" id="deleteAccountFacts"></ul>
+      <div class="sa-form-group">
+        <label for="deleteAccountConfirm" id="deleteAccountConfirmLabel">Type the employee ID to confirm</label>
+        <input type="text" id="deleteAccountConfirm" autocomplete="off" spellcheck="false" style="width:100%">
+        <div class="sa-form-hint">You will then be asked for your password. Cancelling or entering the wrong password changes nothing.</div>
+        <div class="sa-make-owner-error" id="deleteAccountError" role="alert"></div>
+      </div>
+    </div>
+    <div class="lc-modal-foot">
+      <button class="btn lc-btn-outline" id="deleteAccountCancelBtn" onclick="closeDeleteAccountModal()">Cancel</button>
+      <button class="btn lc-btn-danger" id="deleteAccountSubmitBtn" onclick="submitDeleteAccount()" disabled>Delete Account</button>
+    </div>
+  </div>
+</div>
+
+<!-- REMOVE MY OWNER ADMIN STATUS MODAL (v8.9.44 self step-down) -->
+<div class="lc-modal-bg" id="stepDownModal">
+  <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="stepDownTitle" style="width:min(560px,100%)">
+    <div class="lc-modal-head">
+      <div>
+        <h2 id="stepDownTitle">Remove my Owner Admin status</h2>
+        <div class="sub">Only you can step down. Nobody can remove the other owner.</div>
+      </div>
+      <button class="lc-modal-close" onclick="closeStepDownModal()" aria-label="Close step down">×</button>
+    </div>
+    <div class="lc-modal-body">
+      <ul class="sa-make-owner-list" id="stepDownFacts"></ul>
+      <div class="sa-form-group">
+        <label for="stepDownConfirm">Type <strong>REMOVE MY OWNER ADMIN</strong> to confirm</label>
+        <input type="text" id="stepDownConfirm" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="REMOVE MY OWNER ADMIN" style="width:100%">
+        <div class="sa-form-hint">You will then be asked for your password. Cancelling or entering the wrong password changes nothing.</div>
+        <div class="sa-make-owner-error" id="stepDownError" role="alert"></div>
+      </div>
+    </div>
+    <div class="lc-modal-foot">
+      <button class="btn lc-btn-outline" id="stepDownCancelBtn" onclick="closeStepDownModal()">Cancel</button>
+      <button class="btn lc-btn-danger" id="stepDownSubmitBtn" onclick="submitStepDown()" disabled>Remove my Owner Admin status</button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast container is injected by labcore-utils.js -->
-<script src="shared/labcore-api.js?v=8.9.43"></script>
-<script src="shared/labcore-utils.js?v=8.9.43"></script>
-<script src="shared/labcore-ward.js?v=8.9.43"></script>
-<script src="shared/labcore-auth.js?v=8.9.43"></script>
-<script src="shared/labcore-staff.js?v=8.9.43"></script>
-<script src="shared/labcore-audit.js?v=8.9.43"></script>
-<script src="shared/labcore-icons.js?v=8.9.43"></script>
-<script src="shared/labcore-ui.js?v=8.9.43"></script>
-<script src="shared/labcore-settings.js?v=8.9.43"></script>
-<script src="shared/labcore-export.js?v=8.9.43"></script><script src="shared/labcore-nav.js?v=8.9.43"></script><script src="shared/labcore-admin-tabs.js?v=8.9.43"></script>
-<script src="shared/labcore-search.js?v=8.9.43"></script>
-<script src="shared/labcore-notifications.js?v=8.9.43"></script>
+<script src="shared/labcore-api.js?v=8.9.44"></script>
+<script src="shared/labcore-utils.js?v=8.9.44"></script>
+<script src="shared/labcore-ward.js?v=8.9.44"></script>
+<script src="shared/labcore-auth.js?v=8.9.44"></script>
+<script src="shared/labcore-staff.js?v=8.9.44"></script>
+<script src="shared/labcore-audit.js?v=8.9.44"></script>
+<script src="shared/labcore-icons.js?v=8.9.44"></script>
+<script src="shared/labcore-ui.js?v=8.9.44"></script>
+<script src="shared/labcore-settings.js?v=8.9.44"></script>
+<script src="shared/labcore-export.js?v=8.9.44"></script><script src="shared/labcore-nav.js?v=8.9.44"></script><script src="shared/labcore-admin-tabs.js?v=8.9.44"></script>
+<script src="shared/labcore-search.js?v=8.9.44"></script>
+<script src="shared/labcore-notifications.js?v=8.9.44"></script>
 <script>
 /* ============================================================
    STAFF ACCOUNTS — page controller
@@ -872,6 +1025,8 @@
   var currentEditId   = null;
   var currentDrawerId = null;
   var currentResetId  = null;
+  var currentMakeOwnerId = null;
+  var makeOwnerSubmitting = false;
   var wardCatalogue   = (window.lcWardCatalogue && window.lcWardCatalogue.wards) || [];
 
   /* ---------- HELPERS ---------- */
@@ -1036,6 +1191,365 @@
   }
 
   /* ============================================================
+     MAKE OWNER ADMIN (v8.9.44)
+     Only the current Owner Admin sees this, and only for another
+     active admin. The server enforces the same rules again and
+     refuses a temporary-PIN-only target.
+     ============================================================ */
+  function currentMe() {
+    return window.lcGetUser ? window.lcGetUser() : user;
+  }
+  function ownerCount() {
+    return window.lcListStaff({}).filter(function (x) { return x.isOwner; }).length;
+  }
+  function canSeeMakeOwner(s) {
+    var me = currentMe();
+    return Boolean(me && me.isOwner && s && s.role === 'admin' &&
+      s.status === 'active' && !s.isOwner);
+  }
+  function makeOwnerReady(s) {
+    return canSeeMakeOwner(s) && s.passwordSet === true && ownerCount() < 2;
+  }
+  function canSeeDeleteAccount(s) {
+    var me = currentMe();
+    return Boolean(me && me.isOwner && s && s.id !== me.id &&
+      !s.isOwner && !s.isBuilderAdmin);
+  }
+  function makeOwnerCardHtml(s, fromEdit) {
+    var ready = makeOwnerReady(s);
+    var explanation = ownerCount() >= 2
+      ? '<p><strong>Two Owner Administrators already exist</strong>, which is the maximum. ' +
+        'One owner must step down themselves before another admin can become an owner.</p>'
+      : ready
+      ? '<p><strong>' + esc(s.name) + '</strong> can become a second Owner Admin with complete centre control. ' +
+        'You remain an Owner Admin too. Builder-only go-live/Readiness, WhatsApp, email and Telegram setup stays with the Builder.</p>'
+      : '<p><strong>' + esc(s.name) + ' has not set their own password yet.</strong> ' +
+        'They cannot become an Owner Admin yet. They must sign in with their temporary PIN, set their password, ' +
+        'then sign in again. After that, come back here and tap Make Owner Admin.</p>';
+    return '<h3>Make Owner Admin</h3>' + explanation +
+      (fromEdit
+        ? '<p>This uses the saved account. Save any edits on this form first if you changed their role or details.</p>'
+        : '') +
+      '<button type="button" class="btn lc-btn-danger" data-make-owner="' + esc(s.id) + '"' +
+        (ready ? '' : ' disabled aria-disabled="true"') +
+        ' onclick="openMakeOwnerModal(\'' + esc(s.id) + '\')">Make Owner Admin</button>';
+  }
+  function renderOwnerMakePanel() {
+    var panel = $('ownerMakePanel');
+    if (!panel) return;
+    var me = currentMe();
+    if (!me || !me.isOwner) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+    var candidates = window.lcListStaff({}).filter(canSeeMakeOwner);
+    var owners = ownerCount();
+    var html = '<h3>Owner Administrators (' + owners + ' of 2)</h3>' +
+      '<p>You are an Owner Admin' + (me.isBuilderAdmin ? ' · Builder' : '') +
+      '. Make another active admin a second Owner Admin only after they have ' +
+      'signed in with their temporary PIN, set their own password, and signed in again. ' +
+      'You remain an Owner Admin too. Builder-only go-live/Readiness, WhatsApp, email and ' +
+      'Telegram setup remains with the Builder.</p>';
+    html += candidates.map(function (s) {
+      var ready = makeOwnerReady(s);
+      return '<div class="sa-owner-panel-row">' +
+        '<div><div class="sa-owner-panel-name">' + esc(s.name) + '</div>' +
+        '<div class="sa-owner-panel-state">' + (owners >= 2
+          ? 'Two Owner Administrators already exist — the maximum.'
+          : ready ? 'Password set — ready to become Owner Admin.'
+          : 'Not ready: must sign in with their temporary PIN, set their password, then sign in again.') +
+        '</div></div>' +
+        '<button type="button" class="btn lc-btn-danger" data-make-owner="' + esc(s.id) + '"' +
+          (ready ? '' : ' disabled aria-disabled="true"') +
+          ' onclick="openMakeOwnerModal(\'' + esc(s.id) + '\')">Make Owner Admin</button>' +
+        '</div>';
+    }).join('');
+    if (owners >= 2) {
+      html += '<div class="sa-owner-panel-row"><div>' +
+        '<div class="sa-owner-panel-name">Remove my Owner Admin status</div>' +
+        '<div class="sa-owner-panel-state">Step down yourself only. You stay an admin with all sections ticked' +
+        (me.isBuilderAdmin ? ', and keep Builder technical access' : '') +
+        '. You will be signed out and must sign in fresh.</div></div>' +
+        '<button type="button" class="btn lc-btn-outline" onclick="openStepDownModal()">Remove my Owner Admin status</button></div>';
+    } else {
+      html += '<p class="sa-owner-panel-state">You are the only Owner Admin, so you cannot step down yet — LabCore must always have at least one owner.</p>';
+    }
+    panel.innerHTML = html;
+    panel.style.display = '';
+  }
+  function renderOwnerMakeEdit() {
+    var wrap = $('ownerMakeWrap');
+    var card = $('ownerMakeEditCard');
+    if (!wrap || !card) return;
+    var s = currentFormMode === 'edit' && currentEditId
+      ? window.lcGetStaff(currentEditId) : null;
+    if (!canSeeMakeOwner(s)) {
+      wrap.style.display = 'none';
+      card.innerHTML = '';
+      return;
+    }
+    card.innerHTML = makeOwnerCardHtml(s, true);
+    wrap.style.display = '';
+  }
+  function openMakeOwnerModal(id) {
+    var s = window.lcGetStaff(id);
+    if (!canSeeMakeOwner(s)) {
+      window.lcToast('Only an Owner Admin can make another active admin an Owner Admin.', 'warning');
+      return;
+    }
+    if (s.passwordSet !== true) {
+      window.lcToast(ownerCount() >= 2 ? 'Two Owner Administrators already exist, which is the maximum.' : s.name + ' must sign in with their temporary PIN, set their password, then sign in again before becoming an Owner Admin.', 'warning');
+      return;
+    }
+    var me = currentMe();
+    currentMakeOwnerId = id;
+    makeOwnerSubmitting = false;
+    $('makeOwnerSub').textContent = 'Add ' + s.name + ' as a second Owner Admin. You remain an Owner Admin too.';
+    $('makeOwnerFacts').innerHTML =
+      '<li><strong>' + esc(s.name) + '</strong> becomes a second <strong>Owner Admin</strong> with complete centre control of LabCore.</li>' +
+      '<li><strong>' + esc(me.name || 'You') + '</strong> remains an <strong>Owner Admin</strong> too. You both keep separate logins.</li>' +
+      '<li>Builder-only setup — go-live/Readiness, WhatsApp, email and Telegram — remains with the <strong>Builder</strong> only. ' + esc(s.name) + ' does not gain builder access.</li>' +
+      '<li>' + esc(s.name) + ' will be <strong>signed out</strong> and must sign in fresh to pick up Owner status. You stay signed in.</li>' +
+      '<li>Neither owner can delete, disable, demote, restrict or PIN-reset the other owner.</li>' +
+      '<li>This button does <strong>not</strong> transfer Render hosting, the domain, GitHub, or the payment card.</li>';
+    $('makeOwnerConfirm').value = '';
+    $('makeOwnerError').textContent = '';
+    $('makeOwnerError').classList.remove('show');
+    $('makeOwnerSubmitBtn').disabled = true;
+    $('makeOwnerSubmitBtn').textContent = 'Make Owner Admin';
+    $('makeOwnerCancelBtn').disabled = false;
+    $('makeOwnerModal').classList.add('show');
+    setTimeout(function () { $('makeOwnerConfirm').focus(); }, 60);
+  }
+  function closeMakeOwnerModal() {
+    if (makeOwnerSubmitting) return;
+    $('makeOwnerModal').classList.remove('show');
+    $('makeOwnerConfirm').value = '';
+    $('makeOwnerError').textContent = '';
+    $('makeOwnerError').classList.remove('show');
+    currentMakeOwnerId = null;
+  }
+  function makeOwnerError(message) {
+    var box = $('makeOwnerError');
+    box.textContent = message;
+    box.classList.add('show');
+    if (window.lcToast) window.lcToast(message, 'error');
+  }
+  async function submitMakeOwner() {
+    if (makeOwnerSubmitting || !currentMakeOwnerId) return;
+    var typed = $('makeOwnerConfirm').value;
+    if (typed !== 'MAKE OWNER ADMIN') {
+      makeOwnerError('Type MAKE OWNER ADMIN exactly. Nothing was changed.');
+      $('makeOwnerConfirm').focus();
+      return;
+    }
+    makeOwnerSubmitting = true;
+    $('makeOwnerSubmitBtn').disabled = true;
+    $('makeOwnerSubmitBtn').textContent = 'Making Owner Admin…';
+    $('makeOwnerCancelBtn').disabled = true;
+    $('makeOwnerError').textContent = '';
+    $('makeOwnerError').classList.remove('show');
+    try {
+      var result = await window.lcApiFetch(
+        '/staff/' + encodeURIComponent(currentMakeOwnerId) + '/make-owner',
+        { method: 'POST', body: JSON.stringify({ confirm: typed }) });
+      if (!result || result.ok !== true || result.waitingToSync) {
+        throw new Error('The admin was not made an Owner Admin. Nothing was changed — reconnect and try again.');
+      }
+      // Acting owner stays signed in; target signs in fresh.
+      closeMakeOwnerModal();
+      await refreshStaffCache();
+      renderKPIs(); populateFilterOptions(); renderTable(); renderOwnerMakePanel();
+      window.lcToast(result.message || 'Owner Admin added. You remain an Owner Admin too.', 'success');
+    } catch (err) {
+      // Step-up cancel/wrong password and every server refusal land
+      // here with the modal and typed confirmation preserved.
+      makeOwnerSubmitting = false;
+      $('makeOwnerSubmitBtn').disabled =
+        $('makeOwnerConfirm').value !== 'MAKE OWNER ADMIN';
+      $('makeOwnerSubmitBtn').textContent = 'Make Owner Admin';
+      $('makeOwnerCancelBtn').disabled = false;
+      makeOwnerError((err && err.message) ||
+        'The admin was not made an Owner Admin. Nothing was changed.');
+    }
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'makeOwnerConfirm') {
+      $('makeOwnerSubmitBtn').disabled =
+        makeOwnerSubmitting || e.target.value !== 'MAKE OWNER ADMIN';
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.id === 'makeOwnerConfirm' &&
+        !$('makeOwnerSubmitBtn').disabled) {
+      e.preventDefault();
+      submitMakeOwner();
+    }
+  });
+
+
+  /* ============================================================
+     DELETE ACCOUNT + SELF STEP-DOWN (v8.9.44)
+     Delete: Owner Admins only, server preview says permanent vs
+     history-retained, typed employee ID/name + step-up.
+     Step-down: self only, another owner must remain.
+     ============================================================ */
+  var currentDeleteId = null;
+  var currentDeletePreview = null;
+  var deleteSubmitting = false;
+  var stepDownSubmitting = false;
+  function deleteAccountError(message) {
+    var box = $('deleteAccountError');
+    box.textContent = message; box.classList.add('show');
+    if (window.lcToast) window.lcToast(message, 'error');
+  }
+  async function openDeleteAccountModal(id) {
+    var s = window.lcGetStaff(id);
+    if (!canSeeDeleteAccount(s)) {
+      window.lcToast('Only an Owner Admin can delete a staff account. Owner and Builder accounts cannot be deleted.', 'warning');
+      return;
+    }
+    currentDeleteId = id; currentDeletePreview = null; deleteSubmitting = false;
+    $('deleteAccountSub').textContent = 'Delete ' + s.name + ' (' + (s.employeeId || s.role) + ').';
+    $('deleteAccountFacts').innerHTML = '<li>Checking whether this account has history…</li>';
+    $('deleteAccountConfirm').value = '';
+    $('deleteAccountConfirm').disabled = true;
+    $('deleteAccountError').textContent = '';
+    $('deleteAccountError').classList.remove('show');
+    $('deleteAccountSubmitBtn').disabled = true;
+    $('deleteAccountSubmitBtn').textContent = 'Delete Account';
+    $('deleteAccountCancelBtn').disabled = false;
+    $('deleteAccountModal').classList.add('show');
+    try {
+      var preview = await window.lcApiFetch(
+        '/staff/' + encodeURIComponent(id) + '/deletion-preview');
+      currentDeletePreview = preview;
+      var permanent = preview.mode === 'permanent';
+      $('deleteAccountFacts').innerHTML =
+        '<li><strong>' + esc(s.name) + '</strong>’s account will be deleted and removed from Staff Accounts. They will no longer be able to sign in.</li>' +
+        (permanent
+          ? '<li>This account has <strong>no login, clinical, financial or audit history</strong>, so it will be <strong>permanently deleted</strong>.</li>'
+          : '<li>Even though this account has history, it will still be deleted. <strong>Old records keep their name for audit/history</strong> so patient, billing and result records do not break. Their email can be reused for a fresh account.</li>') +
+        '<li>Employee ID <strong>' + esc(s.employeeId || '—') + '</strong> stays reserved forever and can never be reused.</li>' +
+        '<li>This cannot be undone from Staff Accounts.</li>';
+      $('deleteAccountConfirmLabel').innerHTML =
+        'Type the ' + esc(preview.confirmLabel) + ' <strong>' + esc(preview.confirmValue) + '</strong> to confirm';
+      $('deleteAccountConfirm').placeholder = preview.confirmValue;
+      $('deleteAccountConfirm').disabled = false;
+      setTimeout(function () { $('deleteAccountConfirm').focus(); }, 60);
+    } catch (err) {
+      deleteAccountError((err && err.message) || 'Could not check this account. Nothing was changed.');
+    }
+  }
+  function closeDeleteAccountModal() {
+    if (deleteSubmitting) return;
+    $('deleteAccountModal').classList.remove('show');
+    $('deleteAccountConfirm').value = '';
+    currentDeleteId = null; currentDeletePreview = null;
+  }
+  async function submitDeleteAccount() {
+    if (deleteSubmitting || !currentDeleteId || !currentDeletePreview) return;
+    var typed = $('deleteAccountConfirm').value.trim();
+    if (typed !== currentDeletePreview.confirmValue) {
+      deleteAccountError('Type ' + currentDeletePreview.confirmValue + ' exactly. Nothing was changed.');
+      return;
+    }
+    deleteSubmitting = true;
+    $('deleteAccountSubmitBtn').disabled = true;
+    $('deleteAccountSubmitBtn').textContent = 'Deleting…';
+    $('deleteAccountCancelBtn').disabled = true;
+    try {
+      var result = await window.lcApiFetch(
+        '/staff/' + encodeURIComponent(currentDeleteId),
+        { method: 'DELETE', body: JSON.stringify({ confirm: typed }) });
+      if (!result || result.ok !== true || result.waitingToSync) {
+        throw new Error('The account was not deleted. Nothing was changed — reconnect and try again.');
+      }
+      deleteSubmitting = false;
+      closeDeleteAccountModal();
+      closeDrawer();
+      await refreshStaffCache();
+      renderKPIs(); populateFilterOptions(); renderTable(); renderOwnerMakePanel();
+      window.lcToast(result.message || 'Staff account deleted.', 'success');
+    } catch (err) {
+      deleteSubmitting = false;
+      $('deleteAccountSubmitBtn').disabled =
+        $('deleteAccountConfirm').value.trim() !== currentDeletePreview.confirmValue;
+      $('deleteAccountSubmitBtn').textContent = 'Delete Account';
+      $('deleteAccountCancelBtn').disabled = false;
+      deleteAccountError((err && err.message) || 'The account was not deleted. Nothing was changed.');
+    }
+  }
+  function stepDownError(message) {
+    var box = $('stepDownError');
+    box.textContent = message; box.classList.add('show');
+    if (window.lcToast) window.lcToast(message, 'error');
+  }
+  function openStepDownModal() {
+    var me = currentMe();
+    if (!me || !me.isOwner) return;
+    if (ownerCount() < 2) {
+      window.lcToast('You are the only Owner Admin, so you cannot step down. Make another admin an Owner Admin first.', 'warning');
+      return;
+    }
+    stepDownSubmitting = false;
+    $('stepDownFacts').innerHTML =
+      '<li>You will no longer be an <strong>Owner Admin</strong>. The other Owner Admin remains owner.</li>' +
+      '<li>You stay an admin with <strong>all Admin &amp; Management sections ticked</strong>.</li>' +
+      (me.isBuilderAdmin
+        ? '<li>You <strong>keep Builder access</strong> to go-live/Readiness, WhatsApp, email and Telegram setup.</li>' : '') +
+      '<li>You will be <strong>signed out</strong> and must sign in fresh.</li>';
+    $('stepDownConfirm').value = '';
+    $('stepDownError').textContent = '';
+    $('stepDownError').classList.remove('show');
+    $('stepDownSubmitBtn').disabled = true;
+    $('stepDownSubmitBtn').textContent = 'Remove my Owner Admin status';
+    $('stepDownCancelBtn').disabled = false;
+    $('stepDownModal').classList.add('show');
+    setTimeout(function () { $('stepDownConfirm').focus(); }, 60);
+  }
+  function closeStepDownModal() {
+    if (stepDownSubmitting) return;
+    $('stepDownModal').classList.remove('show');
+    $('stepDownConfirm').value = '';
+  }
+  async function submitStepDown() {
+    if (stepDownSubmitting) return;
+    var typed = $('stepDownConfirm').value;
+    if (typed !== 'REMOVE MY OWNER ADMIN') {
+      stepDownError('Type REMOVE MY OWNER ADMIN exactly. Nothing was changed.');
+      return;
+    }
+    stepDownSubmitting = true;
+    $('stepDownSubmitBtn').disabled = true;
+    $('stepDownSubmitBtn').textContent = 'Stepping down…';
+    $('stepDownCancelBtn').disabled = true;
+    try {
+      var result = await window.lcApiFetch('/staff/me/step-down-owner',
+        { method: 'POST', body: JSON.stringify({ confirm: typed }) });
+      if (!result || result.ok !== true || result.waitingToSync) {
+        throw new Error('You were not stepped down. Nothing was changed — reconnect and try again.');
+      }
+      if (window.lcClearClientSession) window.lcClearClientSession();
+      if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
+      window.location.href = 'login.html?ownerSteppedDown=1';
+    } catch (err) {
+      stepDownSubmitting = false;
+      $('stepDownSubmitBtn').disabled = $('stepDownConfirm').value !== 'REMOVE MY OWNER ADMIN';
+      $('stepDownSubmitBtn').textContent = 'Remove my Owner Admin status';
+      $('stepDownCancelBtn').disabled = false;
+      stepDownError((err && err.message) || 'You were not stepped down. Nothing was changed.');
+    }
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'deleteAccountConfirm' && currentDeletePreview) {
+      $('deleteAccountSubmitBtn').disabled =
+        deleteSubmitting || e.target.value.trim() !== currentDeletePreview.confirmValue;
+    }
+    if (e.target && e.target.id === 'stepDownConfirm') {
+      $('stepDownSubmitBtn').disabled =
+        stepDownSubmitting || e.target.value !== 'REMOVE MY OWNER ADMIN';
+    }
+  });
+
+  /* ============================================================
      KPIs
      ============================================================ */
   function renderKPIs() {
@@ -1123,6 +1637,7 @@
      TABLE RENDER
      ============================================================ */
   function renderTable() {
+    renderOwnerMakePanel();
     var filter = {
       search:     $('searchInput').value,
       role:       $('filterRole').value,
@@ -1169,7 +1684,7 @@
         '</td>' +
         '<td><span style="font-family:monospace;font-size:12px">' + esc(s.employeeId || '—') + '</span></td>' +
         '<td><span class="sa-role sa-role--' + esc(roleBadgeClass(s.role)) + '">' + esc(roleLabel(s.role, s)) + '</span>' +
-          (s.isOwner ? ' <span class="lc-status lc-status--success" title="Owner admin — full access to all Admin & Management">Owner</span>' : '') +
+          (s.isOwner ? ' <span class="lc-status lc-status--success" style="white-space:nowrap" title="Owner Admin — full centre access' + (s.isBuilderAdmin ? '; Builder — go-live/WhatsApp/email/Telegram setup' : '') + '">' + (s.isBuilderAdmin ? 'Owner · Builder' : 'Owner') + '</span>' : (s.isBuilderAdmin ? ' <span class="lc-status lc-status--success" title="Builder — go-live/WhatsApp/email/Telegram setup">Builder</span>' : '')) +
           (s.delegatedAdmin ? ' <span class="lc-status" title="Delegated admin — only ticked Admin & Management sections">Delegated</span>' : '') +
           (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0 && !isCustomRoleId(s.role))
             ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') + '</td>' +
@@ -1201,6 +1716,21 @@
               esc(s.id) + '\')" title="View details">View</button>' +
             '<button class="btn btn-sm lc-btn-outline" onclick="event.stopPropagation();openEditModal(\'' +
               esc(s.id) + '\')" title="Edit">Edit</button>' +
+            (canSeeMakeOwner(s)
+              ? '<button class="btn btn-sm lc-btn-danger" data-make-owner="' + esc(s.id) + '"' +
+                (makeOwnerReady(s) ? '' : ' disabled aria-disabled="true"') +
+                ' onclick="event.stopPropagation();openMakeOwnerModal(\'' + esc(s.id) + '\')" ' +
+                'title="' + (makeOwnerReady(s)
+                  ? 'Make ' + esc(s.name) + ' an Owner Admin'
+                  : (ownerCount() >= 2 ? 'Two Owner Administrators already exist' : esc(s.name) + ' must set their own password and sign in again first')) +
+                '">Make Owner Admin</button>'
+              : '') +
+            (canSeeDeleteAccount(s)
+              ? '<button class="btn btn-sm lc-btn-outline" data-delete-account="' + esc(s.id) + '" ' +
+                'style="color:var(--lc-danger);border-color:var(--lc-danger)" ' +
+                'onclick="event.stopPropagation();openDeleteAccountModal(\'' + esc(s.id) + '\')" ' +
+                'title="Delete ' + esc(s.name) + '’s staff account">Delete Account</button>'
+              : '') +
             '<button class="btn btn-sm lc-btn-ghost" onclick="event.stopPropagation();openResetPinModal(\'' +
               esc(s.id) + '\')" title="Reset PIN">Reset PIN</button>' +
             (s.status === 'active'
@@ -1413,6 +1943,7 @@
     adminPermsSelected = [];
     $('f_role').onchange = function () { renderAdminPerms(); syncProfessionalTitleDefault(); };
     renderAdminPerms();
+    renderOwnerMakeEdit();
     clearFormErrors();
     $('formAlert').innerHTML = '';
     $('formModal').classList.add('show');
@@ -1458,6 +1989,7 @@
     adminPermsSelected = Array.isArray(s.adminPermissions) ? s.adminPermissions.slice() : [];
     $('f_role').onchange = function () { renderAdminPerms(); syncProfessionalTitleDefault(); };
     renderAdminPerms();
+    renderOwnerMakeEdit();
 
     clearFormErrors();
     $('formAlert').innerHTML =
@@ -1769,26 +2301,7 @@
     renderTable();
   }
 
-  async function deleteStaff(id) {
-    var s = window.lcGetStaff(id);
-    if (!s) return;
-    if ((s.loginCount || 0) > 0) {
-      window.lcToast('This account has login history. Disable it instead to preserve the audit trail.', 'warning');
-      return;
-    }
-    if (!confirm('Permanently delete ' + s.name + ' (' + s.employeeId + ')?\n\nThis cannot be undone.')) return;
-    try {
-      await window.lcApiDeleteStaff(id);
-      await refreshStaffCache();
-      window.lcToast(s.name + ' deleted', 'info');
-      closeDrawer();
-      renderKPIs();
-      populateFilterOptions();
-      renderTable();
-    } catch (e) {
-      window.lcToast(e.message || 'Delete failed', 'error');
-    }
-  }
+  function deleteStaff(id) { openDeleteAccountModal(id); }
 
   /* ============================================================
      DETAIL DRAWER
@@ -1814,6 +2327,10 @@
       '<span class="sa-role sa-role--' + esc(s.role) + '">' + esc(roleLabel(s.role)) + '</span>' +
       '<span class="lc-status ' + statusCls + '">' + statusLabel + '</span>' +
       '</div>';
+
+    if (canSeeMakeOwner(s)) {
+      html += '<div class="sa-owner-transfer">' + makeOwnerCardHtml(s, false) + '</div>';
+    }
 
     // Identity
     html += '<div class="sa-section">' +
@@ -1893,6 +2410,10 @@
       '</div>' +
     '</div>';
 
+    if (canSeeMakeOwner(s)) {
+      html += '<div class="sa-section"><div class="sa-owner-transfer">' +
+        makeOwnerCardHtml(s, false) + '</div></div>';
+    }
     // Audit timeline
     html += '<div class="sa-section">' +
       '<div class="sa-section-title">Activity Timeline (' + timeline.length + ')</div>';
@@ -1925,8 +2446,10 @@
 
     // Drawer footer actions
     $('drawerFoot').innerHTML =
-      '<button class="btn btn-sm lc-btn-outline" onclick="deleteFromDrawer()" ' +
-        'style="margin-right:auto;color:var(--lc-danger);border-color:var(--lc-danger)">Delete</button>' +
+      (canSeeDeleteAccount(s)
+        ? '<button class="btn btn-sm lc-btn-outline" data-delete-account="' + esc(s.id) + '" onclick="deleteFromDrawer()" ' +
+          'style="margin-right:auto;color:var(--lc-danger);border-color:var(--lc-danger)">Delete Account</button>'
+        : '<span style="margin-right:auto"></span>') +
       '<button class="btn btn-sm lc-btn-outline" onclick="resetPinFromDrawer()">Reset PIN</button>' +
       (s.status === 'active'
         ? '<button class="btn btn-sm lc-btn-danger" onclick="disableFromDrawer()">Disable Account</button>'
@@ -1964,6 +2487,15 @@
   /* Drawer footer button handlers — exposed globally for onclick */
   window.openDrawer = openDrawer;
   window.openEditModal = openEditModal;
+  window.openMakeOwnerModal = openMakeOwnerModal;
+  window.closeMakeOwnerModal = closeMakeOwnerModal;
+  window.submitMakeOwner = submitMakeOwner;
+  window.openDeleteAccountModal = openDeleteAccountModal;
+  window.closeDeleteAccountModal = closeDeleteAccountModal;
+  window.submitDeleteAccount = submitDeleteAccount;
+  window.openStepDownModal = openStepDownModal;
+  window.closeStepDownModal = closeStepDownModal;
+  window.submitStepDown = submitStepDown;
   window.openResetPinModal = openResetPinModal;
   window.toggleDisable = toggleDisable;
     /* Modal + form handlers — exposed globally for inline onclick */
@@ -2133,7 +2665,11 @@
      ============================================================ */
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      if ($('formModal').classList.contains('show')) closeFormModal();
+      // Cancelling the password step-up must not also close the
+      // confirmation modal underneath it.
+      if (document.getElementById('lcStepUpOverlay')) return;
+      if ($('makeOwnerModal').classList.contains('show')) closeMakeOwnerModal();
+      else if ($('formModal').classList.contains('show')) closeFormModal();
       else if ($('resetPinModal').classList.contains('show')) closeResetPinModal();
       else if ($('credModal').classList.contains('show')) closeCredModal();
       else if ($('drawerBg').classList.contains('show')) closeDrawer();
@@ -2150,12 +2686,17 @@
   $('credModal').addEventListener('click', function (e) {
     if (e.target === this) closeCredModal();
   });
+  $('makeOwnerModal').addEventListener('click', function (e) {
+    if (e.target === this) closeMakeOwnerModal();
+  });
 
   /* ============================================================
      INIT
      ============================================================ */
+  window.addEventListener('lc:user-refreshed', function () { renderTable(); });
   (async function initializeStaffPage() {
     try {
+      if (window.lcRefreshUserFromServer) await window.lcRefreshUserFromServer();
       await loadCustomRolesForStaff();
       await refreshStaffCache();
       populateFilterOptions();
@@ -2178,7 +2719,7 @@
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.43"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.43">
+<script src="shared/labcore-animations.js?v=8.9.44"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
 </body>
 </html>

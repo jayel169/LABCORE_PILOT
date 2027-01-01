@@ -17,6 +17,7 @@ const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth'
 const customRoles = require('../utils/custom-roles');
 const secretStore = require('../utils/secret-store');
 const { writeAudit } = require('../utils/audit');
+const { requireBuilder, actorIsBuilder } = require('../utils/builder-admin');
 const email = require('../utils/email');
 
 const router = express.Router();
@@ -45,14 +46,16 @@ router.use(async (req, res, next) => {
 });
 
 function isAdmin(req) { return req.user.role === 'admin'; }
+// v8.9.44: setup config details are Builder-only; operational
+// status (live/in-progress + queue stats) stays available.
 
 router.get('/status', async (req, res) => {
-  const config = await email.publicConfig(isAdmin(req));
+  const config = await email.publicConfig(await actorIsBuilder(req));
   const stats = await email.stats();
   res.json({ config, stats, role: req.user.role });
 });
 
-router.get('/templates', requireRole('admin'), async (req, res) => {
+router.get('/templates', requireBuilder('email-setup'), async (req, res) => {
   const overrides = await email.getTemplateOverrides();
   const templates = Object.keys(email.TEMPLATES).map(key => {
     const def = email.TEMPLATES[key];
@@ -73,7 +76,7 @@ router.get('/templates', requireRole('admin'), async (req, res) => {
   res.json({ templates });
 });
 
-router.put('/templates', requireRole('admin'), async (req, res) => {
+router.put('/templates', requireBuilder('email-setup'), async (req, res) => {
   const body = req.body || {};
   const { templates } = await email.saveSettings(null, body.templates || {});
   await writeAudit(req, 'email.templates.updated', {
@@ -84,7 +87,7 @@ router.put('/templates', requireRole('admin'), async (req, res) => {
   res.json({ ok: true, customisedTemplates: Object.keys(templates) });
 });
 
-router.put('/settings', requireRole('admin'), requireStepUp, async (req, res) => {
+router.put('/settings', requireBuilder('email-setup'), requireStepUp, async (req, res) => {
   const body = req.body || {};
   if (body.providerMode != null && !['smtp', 'api'].includes(body.providerMode)) {
     return res.status(400).json({ error: 'invalid_provider_mode', message: 'Provider must be Gmail SMTP or API — simulation is off.' });
@@ -295,7 +298,7 @@ router.post('/send', async (req, res) => {
 
 // Admin test send: explicit address required (never a patient's address
 // by accident), even when email notifications are switched off.
-router.post('/test', requireRole('admin'), async (req, res) => {
+router.post('/test', requireBuilder('email-setup'), async (req, res) => {
   const body = req.body || {};
   const address = email.validateEmail(body.email);
   if (!address) {
@@ -323,7 +326,7 @@ router.post('/test', requireRole('admin'), async (req, res) => {
 
 // Admin: run the event scan + queue drain now instead of waiting for
 // the worker interval (also the manual backfill lever with { since }).
-router.post('/scan', requireRole('admin'), async (req, res) => {
+router.post('/scan', requireBuilder('email-setup'), async (req, res) => {
   const since = req.body && req.body.since ? String(req.body.since) : null;
   if (since && Number.isNaN(Date.parse(since))) {
     return res.status(400).json({ error: 'invalid_since' });

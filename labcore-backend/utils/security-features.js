@@ -173,15 +173,15 @@ async function createApproval(req, kind, title, detail, payloadHash) {
   return id;
 }
 
-/** True when the actor is the owner admin, verified fresh from the
+/** True when the actor is an Owner Admin (up to two), verified fresh from the
  *  database (a stale/forged token claim is never enough). */
 async function isOwnerActor(req) {
   if (!req || !req.user || !req.user.id) return false;
   try {
     const row = await db.prepare(
-      'SELECT role, status, is_owner FROM staff WHERE id = ?').get(req.user.id);
+      'SELECT role, status, is_owner, deleted_at FROM staff WHERE id = ?').get(req.user.id);
     return Boolean(row && row.role === 'admin' && row.status === 'active' &&
-      (row.is_owner === 1 || row.is_owner === true));
+      !row.deleted_at && (row.is_owner === 1 || row.is_owner === true));
   } catch (e) {
     // Pre-migration database without is_owner: fall back to the
     // server-loaded user record (never to client-supplied data).
@@ -195,7 +195,7 @@ async function isOwnerActor(req) {
  * that a second admin must approve, and the actor should repeat the
  * action afterwards (the shared API layer re-attaches the approval id).
  *
- * Owner rule (v8.9.25): the owner admin never waits for another
+ * Owner rule (v8.9.25): an Owner Admin never waits for another
  * admin's approval. Routes still enforce step-up password
  * confirmation; the override is audited and other admins are alerted.
  * Any stale pending approval the owner created before this rule (or
@@ -237,8 +237,8 @@ async function requireSensitiveApproval(req, res, opts) {
     await alertAdmins(req, {
       kind: 'owner_override',
       title: 'Owner admin action: ' + title,
-      body: (req.user.name || 'The owner admin') + ' did: ' + title +
-        '. As owner admin no second-admin approval is required; ' +
+      body: (req.user.name || 'An Owner Admin') + ' did: ' + title +
+        '. As an Owner Admin no second-admin approval is required; ' +
         'password re-entry, audit and this alert still apply.',
       dedupeKey: 'security:owner-override:' + kind + ':' + req.user.id + ':' +
         new Date().toISOString().slice(0, 13)
@@ -275,7 +275,7 @@ async function requireSensitiveApproval(req, res, opts) {
     // request below rather than failing obscurely.
   }
 
-  // Eligible approvers: another active admin who is the owner or holds
+  // Eligible approvers: another active admin who is an owner or holds
   // the approvals tick. If none exists the request could never be
   // approved, so proceeding (with audit + alert) beats deadlock.
   const eligibleApprovers = admins.filter(a =>
@@ -313,7 +313,7 @@ async function requireSensitiveApproval(req, res, opts) {
     approvalRequired: true,
     approvalId: id,
     error: 'approval_required',
-    message: 'This needs the owner or another admin with approval access to approve it first. ' +
+    message: 'This needs an Owner Admin or another admin with approval access to approve it first. ' +
       'The request has been sent — after they approve it on the ' +
       'Security dashboard, do this action again and it will go through.'
   });

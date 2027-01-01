@@ -297,12 +297,20 @@ async function initializePostgres() {
   // admins default to NO Admin & Management ticks until owner grants.
   await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS is_owner INTEGER NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS admin_permissions_json TEXT');
+  // v8.9.44 staff-account deletion tombstone: deleted_at/deleted_by
+  // retain attribution while the login/profile disappears from use.
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS deleted_at TEXT');
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS deleted_by TEXT');
   await pool.query(`
     UPDATE staff SET is_owner = 1
     WHERE id = (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
                 ORDER BY created_at ASC, id ASC LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM staff WHERE is_owner = 1)
   `);
+  // v8.9.44: up to TWO Owner Administrators are allowed (Jacob +
+  // Pastor Ben). Drop the short-lived one-owner index if an earlier
+  // build created it; the make-owner transaction enforces max two.
+  await pool.query('DROP INDEX IF EXISTS idx_staff_single_owner');
   await pool.query('ALTER TABLE custom_roles ADD COLUMN IF NOT EXISTS sidebar_pages_json TEXT');
   await pool.query('ALTER TABLE sensitive_approvals ADD COLUMN IF NOT EXISTS payload_hash TEXT');
   await pool.query(`
@@ -401,6 +409,37 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (17, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.44 two Owner Administrators + staff deletion tombstone.
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS deleted_at TEXT');
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS deleted_by TEXT');
+  await pool.query('DROP INDEX IF EXISTS idx_staff_single_owner');
+  // v8.9.44 Builder (primary technical owner): exactly one, migrated
+  // to the existing sole/earliest Owner Admin (Jacob on live) — never
+  // a hardcoded name/email. Co-owner promotion does not grant it.
+  await pool.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS is_builder_admin INTEGER NOT NULL DEFAULT 0');
+  await pool.query(`
+    UPDATE staff SET is_builder_admin = 0
+    WHERE is_builder_admin = 1 AND id <> COALESCE(
+      (SELECT id FROM staff WHERE is_builder_admin = 1
+       ORDER BY created_at ASC, id ASC LIMIT 1), '')`);
+  await pool.query(`
+    UPDATE staff SET is_builder_admin = 1
+    WHERE id = COALESCE(
+      (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+         AND deleted_at IS NULL AND is_owner = 1
+       ORDER BY created_at ASC, id ASC LIMIT 1),
+      (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+         AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1))
+      AND NOT EXISTS (SELECT 1 FROM staff WHERE is_builder_admin = 1)`);
+  try {
+    await pool.query(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_single_builder ' +
+      'ON staff(is_builder_admin) WHERE is_builder_admin = 1');
+  } catch (e) { console.warn('[db] single-builder index not created:', e.message); }
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (18, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -424,7 +463,10 @@ if (!postgres) {
     ['failed_login_count', 'INTEGER DEFAULT 0'],
     ['locked_until', 'TEXT'],
     ['is_owner', 'INTEGER NOT NULL DEFAULT 0'],
-    ['admin_permissions_json', 'TEXT']
+    ['admin_permissions_json', 'TEXT'],
+    ['deleted_at', 'TEXT'],
+    ['deleted_by', 'TEXT'],
+    ['is_builder_admin', 'INTEGER NOT NULL DEFAULT 0']
   ].forEach(([name, type]) => {
     if (!staffColumns.has(name)) sqlite.exec(`ALTER TABLE staff ADD COLUMN ${name} ${type}`);
   });
@@ -437,6 +479,28 @@ if (!postgres) {
                 ORDER BY created_at ASC, id ASC LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM staff WHERE is_owner = 1)
   `);
+  // v8.9.44: up to two Owner Administrators (see PostgreSQL note).
+  sqlite.exec('DROP INDEX IF EXISTS idx_staff_single_owner');
+  // v8.9.44 Builder flag: exactly one, earliest owner (see PG note).
+  sqlite.exec(`
+    UPDATE staff SET is_builder_admin = 0
+    WHERE is_builder_admin = 1 AND id <> COALESCE(
+      (SELECT id FROM staff WHERE is_builder_admin = 1
+       ORDER BY created_at ASC, id ASC LIMIT 1), '')`);
+  sqlite.exec(`
+    UPDATE staff SET is_builder_admin = 1
+    WHERE id = COALESCE(
+      (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+         AND deleted_at IS NULL AND is_owner = 1
+       ORDER BY created_at ASC, id ASC LIMIT 1),
+      (SELECT id FROM staff WHERE role = 'admin' AND status = 'active'
+         AND deleted_at IS NULL ORDER BY created_at ASC, id ASC LIMIT 1))
+      AND NOT EXISTS (SELECT 1 FROM staff WHERE is_builder_admin = 1)`);
+  try {
+    sqlite.exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_single_builder ' +
+      'ON staff(is_builder_admin) WHERE is_builder_admin = 1');
+  } catch (e) { console.warn('[db] single-builder index not created:', e.message); }
   const auditColumns = new Set(sqlite.prepare('PRAGMA table_info(audit_log)').all().map(column => column.name));
   if (!auditColumns.has('staff_id')) sqlite.exec('ALTER TABLE audit_log ADD COLUMN staff_id TEXT');
   const approvalColumns = new Set(sqlite.prepare('PRAGMA table_info(sensitive_approvals)').all().map(column => column.name));

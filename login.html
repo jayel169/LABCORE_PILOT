@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.43"></script>
-<script src="shared/labcore-messages.js?v=8.9.43"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
+<script src="shared/labcore-messages.js?v=8.9.44"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login | Diagnostic Centre</title>
 <meta name="description" content="Diagnostic centre — laboratory, radiography and ultrasound reports.">
@@ -17,7 +17,7 @@
 <meta name="twitter:description" content="Laboratory, imaging, billing and secure result delivery in one system.">
 <meta name="twitter:image" content="/og-image.png">
 
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#2A2656">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -114,7 +114,7 @@ input[type=email]:focus {
       var(--lc-text) 15px 16px, transparent 16px 21px) 32px 12px / calc(100% - 64px) 20px no-repeat;
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.43">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
 <style>
 body{background:#0f2e2a!important;background-image:none!important}
 .login-card{border-radius:14px!important;box-shadow:0 16px 40px -16px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08)!important}
@@ -137,6 +137,7 @@ body{background:#0f2e2a!important;background-image:none!important}
 
   <div class="error" id="errorBox"></div>
   <div id="passwordSetBox" role="status" style="display:none;background:#e7f4ec;color:#14532d;border:1px solid #2e7d4f;padding:10px 12px;border-radius:var(--lc-radius);font-size:14px;margin-bottom:14px">Password set. Sign in with your new password.</div>
+  <div id="ownerSteppedDownBox" role="status" style="display:none;background:#e7f4ec;color:#14532d;border:1px solid #2e7d4f;padding:10px 12px;border-radius:var(--lc-radius);font-size:14px;margin-bottom:14px;line-height:1.5">You stepped down as Owner Admin. You remain an admin with all Admin &amp; Management sections ticked. Sign in fresh to continue.</div>
 
   <label>Email</label>
   <input type="email" id="email" placeholder="you@hospital.gh" autocomplete="username">
@@ -166,16 +167,21 @@ body{background:#0f2e2a!important;background-image:none!important}
   <div class="label-strip" aria-hidden="true"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.43"></script>
-<script src="shared/labcore-api.js?v=8.9.43"></script>
-<script src="shared/labcore-auth.js?v=8.9.43"></script>
-<script src="shared/labcore-staff.js?v=8.9.43"></script>
-<script src="shared/labcore-audit.js?v=8.9.43"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
+<script src="shared/labcore-api.js?v=8.9.44"></script>
+<script src="shared/labcore-auth.js?v=8.9.44"></script>
+<script src="shared/labcore-staff.js?v=8.9.44"></script>
+<script src="shared/labcore-audit.js?v=8.9.44"></script>
 <script>
 // v8.9.23: arriving after setting a password — stay on the login page
 // with a plain success message; never bounce straight into the app.
 var passwordJustSet = /[?&]passwordSet=1(?:&|$)/.test(window.location.search);
-if (passwordJustSet) {
+var ownershipJustTransferred = /[?&]ownerSteppedDown=1(?:&|$)/.test(window.location.search);
+if (ownershipJustTransferred) {
+  if (window.lcClearClientSession) window.lcClearClientSession();
+  if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
+  document.getElementById('ownerSteppedDownBox').style.display = 'block';
+} else if (passwordJustSet) {
   if (window.lcClearClientSession) window.lcClearClientSession();
   document.getElementById('passwordSetBox').style.display = 'block';
 } else if (window.lcGetUser && window.lcGetUser() && window.lcGetToken && window.lcGetToken()) {
@@ -288,7 +294,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 </script>
-<script src="shared/labcore-animations.js?v=8.9.43"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.43">
+<script src="shared/labcore-animations.js?v=8.9.44"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
 </body>
 </html>
