@@ -30,7 +30,7 @@ async function actorIsBuilder(req) {
 
 const BUILDER_MESSAGE =
   'This setup area is builder-only. The Builder (primary technical owner) ' +
-  'manages go-live/Readiness, WhatsApp, email and Telegram setup. ' +
+  'manages go-live/Readiness, WhatsApp, email, Telegram and backup/monitoring setup. ' +
   'Owner Admin centre access is unchanged.';
 
 /** Express middleware: builder only, plain 403, audited attempt. */

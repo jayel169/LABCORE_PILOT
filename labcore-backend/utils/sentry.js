@@ -192,7 +192,18 @@ function captureClientError(input, role) {
   }
 }
 
+/* Safe Builder-only test error: fixed text, no patient/user data. */
+function captureTestEvent() {
+  if (!isEnabled()) return Promise.resolve({ sent: false, reason: 'disabled' });
+  const event = buildEvent({
+    name: 'LabCoreTestError',
+    message: 'LabCore Sentry test error sent by Builder from Backup & Monitoring. No patient data.',
+    stack: new Error('test').stack,
+    level: 'error', tags: { source: 'builder-test' }, request: null
+  });
+  return sendEvent(event).catch(() => ({ sent: false, reason: 'error' }));
+}
 module.exports = {
-  isEnabled, captureException, captureClientError,
+  isEnabled, captureException, captureClientError, captureTestEvent,
   _test: { scrub, scrubPath, scrubStack, buildEvent, parseDsn }
 };

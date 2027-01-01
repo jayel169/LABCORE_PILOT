@@ -147,6 +147,8 @@ async function backupConfig() {
   return {
     enabled: stored.enabled !== false,
     timeUtc: stored.timeUtc || '02:00',
+    timeAccra: stored.timeUtc || '02:00',
+    timezone: 'Africa/Accra',
     retentionDays: Math.min(3650, Math.max(1, Number(stored.retentionDays) || 30)),
     destination: stored.destination || '',
     remoteConfigured: backupEnvConfigured(),
@@ -167,9 +169,9 @@ async function backupStatus() {
     sizeBytes: Number(r.size_bytes) || 0, checksum: r.checksum || '',
     detail: r.detail || '', startedAt: r.started_at, finishedAt: r.finished_at || null
   } : null;
-  const lastSuccess = runs.find(r => r.status === 'success' && r.kind !== 'restore-test') || null;
+  const lastSuccess = runs.find(r => r.status === 'success' && ['manual','scheduled'].includes(r.kind)) || null;
   const lastRun = runs[0] || null;
-  const lastRestoreTest = runs.find(r => r.kind === 'restore-test') || null;
+  const lastRestoreTest = runs.find(r => ['restore-test','restore-test-offsite'].includes(r.kind)) || null;
   const failures = runs.filter(r => r.status === 'failed').length;
   const ageHours = lastSuccess
     ? round2((Date.now() - Date.parse(lastSuccess.finished_at || lastSuccess.started_at)) / 3600000)
@@ -651,6 +653,11 @@ async function recordRun(kind, status, fields) {
 }
 
 function defaultBackupDir() {
+  if (process.env.BACKUP_LOCAL_DIR) return path.resolve(process.env.BACKUP_LOCAL_DIR);
+  // On Render the paid persistent disk is mounted at /var/data and
+  // IMAGING_DISK_ROOT=/var/data/imaging, so local snapshots belong beside
+  // it (/var/data/backups), not in ephemeral app storage.
+  if (process.env.IMAGING_DISK_ROOT) return path.join(path.dirname(path.resolve(process.env.IMAGING_DISK_ROOT)), 'backups');
   return path.join(__dirname, '..', 'storage', 'backups');
 }
 
@@ -879,7 +886,9 @@ async function restoreTest(actor) {
     await writeAudit({ user: actor }, 'backup.restore_test', {
       entity: 'database', after: { file, integrity, compared }, note: detail
     });
-    return { ok, file: path.basename(file), freshSnapshot, integrity, sizeBytes: rawBuf.length, checksum, counts: compared, tableCount: Object.keys(counts).length };
+    return { ok, source: 'local', file: path.basename(file), freshSnapshot, integrity, sizeBytes: rawBuf.length, checksum, counts: compared, tableCount: Object.keys(counts).length,
+      proves: freshSnapshot ? 'A fresh snapshot can be created, decrypted (if encrypted) and parsed/restored in isolation. It does not prove an older stored backup.' : 'Newest local backup decrypts (if encrypted) and parses/restores in isolation with table counts; live database untouched.',
+      doesNotProve: 'Local restore-test does not prove the off-site R2 copy or imaging binaries. Run Restore-test off-site backup for that.' };
   } catch (e) {
     await recordRun('restore-test', 'failed', {
       id: runId, destination: destinationDir, startedAt, detail: e.message
@@ -902,7 +911,7 @@ async function saveBackupConfig({ enabled, timeUtc, retentionDays, destination }
   await setSetting('backup_config', next);
   await writeAudit({ user: actor }, 'backup.config_saved', {
     entity: 'backup', after: next,
-    note: 'Backup schedule/retention settings saved (daily ' + next.timeUtc + ' UTC, keep ' +
+    note: 'Backup schedule/retention settings saved (daily ' + next.timeUtc + ' Africa/Accra, keep ' +
       next.retentionDays + ' days' + (next.destination ? ', destination ' + next.destination : '') + ')'
   });
   return backupStatus();
@@ -966,3 +975,6 @@ async function runScheduledBackup() {
 module.exports.runManualBackup = runManualBackup;
 module.exports.runScheduledBackup = runScheduledBackup;
 module.exports.backupConfig = backupConfig;
+
+module.exports.snapshotToFile = snapshotToFile;
+module.exports.defaultBackupDir = defaultBackupDir;

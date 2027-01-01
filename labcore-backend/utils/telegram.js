@@ -255,8 +255,16 @@ async function commandReply(command) {
   }
   if (cmd === '/backups') {
     const rows = await qAll('SELECT kind, status, started_at, finished_at FROM backup_runs ORDER BY started_at DESC LIMIT 5');
-    if (!rows.length) return '💾 No backup runs recorded yet.';
-    return '💾 Recent backups\n' + rows.map(r =>
+    let head = '';
+    try {
+      const st = await require('./offsite-backup').monitoringStatus();
+      head = 'Off-site (R2): ' + (st.databaseBackup.offsiteConfigured ? 'configured' : 'NOT configured yet') +
+        ' · stale: ' + (st.databaseBackup.offsiteStale ? 'YES' : 'no') +
+        '\nNext run: ' + st.schedule.nextRunAt.slice(0, 16).replace('T', ' ') + ' Africa/Accra' +
+        '\nSentry: ' + (st.monitoring.sentryConfigured ? 'configured' : 'not configured') + '\n';
+    } catch (_) {}
+    if (!rows.length) return '💾 ' + head + 'No backup runs recorded yet.';
+    return '💾 Backups\n' + head + rows.map(r =>
       `${r.status} · ${r.kind} · ${String(r.finished_at || r.started_at || '').slice(0, 16).replace('T', ' ')}`).join('\n');
   }
   if (cmd === '/errors') {

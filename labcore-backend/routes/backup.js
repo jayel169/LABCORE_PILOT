@@ -9,6 +9,8 @@ const sec = require('../utils/security');
 const { writeAudit } = require('../utils/audit');
 const securityFeatures = require('../utils/security-features');
 const patientClear = require('../utils/patient-clear');
+const { requireBuilder } = require('../utils/builder-admin');
+const offsiteBackup = require('../utils/offsite-backup');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -19,6 +21,47 @@ router.get('/status', (req, res) => {
     remoteConfigured: ['BACKUP_S3_BUCKET', 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY']
       .every(k => process.env[k] && String(process.env[k]).trim() !== '')
   });
+});
+
+/* v8.9.45 Builder-only Backup & Monitoring. Pastor Ben (Owner) and
+   delegated admins get 403 here; operational Download full backup
+   below keeps its existing admin + step-up + approval rules. */
+router.get('/monitoring', requireBuilder('backup-monitoring'), async (req, res) => {
+  try { res.json(await offsiteBackup.monitoringStatus()); }
+  catch (e) { res.status(500).json({ error: 'monitoring_failed', message: 'Could not load backup & monitoring status.' }); }
+});
+router.post('/offsite/run', requireBuilder('backup-monitoring'), requireStepUp, async (req, res) => {
+  try {
+    const database = await offsiteBackup.runDatabaseBackup(req.user);
+    const imaging = await offsiteBackup.runImagingBackup(req.user);
+    res.json({ ok: true, database: { key: database.key, bytes: database.bytes, tableCount: database.tableCount, pruned: database.pruned },
+      imaging,
+      message: 'Encrypted off-site database and imaging backup completed.' });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.code || 'offsite_backup_failed',
+      message: offsiteBackup.safeError(e) });
+  }
+});
+router.post('/offsite/restore-test', requireBuilder('backup-monitoring'), requireStepUp, async (req, res) => {
+  try { res.json(await offsiteBackup.restoreTestOffsite(req.user)); }
+  catch (e) {
+    res.status(e.status || 500).json({ error: e.code || 'offsite_restore_test_failed',
+      message: offsiteBackup.safeError(e) });
+  }
+});
+router.post('/monitoring/sentry-test', requireBuilder('backup-monitoring'), requireStepUp, async (req, res) => {
+  const sentry = require('../utils/sentry');
+  if (!sentry.isEnabled()) {
+    return res.status(409).json({ error: 'sentry_not_configured',
+      message: 'Sentry is not configured yet. Create the Sentry project and enter SENTRY_DSN in Render first (never in chat).' });
+  }
+  const result = await sentry.captureTestEvent();
+  await writeAudit(req, 'monitoring.sentry_test_sent', { entity: 'sentry',
+    after: { sent: Boolean(result.sent), status: result.status || null },
+    note: 'Builder sent safe Sentry test error (fixed text, no patient data).' }).catch(() => {});
+  res.json({ ok: Boolean(result.sent), sent: Boolean(result.sent),
+    message: result.sent ? 'Safe test error sent to Sentry. Check Sentry Issues and your email alert.'
+      : 'Sentry did not accept the test error. Check the DSN in Render and try again.' });
 });
 
 router.get('/download', requireStepUp, async (req, res) => {

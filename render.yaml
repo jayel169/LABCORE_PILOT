@@ -48,10 +48,38 @@ services:
         value: "1"
       - key: PUBLIC_APP_URL
         sync: false
-      # No off-site backup destination is configured yet. Set to "false" once
-      # BACKUP_S3_BUCKET + AWS_REGION are configured.
+      # Encrypted off-site backup to private Cloudflare R2 (v8.9.45).
+      # Jacob creates the bucket/token and enters these himself in
+      # Render; sync:false means Blueprint sync never overwrites them.
+      # Set ALLOW_NO_REMOTE_BACKUP to "false" in Render once the first
+      # off-site backup + restore-test pass.
       - key: ALLOW_NO_REMOTE_BACKUP
         value: "true"
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        sync: false
+      - key: BACKUP_S3_PREFIX
+        sync: false
+      - key: BACKUP_DAILY_TIME
+        value: "02:00"
+      - key: BACKUP_STALE_HOURS
+        value: "36"
+      - key: BACKUP_LOCAL_DIR
+        value: /var/data/backups
+      # Sentry error alerts (Jacob enters DSN himself; never in chat).
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
       # The first admin is created automatically on first boot.
       # Remove these three variables after you have signed in and set your password.
       - key: ADMIN_EMAIL

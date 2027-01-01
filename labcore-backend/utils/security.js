@@ -249,6 +249,6 @@ module.exports = {
   validateDataUrl, validateDataUrlsDeep,
   findPoisonKey, prototypeGuard,
   passwordProblem, isCommonPassword,
-  backupEncryptionConfigured, encryptBackup, decryptBackup, isEncryptedBackup,
+  backupEncryptionConfigured, encryptBackup, decryptBackup, isEncryptedBackup, backupKeyForSalt: backupKey,
   timingSafeEqualStr, clientIp
 };

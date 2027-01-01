@@ -1,6 +1,6 @@
 // routes/golive.js — go-live checklist, CSV import, backups,
 // connectivity and end-of-day close (v7).
-// Checklist/import/mode: Builder only (v8.9.44). Backup: admin/owners. Day close: admin + billing
+// Checklist/import/mode + backup config/run/restore-test: Builder only. Backup status: operational. Day close: admin + billing
 // (reopen own shift or admin; commission liability is admin-only and stripped
 // for billing). Connectivity: any signed-in role, counts only.
 const express = require('express');
@@ -50,13 +50,13 @@ router.get('/import/samples', requireBuilder('readiness'), (req, res) => {
 router.get('/backup/status', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   res.json(await golive.backupStatus());
 });
-router.put('/backup/config', requireRole('admin'), async (req, res) => {
+router.put('/backup/config', requireRole('admin'), requireBuilder('backup-monitoring'), async (req, res) => {
   res.json(await golive.saveBackupConfig(req.body || {}, req.user));
 });
-router.post('/backup/run', requireRole('admin'), async (req, res) => {
+router.post('/backup/run', requireRole('admin'), requireBuilder('backup-monitoring'), async (req, res) => {
   res.json(await golive.runManualBackup(req.user));
 });
-router.post('/backup/restore-test', requireRole('admin'), async (req, res) => {
+router.post('/backup/restore-test', requireRole('admin'), requireBuilder('backup-monitoring'), async (req, res) => {
   res.json(await golive.restoreTest(req.user));
 });
 

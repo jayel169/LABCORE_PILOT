@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
-<script src="shared/labcore-messages.js?v=8.9.44"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.45"></script>
+<script src="shared/labcore-messages.js?v=8.9.45"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Go-Live Checklist</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.45">
 <style>
   body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
   .main{margin-left:244px;padding:24px;max-width:1050px}
@@ -27,7 +27,7 @@
   .alert{background:#fee2e2;border:1px solid #e5b4b0;border-radius:12px;padding:14px;margin:14px 0}
   pre{background:#f6f5f3;padding:10px;border-radius:8px;overflow:auto;font-size:12px}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.45">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -92,9 +92,9 @@
     <h2>Backups</h2>
     <div id="backupStatus"><p class="muted">Loading…</p></div>
     <div class="row">
-      <div><label for="bkTime">Daily schedule (UTC)</label><input id="bkTime" type="time" value="02:00"></div>
+      <div><label for="bkTime">Daily schedule (Africa/Accra)</label><input id="bkTime" type="time" value="02:00"></div>
       <div><label for="bkRetention">Keep backups (days)</label><input id="bkRetention" type="number" min="1" max="3650" value="30" style="width:110px"></div>
-      <div style="flex:1;min-width:220px"><label for="bkDestination">Local destination folder (blank = server storage/backups)</label>
+      <div style="flex:1;min-width:220px"><label for="bkDestination">Local destination folder (blank = persistent disk /var/data/backups on Render)</label>
       <input id="bkDestination" style="width:100%" placeholder="/path/to/backups"></div>
       <button onclick="saveBackupConfig()">Save schedule</button>
     </div>
@@ -128,13 +128,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
-<script src="shared/labcore-auth.js?v=8.9.44"></script>
-<script src="shared/labcore-api.js?v=8.9.44"></script>
-<script src="shared/labcore-icons.js?v=8.9.44"></script>
-<script src="shared/labcore-settings.js?v=8.9.44"></script>
-<script src="shared/labcore-nav.js?v=8.9.44"></script><script src="shared/labcore-admin-tabs.js?v=8.9.44"></script>
-<script src="shared/labcore-connectivity.js?v=8.9.44"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.45"></script>
+<script src="shared/labcore-auth.js?v=8.9.45"></script>
+<script src="shared/labcore-api.js?v=8.9.45"></script>
+<script src="shared/labcore-icons.js?v=8.9.45"></script>
+<script src="shared/labcore-settings.js?v=8.9.45"></script>
+<script src="shared/labcore-nav.js?v=8.9.45"></script><script src="shared/labcore-admin-tabs.js?v=8.9.45"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.45"></script>
 <script>
 if (window.lcRequireAuth) window.lcRequireAuth();
 var user = window.lcGetUser ? window.lcGetUser() : null;
@@ -283,9 +283,9 @@ async function loadBackup(){
     document.getElementById('bkRetention').value = b.config.retentionDays;
     document.getElementById('bkDestination').value = b.config.destination || '';
     document.getElementById('backupStatus').innerHTML =
-      '<p>Engine: <strong>' + esc(b.config.engine) + '</strong> · Remote (S3) backup: <strong>' +
+      '<p>Engine: <strong>' + esc(b.config.engine) + '</strong> · Encrypted off-site (R2/S3) backup: <strong>' +
       (b.remoteConfigured ? 'configured' : 'not configured') + '</strong> · Schedule: daily ' +
-      esc(b.config.timeUtc) + ' UTC · Retention: ' + b.config.retentionDays + ' days</p>' +
+      esc(b.config.timeUtc) + ' Africa/Accra · Retention: ' + b.config.retentionDays + ' days</p>' +
       '<p>Last successful backup: <strong>' +
       (b.lastSuccess ? esc(String(b.lastSuccess.finishedAt||'').slice(0,16).replace('T',' ')) +
         ' · ' + b.lastSuccess.sizeBytes.toLocaleString() + ' bytes · ' + esc(b.lastSuccess.destination)
@@ -361,7 +361,7 @@ async function loadConnectivity(){
 
 loadAll();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.44"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
+<script src="shared/labcore-animations.js?v=8.9.45"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.45">
 </body>
 </html>

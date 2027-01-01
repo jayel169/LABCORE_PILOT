@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.44"></script>
-<script src="shared/labcore-messages.js?v=8.9.44"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.45"></script>
+<script src="shared/labcore-messages.js?v=8.9.45"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Backup | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.44">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.45">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -65,6 +65,22 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
  </div></div>
 </div>
 
+
+ <div class="card" id="monitoringCard" style="margin-top:16px;display:none">
+  <h2>Backup &amp; Monitoring <span class="pill ok">builder only</span></h2>
+  <div class="body">
+   <p style="margin-top:0">Automatic protection status. Database and imaging files are <strong>encrypted on this server before upload</strong> to private Cloudflare R2 storage. Plaintext off-site backup is refused. There is deliberately <strong>no live restore button</strong> — restore-test only proves a copy in isolation.</p>
+   <div id="monitoringBody" style="font-size:13.5px;line-height:1.65">Checking…</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+    <button class="btn btn-primary" type="button" id="offsiteRunBtn" onclick="runOffsiteBackup()">Run off-site backup now</button>
+    <button class="btn" type="button" id="offsiteRestoreBtn" onclick="restoreTestOffsite()">Restore-test off-site backup</button>
+    <button class="btn" type="button" id="localRestoreBtn" onclick="restoreTestLocal()">Restore-test local backup</button>
+    <button class="btn" type="button" id="sentryTestBtn" onclick="sendSentryTest()">Send safe Sentry test error</button>
+    <button class="btn" type="button" onclick="loadMonitoring()">Refresh status</button>
+   </div>
+   <div id="monitoringResult" style="margin-top:12px;font-size:13.5px;line-height:1.6"></div>
+  </div>
+ </div>
  <div class="card" id="patientClearCard" style="margin-top:16px;border-color:#e8c39a;display:none">
   <h2>Clear patient / test clinical data only <span class="pill urgent">owner only</span></h2>
   <div class="body">
@@ -98,11 +114,11 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
  </div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.44"></script>
-<script src="shared/labcore-api.js?v=8.9.44"></script><script src="shared/labcore-auth.js?v=8.9.44"></script><script src="shared/labcore-icons.js?v=8.9.44"></script><script src="shared/labcore-ui.js?v=8.9.44"></script>
-<script src="shared/labcore-utils.js?v=8.9.44"></script>
-<script src="shared/labcore-settings.js?v=8.9.44"></script>
-<script src="shared/labcore-nav.js?v=8.9.44"></script><script src="shared/labcore-admin-tabs.js?v=8.9.44"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.45"></script>
+<script src="shared/labcore-api.js?v=8.9.45"></script><script src="shared/labcore-auth.js?v=8.9.45"></script><script src="shared/labcore-icons.js?v=8.9.45"></script><script src="shared/labcore-ui.js?v=8.9.45"></script>
+<script src="shared/labcore-utils.js?v=8.9.45"></script>
+<script src="shared/labcore-settings.js?v=8.9.45"></script>
+<script src="shared/labcore-nav.js?v=8.9.45"></script><script src="shared/labcore-admin-tabs.js?v=8.9.45"></script>
 <script>
 
 function toast(m,t){(window.lcToast||function(x){alert(x)})(m,t)}
@@ -145,6 +161,55 @@ async function runPatientClear(){
  btn.disabled=false;btn.textContent='Clear patient data only';
 }
 
+
+function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fmtBytes(n){if(n==null)return 'unknown';if(n<1024)return n+' B';if(n<1048576)return Math.round(n/1024)+' KB';if(n<1073741824)return (n/1048576).toFixed(1)+' MB';return (n/1073741824).toFixed(2)+' GB'}
+function fmtWhen(v){return v?escHtml(String(v).slice(0,16).replace('T',' '))+' UTC':'never'}
+function pillOk(ok,yes,no){return '<span class="pill '+(ok?'ok':'bad')+'">'+escHtml(ok?yes:no)+'</span>'}
+async function loadMonitoring(){
+ try{
+  var m=await window.lcApiFetch('/backup/monitoring');
+  document.getElementById('monitoringCard').style.display='block';
+  var d=m.databaseBackup,i=m.imagingBackup,r=m.restoreTest,mon=m.monitoring;
+  var rows=[
+   ['Off-site R2 backup',pillOk(d.offsiteConfigured,'configured','not configured yet')+(d.offsiteConfigured?'':' — missing: '+escHtml((d.offsiteMissing||[]).join(', ')||'valid endpoint'))],
+   ['Encryption before upload',pillOk(d.encryptionConfigured,'on (AES-256-GCM)','OFF — off-site refused')],
+   ['Last off-site database backup',fmtWhen(d.offsiteLastSuccess&&d.offsiteLastSuccess.finishedAt)+(d.offsiteStale?' <span class="pill bad">stale (&gt;'+m.schedule.staleHours+'h)</span>':'')],
+   ['Last local snapshot',fmtWhen(d.localLastSuccess&&d.localLastSuccess.finishedAt)],
+   ['Next automatic run',fmtWhen(m.schedule.nextRunAt)+' ('+escHtml(m.schedule.dailyTimeAccra)+' Africa/Accra daily)'],
+   ['Imaging backup',pillOk(!i.stale,'protected','stale / not run')+' last: '+fmtWhen(i.lastSuccess&&i.lastSuccess.finishedAt)+' · primary storage: '+escHtml(i.primaryStorage)+' · deleted-file tombstone: '+i.tombstoneDays+' days'],
+   ['Restore-test',r.last?escHtml(r.last.kind)+' · '+escHtml(r.last.status)+' · '+fmtWhen(r.last.finishedAt):'never run'],
+   ['Sentry error alerts',pillOk(mon.sentryConfigured,'configured','not configured yet')],
+   ['Uptime health check','<code>https://app.alisonadiagnostics.com/api/health</code> — point UptimeRobot here'],
+   ['Telegram alerts',pillOk(mon.telegramConfigured,'configured','not configured')],
+   ['Database size',fmtBytes(d.databaseBytes)+' ('+escHtml(d.engine)+')'],
+   ['Image disk',i.disk?fmtBytes(i.disk.usedBytes)+' used · '+fmtBytes(i.disk.freeBytes)+' free of '+fmtBytes(i.disk.totalBytes):'unknown']
+  ];
+  var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 18px">'+
+   rows.map(function(x){return '<div><strong>'+x[0]+':</strong><br>'+x[1]+'</div>'}).join('')+'</div>';
+  if(m.nextActions&&m.nextActions.length)html+='<p style="margin:14px 0 4px"><strong>Next actions</strong></p><ul style="margin:0;padding-left:20px">'+m.nextActions.map(function(a){return '<li>'+escHtml(a)+'</li>'}).join('')+'</ul>';
+  if(d.lastFailure)html+='<p style="color:#B3261E"><strong>Last failure:</strong> '+escHtml(d.lastFailure.kind)+' · '+fmtWhen(d.lastFailure.finishedAt)+'</p>';
+  document.getElementById('monitoringBody').innerHTML=html;
+ }catch(e){ /* 403 builder-only: card stays hidden for Pastor/delegated */ }
+}
+async function monitoringAction(btnId,label,path,body){
+ var btn=document.getElementById(btnId);var old=btn.textContent;btn.disabled=true;btn.textContent=label;
+ var box=document.getElementById('monitoringResult');box.textContent='';
+ try{var r=await window.lcApiFetch(path,{method:'POST',body:JSON.stringify(body||{})});
+  box.innerHTML='<strong>'+escHtml(r.message||(r.ok?'Done — passed.':'Finished.'))+'</strong>'+
+   (r.proves?'<div><strong>Proves:</strong> '+escHtml(r.proves)+'</div>':'')+
+   (r.doesNotProve?'<div><strong>Does not prove:</strong> '+escHtml(r.doesNotProve)+'</div>':'')+
+   (r.counts?'<div>Key table counts: '+escHtml(JSON.stringify(r.counts))+'</div>':'');
+  toast(r.message||'Done','success');loadMonitoring();
+ }catch(e){box.innerHTML='<span style="color:#B3261E">'+escHtml(e.message||e)+'</span>';toast(e.message||String(e),'error');}
+ btn.disabled=false;btn.textContent=old;
+}
+function runOffsiteBackup(){monitoringAction('offsiteRunBtn','Backing up…','/backup/offsite/run')}
+function restoreTestOffsite(){monitoringAction('offsiteRestoreBtn','Testing…','/backup/offsite/restore-test')}
+function restoreTestLocal(){monitoringAction('localRestoreBtn','Testing…','/golive/backup/restore-test')}
+function sendSentryTest(){monitoringAction('sentryTestBtn','Sending…','/backup/monitoring/sentry-test')}
+loadMonitoring();
+
 async function factoryReset(){
   var phrase=(document.getElementById('resetConfirm')||{}).value||'';
   if(phrase!=='DELETE ALL DATA'){toast('Type DELETE ALL DATA exactly to confirm','warning');return;}
@@ -156,8 +221,8 @@ async function factoryReset(){
 }
 
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.44">
-<script src="shared/labcore-animations.js?v=8.9.44"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.44">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.45">
+<script src="shared/labcore-animations.js?v=8.9.45"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.45">
 </body>
 </html>

@@ -53,8 +53,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const dayOffset = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 test('version bumped to 8.9.36 and shift-close UI is explicit', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.44'));
-  assert.ok(read('day-close.html').includes('?v=8.9.44'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.45'));
+  assert.ok(read('day-close.html').includes('?v=8.9.45'));
   const page = read('day-close.html');
   assert.ok(page.includes('does <strong>not</strong> use your login time'));
   assert.ok(page.includes('id="periodStart"'));
