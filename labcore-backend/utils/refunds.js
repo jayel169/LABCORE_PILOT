@@ -156,6 +156,14 @@ async function getVisitMoney(patientId, visitId) {
     billed, paid, balance: round2(Math.max(0, billed - paid)),
     paymentStatus: encounter.paymentStatus || (paid > 0 ? 'partial' : 'unpaid'),
     refundable: state.refundable, refundedTotal: state.completed, reservedTotal: state.reserved,
+    orders: (encounter.orders || []).map(o => {
+      const line = (encounter.billing || []).find(l => l && !l.voided &&
+        l.chargeKey === 'order:' + o.id);
+      return { id: o.id, item: o.item, type: o.type, status: o.status,
+        resultStatus: o.resultStatus, specimenId: o.specimenId || null,
+        amount: line ? round2(line.amount) : null,
+        cancelRefundPending: Boolean(o.cancelRefundPending) };
+    }),
     payments: payments.map(p => presentPayment(p, state)),
     refunds: refunds.map(presentRequest)
   };
@@ -200,6 +208,7 @@ function presentRequest(r) {
     creditNoteNumber: r.credit_note_number || null,
     patientName: data.patientName || '', allocations: data.allocations || [],
     voidUnpaidBill: Boolean(data.voidUnpaidBill), idempotencyKey: data.idempotencyKey || null,
+    cancelTest: data.cancelTest || null,
     createdAt: r.created_at, reviewedAt: r.reviewed_at || null, completedAt: r.completed_at || null
   };
 }
@@ -223,7 +232,7 @@ async function getRequest(id) {
   return row ? presentRequest(row) : null;
 }
 
-async function createRequest({ patientId, visitId, paymentId, kind, amount, reason, actor, idempotencyKey }) {
+async function createRequest({ patientId, visitId, paymentId, kind, amount, reason, actor, idempotencyKey, extraData }) {
   const cleanReason = String(reason || '').trim();
   if (cleanReason.length < 5) {
     throw fail('Give a reason (at least 5 characters) for the refund/void', 400, 'reason_required');
@@ -312,7 +321,7 @@ async function createRequest({ patientId, visitId, paymentId, kind, amount, reas
 
   const id = uuid();
   const now = new Date().toISOString();
-  const data = { patientName, voidUnpaidBill, voidPendingPayment, allocations: [], idempotencyKey: idem || undefined };
+  const data = Object.assign({}, extraData || {}, { patientName, voidUnpaidBill, voidPendingPayment, allocations: [], idempotencyKey: idem || undefined });
   await db.prepare(
     'INSERT INTO refund_requests (id, patient_id, visit_id, payment_id, kind, amount, method, reason, status, ' +
     'requested_by_id, requested_by_name, requested_by_role, data_json, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
@@ -382,6 +391,16 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
       patientName: data.patientName || '', visitId: row.visit_id,
       note: 'Refund/void request rejected' + (note ? ': ' + String(note).trim() : '')
     });
+    if (data.cancelTest && data.cancelTest.orderId) {
+      // v8.9.36: rejection releases the hold — the test is active again.
+      const cancelRefund = require('./cancel-refund');
+      await cancelRefund.clearHoldByOrder(row.patient_id, row.visit_id,
+        data.cancelTest.orderId);
+      const ctx = await cancelRefund.loadContext(row.patient_id, row.visit_id,
+        data.cancelTest.orderId).catch(() => null);
+      if (ctx) await cancelRefund.notifyCancelEvent(actor, ctx, 'rejected',
+        String(note || '').trim() || row.reason);
+    }
     return getRequest(id);
   }
   if (action !== 'approve') throw fail('Choose approve or reject', 400, 'invalid_action');
@@ -417,6 +436,44 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
     const refunds = await visitRefunds(row.visit_id);
     const state = refundableState(freshVisit.encounter, payments, refunds, id);
     const enc = freshVisit.encounter;
+
+    // v8.9.36 combined Cancel test + refund: approval cancels the
+    // order/specimen and voids its bill line in THIS transaction, so
+    // money and lab work can never disagree. If the test somehow
+    // became validated/delivered while pending, the whole approval
+    // aborts and the request stays pending for the admin to reject
+    // or handle as refund-only.
+    let cancelApplied = null;
+    if (data.cancelTest && data.cancelTest.orderId) {
+      const cancelRefund = require('./cancel-refund');
+      const orderRow = await db.prepare(
+        'SELECT * FROM orders WHERE id = ? AND encounter_id = ? AND patient_id = ?'
+      ).get(data.cancelTest.orderId, row.visit_id, row.patient_id);
+      if (!orderRow) {
+        throw fail('The test linked to this refund was not found; nothing was changed',
+          409, 'order_not_found');
+      }
+      let study = null;
+      if (String(orderRow.type || '').toLowerCase() !== 'laboratory') {
+        study = await db.prepare(
+          'SELECT id, status, accession_number FROM imaging_studies WHERE order_id = ?'
+        ).get(orderRow.id).catch(() => null);
+      }
+      const stageNow = cancelRefund.orderStage(orderRow,
+        parseJson(orderRow.data_json, {}), study);
+      if (!['not-collected', 'received', 'run-unvalidated'].includes(stageNow)) {
+        throw fail('This test is now ' + stageNow + ', so it cannot be cancelled. ' +
+          'Reject this combined request and use a refund-only request instead; ' +
+          'the result stays on the record.',
+          409, 'validated_test_locked', { stage: stageNow });
+      }
+      cancelApplied = await cancelRefund.applyCancellation({
+        encounter: enc, orderRow, actorName: actor.name,
+        reason: row.reason, now, refundId: id
+      });
+      cancelApplied.orderRow = orderRow;
+      cancelApplied.stage = stageNow;
+    }
 
     if (data.voidPendingPayment) {
       const payment = payments.find(p => p.id === row.payment_id);
@@ -486,9 +543,17 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
       // amountPaid itself; the encounter adjustment below is the record.
       enc.amountPaid = round2(Math.max(0, (Number(enc.amountPaid) || 0) - amount));
       const billed = billedTotal(enc);
-      enc.paymentStatus = billed > 0 && enc.amountPaid + EPS >= billed ? 'paid'
-        : enc.amountPaid > EPS ? 'partial' : 'unpaid';
-      if (enc.overpayment && enc.amountPaid <= billed + EPS) delete enc.overpayment;
+      enc.totalAmount = billed;
+      if (enc.amountPaid > billed + EPS) {
+        // Partial refund on a cancelled test can leave money still
+        // refund-due; keep it visible instead of hiding it.
+        enc.overpayment = round2(enc.amountPaid - billed);
+        enc.paymentStatus = 'paid';
+      } else {
+        delete enc.overpayment;
+        enc.paymentStatus = billed > 0 && enc.amountPaid + EPS >= billed ? 'paid'
+          : enc.amountPaid > EPS ? 'partial' : 'unpaid';
+      }
     }
 
     const creditNoteNumber = await nextCreditNoteNumber(now, row.kind === 'reversal' ? 'RV' : 'CN', id);
@@ -532,7 +597,31 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
         ' by ' + row.method + ' · ' + (row.kind === 'reversal' ? 'reversal note ' : 'credit note ') + creditNoteNumber + ' — ' + row.reason +
         (override ? ' · day-lock override: ' + override.reason : '')
     });
+    if (cancelApplied) {
+      const cancelRefund = require('./cancel-refund');
+      await writeAudit({ user: actor }, 'order.cancelled_refund_completed', {
+        entity: 'order', entityId: data.cancelTest.orderId,
+        patientId: row.patient_id, patientName, visitId: row.visit_id,
+        specimenId: cancelApplied.specimenId || undefined,
+        panel: cancelApplied.orderRow.item,
+        after: { status: 'Cancelled', voidedAmount: cancelApplied.voidedAmount,
+          refundAmount: amount, creditNoteNumber, stage: cancelApplied.stage },
+        note: 'Cancelled ' + cancelApplied.orderRow.item + ' and refunded GHS ' +
+          amount.toFixed(2) + ' · credit note ' + creditNoteNumber +
+          ' — ' + row.reason + '. IDs stay reserved, never reused.'
+      });
+      const ctx = await cancelRefund.loadContext(row.patient_id, row.visit_id,
+        data.cancelTest.orderId).catch(() => null);
+      if (ctx) await cancelRefund.notifyCancelEvent(actor, ctx, 'completed',
+        'Refund completed · credit note ' + creditNoteNumber);
+    }
     const result = await getRequest(id);
+    if (cancelApplied) {
+      result.cancelledTest = { orderId: data.cancelTest.orderId,
+        item: cancelApplied.orderRow.item, status: 'Cancelled',
+        specimenId: cancelApplied.specimenId,
+        voidedAmount: cancelApplied.voidedAmount };
+    }
     const commissionAfter = await commissionSnapshot(enc);
     if (commissionBefore || commissionAfter) {
       result.commissionEffect = {

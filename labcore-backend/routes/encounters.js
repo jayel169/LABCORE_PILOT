@@ -130,6 +130,14 @@ router.put('/:visitId/specimens', requireRole('admin', 'scientist', 'receptionis
       .includes(String(row.status || '').trim().toLowerCase())) {
       return res.status(409).json({ error: 'specimen_already_registered', orderId });
     }
+    // v8.9.36: a test on cancel+refund hold must not be received/run
+    // while administrator approval is pending.
+    if ((row.data_json ? JSON.parse(row.data_json) : {}).cancelRefundPending) {
+      return res.status(409).json({ error: 'cancel_refund_pending', orderId,
+        message: 'This test has a cancel test + refund request awaiting ' +
+          'administrator approval. Do not collect or run it until the ' +
+          'request is approved or rejected.' });
+    }
     rows.push(row);
   }
 
@@ -453,6 +461,12 @@ router.post('/:visitId/orders/:orderId/change',
   if (!row) return res.status(404).json({ error: 'order_not_found',
     message: 'That test request was not found on this visit.' });
   const saved = row.data_json ? JSON.parse(row.data_json) : {};
+  if (saved.cancelRefundPending) {
+    return res.status(409).json({ error: 'cancel_refund_pending',
+      message: 'A cancel test + refund request is already pending approval ' +
+        'for this test. It cannot be changed again until an administrator ' +
+        'approves or rejects that request.' });
+  }
   const stage = orderStage(row, saved);
   // v8.9.29 (A2): a DELIVERED result is final — the patient already
   // holds it. It was falling through to removal/replacement.
@@ -1134,6 +1148,23 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
   }
 
   const savedOrder = row.data_json ? JSON.parse(row.data_json) : {};
+  // v8.9.36: cancel+refund hold — no result entry or validation while
+  // administrator approval is pending, so approval can never race a
+  // validation. The hold flag itself is server-owned (stripped below).
+  if (['Cancelled', 'deleted', 'Deleted'].includes(row.status) ||
+      savedOrder.resultStatus === 'Cancelled') {
+    await db.prepare("DELETE FROM settings WHERE key = ?").run('lock:order:' + req.params.orderId).catch(function () {});
+    return res.status(409).json({ error: 'order_cancelled',
+      message: 'This test was cancelled and cannot receive results. ' +
+        'Request a new test if it is needed again.' });
+  }
+  if (savedOrder.cancelRefundPending) {
+    await db.prepare("DELETE FROM settings WHERE key = ?").run('lock:order:' + req.params.orderId).catch(function () {});
+    return res.status(409).json({ error: 'cancel_refund_pending',
+      message: 'This test has a cancel test + refund request awaiting ' +
+        'administrator approval. Do not enter or validate results for it ' +
+        'until the request is approved or rejected.' });
+  }
   // History/attribution fields are server-owned: a client cannot erase
   // amendment history to make a validated result deletable.
   const clientOrder = Object.assign({}, order);
@@ -1142,7 +1173,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
    'validatedById', 'validatedByTitle', 'validatedByDisplay',
    'amendmentApprovedBy', 'amendmentApprovedAt', 'criticalAcks',
    'deliveredAt', 'deliveredBy', 'deliveryChannel', 'deliveryLog', 'awaitingDelivery',
-   'rejection', 'recollectionOf', 'registeredBy', 'registeredById'].forEach(f => delete clientOrder[f]);
+   'rejection', 'recollectionOf', 'registeredBy', 'registeredById',
+   'cancelRefundPending'].forEach(f => delete clientOrder[f]);
   const updated = Object.assign({}, savedOrder, clientOrder, {
     id: row.id,
     encounterId: row.encounter_id,

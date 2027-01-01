@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.35"></script>
-<script src="shared/labcore-messages.js?v=8.9.35"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.36"></script>
+<script src="shared/labcore-messages.js?v=8.9.36"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Refunds, Voids &amp; Reversals</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.35">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.36">
 <style>
   body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f3}
   .main{margin-left:244px;padding:24px;max-width:1100px}
@@ -32,7 +32,7 @@
     #creditNote{display:block;position:absolute;top:0;left:0;width:100%;padding:24px}
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.35">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.36">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -76,13 +76,13 @@
 
 <div id="creditNote"></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.35"></script>
-<script src="shared/labcore-auth.js?v=8.9.35"></script>
-<script src="shared/labcore-api.js?v=8.9.35"></script>
-<script src="shared/labcore-icons.js?v=8.9.35"></script>
-<script src="shared/labcore-settings.js?v=8.9.35"></script>
-<script src="shared/labcore-nav.js?v=8.9.35"></script>
-<script src="shared/labcore-connectivity.js?v=8.9.35"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.36"></script>
+<script src="shared/labcore-auth.js?v=8.9.36"></script>
+<script src="shared/labcore-api.js?v=8.9.36"></script>
+<script src="shared/labcore-icons.js?v=8.9.36"></script>
+<script src="shared/labcore-settings.js?v=8.9.36"></script>
+<script src="shared/labcore-nav.js?v=8.9.36"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.36"></script>
 <script>
 if (window.lcRequireAuth) window.lcRequireAuth();
 var user = window.lcGetUser ? window.lcGetUser() : null;
@@ -196,7 +196,15 @@ async function loadRequests(){
           return '<tr><td>'+esc(String(r.createdAt||'').slice(0,16).replace('T',' '))+
             '<div class="muted">by '+esc(r.requestedBy)+'</div></td>' +
             '<td>'+esc(r.patientName)+'<div class="muted">'+esc(r.visitId)+'</div></td>' +
-            '<td>'+esc(r.kind)+'</td><td class="num">'+money(r.amount)+'</td><td>'+esc(r.method)+'</td>' +
+            '<td>'+esc(r.kind)+(r.cancelTest
+              ? '<div class="muted"><strong>Cancel test + refund:</strong> ' +
+                esc(r.cancelTest.item || '') +
+                (r.cancelTest.specimenId ? ' · specimen ' + esc(r.cancelTest.specimenId) : '') +
+                ' · stage ' + esc(r.cancelTest.stage || '') +
+                (r.status === 'pending' ? ' — approving cancels the test and specimen, voids the bill line and completes the refund together. Rejecting makes the test active again.'
+                  : r.status === 'completed' ? ' — test cancelled with this refund.'
+                  : ' — test was not cancelled.') + '</div>' : '') +
+            '</td><td class="num">'+money(r.amount)+'</td><td>'+esc(r.method)+'</td>' +
             '<td>'+esc(r.reason)+(r.reviewNote?'<div class="muted">'+esc(r.reviewNote)+'</div>':'')+'</td>' +
             '<td><span class="badge '+esc(r.status)+'">'+esc(r.status)+'</span>' +
             (r.creditNoteNumber?'<div class="muted">'+esc(r.creditNoteNumber)+'</div>':'')+'</td>' +
@@ -210,8 +218,15 @@ async function review(id, action){
   var note = '';
   if (action === 'reject') {
     note = prompt('Reason for rejecting (optional):') || '';
-  } else if (!confirm('Approve and complete this now? The original payment is marked, the balance reopens, and income/commission are adjusted. A note is issued.')) {
-    return;
+  } else {
+    var req = (lastRequests || []).find(function(r){ return r.id === id; });
+    var confirmText = req && req.cancelTest
+      ? 'Approve cancel test + refund now? ' + (req.cancelTest.item || 'The test') +
+        ' and its specimen will be CANCELLED, the bill line voided, the lab and ' +
+        'reception notified, and ' + money(req.amount) + ' refunded with a credit ' +
+        'note. Income/commission are adjusted. IDs stay reserved, never reused.'
+      : 'Approve and complete this now? The original payment is marked, the balance reopens, and income/commission are adjusted. A note is issued.';
+    if (!confirm(confirmText)) return;
   }
   try {
     var result = await window.lcApiFetch('/refunds/' + id + '/' + action, {
@@ -225,8 +240,10 @@ async function review(id, action){
           ? ' (overpaid ' + money(result.commissionEffect.overpaidAfter) + ' to recover/offset)' : '') + '.';
     }
     showMsg(action === 'approve'
-      ? 'Completed. Note ' + (result.creditNoteNumber || '') + '.' + extra
-      : 'Request rejected; the reserved amount is released.', true);
+      ? 'Completed. Note ' + (result.creditNoteNumber || '') + '.' +
+        (result.cancelledTest ? ' Test cancelled: ' + result.cancelledTest.item + '.' : '') + extra
+      : 'Request rejected; the reserved amount is released.' +
+        (result.cancelTest ? ' The test is active again.' : ''), true);
     loadRequests();
     if (selectedVisit) selectVisit(selectedVisit.patientId, selectedVisit.visitId);
   } catch(e){
@@ -268,7 +285,7 @@ function printCreditNote(id){
 
 loadRequests();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.35"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.35">
+<script src="shared/labcore-animations.js?v=8.9.36"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.36">
 </body>
 </html>

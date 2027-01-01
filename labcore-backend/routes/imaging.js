@@ -1218,6 +1218,21 @@ router.patch('/studies/:id/status', async (req, res) => {
     });
   }
 
+  // v8.9.36: cancel+refund hold — an exam awaiting administrator
+  // approval must not be acquired/reported meanwhile.
+  if (study.order_id && next !== 'Cancelled') {
+    const heldOrder = await db.prepare('SELECT data_json FROM orders WHERE id = ?')
+      .get(study.order_id).catch(() => null);
+    let held = false;
+    try { held = Boolean(JSON.parse((heldOrder || {}).data_json || '{}').cancelRefundPending); } catch (e) {}
+    if (held) {
+      return res.status(409).json({ error: 'cancel_refund_pending',
+        message: 'This exam has a cancel test + refund request awaiting ' +
+          'administrator approval. Do not acquire or report it until the ' +
+          'request is approved or rejected.' });
+    }
+  }
+
   // No payment check here on purpose: the check happens once, when the study is
   // created (POST /studies). After that a bill change must never freeze the study.
 

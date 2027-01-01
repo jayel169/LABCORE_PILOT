@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.35"></script>
-<script src="shared/labcore-messages.js?v=8.9.35"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.36"></script>
+<script src="shared/labcore-messages.js?v=8.9.36"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Billing & Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.35">
-<script src="shared/labcore-storage-guard.js?v=8.9.35"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.35"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.36">
+<script src="shared/labcore-storage-guard.js?v=8.9.36"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.36"></script>
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +83,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
   .stats { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.35">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.36">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -232,24 +232,25 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     </div>
   </div>
 </div>
-<script src="shared/labcore-pricing.js?v=8.9.35"></script>
-<script src="shared/labcore-api.js?v=8.9.35"></script>
-<script src="shared/labcore-utils.js?v=8.9.35"></script>
-<script src="shared/labcore-icons.js?v=8.9.35"></script>
-<script src="shared/labcore-receipts.js?v=8.9.35"></script>
-<script src="shared/labcore-ward.js?v=8.9.35"></script>
+<script src="shared/labcore-pricing.js?v=8.9.36"></script>
+<script src="shared/labcore-api.js?v=8.9.36"></script>
+<script src="shared/labcore-utils.js?v=8.9.36"></script>
+<script src="shared/labcore-icons.js?v=8.9.36"></script>
+<script src="shared/labcore-receipts.js?v=8.9.36"></script>
+<script src="shared/labcore-ward.js?v=8.9.36"></script>
 
-<script src="shared/labcore-auth.js?v=8.9.35"></script>
-<script src="shared/labcore-staff.js?v=8.9.35"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js?v=8.9.35"></script>
-<script src="shared/labcore-ui.js?v=8.9.35"></script>
-<script src="shared/labcore-export.js?v=8.9.35"></script><script src="shared/labcore-nav.js?v=8.9.35"></script>
+<script src="shared/labcore-auth.js?v=8.9.36"></script>
+<script src="shared/labcore-staff.js?v=8.9.36"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.36"></script>
+<script src="shared/labcore-ui.js?v=8.9.36"></script>
+<script src="shared/labcore-export.js?v=8.9.36"></script><script src="shared/labcore-cancel-refund.js?v=8.9.36"></script>
+<script src="shared/labcore-nav.js?v=8.9.36"></script>
 
-<script src="shared/labcore-search.js?v=8.9.35"></script>
-<script src="shared/labcore-notifications.js?v=8.9.35"></script>
-<script src="shared/labcore-settings.js?v=8.9.35"></script>
-<script src="shared/labcore-print.js?v=8.9.35"></script>
-<script src="shared/labcore-timeline.js?v=8.9.35"></script>
+<script src="shared/labcore-search.js?v=8.9.36"></script>
+<script src="shared/labcore-notifications.js?v=8.9.36"></script>
+<script src="shared/labcore-settings.js?v=8.9.36"></script>
+<script src="shared/labcore-print.js?v=8.9.36"></script>
+<script src="shared/labcore-timeline.js?v=8.9.36"></script>
 <script>
 (function () {
   const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
@@ -553,8 +554,20 @@ function openBill(idx) {
   }
 
   if (currentBill.items.length) {
+    var crRole = (window.lcGetUser && window.lcGetUser() || {}).role || '';
+    var canCancelRefund = ['admin', 'receptionist', 'billing'].indexOf(crRole) >= 0;
     currentBill.items.forEach(function (it) {
-      html += '<div class="line"><span>' + esc(it.item) + '</span><span class="money">' + money(it.amount) + '</span></div>';
+      // v8.9.36: combined Cancel test + refund from Billing too.
+      // Only lines linked to a real order get the button; the
+      // preview (stage, money, validated warning) is server-side.
+      var orderId = it.chargeKey && String(it.chargeKey).indexOf('order:') === 0
+        ? String(it.chargeKey).slice(6) : '';
+      var btn = canCancelRefund && orderId && !it.voided
+        ? ' <button type="button" class="btn btn-sm" data-billing-cancel-refund="' +
+          esc(orderId) + '">Cancel + refund</button>' : '';
+      html += '<div class="line"><span>' + esc(it.item) +
+        (it.voided ? ' <span class="pill bad">Voided</span>' : '') + btn +
+        '</span><span class="money">' + money(it.amount) + '</span></div>';
     });
   } else {
     html += '<div class="line" style="color:#5F5B75"><span><em>No charge lines</em></span><span class="money">GHS 0.00</span></div>';
@@ -587,6 +600,18 @@ function openBill(idx) {
   }
 
   document.getElementById('modalBody').innerHTML = html;
+  document.querySelectorAll('[data-billing-cancel-refund]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      window.lcCancelRefund.open({
+        patientId: currentBill.patientId, visitId: currentBill.visitId,
+        orderId: btn.getAttribute('data-billing-cancel-refund'),
+        onDone: function () {
+          document.getElementById('billModal').classList.remove('show');
+          loadBilling();
+        }
+      });
+    });
+  });
 
   var canPay = currentBill.hasCharges && currentBill.balance > 0.001;
   document.getElementById('btnMarkPaid').style.display = canPay ? 'inline-block' : 'none';
@@ -1329,11 +1354,11 @@ async function handleBillingDeepLink() {
 loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.35"></script>
-<script src="shared/labcore-scan.js?v=8.9.35"></script>
-<script src="shared/labcore-lively.js?v=8.9.35"></script>
-<script src="shared/labcore-animations.js?v=8.9.35"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.35">
+<script src="shared/labcore-connectivity.js?v=8.9.36"></script>
+<script src="shared/labcore-scan.js?v=8.9.36"></script>
+<script src="shared/labcore-lively.js?v=8.9.36"></script>
+<script src="shared/labcore-animations.js?v=8.9.36"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.36">
 </body>
 
 </html>

@@ -8,6 +8,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { receptionSeesMoney } = require('../middleware/money-policy');
 const refunds = require('../utils/refunds');
 const customRoles = require('../utils/custom-roles');
+const cancelRefund = require('../utils/cancel-refund');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -61,6 +62,30 @@ router.post('/', customRoles.customWriteGate('billing.refunds'), async (req, res
   });
   res.status(201).json(created);
 });
+
+// v8.9.36 combined Cancel test + refund. Preview is server-computed;
+// creating puts the test on hold and raises the refund request for
+// administrator approval (second-person rule unchanged). A validated
+// test returns refundOnly:true in preview and 409 on create — the UI
+// then offers the refund-only path with a plain warning.
+router.get('/cancel-test/preview', async (req, res) => {
+  res.json(await cancelRefund.previewCancelTest({
+    patientId: req.query.patientId, visitId: req.query.visitId,
+    orderId: req.query.orderId
+  }));
+});
+
+router.post('/cancel-test', customRoles.customWriteGate('billing.refunds'),
+  async (req, res) => {
+    const body = req.body || {};
+    const created = await cancelRefund.createCombined({
+      patientId: body.patientId, visitId: body.visitId,
+      orderId: body.orderId, amount: body.amount, reason: body.reason,
+      confirm: body.confirm === true, actor: req.user,
+      idempotencyKey: body.idempotencyKey || req.headers['idempotency-key']
+    });
+    res.status(created.cancelled ? 200 : 201).json(created);
+  });
 
 router.get('/:id', async (req, res) => {
   const found = await refunds.getRequest(req.params.id);

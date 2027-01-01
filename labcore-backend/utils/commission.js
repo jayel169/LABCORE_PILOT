@@ -128,6 +128,36 @@ function effectiveLines(encounter, orderTypeById) {
   return out;
 }
 
+// v8.9.36: lines voided by a combined Cancel test + refund. They are
+// not billed any more, but collections must still allocate over the
+// ORIGINAL lines and the refund negative must land on the cancelled
+// line — otherwise cancelling one of two paid tests wipes the
+// surviving test's collected/commission figures.
+function cancelledLines(encounter, orderTypeById) {
+  const adjustments = Array.isArray(encounter && encounter.billingAdjustments)
+    ? encounter.billingAdjustments : [];
+  const cancelledOrderIds = new Set(adjustments
+    .filter(a => a && a.type === 'test-cancelled-refund' && a.orderId)
+    .map(a => String(a.orderId)));
+  const raw = (Array.isArray(encounter && encounter.billing) ? encounter.billing : [])
+    .filter(l => l && l.voided && String(l.chargeKey || '').startsWith('order:') &&
+      (cancelledOrderIds.has(String(l.chargeKey).slice(6)) ||
+       String(l.voidReason || '').startsWith('Test cancelled with refund')));
+  return raw.map(line => {
+    const key = String(line.chargeKey || '');
+    const orderType = orderTypeById
+      ? orderTypeById.get(key.slice('order:'.length)) || null : null;
+    const department = departments.lineDepartment(line, encounter, orderType);
+    return {
+      item: line.item || 'Service',
+      amount: Math.max(0, Number(line.amount) || 0),
+      department, service: departments.serviceBucket(department),
+      chargeKey: key, category: line.category || line.type || null,
+      cancelledWithRefund: true
+    };
+  });
+}
+
 async function getRates() {
   const rates = { lab: 0, rad: 0, sono: 0 };
   try {
@@ -277,6 +307,8 @@ async function computeIncome({ from, to }) {
     if (isDeletedEncounter(enc, row)) continue;
     const lines = effectiveLines(enc, orderTypeById);
     const billedTotal = lines.reduce((s, l) => s + l.amount, 0);
+    const collectionLines = lines.concat(cancelledLines(enc, orderTypeById));
+    const collectionBilledTotal = collectionLines.reduce((s, l) => s + l.amount, 0);
     const encDay = String(enc.date || row.date || enc.createdAt || row.created_at || '').slice(0, 10);
     const doc = doctorKey(enc, doctorsById, doctorsByName);
 
@@ -319,14 +351,18 @@ async function computeIncome({ from, to }) {
         day: String(enc.paidAt || encDay || '').slice(0, 10)
       }];
     }
-    visitRefunds.forEach(r => collections.push({
-      amount: -(Number(r.amount) || 0),
-      day: String(r.completed_at || '').slice(0, 10),
-      refund: true
-    }));
+    visitRefunds.forEach(r => {
+      let cancelTest = null;
+      try { cancelTest = (JSON.parse(r.data_json || '{}') || {}).cancelTest || null; } catch (e) {}
+      collections.push({
+        amount: -(Number(r.amount) || 0),
+        day: String(r.completed_at || '').slice(0, 10),
+        refund: true, cancelTest
+      });
+    });
     collections.sort((a, b) => String(a.day).localeCompare(String(b.day)) ||
       (a.amount < 0 ? 1 : 0) - (b.amount < 0 ? 1 : 0));
-    if (!collections.length || billedTotal <= 0) continue;
+    if (!collections.length || collectionBilledTotal <= 0) continue;
 
     // Cap cumulative collected at the billed total (an overpayment,
     // e.g. a repaired duplicate charge, earns no extra commission).
@@ -336,7 +372,7 @@ async function computeIncome({ from, to }) {
     for (const c of collections) {
       let amount;
       if (c.amount >= 0) {
-        amount = Math.min(c.amount, Math.max(0, billedTotal - countedCumulative));
+        amount = Math.min(c.amount, Math.max(0, collectionBilledTotal - countedCumulative));
       } else {
         amount = Math.max(c.amount, -countedCumulative);
       }
@@ -348,8 +384,14 @@ async function computeIncome({ from, to }) {
       const day = period ? dayBucket(c.day) : null;
       if (period && !doc) walkIn.collected += amount;
       let doctorCollectedHere = 0;
-      for (const l of lines) {
-        const allocated = amount * (l.amount / billedTotal);
+      for (const l of collectionLines) {
+        // Cancel+refund: the whole negative lands on the cancelled
+        // test's line; everything else allocates proportionally over
+        // the original (pre-cancellation) lines.
+        const allocated = c.cancelTest && c.cancelTest.orderId
+          ? (l.chargeKey === 'order:' + c.cancelTest.orderId ? amount : 0)
+          : amount * (l.amount / collectionBilledTotal);
+        if (allocated === 0) continue;
         if (period) {
           totals[l.service].collected += allocated;
           if (day) day[l.service].collected += allocated;
@@ -540,6 +582,6 @@ async function doctorDue(doctorId) {
 }
 
 module.exports = {
-  SERVICES, round2, norm, classifyLine, effectiveLines, isDeletedEncounter,
+  SERVICES, round2, norm, classifyLine, effectiveLines, cancelledLines, isDeletedEncounter,
   getRates, listDoctors, listPayouts, computeIncome, doctorDue
 };

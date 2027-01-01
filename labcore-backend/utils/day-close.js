@@ -269,11 +269,23 @@ async function departmentLinesByVisit(visitIds) {
     const enc = parseJson(row.data_json, {}) || {};
     if (!enc.service && row.service) enc.service = row.service;
     if (commission.isDeletedEncounter(enc, row)) { map.set(row.visit_id, []); return; }
-    map.set(row.visit_id, commission.effectiveLines(enc, orderTypeById));
+    map.set(row.visit_id, commission.effectiveLines(enc, orderTypeById)
+      .concat(commission.cancelledLines(enc, orderTypeById)));
   });
   return map;
 }
-function allocateDepartments(bucket, amount, lines) {
+function allocateDepartments(bucket, amount, lines, cancelTestOrderId) {
+  // v8.9.36: a cancel+refund negative belongs to the cancelled
+  // test's department, not spread over the surviving lines.
+  if (cancelTestOrderId && lines && lines.length) {
+    const line = lines.find(l => l.chargeKey === 'order:' + cancelTestOrderId);
+    if (line) {
+      const b = bucket(line.department || 'Needs sorting');
+      if (amount >= 0) b.gross += amount; else b.refunds += -amount;
+      b.net += amount;
+      return;
+    }
+  }
   const total = (lines || []).reduce((s, l) => s + (Number(l.amount) || 0), 0);
   if (!lines || !lines.length || total <= 0) {
     const b = bucket('Needs sorting');
@@ -367,7 +379,12 @@ async function getPeriodTotals(periodInput) {
   refunds.forEach(r => {
     const amount = Number(r.amount) || 0;
     refunded[methodGroup(r.method)] += amount;
-    allocateDepartments(deptBucket, -amount, linesByVisit.get(r.visit_id));
+    let cancelTestOrderId = null;
+    try {
+      const d = JSON.parse(r.data_json || '{}');
+      if (d.cancelTest && d.cancelTest.orderId) cancelTestOrderId = d.cancelTest.orderId;
+    } catch (e) {}
+    allocateDepartments(deptBucket, -amount, linesByVisit.get(r.visit_id), cancelTestOrderId);
     const u = userBucket(r.reviewed_by_name);
     u.refunds += amount; u.net -= amount; u.refundCount++;
   });

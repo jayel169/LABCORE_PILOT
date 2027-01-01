@@ -257,12 +257,12 @@ test('v8.9.25 owner never needs another admin approval', async (t) => {
     assert.match(deletion, /second_admin_required/);
   });
 
-  await t.test('version bumped to 8.9.35', () => {
+  await t.test('version bumped to 8.9.36', () => {
     const root = path.join(BACKEND, '..');
     assert.ok(fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
-      .includes('labcore-v8.9.35'));
+      .includes('labcore-v8.9.36'));
     assert.ok(fs.readFileSync(path.join(root, 'staff-accounts.html'), 'utf8')
-      .includes('?v=8.9.35'));
+      .includes('?v=8.9.36'));
     assert.ok(fs.readFileSync(path.join(root, 'security-dashboard.html'), 'utf8')
       .includes('owner admin'));
   });
