@@ -18,7 +18,7 @@
      DATA SOURCES
   ========================================================= */
   function loadPatients() {
-    try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+    try { return window.lcMemPatients(); }
     catch (e) { return []; }
   }
 

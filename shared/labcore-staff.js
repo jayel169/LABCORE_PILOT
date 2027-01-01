@@ -545,10 +545,7 @@
   ========================================================= */
   function loadAuditLog() {
     try {
-      var raw = localStorage.getItem('labcore_audit_log');
-      if (!raw) return [];
-      var arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
+      return window.lcAuditEntries ? window.lcAuditEntries() : [];
     } catch (e) { return []; }
   }
 

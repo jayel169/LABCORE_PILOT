@@ -207,8 +207,8 @@ test('v8.9.35 patient clear + age units', async (t) => {
     assert.ok(reg.includes('np_ageUnit') && reg.includes('ep_ageUnit'));
     assert.ok(reg.includes('>Days<') && reg.includes('>Weeks<') &&
       reg.includes('>Months<') && reg.includes('>Years<'));
-    assert.ok(read('service-worker.js').includes('labcore-v8.9.41'));
-    assert.ok(read('dashboard.html').includes("What's new in v8.9.41"));
+    assert.ok(read('service-worker.js').includes('labcore-v8.9.42'));
+    assert.ok(read('dashboard.html').includes("What's new in v8.9.42"));
     assert.ok(read('shared/labcore-utils.js').includes('lcAgeDays'));
   });
 });

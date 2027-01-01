@@ -1,9 +1,6 @@
 // shared/labcore-auth.js
-// LabCore Auth — Version 2.0
-// - Per-role PIN (hashed via btoa)
-// - Idle session timeout (default 15 min)
-// - Lockout after 5 failed attempts (5 min)
-// - All new pages whitelisted
+// LabCore Auth — server session (HttpOnly cookie) + minimal tab profile.
+// No PINs/passwords/tokens in browser storage (v8.9.42).
 (function () {
   'use strict';
 
@@ -17,7 +14,6 @@
   const ROLES = {
     scientist: {
       id: 'scientist', label: 'Lab Scientist', short: 'LS',
-      defaultPin: null, // v8: no known default PINs
             pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
         'lab-reception.html', 'result-entry.html', 'amendment-requests.html', 'test-configuration.html',
@@ -33,7 +29,6 @@
     },
     lab_manager: {
       id: 'lab_manager', label: 'Lab Manager', short: 'LM',
-      defaultPin: null,
       pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
         'lab-reception.html', 'result-entry.html', 'amendment-requests.html',
@@ -50,7 +45,6 @@
     },
     doctor: {
       id: 'doctor', label: 'Doctor', short: 'DR',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'patient-merge.html',
         'result-entry.html', 'reports.html', 'price-management.html',
@@ -63,7 +57,6 @@
     },
     pharmacist: {
       id: 'pharmacist', label: 'Pharmacist', short: 'PH',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'pharmacy.html',
         'price-management.html', 'messages.html'
@@ -74,7 +67,6 @@
     },
     receptionist: {
       id: 'receptionist', label: 'Receptionist', short: 'RC',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'my-account.html', 'patient-registration.html',
         'appointments.html', 'billing.html', 'receipts.html',
@@ -89,7 +81,6 @@
     },
     billing: {
       id: 'billing', label: 'Billing', short: 'BL',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'receipts.html', 'patient-registration.html', 'billing.html',
         'income-report.html', 'income-list.html', 'cash-up.html',
@@ -102,7 +93,6 @@
     },
     nurse: {
       id: 'nurse', label: 'Nurse', short: 'RN',
-      defaultPin: null, // v8: no known default PINs
             pages: [
         'dashboard.html', 'patient-registration.html', 'requests.html',
         'nursing-station.html', 'ward-board.html',
@@ -115,7 +105,6 @@
     },
     sonographer: {
       id: 'sonographer', label: 'Sonographer', short: 'SO',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
         'price-management.html', 'messages.html'
@@ -126,7 +115,6 @@
     },
     radiographer: {
       id: 'radiographer', label: 'Radiographer', short: 'RG',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html', 'patient-registration.html', 'imaging-worklist.html',
         'price-management.html', 'messages.html'
@@ -137,7 +125,6 @@
     },
     radiologist: {
       id: 'radiologist', label: 'Radiologist', short: 'RD',
-      defaultPin: null,
       pages: [
         'dashboard.html', 'patient-registration.html', 'radiologist-console.html',
         'price-management.html', 'messages.html'
@@ -148,7 +135,6 @@
     },
     admin: {
       id: 'admin', label: 'Administrator', short: 'AD',
-      defaultPin: null, // v8: no known default PINs
       pages: [
         'dashboard.html','receipts.html', 'patient-registration.html', 'patient-merge.html',
         'income-report.html', 'income-list.html', 'cash-up.html',
@@ -171,38 +157,9 @@
   window.lcMainRoles = {};
   window.lcMainRoleIds.forEach(function (id) { window.lcMainRoles[id] = ROLES[id]; });
 
-  /* =========================================================
-     PIN HASHING (obfuscation, not real crypto — frontend-only)
-  ========================================================= */
-  function hashPin(pin) {
-    // Lightweight obfuscation. Do NOT use for real security.
-    let h = 0;
-    const s = 'lc:' + String(pin) + ':salt';
-    for (let i = 0; i < s.length; i++) {
-      h = ((h << 5) - h) + s.charCodeAt(i);
-      h |= 0;
-    }
-    return 'h' + (h >>> 0).toString(36);
-  }
-
-  function getRolePin(roleId) {
-    const custom = localStorage.getItem('labcore_pin_' + roleId);
-    if (custom) return custom;
-    const def = ROLES[roleId] ? ROLES[roleId].defaultPin : null;
-    return def ? hashPin(def) : null;
-  }
-
-  window.lcSetRolePin = function (roleId, newPin) {
-    if (!ROLES[roleId] || !newPin) return false;
-    localStorage.setItem('labcore_pin_' + roleId, hashPin(newPin));
-    return true;
-  };
-
-  window.lcVerifyRolePin = function (roleId, pin) {
-    const stored = getRolePin(roleId);
-    if (!stored) return false;
-    return stored === hashPin(pin);
-  };
+  /* v8.9.42: legacy browser role-PIN code (weak hash + stored PIN
+     hashes) removed. Login is server-authenticated only; no PIN or
+     password material ever lives in browser storage. */
 
   /* =========================================================
      LOCKOUT
@@ -495,43 +452,6 @@
   };
 
   /* =========================================================
-     ATTEMPT LOGIN (used by login.html)
-  ========================================================= */
-  window.lcAttemptLogin = function (roleId, name, pin) {
-    if (!ROLES[roleId]) return { ok: false, reason: 'unknown_role' };
-
-    if (window.lcIsRoleLocked(roleId)) {
-      return {
-        ok: false,
-        reason: 'locked',
-        remainingMs: window.lcRoleLockRemainingMs(roleId)
-      };
-    }
-
-    if (!window.lcVerifyRolePin(roleId, pin)) {
-      const res = recordFailedAttempt(roleId);
-      try {
-        if (window.lcAudit) {
-          window.lcAudit('session.login_failed', {
-            entity: 'user',
-            entityId: roleId,
-            note: res.locked ? 'Locked after max attempts' : 'Wrong PIN'
-          });
-        }
-      } catch (e) {}
-      return {
-        ok: false,
-        reason: res.locked ? 'locked' : 'wrong_pin',
-        remainingMs: res.remainingMs,
-        attemptsLeft: res.remaining
-      };
-    }
-
-    window.lcSetUser(roleId, name);
-    return { ok: true };
-  };
-
-  /* =========================================================
      IDLE ACTIVITY TRACKER
   ========================================================= */
   let _idleTimer = null;
@@ -568,6 +488,37 @@
       }
     }, 30 * 1000);
   }
+
+  /* v8.9.42: refresh the minimal tab profile from the server.
+     The full staff profile lives server-side; browser storage holds
+     only the sanitized fields the storage guard allows. */
+  window.lcRefreshUserFromServer = function () {
+    var page = (location.pathname.split('/').pop() || '').toLowerCase();
+    if (page === 'login.html' || page === 'report-viewer.html') return Promise.resolve(null);
+    var existing = null;
+    try { existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) {}
+    if (!existing) return Promise.resolve(null);
+    return fetch('/api/auth/me', { credentials: 'same-origin' }).then(function (r) {
+      if (r.status === 401) {
+        localStorage.removeItem(STORAGE_KEY);
+        if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
+        window.location.href = 'login.html';
+        return null;
+      }
+      if (!r.ok) return existing;
+      return r.json().then(function (me) {
+        if (!me || !me.role) return existing;
+        var payload = Object.assign({}, me, {
+          loggedInAt: existing.loggedInAt || new Date().toISOString(),
+          lastActivityAt: existing.lastActivityAt || new Date().toISOString()
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        try { window.dispatchEvent(new CustomEvent('lc:user-refreshed')); } catch (e) {}
+        return payload;
+      });
+    }).catch(function () { return existing; }); // offline: keep tab profile
+  };
+  try { window.lcRefreshUserFromServer(); } catch (e) {}
 
   /* =========================================================
      REQUIRE AUTH
@@ -751,7 +702,7 @@
      CRITICAL ALERTS (unchanged from v1)
   ========================================================= */
   window.lcGetCriticalAlerts = function () {
-    const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    const patients = window.lcMemPatients();
     const alerts = [];
     patients.forEach(function (p) {
       (p.encounters || []).forEach(function (enc) {
@@ -780,7 +731,7 @@
   };
 
   window.lcAckCritical = function (patientId, visitId, panel, param) {
-    const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    const patients = window.lcMemPatients();
     const p = patients.find(function (x) { return x.id === patientId; });
     if (!p) return false;
     const enc = (p.encounters || []).find(function (e) { return e.visitId === visitId; });
@@ -799,7 +750,7 @@
       at: new Date().toISOString(),
       note: param + ' = ' + order.results[param].value + ' (' + order.results[param].flag + ')'
     });
-    localStorage.setItem('hms_patients_v3', JSON.stringify(patients));
+    window.lcMemSetPatients(patients);
     return true;
   };
 

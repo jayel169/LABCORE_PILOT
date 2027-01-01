@@ -249,14 +249,14 @@
     // ---------- LOAD SHARED DATA ----------
     window.lcLoadPatients = function() {
         try {
-            return JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+            return window.lcMemPatients();
         } catch (e) {
             return [];
         }
     };
 
     window.lcSavePatients = function(patients) {
-        localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
+        window.lcMemSetPatients(patients);
     };
 
     window.lcLoadPanels = function() {
@@ -287,14 +287,14 @@
 
     window.lcLoadLabOrders = function() {
         try {
-            return JSON.parse(localStorage.getItem("hms_lab_orders") || "[]");
+            return window.lcMemLabOrders();
         } catch (e) {
             return [];
         }
     };
 
     window.lcSaveLabOrders = function(orders) {
-        localStorage.setItem("hms_lab_orders", JSON.stringify(orders));
+        window.lcMemSetLabOrders(orders);
     };
 
     console.log('🔬 LabCore Utils loaded');

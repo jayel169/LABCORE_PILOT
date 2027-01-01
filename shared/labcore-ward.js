@@ -53,11 +53,11 @@
      STORAGE HELPERS
   ========================================================= */
   function loadPatients() {
-    try { return JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+    try { return window.lcMemPatients(); }
     catch (e) { return []; }
   }
   function savePatients(list) {
-    try { localStorage.setItem('hms_patients_v3', JSON.stringify(list)); return true; }
+    try { window.lcMemSetPatients(list); return true; }
     catch (e) { return false; }
   }
   function findPatient(patients, patientId) {

@@ -57,7 +57,7 @@
     return patientsLoading;
   }
   function loadAuditLog() {
-    try { return JSON.parse(localStorage.getItem('labcore_audit_log') || '[]'); }
+    try { return (window.lcAuditEntries ? window.lcAuditEntries() : []); }
     catch (e) { return []; }
   }
 

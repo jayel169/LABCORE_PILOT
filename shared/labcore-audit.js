@@ -2,8 +2,11 @@
 (function () {
   'use strict';
 
-  const LOG_KEY = 'labcore_audit_log';
-  const MAX_LOG = 20000; // safety cap; oldest trimmed
+  // v8.9.42: client audit entries are MEMORY-ONLY for this page.
+  // The server hash-chained audit log is the source of truth; patient
+  // identifiers must never persist in browser storage (Jacob's rule).
+  const MAX_LOG = 2000;
+  let memLog = [];
 
   function currentActor() {
     const u = (typeof window.lcGetUser === 'function') ? window.lcGetUser() : null;
@@ -14,19 +17,8 @@
     };
   }
 
-  function readLog() {
-    try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); }
-    catch (e) { return []; }
-  }
-
-  function writeLog(list) {
-    if (list.length > MAX_LOG) list = list.slice(-MAX_LOG);
-    try { localStorage.setItem(LOG_KEY, JSON.stringify(list)); } catch (e) {
-      // Storage full — trim harder
-      list = list.slice(-Math.floor(MAX_LOG / 2));
-      try { localStorage.setItem(LOG_KEY, JSON.stringify(list)); } catch (e2) {}
-    }
-  }
+  function readLog() { return memLog.slice(); }
+  function writeLog(list) { memLog = list.length > MAX_LOG ? list.slice(-MAX_LOG) : list; }
 
   /**
    * lcAudit(event, payload)
@@ -82,8 +74,6 @@
       });
     }
 
-    // Invalidate analytics cache so reports pick up the change
-    try { localStorage.removeItem('labcore_analytics_cache'); } catch (e) {}
     // Push to the server too (fire-and-forget, never blocks UI)
     if (window.lcApiAudit) {
       try { window.lcApiAudit(event, payload); } catch (e) {}
@@ -99,14 +89,12 @@
   window.auditLog = window.lcAudit;
 
   window.lcReadAuditLog = readLog;
-  window.lcClearAuditLog = function () {
-    try { localStorage.removeItem(LOG_KEY); } catch (e) {}
-  };
+  window.lcClearAuditLog = function () { memLog = []; };
+  window.lcAuditEntries = readLog;
 
   /** Convenience: current user's display name (replaces hardcoded strings) */
   window.lcCurrentUserName = function () {
     return currentActor().name;
   };
 
-  console.log('📝 LabCore Audit bus loaded');
 })();

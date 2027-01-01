@@ -532,8 +532,8 @@
     };
     fix(list);
     try {
-      const stored = JSON.parse(localStorage.getItem('hms_patients_v3') || 'null');
-      if (stored) localStorage.setItem('hms_patients_v3', JSON.stringify(fix(stored)));
+      const stored = window.lcMemPatientsOrNull();
+      if (stored) window.lcMemSetPatients(fix(stored));
     } catch (e) {}
     const text = renamed.map(function (r) { return r.from + ' is now ' + r.to; }).join(', ');
     if (window.lcToast) window.lcToast('Provisional number already issued: ' + text + ' (permanent). IDs once issued are never reused — reprint any label or receipt with the new number.', 'warning');

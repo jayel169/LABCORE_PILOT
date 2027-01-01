@@ -172,7 +172,7 @@ var selectedImagingExams = { np: [], enc: [] };
 /* =========================================================
    PATIENTS DATA
 ========================================================= */
-var patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "null") || [];
+var patients = window.lcMemPatientsOrNull() || [];
 
 // Pull the freshest copy from the server in the background.
 (async function refreshPatientsFromServer() {
@@ -212,7 +212,7 @@ var patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "null") || 
       var db = new Date((b && (b.createdAt || b.created_at)) || 0).getTime();
       return db - da;
     });
-    localStorage.setItem('hms_patients_v3', JSON.stringify(patients));
+    window.lcMemSetPatients(patients);
 
     if (typeof renderPatients === 'function') {
       try { renderPatients(); } catch (e) {}
@@ -426,7 +426,7 @@ function generateEncounterId() {
 
 function saveToStorage() {
   // 1. Always save locally first — instant, offline-safe
-  localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
+  window.lcMemSetPatients(patients);
 
   // 2. Then push to the server in the background
   if (window.lcApiSavePatients) {
@@ -1998,7 +1998,7 @@ async function confirmAdminDelete() {
       await refreshPatientsFromServer();
     } else {
       // Fallback: re-read local cache after the server call completed
-      patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+      patients = window.lcMemPatients();
       renderPatients();
     }
   } catch (err) {

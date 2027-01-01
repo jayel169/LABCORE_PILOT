@@ -577,7 +577,7 @@ function checkDelta(patientId, paramName, newValue, currentCase, currentOrderId)
   if (!parsedNew || parsedNew.censored) return null; // >30 has no exact value
 
   var patients = [];
-  try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+  try { patients = window.lcMemPatients(); }
   catch (e) { return null; }
 
   var patient = patients.find(function (p) { return p.id === patientId; });
@@ -630,7 +630,7 @@ function checkDelta(patientId, paramName, newValue, currentCase, currentOrderId)
 }
 function getLastResultForParam(patientId, paramName) {
   var patients = [];
-  try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); } catch (e) {}
+  try { patients = window.lcMemPatients(); } catch (e) {}
   var p = patients.find(function (x) { return x.id === patientId; });
   if (!p) return null;
   var latest = null;
@@ -748,7 +748,7 @@ async function loadCasesFromServer() {
   return list;
 }
 function loadCases() {
-  const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+  const patients = window.lcMemPatients();
   const list = [];
   patients.forEach(patient => {
     (patient.encounters || []).forEach(enc => {
@@ -1219,7 +1219,7 @@ function getCurrentInstrument() {
    ========================================================= */
 function getPreviousResultsForPanel(patientId, panelName) {
   var patients = [];
-  try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); } catch (e) {}
+  try { patients = window.lcMemPatients(); } catch (e) {}
   var p = patients.find(function (x) { return x.id === patientId; });
   if (!p) return null;
   var latest = null;
@@ -2075,7 +2075,7 @@ async function fetchPatientForPrint() {
   } catch (e) { /* fall through to local/case copies */ }
   if (!patient) {
     try {
-      const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+      const patients = window.lcMemPatients();
       patient = patients.find(x => x.id === currentCase.patientId) || null;
     } catch (e) {}
   }
@@ -2225,7 +2225,7 @@ async function printCumulativeFromProfile() {
   }
   if (!patient) {
     try {
-      const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+      const patients = window.lcMemPatients();
       patient = patients.find(item => item.id === currentCase.patientId) || null;
     } catch (error) {
       console.error('[result-entry] could not read local patient data for cumulative report:', error);
@@ -2561,7 +2561,7 @@ function verifyQRCode() {
       result.innerHTML = '<div style="color:var(--lc-red);font-weight:700;">❌ Invalid QR data</div>';
     }
   } catch(e) {
-    const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+    const patients = window.lcMemPatients();
     const p = patients.find(x => x.id === input || (x.fullName || '').toLowerCase().includes(input.toLowerCase()));
     if (p) {
       result.innerHTML = '<div style="color:var(--lc-green);font-weight:700;">✅ Verified: ' + esc(p.fullName) + '</div>';
@@ -2613,7 +2613,7 @@ function promptHistoryGraph(patientId, panelName) {
 }
 
 function showHistoryGraph(patientId, testName) {
-  const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+  const patients = window.lcMemPatients();
   const patient = patients.find(p => p.id === patientId);
   if (!patient) { window.lcToast('Patient not found', 'error'); return; }
   let results = [];
@@ -3164,12 +3164,12 @@ async function persistOrderUpdate(mutator, targetOrder, replacement) {
     const savedOrder = await window.lcApiUpdateOrder(currentCase.visitId, order.id, updated);
     Object.assign(order, savedOrder);
     try {
-      const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+      const patients = window.lcMemPatients();
       const patient = patients.find(p => p.id === currentCase.patientId);
       const encounter = patient && (patient.encounters || []).find(e => e.visitId === currentCase.visitId);
       const cachedOrder = encounter && (encounter.orders || []).find(o => o.id === order.id);
       if (cachedOrder) Object.assign(cachedOrder, savedOrder);
-      if (patient) localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
+      if (patient) window.lcMemSetPatients(patients);
     } catch (cacheError) {}
     return true;
   } catch (error) {
@@ -3591,7 +3591,7 @@ function runPatientSearch() {
   const q = (document.getElementById("patientFinderInput").value || "").toLowerCase().trim();
   const box = document.getElementById("patientFinderResults");
   if (!q || q.length < 2) { box.innerHTML = '<div class="empty" style="padding:20px">Type at least 2 characters</div>'; return; }
-  const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+  const patients = window.lcMemPatients();
   const hits = patients.filter(p => (p.fullName || "").toLowerCase().includes(q) || (p.id || "").toLowerCase().includes(q) || (p.mobile || "").toLowerCase().includes(q) || (p.nationalId || "").toLowerCase().includes(q)).slice(0, 30);
   if (!hits.length) { box.innerHTML = '<div class="empty" style="padding:20px">No patients found</div>'; return; }
   box.innerHTML = hits.map(p => '<div class="patient-hit" onclick="openPatientProfile(\'' + String(p.id).replace(/'/g, "\\'") + '\')" style="padding:10px;border-bottom:1px solid #eee;cursor:pointer"><strong>' + esc(p.fullName) + '</strong><br><span style="font-size:11px;color:#8A869C">' + esc(p.id) + ' · ' + esc(p.sex || "—") + ' · ' + (p.encounters || []).length + ' encounter(s)</span></div>').join("");
@@ -3609,7 +3609,7 @@ async function openPatientProfile(patientId) {
 
   let cachedPatient = null;
   try {
-    const patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+    const patients = window.lcMemPatients();
     cachedPatient = patients.find(x => x.id === patientId) || null;
   } catch (cacheError) {
     console.warn('Could not read the cached patient chart:', cacheError);
@@ -3652,11 +3652,11 @@ async function openPatientProfile(patientId) {
   if (!Array.isArray(p.handovers)) p.handovers = [];
   currentProfileChart = p;
   try {
-    const patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    const patients = window.lcMemPatients();
     const index = patients.findIndex(patient => patient.id === p.id);
     if (index >= 0) patients[index] = p;
     else patients.push(p);
-    localStorage.setItem('hms_patients_v3', JSON.stringify(patients));
+    window.lcMemSetPatients(patients);
   } catch (cacheError) {
     console.warn('Could not cache the refreshed patient chart:', cacheError);
   }
@@ -4479,7 +4479,7 @@ setInterval(renderWorklist, 30000);
       try {
         const remote = await window.lcApiGetPatients();
         if (Array.isArray(remote) && remote.length) {
-          localStorage.setItem('hms_patients_v3', JSON.stringify(remote));
+          window.lcMemSetPatients(remote);
           localCases = loadCases();
         }
       } catch (e) {}

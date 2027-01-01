@@ -1,4 +1,4 @@
-// v8.9.41 — Jacob: "malaria density for instance, i should be able
+// v8.9.42 — Jacob: "malaria density for instance, i should be able
 // to type 30,000 and over, but im limited to >30 ... This greater
 // than 30 was from urine". Root causes: numeric parser rejected
 // thousands commas and "and over" wording (error suggested >30
@@ -71,7 +71,7 @@ test('flagging against Jacob-set malaria range; urine >30 unchanged', () => {
 });
 
 test('static: no >30 cap examples, range editor comma-safe, density numeric', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.41'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.42'));
   const entry = read('shared/pages/result-entry.js');
   assert.ok(!entry.includes('placeholder="e.g. 12.5 or >30"'));
   assert.ok(entry.includes('placeholder="e.g. 12.5 or 30,000"'));
@@ -85,7 +85,7 @@ test('static: no >30 cap examples, range editor comma-safe, density numeric', ()
   assert.ok(cfg.includes('placeholder="e.g. 30,000"'));
   const catalogue = read('labcore-backend/db/default-catalogue.js');
   assert.ok(/"Parasite Density",\s*"code": "PDENS",\s*"unit": "parasites\/µL",\s*"resultType": "quantitative"/.test(catalogue));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.41"));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.42"));
   assert.ok(read('dashboard.html').includes('30,000 and over'));
   // Both parser copies identical logic.
   assert.equal(read('shared/labcore-result-values.js'),

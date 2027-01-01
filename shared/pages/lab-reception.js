@@ -206,7 +206,7 @@
         ========================================================= */
 
         function loadVisitsFromStorage() {
-            var patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+            var patients = window.lcMemPatients();
             var list = [];
 
             patients.forEach(function (patient) {
@@ -294,7 +294,7 @@
                     });
                 });
 
-                localStorage.setItem('hms_patients_v3', JSON.stringify(serverPatients));
+                window.lcMemSetPatients(serverPatients);
                 visits = loadVisitsFromStorage();
                 renderTable();
             } catch (error) {
@@ -1070,7 +1070,7 @@
                 try {
                     var patients;
                     try {
-                        patients = JSON.parse(localStorage.getItem("hms_patients_v3") || "[]");
+                        patients = window.lcMemPatients();
                     } catch (error) {
                         window.lcToast("Unable to read patient records.", "error");
                         return;
@@ -1305,7 +1305,7 @@
                     }
 
                     try {
-                        localStorage.setItem("hms_patients_v3", JSON.stringify(patients));
+                        window.lcMemSetPatients(patients);
                     } catch (error) {
                         window.lcToast("Specimen was registered on the server but could not be saved locally. Refresh to reload.", "warning");
                     }
@@ -1323,7 +1323,7 @@
                     if (issuedIds.length && patientsRef) {
                         // Earlier container(s) already registered on
                         // the server: keep local copy in step.
-                        try { localStorage.setItem("hms_patients_v3", JSON.stringify(patientsRef)); } catch (err) {}
+                        try { window.lcMemSetPatients(patientsRef); } catch (err) {}
                         visits = loadVisitsFromStorage();
                         renderTable();
                     }
@@ -1419,7 +1419,7 @@
             reason = reason.trim();
 
             var patients;
-            try { patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]'); }
+            try { patients = window.lcMemPatients(); }
             catch (e) { window.lcToast('Unable to read patient records', 'error'); return; }
 
             var patient = patients.find(function (p) {
@@ -1456,7 +1456,7 @@
                 return;
             }
 
-            try { localStorage.setItem('hms_patients_v3', JSON.stringify(patients)); }
+            try { window.lcMemSetPatients(patients); }
             catch (e) { window.lcToast('Could not save rejection', 'error'); return; }
 
             if (window.lcAudit) {
@@ -1487,7 +1487,7 @@
                 window.lcToast('No specimen IDs to print', 'warning');
                 return;
             }
-            try { sessionStorage.setItem('labcore_label_preselect', JSON.stringify(ids)); } catch (e) {}
+            /* v8.9.42: label preselect ids stay in page memory only. */
             var url = 'label-designer.html';
             if (patientId) url += '?patient=' + encodeURIComponent(patientId);
             if (visitId) url += (patientId ? '&' : '?') + 'visit=' + encodeURIComponent(visitId);

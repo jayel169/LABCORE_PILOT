@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.41"></script>
-<script src="shared/labcore-messages.js?v=8.9.41"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.42"></script>
+<script src="shared/labcore-messages.js?v=8.9.42"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nursing Station | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.41">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.42">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -79,7 +79,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 @media (max-width: 1000px) { .main { margin-left: 0; padding-top: 60px; } .layout { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .stats { grid-template-columns: 1fr; } .vitals-row { grid-template-columns: 100px repeat(6, 1fr); font-size: 10px; } .med-row { grid-template-columns: 1fr; gap: 4px; } }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.41">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.42">
 </head>
 <body>
 
@@ -263,20 +263,20 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 </div>
 
 <div class="toast-container" id="toastContainer"></div>
-<script src="shared/labcore-storage-guard.js?v=8.9.41"></script>
-<script src="shared/labcore-api.js?v=8.9.41"></script>
-<script src="shared/labcore-utils.js?v=8.9.41"></script>
-<script src="shared/labcore-ward.js?v=8.9.41"></script>
-<script src="shared/labcore-nursing.js?v=8.9.41"></script>
-<script src="shared/labcore-auth.js?v=8.9.41"></script>
-<script src="shared/labcore-staff.js?v=8.9.41"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js?v=8.9.41"></script>
-<script src="shared/labcore-icons.js?v=8.9.41"></script>
-<script src="shared/labcore-ui.js?v=8.9.41"></script>
-<script src="shared/labcore-settings.js?v=8.9.41"></script>
-<script src="shared/labcore-nav.js?v=8.9.41"></script>
-<script src="shared/labcore-search.js?v=8.9.41"></script>
-<script src="shared/labcore-notifications.js?v=8.9.41"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.42"></script>
+<script src="shared/labcore-api.js?v=8.9.42"></script>
+<script src="shared/labcore-utils.js?v=8.9.42"></script>
+<script src="shared/labcore-ward.js?v=8.9.42"></script>
+<script src="shared/labcore-nursing.js?v=8.9.42"></script>
+<script src="shared/labcore-auth.js?v=8.9.42"></script>
+<script src="shared/labcore-staff.js?v=8.9.42"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.42"></script>
+<script src="shared/labcore-icons.js?v=8.9.42"></script>
+<script src="shared/labcore-ui.js?v=8.9.42"></script>
+<script src="shared/labcore-settings.js?v=8.9.42"></script>
+<script src="shared/labcore-nav.js?v=8.9.42"></script>
+<script src="shared/labcore-search.js?v=8.9.42"></script>
+<script src="shared/labcore-notifications.js?v=8.9.42"></script>
 
 <script>
 (function () {
@@ -299,7 +299,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
   ========================================================= */
   function buildPatientsList() {
     var items = [];
-    var patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var patients = window.lcMemPatients();
 
     patients.forEach(function (p) {
       // Admitted patients
@@ -443,7 +443,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
      SELECT PATIENT
   ========================================================= */
   window.selectPatient = function (patientId, visitId, mode) {
-    var patients = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var patients = window.lcMemPatients();
     currentPatient = patients.find(function (p) { return p.id === patientId; });
     currentVisitId = visitId || null;
     if (!currentPatient) return;
@@ -570,7 +570,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 
     window.lcToast('Vitals recorded', 'success');
     // Reload patient from storage
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderVitals();
     renderPatientList();
@@ -687,7 +687,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
 
     closeCarePlanModal();
     window.lcToast('Care plan saved', 'success');
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderCarePlans();
     renderPatientList();
@@ -697,7 +697,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     var text = prompt('Evaluation note (response to interventions):');
     if (!text || !text.trim()) return;
     window.lcEvaluateCarePlan(currentPatient.id, planId, text.trim());
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderCarePlans();
     window.lcToast('Evaluation saved', 'success');
@@ -706,7 +706,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
   window.resolvePlan = function (planId) {
     var reason = prompt('Reason for resolving (goal met?):') || '';
     window.lcResolveCarePlan(currentPatient.id, planId, reason);
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderCarePlans();
     renderPatientList();
@@ -750,7 +750,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     var note = prompt('Dose given / note (optional):') || '';
     var res = window.lcNurseAdministerMed(currentPatient.id, medId, { note: note });
     if (!res.ok) { window.lcToast('Failed: ' + res.error, 'error'); return; }
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderMAR();
     window.lcToast('Medication administered', 'success');
@@ -803,7 +803,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     if (!res.ok) { window.lcToast('Failed: ' + res.error, 'error'); return; }
     $('fluidAmount').value = '';
     $('fluidDesc').value = '';
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderFluids();
     window.lcToast('Fluid recorded', 'success');
@@ -836,7 +836,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     });
     if (!res.ok) { window.lcToast('Failed: ' + res.error, 'error'); return; }
     $('noteText').value = '';
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderNotes();
     window.lcToast('Note added', 'success');
@@ -883,7 +883,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
     var res = window.lcSaveSBAR(currentPatient.id, sbar);
     if (!res.ok) { window.lcToast('Failed: ' + res.error, 'error'); return; }
     $('sbarS').value = ''; $('sbarB').value = ''; $('sbarA').value = ''; $('sbarR').value = '';
-    var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+    var fresh = window.lcMemPatients();
     currentPatient = fresh.find(function (p) { return p.id === currentPatient.id; });
     renderSBAR();
     window.lcToast('Handover saved', 'success');
@@ -906,7 +906,7 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
   function loadAll() {
     renderPatientList();
     if (currentPatient) {
-      var fresh = JSON.parse(localStorage.getItem('hms_patients_v3') || '[]');
+      var fresh = window.lcMemPatients();
       var p = fresh.find(function (x) { return x.id === currentPatient.id; });
       if (p) currentPatient = p;
       renderCurrentTab();
@@ -920,8 +920,8 @@ body { font-family: var(--lc-font); background: var(--lc-bg); color: var(--lc-te
   console.log('🩺 Nursing Station ready');
 })();
 </script>
-<script src="shared/labcore-scan.js?v=8.9.41"></script>
-<script src="shared/labcore-animations.js?v=8.9.41"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.41">
+<script src="shared/labcore-scan.js?v=8.9.42"></script>
+<script src="shared/labcore-animations.js?v=8.9.42"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.42">
 </body>
 </html>
