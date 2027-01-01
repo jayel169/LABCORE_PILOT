@@ -370,6 +370,37 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (16, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.40 own-collected shift close (Jacob): shift ownership is who
+  // COLLECTED the money, by staff id. Backfill collector ids only
+  // where the recorded name matches exactly one staff account;
+  // ambiguous/blank names stay NULL and fall into the admin-only
+  // "Not recorded" bucket. Existing closes are facility-wide history:
+  // labelled facility-legacy, never rewritten.
+  for (const stmt of [
+    'ALTER TABLE billing_payments ADD COLUMN IF NOT EXISTS received_by_id TEXT',
+    'ALTER TABLE receipts ADD COLUMN IF NOT EXISTS printed_by_id TEXT',
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS collector_id TEXT',
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS collector_name TEXT',
+    'ALTER TABLE day_closes ADD COLUMN IF NOT EXISTS scope TEXT'
+  ]) await pool.query(stmt);
+  await pool.query(`
+    UPDATE billing_payments SET received_by_id = (
+      SELECT id FROM staff WHERE staff.name = billing_payments.received_by)
+    WHERE received_by_id IS NULL AND received_by IS NOT NULL AND received_by <> ''
+      AND (SELECT COUNT(*) FROM staff WHERE staff.name = billing_payments.received_by) = 1`);
+  await pool.query(`
+    UPDATE receipts SET printed_by_id = (
+      SELECT id FROM staff WHERE staff.name = receipts.printed_by)
+    WHERE printed_by_id IS NULL AND printed_by IS NOT NULL AND printed_by <> ''
+      AND (SELECT COUNT(*) FROM staff WHERE staff.name = receipts.printed_by) = 1`);
+  await pool.query(
+    "UPDATE day_closes SET scope = 'facility-legacy' WHERE scope IS NULL");
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_billing_payments_collector ON billing_payments(received_by_id, received_at)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_day_closes_collector ON day_closes(collector_id, period_start, period_end, status)');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (17, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -726,6 +757,32 @@ if (!postgres) {
     .run(new Date().toISOString());
   // v8.9.39 offline sync idempotency (schema-v8938.sql above).
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (16, ?)')
+    .run(new Date().toISOString());
+  // v8.9.40 own-collected shift close (see PostgreSQL block above).
+  for (const [table, cols] of Object.entries({
+    billing_payments: ['received_by_id'],
+    receipts: ['printed_by_id'],
+    day_closes: ['collector_id', 'collector_name', 'scope']
+  })) {
+    const have = new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+    for (const name of cols) {
+      if (!have.has(name)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`);
+    }
+  }
+  sqlite.exec(`
+    UPDATE billing_payments SET received_by_id = (
+      SELECT id FROM staff WHERE staff.name = billing_payments.received_by)
+    WHERE received_by_id IS NULL AND received_by IS NOT NULL AND received_by <> ''
+      AND (SELECT COUNT(*) FROM staff WHERE staff.name = billing_payments.received_by) = 1`);
+  sqlite.exec(`
+    UPDATE receipts SET printed_by_id = (
+      SELECT id FROM staff WHERE staff.name = receipts.printed_by)
+    WHERE printed_by_id IS NULL AND printed_by IS NOT NULL AND printed_by <> ''
+      AND (SELECT COUNT(*) FROM staff WHERE staff.name = receipts.printed_by) = 1`);
+  sqlite.exec("UPDATE day_closes SET scope = 'facility-legacy' WHERE scope IS NULL");
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_billing_payments_collector ON billing_payments(received_by_id, received_at)');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_day_closes_collector ON day_closes(collector_id, period_start, period_end, status)');
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (17, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

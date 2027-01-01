@@ -478,12 +478,12 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
   }
   await db.prepare(`
     INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid,
-                          balance_remaining, payment_method, printed_at, printed_by, data_json)
-    VALUES (?,?,?,?,?,?,?,?,?,?)
+                          balance_remaining, payment_method, printed_at, printed_by, printed_by_id, data_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     p.receiptNumber, p.patientId, p.patientName, p.visitId, p.amountPaid,
     p.balanceRemaining, p.paymentMethod, p.printedAt,
-    p.printedBy, JSON.stringify(p)
+    p.printedBy, req.user.id, JSON.stringify(p)
   );
   await writeAudit(req, 'receipt.printed', {
     entity: 'receipt', entityId: p.receiptNumber, patientId: p.patientId, visitId: p.visitId,

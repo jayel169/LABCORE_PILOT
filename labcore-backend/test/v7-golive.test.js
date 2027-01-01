@@ -456,16 +456,14 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
     r = await request('POST', `/refunds/${lockedRefund}/approve`, { user: 'staff-admin2', body: {} });
     assert.equal(r.status, 409, 'refund completion blocked on locked day');
 
-    r = await request('POST', '/golive/day-close/reopen', {
-      role: 'billing', body: { date: today, reason: 'billing cannot reopen' }
-    });
-    assert.equal(r.status, 403, 'reopen is admin-only');
+    // v8.9.40: billing closed their OWN shift, so billing may reopen
+    // it; another person's shift stays admin-only (v8940 test).
     r = await request('POST', '/golive/day-close/reopen', {
       user: 'staff-admin1', body: { date: today, reason: '' }
     });
     assert.equal(r.status, 400, 'reopen needs a reason');
     r = await request('POST', '/golive/day-close/reopen', {
-      user: 'staff-admin1', body: { date: today, reason: 'Late correction to record' }
+      role: 'billing', body: { date: today, reason: 'Late correction to record' }
     });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.status, 'reopened');
@@ -477,7 +475,7 @@ test('v7 golive: refunds, commission reversal, day close, checklist, CSV, backup
     const events = new Set(audit.map(a => a.event));
     for (const expected of [
       'refund.requested', 'refund.completed', 'refund.voided', 'refund.rejected',
-      'day_close.signed_off', 'day_close.reopened', 'day_close.lock_override', 'day_close.late_collection',
+      'day_close.signed_off', 'day_close.reopened', 'day_close.late_collection', // v8.9.40: admin payment lands in admin's own open shift, no lock override needed
       'golive.prices_imported', 'golive.ranges_imported', 'golive.mode_on',
       'backup.manual_completed', 'backup.restore_test'
     ]) {

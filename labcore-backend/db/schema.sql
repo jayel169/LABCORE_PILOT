@@ -389,6 +389,7 @@ CREATE TABLE IF NOT EXISTS receipts (
   payment_method TEXT,
   printed_at     TEXT,
   printed_by     TEXT,
+  printed_by_id  TEXT, -- v8.9.40 collector-scoped shift close
   data_json      TEXT
 );
 
@@ -437,6 +438,7 @@ CREATE TABLE IF NOT EXISTS billing_payments (
   provider_reference TEXT UNIQUE,
   received_at        TEXT,
   received_by        TEXT,
+  received_by_id     TEXT, -- v8.9.40 collector (who took the money)
   created_at         TEXT NOT NULL,
   data_json          TEXT NOT NULL,
   refunded_amount    REAL DEFAULT 0,

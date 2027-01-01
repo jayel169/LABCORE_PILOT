@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS day_closes (
   commission_liability REAL DEFAULT 0,
   signed_by_id TEXT, signed_by_name TEXT, signed_at TEXT,
   reopened_by_id TEXT, reopened_by_name TEXT, reopen_reason TEXT, reopened_at TEXT,
+  collector_id TEXT, collector_name TEXT, scope TEXT, -- v8.9.40 own-collected shift close
   data_json TEXT, created_at TEXT NOT NULL
 );
 

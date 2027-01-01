@@ -415,8 +415,12 @@ async function reviewRequest({ id, action, note, overrideReason, actor }) {
 
   // Money moves today: a locked day blocks completion unless an admin
   // overrides with a reason (audited below).
-  const override = await dayClose.assertDayOpen(dayClose.today(),
-    { role: actor.role, reason: overrideReason });
+  const lockPayments = await visitPayments(row.visit_id).catch(() => []);
+  const override = await dayClose.assertDayOpen(dayClose.today(), {
+    role: actor.role, effectiveRoles: actor.effectiveRoles,
+    collectorIds: lockPayments.map(p => p.received_by_id).filter(Boolean),
+    reason: overrideReason
+  });
 
   const { patient, encounter, patientName } = await loadVisit(row.patient_id, row.visit_id);
   const commissionBefore = await commissionSnapshot(encounter);

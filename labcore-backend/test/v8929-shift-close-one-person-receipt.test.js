@@ -53,8 +53,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const dayOffset = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 test('version bumped to 8.9.36 and shift-close UI is explicit', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.39'));
-  assert.ok(read('day-close.html').includes('?v=8.9.39'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.40'));
+  assert.ok(read('day-close.html').includes('?v=8.9.40'));
   const page = read('day-close.html');
   assert.ok(page.includes('does <strong>not</strong> use your login time'));
   assert.ok(page.includes('id="periodStart"'));
@@ -93,30 +93,32 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
 
     const payments = [
       ['pay-before', 999, 'Cash', d0 + 'T17:59:00.000Z', 'Early User (Demo)'],
-      ['pay-start', 100, 'Cash', d0 + 'T18:00:00.000Z', 'Night A (Demo)'],
-      ['pay-late', 50, 'Mobile Money', d0 + 'T23:30:00.000Z', 'Night A (Demo)'],
-      ['pay-after-midnight', 30, 'Cash', d1 + 'T00:30:00.000Z', 'Night C (Demo)'],
-      ['pay-at-end', 70, 'Cash', d1 + 'T06:00:00.000Z', 'Morning User (Demo)']
+      ['pay-start', 100, 'Cash', d0 + 'T18:00:00.000Z', 'Test receptionist (Demo)'],
+      ['pay-late', 50, 'Mobile Money', d0 + 'T23:30:00.000Z', 'Test receptionist (Demo)'],
+      ['pay-after-midnight', 30, 'Cash', d1 + 'T00:30:00.000Z', 'Test receptionist (Demo)'],
+      ['pay-at-end', 70, 'Cash', d1 + 'T06:00:00.000Z', 'Test receptionist (Demo)']
     ];
     for (const [id, amount, method, at, by] of payments) {
       await db.prepare(
-        'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, received_at, received_by, created_at, data_json, accounting_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
-      ).run(id, enc.patientId, enc.visitId, amount, method, 'successful', id, at, by, at, '{}', at.slice(0, 10));
+        'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, received_at, received_by, received_by_id, created_at, data_json, accounting_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      ).run(id, enc.patientId, enc.visitId, amount, method, 'successful', id, at, by,
+        by === 'Test receptionist (Demo)' ? 'test-receptionist' : null, at, '{}', at.slice(0, 10));
     }
     await db.prepare(
-      'INSERT INTO refund_requests (id, patient_id, visit_id, kind, amount, method, reason, status, reviewed_by_name, data_json, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+      'INSERT INTO refund_requests (id, patient_id, visit_id, kind, amount, method, reason, status, reviewed_by_id, reviewed_by_name, data_json, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
     ).run('ref-night', enc.patientId, enc.visitId, 'refund', 20, 'Cash',
-      'Demo refund', 'completed', 'Night B (Demo)', '{}',
+      'Demo refund', 'completed', 'test-receptionist', 'Test receptionist (Demo)', '{}',
       d1 + 'T05:00:00.000Z', d1 + 'T05:00:00.000Z');
     for (const [no, amount, at, by] of [
       ['RCP-8929-BEFORE', 999, d0 + 'T17:59:00.000Z', 'Early User (Demo)'],
-      ['RCP-8929-NIGHT', 130, d1 + 'T01:00:00.000Z', 'Night A (Demo)'],
-      ['RCP-8929-END', 70, d1 + 'T06:00:00.000Z', 'Morning User (Demo)']
+      ['RCP-8929-NIGHT', 130, d1 + 'T01:00:00.000Z', 'Test receptionist (Demo)'],
+      ['RCP-8929-END', 70, d1 + 'T06:00:00.000Z', 'Test receptionist (Demo)']
     ]) {
       await db.prepare(
-        'INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, payment_method, printed_at, printed_by, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)'
+        'INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, payment_method, printed_at, printed_by, printed_by_id, data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
       ).run(no, enc.patientId, 'Night Shift Patient (Demo)', enc.visitId,
-        amount, 0, 'Cash', at, by, '{}');
+        amount, 0, 'Cash', at, by,
+        by === 'Test receptionist (Demo)' ? 'test-receptionist' : null, '{}');
     }
 
     let r = await request('GET',
@@ -139,10 +141,11 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
     assert.equal(dept.Laboratory.net, 106.67);
     assert.equal(dept.Sonography.net, 53.33);
     const users = Object.fromEntries(r.body.totals.byUser.map(u => [u.name, u]));
-    assert.equal(users['Night A (Demo)'].gross, 150);
-    assert.equal(users['Night A (Demo)'].receiptCount, 1);
-    assert.equal(users['Night B (Demo)'].refunds, 20);
-    assert.equal(users['Night C (Demo)'].gross, 30);
+    // v8.9.40: all in-period money was collected by the receptionist.
+    assert.equal(users['Test receptionist (Demo)'].gross, 180);
+    assert.equal(users['Test receptionist (Demo)'].receiptCount, 1);
+    assert.equal(users['Test receptionist (Demo)'].refunds, 20);
+    assert.equal(users['Test receptionist (Demo)'].net, 160);
     assert.equal(r.body.canClose, true);
 
     // Invalid periods are plain 400s.
@@ -169,7 +172,7 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
     const firstCloseId = r.body.id;
 
     // Default preview now starts at last close end.
-    r = await request('GET', '/golive/day-close/preview');
+    r = await request('GET', '/golive/day-close/preview', { role: 'receptionist' });
     assert.equal(r.status, 200, r.text.slice(0, 300));
     assert.equal(r.body.defaults.source, 'last_close_end');
     assert.equal(r.body.period.startLocal, end);
@@ -179,7 +182,7 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
     // Overlap: preview warns; receptionist and admin-without-reason refused.
     r = await request('GET',
       '/golive/day-close/preview?start=' + encodeURIComponent(d0 + 'T20:00') +
-      '&end=' + encodeURIComponent(d1 + 'T07:00'));
+      '&end=' + encodeURIComponent(d1 + 'T07:00'), { role: 'receptionist' });
     assert.equal(r.body.canClose, false);
     assert.ok(r.body.warnings.some(w => w.type === 'overlap'));
     r = await request('POST', '/golive/day-close', {
@@ -192,12 +195,16 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
     r = await request('POST', '/golive/day-close', {
       role: 'admin',
       body: { periodStart: d0 + 'T20:00', periodEnd: d1 + 'T07:00',
+        collectorId: 'test-receptionist',
+        onBehalfReason: 'Receptionist already left',
         counted: { cash: 80, momo: 50 } }
     });
     assert.equal(r.status, 409, 'admin still needs override reason');
     r = await request('POST', '/golive/day-close', {
       role: 'admin',
       body: { periodStart: d0 + 'T20:00', periodEnd: d1 + 'T07:00',
+        collectorId: 'test-receptionist',
+        onBehalfReason: 'Receptionist already left',
         counted: { cash: 80, momo: 50 },
         overrideReason: 'Demo correction approved by owner' }
     });
@@ -216,7 +223,7 @@ test('night shift preview/close: exact period, breakdowns, overlap/gap, defaults
     assert.equal(r.body.status, 'reopened');
     r = await request('GET',
       '/golive/day-close/preview?start=' + encodeURIComponent(d1 + 'T08:00') +
-      '&end=' + encodeURIComponent(d1 + 'T09:00'));
+      '&end=' + encodeURIComponent(d1 + 'T09:00'), { role: 'receptionist' });
     assert.ok(r.body.warnings.some(w => w.type === 'gap'), 'gap warned');
 
     // History carries period + closed by/at.

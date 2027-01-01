@@ -269,7 +269,7 @@ test('refunds/voids/reversal in sections + income reports', async () => {
     r = await request('GET', `/golive/day-close?date=${today}`);
     assert.equal(r.body.totals.expected.cash, -150);
     assert.equal(r.body.totals.refunds.cash, 150);
-    r = await request('GET', `/golive/day-close?date=${yesterday}`);
+    r = await request('GET', `/golive/day-close?date=${yesterday}&collectorId=test-receptionist`);
     assert.equal(r.body.totals.expected.cash, 300, 'closed original day unchanged');
     assert.equal(r.body.close.status, 'closed');
 

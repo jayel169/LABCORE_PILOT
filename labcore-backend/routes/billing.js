@@ -25,6 +25,8 @@ async function checkDayLock(req) {
   const body = req.body || {};
   const info = await dayClose.collectionAccounting({
     role: req.user && req.user.role,
+    effectiveRoles: req.user && req.user.effectiveRoles,
+    collectorId: req.user && req.user.id,
     reason: body.dayLockOverrideReason
   });
   if (info.override) {
@@ -140,7 +142,10 @@ async function getBill(patientId, visitId) {
   return { patient, encounter, total, paid, balance: Math.max(0, total - paid) };
 }
 
-async function settlePayment(payment, actor) {
+async function settlePayment(payment, actor, actorUser) {
+  // v8.9.40: collector = who took/recorded the money (shift owner).
+  // Online checkout keeps the staff member who initiated it.
+  const collectorId = (actorUser && actorUser.id) || payment.collectorId || null;
   if (payment.status === 'successful') return { ok: true, alreadySettled: true };
 
   const bill = await getBill(payment.patient_id, payment.visit_id);
@@ -212,7 +217,7 @@ async function settlePayment(payment, actor) {
       method: payment.method,
       reference: payment.reference || payment.provider_reference || '',
       at: now,
-      by: actor,
+      by: actor, byId: collectorId,
       balanceAfter: Math.max(0, freshBill.total - freshBill.encounter.amountPaid)
     }, payment.momo ? {
       momoNetwork: payment.momo.network,
@@ -240,7 +245,7 @@ async function settlePayment(payment, actor) {
       receiptNumber,
       dateKey,
       printedAt: now,
-      printedBy: actor,
+      printedBy: actor, printedById: collectorId,
       patientId: payment.patient_id,
       patientName: freshBill.patient.fullName || '',
       patientMobile: freshBill.patient.mobile || '',
@@ -271,14 +276,14 @@ async function settlePayment(payment, actor) {
       .run(JSON.stringify(freshBill.patient), now, payment.patient_id);
     await db.prepare('UPDATE encounters SET data_json = ? WHERE visit_id = ?')
       .run(JSON.stringify(freshBill.encounter), payment.visit_id);
-    await db.prepare("UPDATE billing_payments SET status = 'successful', received_at = ?, received_by = ?, accounting_date = ? WHERE id = ?")
-      .run(now, actor, payment.accountingDate || now.slice(0, 10), payment.id);
+    await db.prepare("UPDATE billing_payments SET status = 'successful', received_at = ?, received_by = ?, received_by_id = ?, accounting_date = ? WHERE id = ?")
+      .run(now, actor, collectorId, payment.accountingDate || now.slice(0, 10), payment.id);
     await db.prepare(
       'INSERT INTO receipts (receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, ' +
-      'payment_method, printed_at, printed_by, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)'
+      'payment_method, printed_at, printed_by, printed_by_id, data_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
     ).run(receipt.receiptNumber, receipt.patientId, receipt.patientName, receipt.visitId,
       receipt.amountPaid, receipt.balanceRemaining, receipt.paymentMethod, receipt.printedAt,
-      receipt.printedBy, JSON.stringify(receipt));
+      receipt.printedBy, collectorId, JSON.stringify(receipt));
     await db.exec('COMMIT');
 
     await writeAudit({ user: { name: actor, role: payment.role || '' } },
@@ -349,7 +354,10 @@ async function confirmPaystack(reference) {
   payment.method = `Paystack ${channels[verified.channel] || verified.channel || 'checkout'}`;
   await db.prepare("UPDATE billing_payments SET method = ? WHERE id = ? AND status = 'pending'")
     .run(payment.method, payment.id);
-  return settlePayment(payment, 'Paystack');
+  let pdata = {};
+  try { pdata = JSON.parse(payment.data_json || '{}'); } catch (e) {}
+  return settlePayment(Object.assign({}, payment, { collectorId: pdata.createdById || null }),
+    pdata.createdBy || 'Paystack');
 }
 
 router.use('/payments', requireAuth);
@@ -638,7 +646,7 @@ router.get('/payments', async (req, res) => {
   if (req.query.patientId) { where.push('patient_id = ?'); args.push(String(req.query.patientId)); }
   const rows = await db.prepare(
     "SELECT id, patient_id AS patientId, visit_id AS visitId, amount, method, status, reference, " +
-    "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy, data_json AS dataJson " +
+    "provider_reference AS providerReference, created_at AS createdAt, received_at AS receivedAt, received_by AS receivedBy, received_by_id AS receivedById, data_json AS dataJson " +
     "FROM billing_payments WHERE " + where.join(' AND ') +
     " ORDER BY COALESCE(received_at, created_at) DESC, id DESC LIMIT 200"
   ).all(...args);
@@ -726,7 +734,7 @@ router.post('/payments', async (req, res) => {
     throw error;
   }
   try {
-    const result = await settlePayment(payment, req.user.name);
+    const result = await settlePayment(payment, req.user.name, req.user);
     res.status(201).json(result);
   } catch (error) {
     await db.prepare('DELETE FROM billing_payments WHERE id = ? AND status = ?').run(payment.id, 'pending');
@@ -782,11 +790,11 @@ router.post('/payments/:id/reconcile', requireRole('admin', 'billing', 'receptio
     const dayInfo = await checkDayLock(req);
     return res.json(await settlePayment(Object.assign({}, payment, {
       role: req.user.role, accountingDate: dayInfo.accountingDate,
-      lateAfterClose: dayInfo.lateAfterClose }), req.user.name));
+      lateAfterClose: dayInfo.lateAfterClose }), req.user.name, req.user));
   }
   if (req.body.action !== 'reject') return res.status(400).json({ error: 'Choose confirm or reject' });
-  await db.prepare("UPDATE billing_payments SET status = 'rejected', received_at = ?, received_by = ? WHERE id = ?")
-    .run(new Date().toISOString(), req.user.name, payment.id);
+  await db.prepare("UPDATE billing_payments SET status = 'rejected', received_at = ?, received_by = ?, received_by_id = ? WHERE id = ?")
+    .run(new Date().toISOString(), req.user.name, req.user.id, payment.id);
   await writeAudit(req, 'bill.bank_transfer_rejected', {
     entity: 'payment', entityId: payment.id, patientId: payment.patient_id, visitId: payment.visit_id,
     note: String(req.body.note || 'Bank transfer could not be verified').slice(0, 200)
@@ -833,7 +841,7 @@ router.post('/paystack/initialize', requireAuth, requireRole('admin', 'billing',
       'INSERT INTO billing_payments (id, patient_id, visit_id, amount, method, status, reference, provider_reference, created_at, data_json) ' +
       'VALUES (?,?,?,?,?,?,?,?,?,?)'
     ).run(id, patientId, visitId, value, 'Paystack checkout', 'pending', reference, reference, now,
-      JSON.stringify({ email: customerEmail }));
+      JSON.stringify({ email: customerEmail, createdById: req.user.id, createdBy: req.user.name }));
     await reservePayment(id, visitId, reference);
     res.json({ ok: true, paymentId: id, reference, authorizationUrl: result.data.authorization_url });
   } catch (error) { next(error); }
@@ -960,7 +968,7 @@ router.patch('/claims/:id', async (req, res) => {
       try {
         await settlePayment(Object.assign({}, payment, {
           role: req.user.role, accountingDate: dayInfo.accountingDate,
-          lateAfterClose: dayInfo.lateAfterClose }), req.user.name);
+          lateAfterClose: dayInfo.lateAfterClose }), req.user.name, req.user);
       } catch (error) {
         await db.prepare('DELETE FROM billing_payments WHERE id = ? AND status = ?').run(payment.id, 'pending');
         throw error;

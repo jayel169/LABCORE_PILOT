@@ -14,6 +14,27 @@
 // Legacy calendar-day closes remain readable and keep their old lock
 // behaviour (a full Accra calendar day). They are presented as the
 // period [that day 00:00, next day 00:00).
+//
+// v8.9.40 (Jacob): Shift Close is PERSON-SPECIFIC by who COLLECTED
+// the money, enforced here on the server. A non-admin sees, previews,
+// counts and closes only their own collected payments; another
+// person's cases never appear in their preview/detail/history and
+// the API refuses closing for someone else. Registered-by stays
+// visible in detail rows but does not own the shift: Jacob registers
+// + Ama collects = Ama's shift. Admins see every collector plus the
+// facility total (summary/print; closing is per collector, on behalf
+// only with a reason, labelled and audited). Refund/void/reversal
+// portions are attributed to the ORIGINAL collector of each allocated
+// payment (money out of that collector's drawer); any unallocated
+// remainder goes to the approver who completed it. Payments whose
+// collector cannot be identified (blank/ambiguous legacy name,
+// online checkout with no initiator) sit in the admin-only
+// "Not recorded" bucket so facility totals still reconcile:
+// facility = sum of collectors + not recorded, no double counting.
+// Pre-v8.9.40 closes are facility-wide history, labelled
+// facility-legacy and never rewritten; a legacy close overlapping a
+// collector period blocks re-closing that money without an admin
+// override. Income & Payments visibility is unchanged (all sales).
 'use strict';
 
 const { v4: uuid } = require('uuid');
@@ -23,6 +44,104 @@ const { writeAudit } = require('./audit');
 const TIMEZONE = 'Africa/Accra'; // UTC+00:00, no daylight saving.
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const GROUPS = ['cash', 'momo', 'card', 'insurance', 'other'];
+const UNKNOWN_COLLECTOR = '__unknown__';
+const UNKNOWN_LABEL = 'Not recorded (unknown collector)';
+
+function isAdminActor(actor) {
+  return Boolean(actor) && (actor.role === 'admin' ||
+    (Array.isArray(actor.effectiveRoles) && actor.effectiveRoles.includes('admin')));
+}
+function scopeFail(message, status, error) {
+  return Object.assign(new Error(message), { status: status || 403, error: error || 'own_shift_only' });
+}
+async function staffIndex() {
+  const rows = await db.prepare('SELECT id, name, role, status FROM staff').all().catch(() => []);
+  const byId = new Map();
+  const byName = new Map();
+  rows.forEach(r => {
+    byId.set(String(r.id), r);
+    const key = String(r.name || '').trim().toLowerCase();
+    if (key) {
+      if (!byName.has(key)) byName.set(key, []);
+      byName.get(key).push(r);
+    }
+  });
+  return { rows, byId, byName };
+}
+/** Collector identity for a money row: staff id wins; a recorded name
+ *  resolves only when it matches exactly one staff account. */
+function resolveCollector(id, name, idx) {
+  const cleanName = String(name || '').trim();
+  if (id && idx.byId.has(String(id))) {
+    return { id: String(id), name: idx.byId.get(String(id)).name || cleanName || UNKNOWN_LABEL, known: true };
+  }
+  if (id) return { id: String(id), name: cleanName || UNKNOWN_LABEL, known: true };
+  if (cleanName) {
+    const matches = idx.byName.get(cleanName.toLowerCase()) || [];
+    if (matches.length === 1) return { id: String(matches[0].id), name: matches[0].name, known: true };
+    return { id: UNKNOWN_COLLECTOR, name: cleanName, known: false };
+  }
+  return { id: UNKNOWN_COLLECTOR, name: UNKNOWN_LABEL, known: false };
+}
+/**
+ * Resolve the requested shift scope for an actor. Non-admins are
+ * always scoped to themselves; asking for anyone else (or the
+ * facility total) is refused. Admins may view facility or any
+ * collector. No actor = internal legacy facility call.
+ */
+async function resolveScope(actor, requestedCollectorId) {
+  const idx = await staffIndex();
+  const requested = requestedCollectorId == null ? '' : String(requestedCollectorId).trim();
+  if (!actor) {
+    return { type: 'facility', collectorId: null, collectorName: null,
+      label: 'Facility total (all collectors)', isAdmin: false, onBehalf: false, idx };
+  }
+  const admin = isAdminActor(actor);
+  if (!admin) {
+    if (requested && requested !== String(actor.id)) {
+      throw scopeFail('Shift Close is personal: you can only see and close money collected by you (' +
+        actor.name + '). Ask an administrator to view another person\'s shift.');
+    }
+    return { type: 'collector', collectorId: String(actor.id), collectorName: actor.name,
+      label: 'My shift — collected by ' + actor.name, isAdmin: false, onBehalf: false, idx };
+  }
+  if (!requested || requested === 'facility') {
+    return { type: 'facility', collectorId: null, collectorName: null,
+      label: 'Facility total (all collectors)', isAdmin: true, onBehalf: false, idx };
+  }
+  if (requested === UNKNOWN_COLLECTOR) {
+    return { type: 'collector', collectorId: UNKNOWN_COLLECTOR, collectorName: UNKNOWN_LABEL,
+      label: 'Shift — ' + UNKNOWN_LABEL, isAdmin: true, onBehalf: true, idx };
+  }
+  let staff = idx.byId.get(requested);
+  if (!staff) {
+    // A collector may exist only on money/close rows (deleted staff,
+    // imported history): still viewable by admin under that id.
+    const known = await db.prepare(
+      'SELECT received_by AS name FROM billing_payments WHERE received_by_id = ? LIMIT 1'
+    ).get(requested).catch(() => null) || await db.prepare(
+      'SELECT collector_name AS name FROM day_closes WHERE collector_id = ? LIMIT 1'
+    ).get(requested).catch(() => null);
+    if (known) staff = { id: requested, name: known.name || UNKNOWN_LABEL };
+  }
+  if (!staff) {
+    throw scopeFail('That collector was not found. Choose a person from the list.', 400, 'collector_not_found');
+  }
+  const onBehalf = requested !== String(actor.id);
+  return { type: 'collector', collectorId: requested, collectorName: staff.name,
+    label: (onBehalf ? 'Shift — collected by ' : 'My shift — collected by ') + staff.name,
+    isAdmin: true, onBehalf, idx };
+}
+function publicScope(scope) {
+  return { type: scope.type, collectorId: scope.collectorId,
+    collectorName: scope.collectorName, label: scope.label,
+    isAdmin: scope.isAdmin, onBehalf: scope.onBehalf,
+    canClose: scope.type === 'collector' };
+}
+function inScope(scope, collector) {
+  return !scope || scope.type === 'facility' ||
+    String(collector.id) === String(scope.collectorId);
+}
 
 function methodGroup(method) {
   const m = String(method || '').toLowerCase();
@@ -141,6 +260,13 @@ function presentClose(row) {
     reopenedBy: row.reopened_by_name || '', reopenReason: row.reopen_reason || '',
     reopenedAt: row.reopened_at || null,
     explanation: data.explanation || '',
+    scope: row.scope || 'facility-legacy',
+    collectorId: row.collector_id || null,
+    collectorName: row.collector_name || null,
+    scopeLabel: (row.scope === 'collector')
+      ? 'Collected by ' + (row.collector_name || UNKNOWN_LABEL)
+      : 'Facility (legacy — before own-collected shifts)',
+    onBehalf: data.onBehalf || null,
     override: data.override || null,
     warnings: data.warnings || [],
     history: data.history || []
@@ -152,13 +278,22 @@ async function allCloseRows() {
     'SELECT * FROM day_closes ORDER BY COALESCE(period_start, close_date) DESC, signed_at DESC, created_at DESC'
   ).all();
 }
-async function listCloses(limit) {
+async function listCloses(limit, actor) {
   const rows = await db.prepare(
     'SELECT * FROM day_closes ORDER BY COALESCE(period_start, close_date) DESC, signed_at DESC LIMIT ?'
   ).all(Math.min(365, Math.max(1, Number(limit) || 60)));
-  return rows.map(presentClose);
+  const closes = rows.map(presentClose);
+  // v8.9.40: non-admins see only their own shift history.
+  if (actor && !isAdminActor(actor)) {
+    return closes.filter(c => c.scope === 'collector' &&
+      String(c.collectorId) === String(actor.id));
+  }
+  return closes;
 }
-/** Legacy full-calendar-day close for a date (not any shift that day). */
+function isFacilityClose(c) {
+  return c && c.scope !== 'collector';
+}
+/** Legacy facility full-calendar-day close for a date. */
 async function getClose(date) {
   if (!isValidDay(date)) return null;
   const p = legacyPeriod(date);
@@ -166,10 +301,35 @@ async function getClose(date) {
     'SELECT * FROM day_closes WHERE close_date = ? ORDER BY signed_at DESC, created_at DESC'
   ).all(date);
   const row = rows.find(r => {
+    if ((r.scope || 'facility-legacy') === 'collector') return false;
     const rp = rowPeriod(r);
     return rp && rp.startMs === p.startMs && rp.endMs === p.endMs;
   });
   return row ? presentClose(row) : null;
+}
+/** One collector's full-calendar-day close for a date. */
+async function getCollectorClose(date, collectorId) {
+  if (!isValidDay(date) || !collectorId) return null;
+  const p = legacyPeriod(date);
+  const rows = await db.prepare(
+    'SELECT * FROM day_closes WHERE close_date = ? AND collector_id = ? ' +
+    'ORDER BY signed_at DESC, created_at DESC'
+  ).all(date, String(collectorId));
+  const row = rows.find(r => {
+    const rp = rowPeriod(r);
+    return rp && rp.startMs === p.startMs && rp.endMs === p.endMs;
+  });
+  return row ? presentClose(row) : null;
+}
+/** Closes relevant to a scope for overlap/gap checks. A collector
+ *  period also conflicts with legacy facility closes (that money was
+ *  already signed facility-wide); other collectors never conflict. */
+function relevantCloses(scope, closes) {
+  return (closes || []).filter(c => {
+    if (!scope || scope.type === 'facility') return isFacilityClose(c);
+    return isFacilityClose(c) ||
+      (c.scope === 'collector' && String(c.collectorId) === String(scope.collectorId));
+  });
 }
 async function getCloseById(id) {
   if (!id) return null;
@@ -194,7 +354,7 @@ function overlapInfo(period, closes) {
     warnings.push({
       type: 'overlap',
       message: 'This period overlaps ' + overlaps.length + ' already-closed period(s): ' +
-        overlaps.map(c => c.periodLabel + ' (closed by ' + (c.signedBy || 'unknown') + ')').join('; ') +
+        overlaps.map(c => c.periodLabel + ' [' + (c.scopeLabel || 'facility') + ', closed by ' + (c.signedBy || 'unknown') + ']').join('; ') +
         '. Closing it would double-count that money unless an administrator overrides with a reason, or reopens the earlier close first.'
     });
   }
@@ -228,9 +388,9 @@ function overlapInfo(period, closes) {
 }
 
 /** Sensible defaults: last close end (else Accra today 00:00) → now. */
-async function defaultPeriod(nowMs) {
+async function defaultPeriod(nowMs, scope) {
   const now = nowMs || Date.now();
-  const closes = (await allCloseRows()).map(presentClose)
+  const closes = relevantCloses(scope, (await allCloseRows()).map(presentClose))
     .filter(c => c.status === 'closed' && c.periodEnd && parseInstant(c.periodEnd) <= now)
     .sort((a, b) => parseInstant(b.periodEnd) - parseInstant(a.periodEnd));
   let startMs;
@@ -268,9 +428,15 @@ async function departmentLinesByVisit(visitIds) {
     if (!wanted.has(row.visit_id)) return;
     const enc = parseJson(row.data_json, {}) || {};
     if (!enc.service && row.service) enc.service = row.service;
-    if (commission.isDeletedEncounter(enc, row)) { map.set(row.visit_id, []); return; }
-    map.set(row.visit_id, commission.effectiveLines(enc, orderTypeById)
-      .concat(commission.cancelledLines(enc, orderTypeById)));
+    if (commission.isDeletedEncounter(enc, row)) {
+      map.set(row.visit_id, { lines: [], registeredBy: enc.registeredBy || '' });
+      return;
+    }
+    map.set(row.visit_id, {
+      lines: commission.effectiveLines(enc, orderTypeById)
+        .concat(commission.cancelledLines(enc, orderTypeById)),
+      registeredBy: enc.registeredBy || ''
+    });
   });
   return map;
 }
@@ -309,46 +475,39 @@ function finishBuckets(map, keys) {
 }
 
 /**
- * Totals for exactly [period.start, period.end), by actual timestamps.
- * Gross = successful payments (+ payments later voided, whose void
- * subtracts when completed). Refunds/voids completed in the period
- * subtract. Receipts issued/printed in the period are listed/counted.
+ * Refund/void/reversal attribution portions (v8.9.40): each allocated
+ * portion belongs to the ORIGINAL collector of that payment; any
+ * unallocated remainder belongs to the approver who completed it.
  */
-async function getPeriodTotals(periodInput) {
-  const period = periodInput && periodInput.startMs != null
-    ? periodInput : parsePeriod(periodInput.start, periodInput.end, { allowFuture: true });
-  const inPeriod = value => {
-    const ms = parseInstant(value);
-    return Number.isFinite(ms) && ms >= period.startMs && ms < period.endMs;
-  };
-  const paymentRows = await db.prepare(
-    "SELECT id, patient_id, visit_id, amount, method, status, reference, received_at, created_at, received_by, accounting_date " +
-    "FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL)) " +
-    "ORDER BY COALESCE(received_at, created_at)"
-  ).all();
-  const payments = paymentRows.filter(p => inPeriod(p.received_at || p.created_at));
-  let refundRows = [];
-  try {
-    refundRows = await db.prepare(
-      "SELECT * FROM refund_requests WHERE status = 'completed' ORDER BY completed_at"
-    ).all();
-  } catch (e) { refundRows = []; }
-  const refunds = refundRows.filter(r => {
-    if (!inPeriod(r.completed_at)) return false;
-    try {
-      const d = JSON.parse(r.data_json || '{}');
-      return !d.voidUnpaidBill && !d.voidPendingPayment;
-    } catch (e) { return true; }
+function refundPortions(r, paymentById, idx) {
+  const amount = Number(r.amount) || 0;
+  const data = parseJson(r.data_json, {}) || {};
+  const allocs = (Array.isArray(data.allocations) && data.allocations.length)
+    ? data.allocations
+    : (r.payment_id ? [{ paymentId: r.payment_id, amount }] : []);
+  const portions = [];
+  let allocated = 0;
+  allocs.forEach(a => {
+    const amt = round2(a.amount);
+    if (!(amt > 0)) return;
+    const pay = paymentById.get(a.paymentId);
+    const collector = pay
+      ? resolveCollector(pay.received_by_id, pay.received_by, idx)
+      : resolveCollector(r.reviewed_by_id, r.reviewed_by_name, idx);
+    portions.push({ collector, amount: amt });
+    allocated = round2(allocated + amt);
   });
-  let receiptRows = [];
-  try {
-    receiptRows = await db.prepare(
-      'SELECT receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, payment_method, printed_at, printed_by ' +
-      'FROM receipts ORDER BY printed_at'
-    ).all();
-  } catch (e) { receiptRows = []; }
-  const receipts = receiptRows.filter(r => inPeriod(r.printed_at));
+  const remainder = round2(amount - allocated);
+  if (remainder > 0.005) {
+    portions.push({
+      collector: resolveCollector(r.reviewed_by_id, r.reviewed_by_name, idx),
+      amount: remainder
+    });
+  }
+  return portions;
+}
 
+function buildTotals({ period, date, scope, payments, refunds, receipts, linesByVisit, paymentById, idx }) {
   const gross = emptyGroups();
   const refunded = emptyGroups();
   const rawMethods = {};
@@ -358,37 +517,66 @@ async function getPeriodTotals(periodInput) {
     if (!deptMap.has(name)) deptMap.set(name, { department: name, gross: 0, refunds: 0, net: 0 });
     return deptMap.get(name);
   };
-  const userBucket = name => {
-    const key = String(name || '').trim() || 'Not recorded';
+  const userBucket = collector => {
+    const key = String(collector.id);
     if (!userMap.has(key)) {
-      userMap.set(key, { name: key, gross: 0, refunds: 0, net: 0, paymentCount: 0, refundCount: 0, receiptCount: 0 });
+      userMap.set(key, { id: key, name: collector.name, gross: 0, refunds: 0, net: 0,
+        paymentCount: 0, refundCount: 0, receiptCount: 0 });
     }
     return userMap.get(key);
   };
-  const linesByVisit = await departmentLinesByVisit(
-    payments.map(p => p.visit_id).concat(refunds.map(r => r.visit_id)));
+  const visitInfo = visitId => linesByVisit.get(visitId) || { lines: [], registeredBy: '' };
 
+  const scopedPayments = [];
   payments.forEach(p => {
+    const collector = resolveCollector(p.received_by_id, p.received_by, idx);
+    if (!inScope(scope, collector)) return;
+    scopedPayments.push({ p, collector });
     const amount = Number(p.amount) || 0;
     gross[methodGroup(p.method)] += amount;
     rawMethods[p.method || 'Other'] = round2((rawMethods[p.method || 'Other'] || 0) + amount);
-    allocateDepartments(deptBucket, amount, linesByVisit.get(p.visit_id));
-    const u = userBucket(p.received_by);
+    allocateDepartments(deptBucket, amount, visitInfo(p.visit_id).lines);
+    const u = userBucket(collector);
     u.gross += amount; u.net += amount; u.paymentCount++;
   });
+
+  const scopedRefunds = [];
   refunds.forEach(r => {
-    const amount = Number(r.amount) || 0;
-    refunded[methodGroup(r.method)] += amount;
+    const portions = refundPortions(r, paymentById, idx)
+      .filter(portion => inScope(scope, portion.collector));
+    if (!portions.length) return;
+    const portionTotal = round2(portions.reduce((sum, x) => sum + x.amount, 0));
+    if (!(portionTotal > 0)) return;
+    scopedRefunds.push({ r, portions, portionTotal });
+    refunded[methodGroup(r.method)] += portionTotal;
     let cancelTestOrderId = null;
     try {
       const d = JSON.parse(r.data_json || '{}');
       if (d.cancelTest && d.cancelTest.orderId) cancelTestOrderId = d.cancelTest.orderId;
     } catch (e) {}
-    allocateDepartments(deptBucket, -amount, linesByVisit.get(r.visit_id), cancelTestOrderId);
-    const u = userBucket(r.reviewed_by_name);
-    u.refunds += amount; u.net -= amount; u.refundCount++;
+    allocateDepartments(deptBucket, -portionTotal, visitInfo(r.visit_id).lines, cancelTestOrderId);
+    portions.forEach(portion => {
+      const u = userBucket(portion.collector);
+      u.refunds += portion.amount; u.net -= portion.amount;
+    });
+    // Count the refund once per collector it touches.
+    [...new Set(portions.map(x => String(x.collector.id)))].forEach(id => {
+      const u = userMap.get(id);
+      if (u) u.refundCount++;
+    });
   });
-  receipts.forEach(r => { userBucket(r.printed_by).receiptCount++; });
+
+  const scopedReceipts = [];
+  (receipts || []).forEach(r => {
+    const data = parseJson(r.data_json, {}) || {};
+    const linked = data.paymentId ? paymentById.get(data.paymentId) : null;
+    const collector = linked
+      ? resolveCollector(linked.received_by_id, linked.received_by, idx)
+      : resolveCollector(r.printed_by_id, r.printed_by, idx);
+    if (!inScope(scope, collector)) return;
+    scopedReceipts.push({ r, collector });
+    userBucket(collector).receiptCount++;
+  });
 
   const expected = emptyGroups();
   GROUPS.forEach(g => {
@@ -396,112 +584,155 @@ async function getPeriodTotals(periodInput) {
     refunded[g] = round2(refunded[g]);
     expected[g] = round2(gross[g] - refunded[g]);
   });
-  const sum = obj => round2(GROUPS.reduce((s, g) => s + obj[g], 0));
-  const byDepartment = finishBuckets(deptMap, ['gross', 'refunds', 'net']);
-  const byUser = finishBuckets(userMap, ['gross', 'refunds', 'net']);
-  const byMethod = GROUPS.map(g => ({
-    method: g, gross: gross[g], refunds: refunded[g], net: expected[g]
-  }));
+  const sum = obj => round2(GROUPS.reduce((acc, g) => acc + obj[g], 0));
   return {
-    periodStart: period.start, periodEnd: period.end,
-    periodStartLocal: period.startLocal, periodEndLocal: period.endLocal,
-    timezone: TIMEZONE, periodLabel: period.label,
-    gross, refunds: refunded, expected, rawMethods, byMethod,
-    byDepartment, byUser,
-    grossTotal: sum(gross), refundsTotal: sum(refunded), expectedTotal: sum(expected),
-    paymentCount: payments.length, refundCount: refunds.length,
-    receiptCount: receipts.length,
-    receiptTotal: round2(receipts.reduce((s, r) => s + (Number(r.amount_paid) || 0), 0)),
-    payments: payments.map(p => ({
-      id: p.id, patientId: p.patient_id, visitId: p.visit_id,
-      amount: round2(p.amount), method: p.method, status: p.status,
-      reference: p.reference || '', at: p.received_at || p.created_at,
-      atLocal: accraLabel(p.received_at || p.created_at), by: p.received_by || '',
-      accountingDate: p.accounting_date || String(p.received_at || p.created_at || '').slice(0, 10)
-    })),
-    refundRows: refunds.map(r => ({
-      id: r.id, patientId: r.patient_id, visitId: r.visit_id, kind: r.kind,
-      amount: round2(r.amount), method: r.method || '', creditNoteNumber: r.credit_note_number || '',
-      at: r.completed_at, atLocal: accraLabel(r.completed_at), by: r.reviewed_by_name || ''
-    })),
-    receiptRows: receipts.map(r => ({
-      receiptNumber: r.receipt_number, patientId: r.patient_id || '',
-      patientName: r.patient_name || '', visitId: r.visit_id || '',
-      amountPaid: round2(r.amount_paid), balanceRemaining: round2(r.balance_remaining),
-      method: r.payment_method || '', at: r.printed_at,
-      atLocal: accraLabel(r.printed_at), by: r.printed_by || ''
-    }))
-  };
-}
-
-/** Legacy calendar-day totals (accounting-date basis, unchanged). */
-async function getDayTotals(date) {
-  const payments = await db.prepare(
-    "SELECT id, patient_id, visit_id, amount, method, status, reference, received_at, created_at, received_by, accounting_date " +
-    "FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL)) " +
-    "AND substr(COALESCE(accounting_date, received_at, created_at), 1, 10) = ? " +
-    "ORDER BY COALESCE(accounting_date, received_at, created_at)"
-  ).all(date);
-  let refunds = [];
-  try {
-    refunds = await db.prepare(
-      "SELECT * FROM refund_requests WHERE status = 'completed' AND substr(completed_at, 1, 10) = ? ORDER BY completed_at"
-    ).all(date);
-  } catch (e) { refunds = []; }
-  const gross = emptyGroups();
-  const refunded = emptyGroups();
-  const rawMethods = {};
-  payments.forEach(p => {
-    gross[methodGroup(p.method)] += Number(p.amount) || 0;
-    rawMethods[p.method || 'Other'] = round2((rawMethods[p.method || 'Other'] || 0) + (Number(p.amount) || 0));
-  });
-  refunds = refunds.filter(r => {
-    try { const d = JSON.parse(r.data_json || '{}'); return !d.voidUnpaidBill && !d.voidPendingPayment; }
-    catch (e) { return true; }
-  });
-  refunds.forEach(r => { refunded[methodGroup(r.method)] += Number(r.amount) || 0; });
-  const expected = emptyGroups();
-  GROUPS.forEach(g => {
-    gross[g] = round2(gross[g]);
-    refunded[g] = round2(refunded[g]);
-    expected[g] = round2(gross[g] - refunded[g]);
-  });
-  const sum = obj => round2(GROUPS.reduce((s, g) => s + obj[g], 0));
-  const period = legacyPeriod(date);
-  return {
-    date,
+    date: date || null,
+    scope: publicScope(scope),
     periodStart: period.start, periodEnd: period.end,
     periodStartLocal: period.startLocal, periodEndLocal: period.endLocal,
     timezone: TIMEZONE, periodLabel: period.label,
     gross, refunds: refunded, expected, rawMethods,
-    byMethod: GROUPS.map(g => ({ method: g, gross: gross[g], refunds: refunded[g], net: expected[g] })),
-    byDepartment: [], byUser: [],
+    byMethod: GROUPS.map(g => ({
+      method: g, gross: gross[g], refunds: refunded[g], net: expected[g]
+    })),
+    byDepartment: finishBuckets(deptMap, ['gross', 'refunds', 'net']),
+    byUser: finishBuckets(userMap, ['gross', 'refunds', 'net']),
     grossTotal: sum(gross), refundsTotal: sum(refunded), expectedTotal: sum(expected),
-    paymentCount: payments.length, refundCount: refunds.length,
-    receiptCount: 0, receiptTotal: 0, receiptRows: [],
-    payments: payments.map(p => ({
+    paymentCount: scopedPayments.length, refundCount: scopedRefunds.length,
+    receiptCount: scopedReceipts.length,
+    receiptTotal: round2(scopedReceipts.reduce((acc, x) => acc + (Number(x.r.amount_paid) || 0), 0)),
+    payments: scopedPayments.map(({ p, collector }) => ({
       id: p.id, patientId: p.patient_id, visitId: p.visit_id,
       amount: round2(p.amount), method: p.method, status: p.status,
-      reference: p.reference || '', at: p.received_at || p.created_at, by: p.received_by || '',
+      reference: p.reference || '', at: p.received_at || p.created_at,
+      atLocal: accraLabel(p.received_at || p.created_at),
+      by: collector.name, collectorId: collector.id, collectorName: collector.name,
+      registeredBy: visitInfo(p.visit_id).registeredBy || '',
       accountingDate: p.accounting_date || String(p.received_at || p.created_at || '').slice(0, 10)
     })),
-    refundRows: refunds.map(r => ({
+    refundRows: scopedRefunds.map(({ r, portions, portionTotal }) => ({
       id: r.id, patientId: r.patient_id, visitId: r.visit_id, kind: r.kind,
-      amount: round2(r.amount), method: r.method || '', creditNoteNumber: r.credit_note_number || '',
-      at: r.completed_at, by: r.reviewed_by_name || ''
+      amount: portionTotal, totalAmount: round2(r.amount), method: r.method || '',
+      creditNoteNumber: r.credit_note_number || '',
+      at: r.completed_at, atLocal: accraLabel(r.completed_at),
+      by: r.reviewed_by_name || '',
+      collectorId: portions.length === 1 ? portions[0].collector.id : null,
+      collectorName: portions.map(x => x.collector.name).join(' + '),
+      registeredBy: visitInfo(r.visit_id).registeredBy || ''
+    })),
+    receiptRows: scopedReceipts.map(({ r, collector }) => ({
+      receiptNumber: r.receipt_number, patientId: r.patient_id || '',
+      patientName: r.patient_name || '', visitId: r.visit_id || '',
+      amountPaid: round2(r.amount_paid), balanceRemaining: round2(r.balance_remaining),
+      method: r.payment_method || '', at: r.printed_at,
+      atLocal: accraLabel(r.printed_at), by: r.printed_by || '',
+      collectorId: collector.id, collectorName: collector.name,
+      registeredBy: visitInfo(r.visit_id).registeredBy || ''
     }))
   };
 }
 
-async function previewPeriod(startInput, endInput) {
+async function loadMoneyRows() {
+  const paymentRows = await db.prepare(
+    "SELECT id, patient_id, visit_id, amount, method, status, reference, received_at, created_at, received_by, received_by_id, accounting_date " +
+    "FROM billing_payments WHERE (status = 'successful' OR (status = 'voided' AND received_at IS NOT NULL)) " +
+    "ORDER BY COALESCE(received_at, created_at)"
+  ).all();
+  let refundRows = [];
+  try {
+    refundRows = await db.prepare(
+      "SELECT * FROM refund_requests WHERE status = 'completed' ORDER BY completed_at"
+    ).all();
+  } catch (e) { refundRows = []; }
+  refundRows = refundRows.filter(r => {
+    try {
+      const d = JSON.parse(r.data_json || '{}');
+      return !d.voidUnpaidBill && !d.voidPendingPayment;
+    } catch (e) { return true; }
+  });
+  let receiptRows = [];
+  try {
+    receiptRows = await db.prepare(
+      'SELECT receipt_number, patient_id, patient_name, visit_id, amount_paid, balance_remaining, payment_method, printed_at, printed_by, printed_by_id, data_json ' +
+      'FROM receipts ORDER BY printed_at'
+    ).all();
+  } catch (e) { receiptRows = []; }
+  return { paymentRows, refundRows, receiptRows };
+}
+
+/**
+ * Totals for exactly [period.start, period.end), by actual timestamps,
+ * scoped to one collector (or facility when scope is facility/null).
+ * Gross = successful payments (+ payments later voided, whose void
+ * subtracts when completed). Refunds/voids completed in the period
+ * subtract, attributed per refundPortions().
+ */
+async function getPeriodTotals(periodInput, scope) {
+  const period = periodInput && periodInput.startMs != null
+    ? periodInput : parsePeriod(periodInput.start, periodInput.end, { allowFuture: true });
+  const inPeriod = value => {
+    const ms = parseInstant(value);
+    return Number.isFinite(ms) && ms >= period.startMs && ms < period.endMs;
+  };
+  const idx = (scope && scope.idx) || await staffIndex();
+  const { paymentRows, refundRows, receiptRows } = await loadMoneyRows();
+  const paymentById = new Map(paymentRows.map(p => [p.id, p]));
+  const payments = paymentRows.filter(p => inPeriod(p.received_at || p.created_at));
+  const refunds = refundRows.filter(r => inPeriod(r.completed_at));
+  const receipts = receiptRows.filter(r => inPeriod(r.printed_at));
+  const linesByVisit = await departmentLinesByVisit(
+    payments.map(p => p.visit_id).concat(refunds.map(r => r.visit_id))
+      .concat(receipts.map(r => r.visit_id)));
+  return buildTotals({ period, scope: scope || { type: 'facility' },
+    payments, refunds, receipts, linesByVisit, paymentById, idx });
+}
+
+/** Legacy calendar-day totals (accounting-date basis), collector-scoped. */
+async function getDayTotals(date, scope) {
+  const idx = (scope && scope.idx) || await staffIndex();
+  const { paymentRows, refundRows } = await loadMoneyRows();
+  const paymentById = new Map(paymentRows.map(p => [p.id, p]));
+  const dayOf = v => String(v || '').slice(0, 10);
+  const payments = paymentRows.filter(p =>
+    dayOf(p.accounting_date || p.received_at || p.created_at) === date);
+  const refunds = refundRows.filter(r => dayOf(r.completed_at) === date);
+  const linesByVisit = await departmentLinesByVisit(
+    payments.map(p => p.visit_id).concat(refunds.map(r => r.visit_id)));
+  return buildTotals({ period: legacyPeriod(date), date,
+    scope: scope || { type: 'facility' },
+    payments, refunds, receipts: [], linesByVisit, paymentById, idx });
+}
+
+async function collectorOptions(scope, totals) {
+  if (!scope.isAdmin) return undefined;
+  const seen = new Map();
+  scope.idx.rows
+    .filter(r => r.status === 'active' &&
+      (['admin', 'billing', 'receptionist'].includes(r.role) ||
+       String(r.role || '').startsWith('custom:')))
+    .forEach(r => seen.set(String(r.id), { id: String(r.id), name: r.name, role: r.role }));
+  ((totals && totals.byUser) || []).forEach(u => {
+    if (!seen.has(String(u.id))) {
+      seen.set(String(u.id), { id: String(u.id), name: u.name, role: null });
+    }
+  });
+  return [...seen.values()].sort((a, b) =>
+    (a.id === UNKNOWN_COLLECTOR) - (b.id === UNKNOWN_COLLECTOR) ||
+    String(a.name).localeCompare(String(b.name)));
+}
+
+async function previewPeriod(startInput, endInput, options) {
+  const opts = options || {};
+  const scope = opts.scope || await resolveScope(opts.actor, opts.collectorId);
   let period;
   let defaults = null;
   if (startInput == null && endInput == null) {
-    defaults = await defaultPeriod();
+    defaults = await defaultPeriod(null, scope);
     if (parseInstant(defaults.end) <= parseInstant(defaults.start)) {
-      const closes = (await allCloseRows()).map(presentClose);
       return {
         period: defaults, defaults, totals: null, overlaps: [],
+        scope: publicScope(scope),
+        collectors: await collectorOptions(scope, null),
         warnings: [{
           type: 'just_closed',
           message: 'The last close already runs up to now (' + defaults.endLocal.replace('T', ' ') +
@@ -515,10 +746,10 @@ async function previewPeriod(startInput, endInput) {
     period = parsePeriod(startInput, endInput);
   }
   const [totals, closes] = await Promise.all([
-    getPeriodTotals(period),
+    getPeriodTotals(period, scope),
     allCloseRows().then(rows => rows.map(presentClose))
   ]);
-  const info = overlapInfo(period, closes);
+  const info = overlapInfo(period, relevantCloses(scope, closes));
   return {
     period: {
       start: period.start, end: period.end,
@@ -526,55 +757,83 @@ async function previewPeriod(startInput, endInput) {
       timezone: TIMEZONE, label: period.label
     },
     defaults,
+    scope: publicScope(scope),
+    collectors: await collectorOptions(scope, totals),
     totals,
     overlaps: info.overlaps,
     previousClose: info.previous,
     nextClose: info.next,
     warnings: info.warnings,
-    canClose: info.overlaps.length === 0,
+    canClose: scope.type === 'collector' && info.overlaps.length === 0,
     nextPeriodStart: period.end,
     nextPeriodStartLocal: period.endLocal,
     timezone: TIMEZONE
   };
 }
 
-async function isDayLocked(date) {
+/** Facility-legacy lock, or one collector's full-day close lock. */
+async function isDayLocked(date, collectorId) {
   if (!isValidDay(date)) return true; // fail closed
-  const close = await getClose(date);
-  return Boolean(close && close.status === 'closed');
+  const facility = await getClose(date);
+  if (facility && facility.status === 'closed') return true;
+  if (collectorId) {
+    const own = await getCollectorClose(date, collectorId);
+    if (own && own.status === 'closed') return true;
+  }
+  return false;
 }
 async function assertDayOpen(date, override) {
-  if (!(await isDayLocked(date))) return null;
+  const collectorIds = (override && override.collectorIds) || [];
+  let locked = await isDayLocked(date);
+  if (!locked && collectorIds.length) {
+    // A refund completing inside a period the original collector has
+    // already signed would change their closed totals: block it the
+    // same way a locked day blocks completion.
+    const nowMs = Date.now();
+    const closes = (await allCloseRows()).map(presentClose);
+    locked = closes.some(c => c.status === 'closed' && c.scope === 'collector' &&
+      collectorIds.map(String).includes(String(c.collectorId)) &&
+      parseInstant(c.periodStart) <= nowMs && nowMs < parseInstant(c.periodEnd));
+  }
+  if (!locked) return null;
   const reason = String((override && override.reason) || '').trim();
-  if (override && override.role === 'admin' && reason.length >= 5) {
+  const adminOverride = override &&
+    (override.role === 'admin' ||
+     (Array.isArray(override.effectiveRoles) && override.effectiveRoles.includes('admin')));
+  if (adminOverride && reason.length >= 5) {
     return { date, reason: reason.slice(0, 300) };
   }
   throw Object.assign(new Error(
-    'Day ' + date + ' is closed and locked. An administrator must reopen it, ' +
+    'Day ' + date + ' is closed and locked for this shift. An administrator must reopen it, ' +
     'or record this with an admin override reason.'
   ), { status: 409, error: 'day_locked', date });
 }
-async function nextOpenDay(fromDate) {
+async function nextOpenDay(fromDate, collectorId) {
   let d = new Date(fromDate + 'T00:00:00Z');
   for (let i = 0; i < 370; i++) {
     const isoDay = d.toISOString().slice(0, 10);
-    if (!(await isDayLocked(isoDay))) return isoDay;
+    if (!(await isDayLocked(isoDay, collectorId))) return isoDay;
     d = new Date(d.getTime() + 86400000);
   }
   return d.toISOString().slice(0, 10);
 }
 async function collectionAccounting(override) {
   const date = today();
-  if (!(await isDayLocked(date))) {
+  const collectorId = override && override.collectorId;
+  if (!(await isDayLocked(date, collectorId))) {
     return { accountingDate: date, collectedDate: date, lateAfterClose: false, override: null };
   }
   const reason = String((override && override.reason) || '').trim();
-  if (override && override.role === 'admin' && reason.length >= 5) {
+  const adminOverride = override &&
+    (override.role === 'admin' ||
+     (Array.isArray(override.effectiveRoles) && override.effectiveRoles.includes('admin')));
+  if (adminOverride && reason.length >= 5) {
     return { accountingDate: date, collectedDate: date, lateAfterClose: false,
       override: { date, reason: reason.slice(0, 300) } };
   }
   const accountingDate = await nextOpenDay(
-    new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10));
+    new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10),
+    collectorId);
   return { accountingDate, collectedDate: date, lateAfterClose: true, closedDate: date, override: null };
 }
 
@@ -626,17 +885,47 @@ function storedTotals(totals) {
  * Close an explicit shift period. Overlap with a closed period needs
  * an admin override reason (audited); gaps only warn.
  */
-async function closePeriod({ start, end, periodStart, periodEnd, counted, explanation, overrideReason, actor }) {
+async function requireCollectorScope(actor, collectorId, onBehalfReason) {
+  // Closing always targets one collector: your own shift, or (admin
+  // only, with a reason) someone else's / the not-recorded bucket.
+  // The facility total is a summary to inspect/print, never a
+  // sign-off, so counted money is entered once per collector.
+  const requested = collectorId == null || collectorId === ''
+    ? (actor ? String(actor.id) : '') : String(collectorId);
+  if (requested === 'facility') {
+    throw scopeFail('The facility total is a summary only. Choose a person to close their shift, ' +
+      'or close your own shift.', 400, 'choose_collector');
+  }
+  const scope = await resolveScope(actor, requested);
+  let onBehalf = null;
+  if (scope.onBehalf) {
+    const reason = String(onBehalfReason || '').trim();
+    if (reason.length < 5) {
+      throw scopeFail('Give a reason for closing ' + scope.collectorName +
+        '\'s shift on their behalf (it is labelled and audit-logged).',
+        400, 'on_behalf_reason_required');
+    }
+    onBehalf = { by: actor.name, byId: actor.id || null,
+      collectorId: scope.collectorId, collectorName: scope.collectorName,
+      reason: reason.slice(0, 300) };
+  }
+  return { scope, onBehalf };
+}
+
+async function closePeriod(input) {
+  const { start, end, periodStart, periodEnd, counted, explanation,
+    overrideReason, actor, collectorId, onBehalfReason } = input || {};
+  const { scope, onBehalf } = await requireCollectorScope(actor, collectorId, onBehalfReason);
   const period = parsePeriod(periodStart || start, periodEnd || end);
-  const closes = (await allCloseRows()).map(presentClose);
+  const closes = relevantCloses(scope, (await allCloseRows()).map(presentClose));
   const info = overlapInfo(period, closes);
   const overrideNote = String(overrideReason || '').trim();
   let override = null;
   if (info.overlaps.length) {
-    if (!actor || actor.role !== 'admin' || overrideNote.length < 5) {
+    if (!isAdminActor(actor) || overrideNote.length < 5) {
       throw Object.assign(new Error(
-        'This period overlaps an already-closed period (' +
-        info.overlaps.map(c => c.periodLabel).join('; ') +
+        'This period overlaps an already-closed period for this shift (' +
+        info.overlaps.map(c => c.periodLabel + ' [' + c.scopeLabel + ']').join('; ') +
         '), so closing it would double-count money. Reopen the earlier close first, ' +
         'or an administrator can override with a reason.'
       ), { status: 409, error: 'period_overlap', overlaps: info.overlaps, warnings: info.warnings });
@@ -646,7 +935,7 @@ async function closePeriod({ start, end, periodStart, periodEnd, counted, explan
       overlaps: info.overlaps.map(c => ({ id: c.id, periodLabel: c.periodLabel, signedBy: c.signedBy }))
     };
   }
-  const totals = await getPeriodTotals(period);
+  const totals = await getPeriodTotals(period, scope);
   const { countedClean, discrepancies, hasDiscrepancy, note } =
     cleanCounted(counted, totals, explanation);
   const liabilityDate = iso(period.endMs - 1000).slice(0, 10);
@@ -656,42 +945,47 @@ async function closePeriod({ start, end, periodStart, periodEnd, counted, explan
   const closeDate = period.startLocal.slice(0, 10);
   const history = [{
     action: 'closed', at: now, by: actor.name, role: actor.role,
+    collectorId: scope.collectorId, collectorName: scope.collectorName, onBehalf,
     periodStart: period.start, periodEnd: period.end, timezone: TIMEZONE,
     expectedTotal: totals.expectedTotal,
-    countedTotal: round2(GROUPS.reduce((s, g) => s + countedClean[g], 0)),
+    countedTotal: round2(GROUPS.reduce((acc, g) => acc + countedClean[g], 0)),
     explanation: note, override
   }];
   await db.prepare(
     'INSERT INTO day_closes (id, close_date, period_start, period_end, timezone, status, totals_json, counted_json, ' +
-    'discrepancies_json, commission_liability, signed_by_id, signed_by_name, signed_at, data_json, created_at) ' +
-    'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    'discrepancies_json, commission_liability, signed_by_id, signed_by_name, signed_at, ' +
+    'collector_id, collector_name, scope, data_json, created_at) ' +
+    'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
   ).run(
     id, closeDate, period.start, period.end, TIMEZONE, 'closed',
     JSON.stringify(storedTotals(totals)), JSON.stringify(countedClean),
     JSON.stringify(discrepancies), liability.totalDue,
     actor.id || null, actor.name, now,
-    JSON.stringify({ history, explanation: note, commission: liability, override, warnings: info.warnings }),
+    scope.collectorId, scope.collectorName, 'collector',
+    JSON.stringify({ history, explanation: note, commission: liability, override, onBehalf, warnings: info.warnings }),
     now
   );
   await writeAudit({ user: actor }, override ? 'day_close.overlap_override' : 'day_close.signed_off', {
     entity: 'day_close', entityId: id,
     after: {
       periodStart: period.start, periodEnd: period.end, timezone: TIMEZONE,
+      collectorId: scope.collectorId, collectorName: scope.collectorName, onBehalf,
       expected: totals.expected, counted: countedClean, discrepancies,
       commissionLiability: liability.totalDue, override
     },
-    note: 'Shift close signed off for ' + period.label +
+    note: 'Shift close signed off (' + scope.label + ') for ' + period.label +
+      (onBehalf ? ' · closed by ' + actor.name + ' on behalf: ' + onBehalf.reason : '') +
       (hasDiscrepancy ? ' with discrepancy: ' + note : ' (balanced)') +
       (override ? ' · ADMIN OVERLAP OVERRIDE: ' + override.reason : '')
   });
   const close = await getCloseById(id);
   return Object.assign({}, close, {
-    totals, commission: liability, warnings: info.warnings,
+    totals, commission: liability, warnings: info.warnings, scope: publicScope(scope),
     nextPeriodStart: period.end, nextPeriodStartLocal: period.endLocal
   });
 }
 
-/** Legacy calendar-day sign-off (kept for existing API/tests). */
+/** Calendar-day sign-off for one collector (legacy API shape). */
 async function closeDay(input) {
   const { date, counted, explanation, actor } = input || {};
   if (input && (input.periodStart || input.start) && (input.periodEnd || input.end)) {
@@ -703,73 +997,88 @@ async function closeDay(input) {
   if (date > today()) {
     throw Object.assign(new Error('A future day cannot be closed'), { status: 400, error: 'future_date' });
   }
-  const existing = await getClose(date);
+  const { scope, onBehalf } = await requireCollectorScope(
+    actor, input && input.collectorId, input && input.onBehalfReason);
+  const existing = await getCollectorClose(date, scope.collectorId);
   if (existing && existing.status === 'closed') {
-    throw Object.assign(new Error('Day ' + date + ' is already closed'), { status: 409, error: 'already_closed' });
+    throw Object.assign(new Error(
+      scope.collectorName + '\'s shift for ' + date + ' is already closed'),
+      { status: 409, error: 'already_closed' });
   }
   const period = legacyPeriod(date);
-  const closes = (await allCloseRows()).map(presentClose)
+  const closes = relevantCloses(scope, (await allCloseRows()).map(presentClose))
     .filter(c => !existing || c.id !== existing.id);
   const info = overlapInfo(period, closes);
   const overrideNote = String((input && input.overrideReason) || '').trim();
   let override = null;
   if (info.overlaps.length) {
-    if (!actor || actor.role !== 'admin' || overrideNote.length < 5) {
+    if (!isAdminActor(actor) || overrideNote.length < 5) {
       throw Object.assign(new Error(
-        'That calendar day overlaps an already-closed shift period (' +
-        info.overlaps.map(c => c.periodLabel).join('; ') +
+        'That calendar day overlaps an already-closed period for this shift (' +
+        info.overlaps.map(c => c.periodLabel + ' [' + c.scopeLabel + ']').join('; ') +
         '). Reopen it first, or an administrator can override with a reason.'
       ), { status: 409, error: 'period_overlap', overlaps: info.overlaps, warnings: info.warnings });
     }
     override = { reason: overrideNote.slice(0, 300), by: actor.name, role: actor.role };
   }
-  const totals = await getDayTotals(date);
+  const totals = await getDayTotals(date, scope);
   const { countedClean, discrepancies, hasDiscrepancy, note } =
     cleanCounted(counted, totals, explanation);
   const liability = await commissionLiability(date);
   const now = new Date().toISOString();
   const history = (existing ? existing.history : []).concat([{
     action: 'closed', at: now, by: actor.name, role: actor.role,
+    collectorId: scope.collectorId, collectorName: scope.collectorName, onBehalf,
     periodStart: period.start, periodEnd: period.end, timezone: TIMEZONE,
     expectedTotal: totals.expectedTotal,
-    countedTotal: round2(GROUPS.reduce((s, g) => s + countedClean[g], 0)),
+    countedTotal: round2(GROUPS.reduce((acc, g) => acc + countedClean[g], 0)),
     explanation: note, override
   }]);
   const dataJson = JSON.stringify({
-    history, explanation: note, commission: liability, override, warnings: info.warnings
+    history, explanation: note, commission: liability, override, onBehalf, warnings: info.warnings
   });
+  let closeId = existing && existing.id;
   if (existing) {
     await db.prepare(
       'UPDATE day_closes SET period_start = ?, period_end = ?, timezone = ?, status = ?, totals_json = ?, ' +
       'counted_json = ?, discrepancies_json = ?, commission_liability = ?, signed_by_id = ?, ' +
-      'signed_by_name = ?, signed_at = ?, data_json = ? WHERE id = ?'
+      'signed_by_name = ?, signed_at = ?, collector_id = ?, collector_name = ?, scope = ?, data_json = ? WHERE id = ?'
     ).run(period.start, period.end, TIMEZONE, 'closed',
       JSON.stringify(storedTotals(totals)), JSON.stringify(countedClean),
       JSON.stringify(discrepancies), liability.totalDue, actor.id || null,
-      actor.name, now, dataJson, existing.id);
+      actor.name, now, scope.collectorId, scope.collectorName, 'collector',
+      dataJson, existing.id);
   } else {
+    closeId = uuid();
     await db.prepare(
       'INSERT INTO day_closes (id, close_date, period_start, period_end, timezone, status, totals_json, counted_json, ' +
-      'discrepancies_json, commission_liability, signed_by_id, signed_by_name, signed_at, data_json, created_at) ' +
-      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
-    ).run(uuid(), date, period.start, period.end, TIMEZONE, 'closed',
+      'discrepancies_json, commission_liability, signed_by_id, signed_by_name, signed_at, ' +
+      'collector_id, collector_name, scope, data_json, created_at) ' +
+      'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+    ).run(closeId, date, period.start, period.end, TIMEZONE, 'closed',
       JSON.stringify(storedTotals(totals)), JSON.stringify(countedClean),
       JSON.stringify(discrepancies), liability.totalDue, actor.id || null,
-      actor.name, now, dataJson, now);
+      actor.name, now, scope.collectorId, scope.collectorName, 'collector',
+      dataJson, now);
   }
   await writeAudit({ user: actor }, override ? 'day_close.overlap_override' : 'day_close.signed_off', {
-    entity: 'day_close', entityId: date,
+    entity: 'day_close', entityId: closeId,
     after: {
       periodStart: period.start, periodEnd: period.end, timezone: TIMEZONE,
+      collectorId: scope.collectorId, collectorName: scope.collectorName, onBehalf,
       expected: totals.expected, counted: countedClean, discrepancies,
       commissionLiability: liability.totalDue, override
     },
-    note: 'End-of-day close signed off for ' + date +
+    note: 'End-of-day close signed off (' + scope.label + ') for ' + date +
+      (onBehalf ? ' · closed by ' + actor.name + ' on behalf: ' + onBehalf.reason : '') +
       (hasDiscrepancy ? ' with discrepancy: ' + note : ' (balanced)') +
       (override ? ' · ADMIN OVERLAP OVERRIDE: ' + override.reason : '')
   });
-  const close = await getClose(date);
-  return Object.assign({}, close, { totals, commission: liability, warnings: info.warnings });
+  const close = await getCloseById(closeId);
+  return Object.assign({}, close, {
+    totals, commission: liability, warnings: info.warnings, scope: publicScope(scope),
+    nextPeriodStart: period.end, nextPeriodStartLocal: period.endLocal
+  });
 }
 
 async function reopenDay({ id, date, reason, actor }) {
@@ -778,15 +1087,38 @@ async function reopenDay({ id, date, reason, actor }) {
     throw Object.assign(new Error('Give a reason (at least 5 characters) for reopening the close'),
       { status: 400, error: 'reason_required' });
   }
-  const existing = id ? await getCloseById(id) : await getClose(date);
+  let existing = id ? await getCloseById(id) : null;
+  if (!id && date) {
+    if (!isValidDay(date)) {
+      throw Object.assign(new Error('Give a valid date (YYYY-MM-DD)'), { status: 400, error: 'invalid_date' });
+    }
+    const rows = (await db.prepare(
+      'SELECT * FROM day_closes WHERE close_date = ? ORDER BY signed_at DESC, created_at DESC'
+    ).all(date)).map(presentClose).filter(c => c.status === 'closed');
+    const visible = isAdminActor(actor) ? rows
+      : rows.filter(c => c.scope === 'collector' && String(c.collectorId) === String(actor.id));
+    if (visible.length > 1) {
+      throw Object.assign(new Error(
+        'More than one shift is closed for ' + date +
+        '. Open the exact close from Recent closes and reopen that one.'),
+        { status: 409, error: 'multiple_closes' });
+    }
+    existing = visible[0] || null;
+  }
   if (!existing || existing.status !== 'closed') {
     throw Object.assign(new Error(
-      id ? 'That close is not closed' : 'Day ' + date + ' is not closed'
+      id ? 'That close is not closed' : 'No closed shift found for ' + date
     ), { status: 409, error: 'not_closed' });
+  }
+  // v8.9.40: you may reopen only your own shift; admins may reopen any.
+  if (!isAdminActor(actor) &&
+      !(existing.scope === 'collector' && String(existing.collectorId) === String(actor.id))) {
+    throw scopeFail('You can only reopen your own shift close. Ask an administrator to reopen another person\'s shift.');
   }
   const now = new Date().toISOString();
   const history = existing.history.concat([{
     action: 'reopened', at: now, by: actor.name, role: actor.role, reason: note,
+    collectorId: existing.collectorId, collectorName: existing.collectorName,
     periodStart: existing.periodStart, periodEnd: existing.periodEnd
   }]);
   const row = await db.prepare('SELECT data_json FROM day_closes WHERE id = ?').get(existing.id);
@@ -799,16 +1131,18 @@ async function reopenDay({ id, date, reason, actor }) {
   ).run(actor.id || null, actor.name, note, now, JSON.stringify(data), existing.id);
   await writeAudit({ user: actor }, 'day_close.reopened', {
     entity: 'day_close', entityId: existing.id,
-    note: 'Close reopened for ' + existing.periodLabel + ': ' + note
+    note: 'Close reopened (' + existing.scopeLabel + ') for ' + existing.periodLabel + ': ' + note
   });
   return getCloseById(existing.id);
 }
 
 module.exports = {
-  GROUPS, TIMEZONE, methodGroup, isValidDay, today, round2,
+  GROUPS, TIMEZONE, UNKNOWN_COLLECTOR, UNKNOWN_LABEL,
+  methodGroup, isValidDay, today, round2, isAdminActor, resolveScope,
   parseInstant, parsePeriod, accraLocal, accraLabel, defaultPeriod,
   getDayTotals, getPeriodTotals, previewPeriod,
-  getClose, getCloseById, listCloses, isDayLocked, assertDayOpen,
+  getClose, getCollectorClose, getCloseById, listCloses,
+  isDayLocked, assertDayOpen,
   closeDay, closePeriod, reopenDay, commissionLiability, nextOpenDay,
   collectionAccounting, overlapInfo
 };

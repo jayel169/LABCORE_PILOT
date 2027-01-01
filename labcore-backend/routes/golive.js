@@ -1,7 +1,7 @@
 // routes/golive.js — go-live checklist, CSV import, backups,
 // connectivity and end-of-day close (v7).
 // Checklist/import/backup/mode: admin only. Day close: admin + billing
-// (reopen admin only; commission liability is admin-only and stripped
+// (reopen own shift or admin; commission liability is admin-only and stripped
 // for billing). Connectivity: any signed-in role, counts only.
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -61,7 +61,7 @@ router.post('/backup/restore-test', requireRole('admin'), async (req, res) => {
 
 /* ---- end-of-day close ---- */
 function stripCommission(req, payload) {
-  if (req.user.role === 'admin' || !payload || typeof payload !== 'object') return payload;
+  if (dayClose.isAdminActor(req.user) || !payload || typeof payload !== 'object') return payload;
   const copy = Object.assign({}, payload);
   delete copy.commission;
   delete copy.commissionLiability;
@@ -69,7 +69,7 @@ function stripCommission(req, payload) {
 }
 
 router.get('/day-close/list', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
-  const closes = await dayClose.listCloses(req.query.limit);
+  const closes = await dayClose.listCloses(req.query.limit, req.user);
   res.json(closes.map(c => stripCommission(req, c)));
 });
 
@@ -79,8 +79,8 @@ router.get('/day-close/list', requireRole('admin', 'billing', 'receptionist'), a
 router.get('/day-close/preview', requireRole('admin', 'billing', 'receptionist'), async (req, res) => {
   const start = req.query.start || req.query.periodStart || null;
   const end = req.query.end || req.query.periodEnd || null;
-  const preview = await dayClose.previewPeriod(start, end);
-  if (req.user.role === 'admin' && preview.totals) {
+  const preview = await dayClose.previewPeriod(start, end, { actor: req.user, collectorId: req.query.collectorId });
+  if (dayClose.isAdminActor(req.user) && preview.totals) {
     const endMs = dayClose.parseInstant(preview.period.end);
     preview.commission = await dayClose.commissionLiability(
       new Date(endMs - 1000).toISOString().slice(0, 10));
@@ -92,8 +92,8 @@ router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async 
   const start = req.query.start || req.query.periodStart || null;
   const end = req.query.end || req.query.periodEnd || null;
   if (start || end) {
-    const preview = await dayClose.previewPeriod(start, end);
-    if (req.user.role === 'admin' && preview.totals) {
+    const preview = await dayClose.previewPeriod(start, end, { actor: req.user, collectorId: req.query.collectorId });
+    if (dayClose.isAdminActor(req.user) && preview.totals) {
       const endMs = dayClose.parseInstant(preview.period.end);
       preview.commission = await dayClose.commissionLiability(
         new Date(endMs - 1000).toISOString().slice(0, 10));
@@ -102,11 +102,15 @@ router.get('/day-close', requireRole('admin', 'billing', 'receptionist'), async 
   }
   const date = req.query.date || dayClose.today();
   if (!dayClose.isValidDay(date)) return res.status(400).json({ error: 'invalid_date' });
-  const [totals, close] = await Promise.all([
-    dayClose.getDayTotals(date), dayClose.getClose(date)
-  ]);
-  const out = { date, totals, close: stripCommission(req, close), locked: Boolean(close && close.status === 'closed') };
-  if (req.user.role === 'admin') {
+  const scope = await dayClose.resolveScope(req.user, req.query.collectorId);
+  const totals = await dayClose.getDayTotals(date, scope);
+  const close = scope.type === 'facility'
+    ? await dayClose.getClose(date)
+    : await dayClose.getCollectorClose(date, scope.collectorId);
+  const out = { date, totals, scope: totals.scope,
+    close: stripCommission(req, close),
+    locked: Boolean(close && close.status === 'closed') };
+  if (dayClose.isAdminActor(req.user)) {
     out.commission = await dayClose.commissionLiability(date);
   }
   res.json(out);
@@ -124,6 +128,8 @@ router.post('/day-close', requireRole('admin', 'billing', 'receptionist'),
         counted: body.counted || {},
         explanation: body.explanation,
         overrideReason: body.overrideReason,
+        collectorId: body.collectorId,
+        onBehalfReason: body.onBehalfReason,
         actor: req.user
       })
     : await dayClose.closeDay({
@@ -131,12 +137,15 @@ router.post('/day-close', requireRole('admin', 'billing', 'receptionist'),
         counted: body.counted || {},
         explanation: body.explanation,
         overrideReason: body.overrideReason,
+        collectorId: body.collectorId,
+        onBehalfReason: body.onBehalfReason,
         actor: req.user
       });
   res.status(201).json(stripCommission(req, closed));
 });
 
-router.post('/day-close/reopen', requireRole('admin'), async (req, res) => {
+router.post('/day-close/reopen', requireRole('admin', 'billing', 'receptionist'),
+  require('../utils/custom-roles').customWriteGate('billing.payments'), async (req, res) => {
   const body = req.body || {};
   res.json(await dayClose.reopenDay({
     id: body.id || body.closeId, date: body.date,
