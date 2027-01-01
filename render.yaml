@@ -1,14 +1,21 @@
-# Free-tier blueprint. Free web services have no shell and no persistent disk,
-# and the free Postgres database expires 30 days after creation (see DEPLOY-FREE-RENDER.md).
+# Paid production blueprint for the canonical LabCore service.
+# The web service and Postgres database use paid plans, and the persistent
+# disk keeps uploaded imaging files across restarts and redeploys.
 services:
   - type: web
     name: labcore
     runtime: node
-    plan: free
+    plan: 0.5c-512mb
     region: frankfurt
     buildCommand: npm ci --prefix labcore-backend
     startCommand: npm start --prefix labcore-backend
     healthCheckPath: /api/health
+    domains:
+      - app.alisonadiagnostics.com
+    disk:
+      name: labcore-data
+      mountPath: /var/data
+      sizeGB: 10
     envVars:
       - key: NODE_VERSION
         value: 22.23.5
@@ -41,10 +48,11 @@ services:
         value: "1"
       - key: PUBLIC_APP_URL
         sync: false
-      # No remote backup on the free tier. Set to "false" once BACKUP_S3_BUCKET + AWS_REGION are configured.
+      # No off-site backup destination is configured yet. Set to "false" once
+      # BACKUP_S3_BUCKET + AWS_REGION are configured.
       - key: ALLOW_NO_REMOTE_BACKUP
         value: "true"
-      # The first admin is created automatically on first boot (the free tier has no shell).
+      # The first admin is created automatically on first boot.
       # Remove these three variables after you have signed in and set your password.
       - key: ADMIN_EMAIL
         sync: false
@@ -52,10 +60,14 @@ services:
         sync: false
       - key: ADMIN_PIN
         sync: false
-      # Scan/X-ray uploads: local disk is wiped on every restart on the free tier. For anything beyond
-      # a demo, set IMAGING_STORAGE=s3 plus the bucket variables listed in DEPLOY-FREE-RENDER.md.
+      # Scan/X-ray uploads are stored on the persistent disk above so they
+      # survive restarts and redeploys. S3-compatible storage remains an
+      # alternative if IMAGING_STORAGE is changed to s3 and its bucket
+      # variables are configured.
       - key: IMAGING_STORAGE
         value: disk
+      - key: IMAGING_DISK_ROOT
+        value: /var/data/imaging
       # Email notifications (optional; simulated until a provider is fully
       # configured). Fill in EMAIL_FROM plus either the SMTP_* set or
       # EMAIL_API_KEY, and set EMAIL_PROVIDER to smtp or api. Some hosts
@@ -81,5 +93,6 @@ databases:
   - name: labcore-postgres
     databaseName: labcore
     user: labcore
-    plan: free
+    plan: 0.1c-256mb
+    diskSizeGB: 5
     region: frankfurt
