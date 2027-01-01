@@ -1,4 +1,4 @@
--- v8.9.38 offline sync: server-side idempotency for queued writes.
+-- v8.9.39 offline sync: server-side idempotency for queued writes.
 -- A queued registration/payment/result replayed after a network drop
 -- must return the original response, never write twice. Rows hold the
 -- response payload, so patient-clear/factory-reset wipe this table

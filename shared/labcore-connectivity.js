@@ -182,7 +182,7 @@
       }
       failingSince = null;
       lastSyncAt = new Date();
-      // v8.9.38: server-health recovery flushes the offline queue.
+      // v8.9.39: server-health recovery flushes the offline queue.
       if (window.lcFlushOfflineQueue) {
         try { window.lcFlushOfflineQueue(); } catch (e) {}
       }

@@ -1,4 +1,4 @@
-/* LabCore offline sync — v8.9.38 (Jacob: strengthen offline sync).
+/* LabCore offline sync — v8.9.39 (Jacob: strengthen offline sync).
  * Honest rules: a queued change is "Waiting to sync", NEVER saved,
  * until the server confirms. Payloads are AES-GCM encrypted in
  * IndexedDB with a non-extractable device key, bound to the staff

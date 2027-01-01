@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.38"></script>
-<script src="shared/labcore-messages.js?v=8.9.38"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.39"></script>
+<script src="shared/labcore-messages.js?v=8.9.39"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.38">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.39">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.38">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.39">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,9 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.38</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.39</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li><strong>Error + uptime alerts ready:</strong> Sentry error reporting is built in and switches on when the owner adds the Sentry key in Render — patient details are scrubbed out before anything is sent. The health check now reports database problems honestly for uptime monitoring.</li>
       <li><strong>Stronger offline sync:</strong> if the connection or server drops, saved changes wait encrypted on the device under a <strong>Waiting to sync</strong> button — they are not saved on the server until they sync, and they can never be recorded twice. Tap the button to see, retry or discard each waiting change. Refunds, approvals, deletions, password actions and uploads are blocked offline in plain words instead of being faked. Signing out keeps your waiting changes encrypted for you.</li>
       <li><strong>Amendment revalidation relaxed:</strong> after the Lab Manager/admin approves a post-72-hour amendment, either the person who requested it or the approver may revalidate it. The requester still cannot approve their own request, and the original stays preserved internally.</li>
       <li><strong>Price Management</strong> now shows <strong>Sonography</strong> and <strong>Radiography</strong> as separate summary cards with their own counts, matching the Sonography and Radiography tabs.</li>
@@ -721,20 +722,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.38"></script>
-<script src="shared/labcore-api.js?v=8.9.38"></script>
-<script src="shared/labcore-utils.js?v=8.9.38"></script>
-<script src="shared/labcore-ward.js?v=8.9.38"></script>
-<script src="shared/labcore-nursing.js?v=8.9.38"></script>
-<script src="shared/labcore-settings.js?v=8.9.38"></script><script src="shared/labcore-nursing.js?v=8.9.38"></script>
-<script src="shared/labcore-audit.js?v=8.9.38"></script>
-<script src="shared/labcore-auth.js?v=8.9.38"></script>
-<script src="shared/labcore-staff.js?v=8.9.38"></script>
-<script src="shared/labcore-icons.js?v=8.9.38"></script>
-<script src="shared/labcore-ui.js?v=8.9.38"></script>
-<script src="shared/labcore-nav.js?v=8.9.38"></script>
-<script src="shared/labcore-search.js?v=8.9.38"></script>
-<script src="shared/labcore-notifications.js?v=8.9.38"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.39"></script>
+<script src="shared/labcore-api.js?v=8.9.39"></script>
+<script src="shared/labcore-utils.js?v=8.9.39"></script>
+<script src="shared/labcore-ward.js?v=8.9.39"></script>
+<script src="shared/labcore-nursing.js?v=8.9.39"></script>
+<script src="shared/labcore-settings.js?v=8.9.39"></script><script src="shared/labcore-nursing.js?v=8.9.39"></script>
+<script src="shared/labcore-audit.js?v=8.9.39"></script>
+<script src="shared/labcore-auth.js?v=8.9.39"></script>
+<script src="shared/labcore-staff.js?v=8.9.39"></script>
+<script src="shared/labcore-icons.js?v=8.9.39"></script>
+<script src="shared/labcore-ui.js?v=8.9.39"></script>
+<script src="shared/labcore-nav.js?v=8.9.39"></script>
+<script src="shared/labcore-search.js?v=8.9.39"></script>
+<script src="shared/labcore-notifications.js?v=8.9.39"></script>
 
 <script>
 (function () {
@@ -1476,7 +1477,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.38"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.39"></script>
 
 <script>
 (function () {
@@ -1746,8 +1747,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.38"></script>
-<script src="shared/labcore-animations.js?v=8.9.38"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.39"></script>
+<script src="shared/labcore-animations.js?v=8.9.39"></script>
 
 <script>
 (function () {
@@ -1817,6 +1818,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.38">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.39">
 </body>
 </html>

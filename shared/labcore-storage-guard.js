@@ -65,7 +65,7 @@
     Object.keys(mem).forEach(function (k) { delete mem[k]; });
     purgeLegacy();
     try { sessionStorage.clear(); } catch (e) {}
-    // v8.9.38: the offline queue is encrypted + user-bound and is
+    // v8.9.39: the offline queue is encrypted + user-bound and is
     // deliberately PRESERVED across logout/session expiry so unsynced
     // work is never silently deleted. It replays only for its owner.
   };

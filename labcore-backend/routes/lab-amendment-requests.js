@@ -11,7 +11,7 @@
 // Approval applies the exact proposed change and puts the result in
 // Awaiting Validation: the original is preserved in amendments[]
 // .before / previousValidation, delivered stamps are cleared (log
-// kept). v8.9.38 (Jacob): either the requester or the approver may
+// kept). v8.9.39 (Jacob): either the requester or the approver may
 // revalidate (any other permitted validator may too); the requester
 // still cannot self-approve. Rejection leaves the result untouched.
 //

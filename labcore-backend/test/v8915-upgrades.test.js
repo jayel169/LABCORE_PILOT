@@ -285,10 +285,10 @@ test('unsaved-changes hooks are wired in both editors', () => {
   assert.match(testConfig, /lcUnsaved\.clear\('reference-ranges'\)/);
   for (const page of ['result-entry.html', 'test-configuration.html']) {
     assert.match(fs.readFileSync(path.join(root, page), 'utf8'),
-      /labcore-unsaved\.js\?v=8\.9\.38/, page + ' loads helper');
+      /labcore-unsaved\.js\?v=8\.9\.39/, page + ' loads helper');
   }
   const dashboard = fs.readFileSync(path.join(root, 'dashboard.html'), 'utf8');
   assert.match(dashboard, /Needs attention/);
-  assert.match(dashboard, /What's new in v8\.9\.38/);
+  assert.match(dashboard, /What's new in v8\.9\.39/);
   assert.match(dashboard, /\/activity\/needs-attention/);
 });

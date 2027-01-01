@@ -1270,7 +1270,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         const samePerson = editorIds.length
           ? editorIds.includes(String(req.user.id))
           : editorNames.includes(req.user.name);
-        // v8.9.38 (Jacob): a Lab-Manager-approved post-72-hour
+        // v8.9.39 (Jacob): a Lab-Manager-approved post-72-hour
         // amendment may be revalidated by EITHER the requester or
         // the approver (or any other permitted validator). The
         // requester still cannot self-approve the amendment

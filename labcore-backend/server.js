@@ -188,8 +188,26 @@ const PUBLIC_API = [
   /^\/deliveries\/public\//,
   /^\/billing\/paystack\/webhook$/,
   /^\/whatsapp\/webhook$/,
-  /^\/health$/
+  /^\/health$/,
+  /^\/client-errors$/
 ];
+// v8.9.39: browser error forwarding for Sentry. Public (login-page
+// errors matter too) but strictly capped and scrubbed server-side;
+// a no-op when SENTRY_DSN is not configured.
+const clientErrorLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'too_many_requests', message: 'Try again shortly.' }
+});
+app.post('/api/client-errors', clientErrorLimiter, express.json({ limit: '16kb' }), (req, res) => {
+  const sentry = require('./utils/sentry');
+  let role = 'anonymous';
+  try {
+    const auth = require('./middleware/auth');
+    if (auth.tryGetUser) { const u = auth.tryGetUser(req); if (u) role = u.role; }
+  } catch (_) {}
+  sentry.captureClientError(req.body || {}, role);
+  res.status(202).json({ ok: true, sentry: sentry.isEnabled() });
+});
 app.use('/api', (req, res, next) => {
   // v8.7.1: facility branding (name/short/logo only) for the login screen
   if (req.method === 'GET' && req.path === '/settings/branding') return next();
@@ -204,7 +222,7 @@ app.use('/api', require('./middleware/page-access').pageAccess);
 // v8.9.23 owner/delegated-admin hierarchy: delegated admins only reach
 // the Admin & Management APIs the owner ticked for them.
 app.use('/api', require('./middleware/delegated-admin').delegatedAdminGate);
-// v8.9.38: offline-queued writes carry an idempotency key; a replay
+// v8.9.39: offline-queued writes carry an idempotency key; a replay
 // returns the original response instead of writing twice.
 app.use('/api', require('./middleware/idempotency').idempotency);
 app.use('/api/auth',         require('./routes/auth'));
@@ -249,9 +267,35 @@ app.use('/api/security',     require('./routes/security'));
 app.use('/api',              require('./routes/misc'));
 
 /* ---------- HEALTH ---------- */
+// v8.9.39 uptime-monitor health: fast, no patient data, honest
+// app+database check with a short timeout and a 5-second result
+// cache so a 1-minute monitor can never overload the database.
+// 200 = healthy, 503 = database unreachable (monitor should alert).
+let healthCache = { at: 0, ok: true };
 app.get('/api/health', async (req, res) => {
-  if (db.postgres) await db.prepare('SELECT 1 AS connected').get();
-  res.json({ ok: true, database: db.postgres ? 'postgresql' : 'sqlite', at: new Date().toISOString(), version: '1.0.0' });
+  res.set('Cache-Control', 'no-store');
+  const now = Date.now();
+  if (now - healthCache.at < 5000) {
+    return res.status(healthCache.ok ? 200 : 503).json({
+      ok: healthCache.ok, database: db.postgres ? 'postgresql' : 'sqlite',
+      at: new Date(healthCache.at).toISOString(),
+      version: require('../package.json').version, cached: true
+    });
+  }
+  let ok = true;
+  try {
+    const check = db.prepare('SELECT 1 AS connected').get();
+    await Promise.race([
+      check,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('db_timeout')), 3000))
+    ]);
+  } catch (_) { ok = false; }
+  healthCache = { at: now, ok };
+  res.status(ok ? 200 : 503).json({
+    ok, database: db.postgres ? 'postgresql' : 'sqlite',
+    at: new Date(now).toISOString(),
+    version: require('../package.json').version
+  });
 });
 
 /* ---------- FRONTEND ---------- */
@@ -296,7 +340,10 @@ app.use('/shared', express.static(path.join(frontendRoot, 'shared'), {
 app.use(async (req, res) => res.status(404).json({ error: 'not_found', path: req.path }));
 app.use((err, req, res, next) => {
   const status = err.status || err.statusCode || 500;
-  if (status >= 500) console.error('[error]', req.method, req.path, err.message);
+  if (status >= 500) {
+    console.error('[error]', req.method, req.path, err.message);
+    try { require('./utils/sentry').captureException(err, req); } catch (_) {}
+  }
   const expose = status < 500 || process.env.NODE_ENV !== 'production';
   res.status(status).json({
     error: status === 413 ? 'payload_too_large' : 'server_error',

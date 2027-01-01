@@ -240,7 +240,7 @@
     }
     if (res.ok && lcPendingApprovals[approvalKey]) delete lcPendingApprovals[approvalKey];
     if (data && data.waitingToSync) {
-      // v8.9.38: queued offline — NOT saved on the server. Warn after
+      // v8.9.39: queued offline — NOT saved on the server. Warn after
       // the calling screen's own message so it cannot read as success,
       // and do not throw (a manual retry would duplicate the change).
       window.__lcLastWaitingSyncAt = Date.now();

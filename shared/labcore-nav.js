@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.38';
+      s.src = 'shared/labcore-auth.js?v=8.9.39';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1032,20 +1032,23 @@
       navigator.serviceWorker.register('/service-worker.js', { updateViaCache: 'none' }).then(function (reg) { if (reg && reg.update) reg.update().catch(function () {}); }).catch(function(){});
     });
   }
+  var sentryScript = document.createElement('script');
+  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.39';
+  document.head.appendChild(sentryScript);
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.38';
+  s.src = 'shared/labcore-offline.js?v=8.9.39';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.38';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.39';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.38';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.39';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1059,7 +1062,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.38';
+  s.src = 'shared/labcore-export.js?v=8.9.39';
   s.defer = true;
   document.head.appendChild(s);
 })();

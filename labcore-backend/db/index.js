@@ -365,7 +365,7 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (15, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
-  // v8.9.38 offline sync idempotency (schema-v8938.sql above).
+  // v8.9.39 offline sync idempotency (schema-v8938.sql above).
   await pool.query(`
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (16, $1) ON CONFLICT (version) DO NOTHING
@@ -724,7 +724,7 @@ if (!postgres) {
     .forEach(([name,type]) => { if (!v8935PatientColumns.has(name)) sqlite.exec(`ALTER TABLE patients ADD COLUMN ${name} ${type}`); });
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (15, ?)')
     .run(new Date().toISOString());
-  // v8.9.38 offline sync idempotency (schema-v8938.sql above).
+  // v8.9.39 offline sync idempotency (schema-v8938.sql above).
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (16, ?)')
     .run(new Date().toISOString());
 

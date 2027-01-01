@@ -1,4 +1,4 @@
-// v8.9.38 — Jacob: strengthen offline sync + relax amendment
+// v8.9.39 — Jacob: strengthen offline sync + relax amendment
 // revalidation (either requester or approver may revalidate).
 // Fictional demo data only, fresh isolated DB, ephemeral port.
 const test = require('node:test');
@@ -85,9 +85,9 @@ async function start() {
   baseUrl = 'http://127.0.0.1:' + server.address().port + '/api';
 }
 
-test('v8.9.38 static: encrypted user-bound queue, honest states, blocked actions, drafts', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.38'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.38"));
+test('v8.9.39 static: encrypted user-bound queue, honest states, blocked actions, drafts', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.39'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.39"));
   const off = read('shared/labcore-offline.js');
   assert.match(off, /AES-GCM/);
   assert.match(off, /extractable|generateKey\([\s\S]*?false/);

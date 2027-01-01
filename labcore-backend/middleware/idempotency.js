@@ -1,5 +1,5 @@
 'use strict';
-/* v8.9.38 — universal idempotency for offline-queued writes.
+/* v8.9.39 — universal idempotency for offline-queued writes.
  *
  * The offline client attaches x-idempotency-key to every queueable
  * write BEFORE the first attempt. If the network drops after the

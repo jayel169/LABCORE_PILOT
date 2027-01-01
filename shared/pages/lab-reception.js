@@ -303,7 +303,7 @@
             }
         }
 
-        // v8.9.38: one honest stage per test, from resultStatus first.
+        // v8.9.39: one honest stage per test, from resultStatus first.
         // A registered specimen is NOT "awaiting specimen" — it is
         // Ready to Type until a result is submitted for validation.
         function normalizeOrderStatus(status, order) {
@@ -1604,7 +1604,7 @@
         renderTable();
         refreshPatientsFromServer();
         refreshCriticalCount();
-        // v8.9.38 live: re-fetch from the SERVER every 20s and on
+        // v8.9.39 live: re-fetch from the SERVER every 20s and on
         // return to the tab (previously only re-rendered stale
         // browser storage, so other sessions' work never appeared).
         function liveRefresh() {
