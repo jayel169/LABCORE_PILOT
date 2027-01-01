@@ -47,13 +47,13 @@ test('v8.5 main roles + panel TAT', async (t) => {
     const main = ['admin', 'receptionist', 'scientist', 'radiographer', 'radiologist', 'sonographer'];
     for (const role of main) {
       const r = await req('POST', '/api/staff', { body: {
-        name: 'Demo ' + role, role, pin: '123456', email: role + '@demo.local' } });
+        name: 'Demo ' + role, role, pin: '583941', email: role + '@demo.local' } });
       assert.equal(r.status, 200, role + ' ' + r.text);
       assert.equal(r.body.legacyRole, false);
     }
     for (const role of ['doctor', 'nurse', 'pharmacist', 'billing']) {
       const r = await req('POST', '/api/staff', { body: {
-        name: 'Demo ' + role, role, pin: '123456', email: role + '2@demo.local' } });
+        name: 'Demo ' + role, role, pin: '583941', email: role + '2@demo.local' } });
       assert.equal(r.status, 400, role + ' rejected');
     }
   });

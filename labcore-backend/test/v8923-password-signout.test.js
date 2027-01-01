@@ -21,10 +21,10 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v8923-'));
 const PORT = 21000 + Math.floor(Math.random() * 15000);
 const BASE = 'http://127.0.0.1:' + PORT;
 const ADMIN_EMAIL = 'admin@demo.local';
-const BOOT_PIN = '87654321';
+const BOOT_PIN = '73928146';
 const ADMIN_PASSWORD = 'DemoPassphrase123';
 const STAFF_EMAIL = 'reception@demo.local';
-const STAFF_PIN = '135790';
+const STAFF_PIN = '592847';
 const STAFF_PASSWORD = 'DemoStaffPass123';
 const STAFF_PASSWORD_2 = 'DemoStaffPass456';
 const STAFF_PASSWORD_3 = 'DemoStaffPass789';
@@ -189,7 +189,7 @@ test('v8.9.23 password set returns to login, never straight in', async (t) => {
   // 4) Admin resets the staff PIN: admin stays signed in, staff is
   //    signed out and must set a password then sign in fresh.
   const reset = await req('POST', '/api/staff/' + staffId + '/reset-pin', {
-    token: adminToken, body: { newPin: '246810' }
+    token: adminToken, body: { newPin: '481739' }
   });
   assert.equal(reset.status, 200, reset.text);
   const adminStillIn = await req('GET', '/api/auth/me', { token: adminToken });
@@ -197,7 +197,7 @@ test('v8.9.23 password set returns to login, never straight in', async (t) => {
   const staffKicked = await req('GET', '/api/auth/me', { token: staffToken2 });
   assert.equal(staffKicked.status, 401, 'staff sessions revoked by PIN reset');
 
-  const resetLogin = await req('POST', '/api/auth/login', { body: { email: STAFF_EMAIL, pin: '246810' } });
+  const resetLogin = await req('POST', '/api/auth/login', { body: { email: STAFF_EMAIL, pin: '481739' } });
   assert.equal(resetLogin.status, 200, resetLogin.text);
   assert.equal(resetLogin.json.setupRequired, true, 'reset PIN forces password setup, not straight in');
   const resetSetup = await req('POST', '/api/auth/security-setup', {

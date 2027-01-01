@@ -349,7 +349,7 @@ test('order-to-billing workflow: register, pay, specimen, result, QC, validate, 
     const deliveryId = r.body.id;
     const pin = r.body.pin;
     r = await request('POST', '/deliveries/public/' + deliveryId + '/verify', {
-      role: 'receptionist', body: { pin: '00000000' }
+      role: 'receptionist', body: { pin: '73928146' }
     });
     assert.notEqual(r.status, 200, 'wrong PIN refused');
     r = await request('POST', '/deliveries/public/' + deliveryId + '/verify', {

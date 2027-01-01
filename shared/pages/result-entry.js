@@ -1363,7 +1363,7 @@ function openPanelEntry(panelName) {
   const locked = released || order.resultStatus === RESULT_STAGES.VALIDATION;
   document.getElementById("lockBanner").style.display = locked ? "block" : "none";
   if (locked) document.getElementById("lockBanner").textContent = released
-    ? (function(){ var hrs = hoursSinceValidation(order); var within = hrs == null || hrs <= amendmentWindowHours(); return within ? "Validated results are locked. Lab staff may amend within 72 hours of validation; after that, submit an amendment request to the Lab Manager." : "This result was validated over 72 hours ago. Use Request amendment… — the Lab Manager approves, rejects or responds. The result does not change until approved and revalidated."; })()
+    ? (function(){ var hrs = hoursSinceValidation(order); var within = hrs == null || hrs <= amendmentWindowHours(); return within ? "Validated results are locked. Lab staff may amend within 72 hours of validation; after that, submit an amendment request for another Lab Scientist, the Lab Manager or an administrator to decide." : "This result was validated over 72 hours ago. Use Request amendment… — another Lab Scientist, the Lab Manager or an administrator approves, rejects or responds. The result does not change until approved and revalidated."; })()
     : "Submitted results are locked while awaiting validation.";
   document.getElementById("rejectArea").style.display =
     (order.resultStatus === RESULT_STAGES.VALIDATION && !released && reCan('canValidate')) ? "block" : "none";
@@ -3149,7 +3149,7 @@ function collectResultsFromForm() {
 }
 async function showAmendmentBlockedModal(info) {
   /* v8.9.32: the server refused a direct post-72-hour amendment;
-     open the Lab Manager request form with proposed values. */
+     open the amendment request form with proposed values. */
   if (!currentCase || !currentPanelKey) return;
   openAmendmentRequest(currentPanelKey);
 }
@@ -3897,7 +3897,7 @@ function canAmendResults(order) {
   if (hours == null) return false;
   /* v8.9.32: direct amendment only within 72 hours of validation
      (exactly 72h is inside). After that, everyone — admin
-     included — goes through the Lab Manager request queue. */
+     included — goes through the amendment request queue. */
   return hours <= amendmentWindowHours();
 }
 
@@ -3915,7 +3915,7 @@ function canRequestAmendment(order) {
 }
 
 /* v8.9.32 propose-mode modal: reason + exact proposed values.
-   The Lab Manager sees current vs proposed and approves, rejects
+   Another Lab Scientist, the Lab Manager or an administrator sees current vs proposed and approves, rejects
    or responds; nothing changes until approval + revalidation. */
 function openAmendmentRequest(panelName) {
   if (!currentCase || !panelName) return;
@@ -3943,8 +3943,8 @@ function openAmendmentRequest(panelName) {
   overlay.innerHTML =
     '<div class="modal" style="width:min(640px,100%)" role="dialog" aria-modal="true" aria-label="Request amendment">' +
     '<div class="modal-header"><div><h2>Request amendment — ' + esc(panelName) + '</h2>' +
-    '<p>Validated over 72 hours ago. The Lab Manager will approve, reject or respond. ' +
-    'The validated result stays unchanged until approval and revalidation. After approval, either you or the Lab Manager/admin who approved it may revalidate.</p></div>' +
+    '<p>Validated over 72 hours ago. Another Lab Scientist, the Lab Manager or an administrator will approve, reject or respond — you cannot decide your own request. ' +
+    'The validated result stays unchanged until approval and revalidation. After approval, either you or the scientist/Lab Manager/admin who approved it may revalidate.</p></div>' +
     '<button type="button" class="modal-close" aria-label="Close">×</button></div>' +
     '<div class="modal-body">' +
     '<label style="font-weight:700;font-size:12px">Reason for the correction (required)</label>' +
@@ -3958,7 +3958,7 @@ function openAmendmentRequest(panelName) {
     '</div>' +
     '<div class="modal-footer" style="flex-wrap:wrap">' +
     '<button type="button" class="btn" data-amend-cancel>Cancel</button>' +
-    '<button type="button" class="btn btn-primary" data-amend-submit>Send to Lab Manager</button>' +
+    '<button type="button" class="btn btn-primary" data-amend-submit>Send amendment request</button>' +
     '</div></div>';
   overlay.classList.add('active');
   const close = function () { overlay.classList.remove('active'); };
@@ -3988,7 +3988,7 @@ function openAmendmentRequest(panelName) {
         })
       });
       close();
-      window.lcToast('Amendment request sent to the Lab Manager. The validated result is unchanged until approved and revalidated.', 'success');
+      window.lcToast('Amendment request sent for another Lab Scientist, the Lab Manager or an administrator to decide. The validated result is unchanged until approved and revalidated.', 'success');
     } catch (err) {
       btn.disabled = false;
       errBox.textContent = (err.data && err.data.message) || err.message ||
@@ -4092,7 +4092,7 @@ async function startAmendment(panelName) {
         banner.style.display = 'block';
         banner.textContent = within
           ? 'Validated results are locked. Lab Scientists may amend within 72 hours of validation (reason required; test returns to Review → Validate).'
-          : 'Validated over 72 hours ago. Use Request amendment… — the Lab Manager decides.';
+          : 'Validated over 72 hours ago. Use Request amendment… — another Lab Scientist, the Lab Manager or an administrator decides.';
       }
     }, 50);
   };

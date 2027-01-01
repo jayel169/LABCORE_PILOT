@@ -129,10 +129,10 @@ test('template rendering whitelists variables and drops result values / PINs', (
     link: 'https://lab.example.test/report-viewer.html?t=DLV-1',
     expiresAt: '25 Dec 2026, 10:00',
     resultValue: 'Haemoglobin 13.5 g/dL',
-    pin: '12345678'
+    pin: '58394172'
   }, { results_ready: 'Results {{resultValue}} PIN {{pin}} link {{link}}' });
   assert.ok(!body.includes('13.5'), 'result value must never render');
-  assert.ok(!body.includes('12345678'), 'PIN must never render');
+  assert.ok(!body.includes('58394172'), 'PIN must never render');
   assert.ok(body.includes('https://lab.example.test/report-viewer.html?t=DLV-1'));
   const clean = wa.sanitizeVars('critical_alert_staff', {
     patientId: 'PAT-AMA', visitId: 'VIS-1', testName: 'Potassium', resultValue: '6.9'

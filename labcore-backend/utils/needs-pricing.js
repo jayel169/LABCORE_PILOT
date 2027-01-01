@@ -1,6 +1,8 @@
-// utils/needs-pricing.js — v8.9.8 (Jacob): a new imaging exam or lab
-// panel saved without a price (only admin/receptionist may set prices)
-// is flagged needsPricing and every active admin + receptionist gets an
+// utils/needs-pricing.js — v8.9.8/v8.9.44 (Jacob): a new imaging exam
+// or lab panel saved without a price is flagged needsPricing; lab
+// prices may be set by admin/receptionist/Lab Scientist/Lab Manager,
+// imaging by admin/receptionist. Every active admin + receptionist
+// (plus scientists for a lab panel) gets an
 // in-app notification, deduped per item, deep-linking to Price
 // Management. Best-effort via utils/notify (never blocks the save).
 'use strict';
@@ -18,19 +20,24 @@ const pricePolicy = require('./prices');
  */
 async function notifyPriceNeeded(req, { kind, name, category, entityId, detail }) {
   const label = kind === 'lab_panel' ? 'lab panel' : 'imaging exam';
+  const isLab = kind === 'lab_panel' || category === 'labTests';
   const itemName = String(name || '').slice(0, 200);
   // Dedupe per item: re-saving the same unpriced exam/panel never
   // re-pings. Hash keeps the key in the safe dedupe alphabet.
   const dedupeKey = 'price-needed:' + kind + ':' +
     hashKey([entityId || '', category || '', itemName.toLowerCase()]);
-  return notifyRoles(req, pricePolicy.PRICE_EDITOR_ROLES, {
+  return notifyRoles(req, isLab
+    ? pricePolicy.PRICE_EDITOR_ROLES.concat(pricePolicy.LAB_PRICE_EDITOR_ROLES)
+    : pricePolicy.PRICE_EDITOR_ROLES, {
     kind: 'price_needed',
     type: 'warning',
     title: 'Price needed: ' + itemName,
     body: 'A new ' + label + ' "' + itemName + '"' +
       (detail ? ' (' + detail + ')' : '') +
       ' was saved without a price. Please set its price in Price ' +
-      'Management — only an administrator or receptionist can do this.',
+      'Management — ' + (isLab
+        ? 'an administrator, receptionist, Lab Scientist or Lab Manager can do this.'
+        : 'only an administrator or receptionist can do this.'),
     icon: '🏷️',
     link: buildLink('price-management.html', { category, item: itemName }),
     dedupeKey,
@@ -42,14 +49,15 @@ async function notifyPriceNeeded(req, { kind, name, category, entityId, detail }
 }
 
 /**
- * Panel price guard (v8.9.8): a price carried in a lab-panel save is
- * only written by admin/receptionist. For anyone else (scientist
- * creates/edits panels) the submitted price is dropped and any price
- * already stored on the panel is preserved unchanged. Mutates `panel`;
+ * Panel price guard: a price carried in a lab-panel save is written
+ * by admin/receptionist, and since v8.9.44 also by a Lab Scientist /
+ * Lab Manager (Laboratory prices are theirs to add/update). For
+ * anyone else the submitted price is dropped and any price already
+ * stored on the panel is preserved unchanged. Mutates `panel`;
  * returns true when a submitted price was ignored.
  */
 function applyPanelPricePolicy(user, panel, existingPanel) {
-  if (pricePolicy.canEditPricesForUser(user)) return false;
+  if (pricePolicy.canEditPriceCategory(user, 'labTests')) return false;
   const submitted = panel && panel.price != null && panel.price !== '';
   const submittedValue = submitted ? panel.price : null;
   if (existingPanel && existingPanel.price != null) {
@@ -63,14 +71,15 @@ function applyPanelPricePolicy(user, panel, existingPanel) {
 }
 
 /**
- * Admin/receptionist panel save carrying a price: write it to the
+ * Authorised panel save carrying a price (admin/receptionist, or
+ * Lab Scientist/Lab Manager for Laboratory): write it to the
  * prices table (labTests, keyed by panel name) with audit, mirroring
  * the imaging catalogue. Non-editors never reach the write (their
  * price was already stripped by applyPanelPricePolicy). Returns the
  * written price or null.
  */
 async function upsertPanelPrice(req, panel) {
-  if (!pricePolicy.canEditPricesForUser(req.user)) return null;
+  if (!pricePolicy.canEditPriceCategory(req.user, 'labTests')) return null;
   if (!panel || !panel.name || panel.price == null || panel.price === '') return null;
   const price = Number(panel.price);
   if (!Number.isFinite(price) || price < 0 || price > 10000000) return null;

@@ -203,7 +203,7 @@ test('templates + rendering whitelist vars; PIN/result values never render', () 
     expiresAt: '25 Dec 2026, 10:00',
     // Smuggled sensitive vars must be dropped, not rendered.
     resultValue: 'Haemoglobin 13.5 g/dL',
-    pin: '12345678',
+    pin: '58394172',
     diagnosis: 'secret-diagnosis',
     subject: 'Your PIN is 12345678'
   }, {
@@ -214,7 +214,7 @@ test('templates + rendering whitelist vars; PIN/result values never render', () 
   const text = renderedText(rendered);
   assert.ok(text.includes(link), 'secure link renders');
   assert.ok(!text.includes('13.5'), 'result value must never render');
-  assert.ok(!text.includes('12345678'), 'PIN must never render');
+  assert.ok(!text.includes('58394172'), 'PIN must never render');
   assert.ok(!text.includes('secret-diagnosis'), 'diagnosis must never render');
   if (rendered && typeof rendered === 'object') {
     assert.ok(rendered.subject, 'email rendering carries a subject');
@@ -318,7 +318,7 @@ test('results_ready not-connected: link only, no PIN/results, fails visibly', as
       link,
       expiresAt: '25 Dec 2026, 10:00',
       resultValue: 'Haemoglobin 13.5 g/dL',
-      pin: '12345678',
+      pin: '58394172',
       diagnosis: 'secret-diagnosis'
     },
     dedupeKey: 'test:results-ready-manual',
@@ -337,7 +337,7 @@ test('results_ready not-connected: link only, no PIN/results, fails visibly', as
   assert.ok(text.includes(link), 'email carries the secure link');
   assert.match(text, /8-digit PIN given to you separately|PIN given.*separately/i,
     'PIN instructions present');
-  assert.ok(!text.includes('12345678'), 'PIN value itself is never emailed');
+  assert.ok(!text.includes('58394172'), 'PIN value itself is never emailed');
   assert.ok(!/13\.5|haemoglobin|g\/dL|secret-diagnosis/i.test(text),
     'no result values / diagnosis');
   // attachPdfReport off => no attachment recorded on the message.
@@ -553,13 +553,13 @@ test('admin settings + template editing, manual send, test send, scan, audit tra
     role: 'billing',
     body: {
       template: 'sample_received', patientId: 'PAT-AMA',
-      vars: { resultValue: 'Haemoglobin 13.5', pin: '12345678' }
+      vars: { resultValue: 'Haemoglobin 13.5', pin: '58394172' }
     }
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.ok(messageText(r.body.message).includes('demo wording'));
   assert.ok(!messageText(r.body.message).includes('13.5'));
-  assert.ok(!messageText(r.body.message).includes('12345678'));
+  assert.ok(!messageText(r.body.message).includes('58394172'));
   assert.notEqual(r.body.message.status, 'simulated');
   assert.equal(messageRecipient(r.body.message), 'ama@example.test');
 
@@ -585,7 +585,7 @@ test('admin settings + template editing, manual send, test send, scan, audit tra
   assert.ok(events.length >= 3,
     'email audit events recorded: ' + events.map(e => e.event).join(','));
   const auditDump = JSON.stringify(await db.prepare('SELECT * FROM audit_log').all());
-  assertNoSecrets(auditDump, ['demo-smtp-password', 'demo-resend-key', '12345678']);
+  assertNoSecrets(auditDump, ['demo-smtp-password', 'demo-resend-key', '58394172']);
 
   // Restore auto mode for the config tests below.
   await email.saveSettings({ providerMode: 'smtp', enabled: true });

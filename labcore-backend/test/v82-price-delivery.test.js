@@ -1,5 +1,6 @@
-// v8.2 price policy, updated v8.9.8: all view/read-only; only admin +
-// receptionist edit prices (audit) + delivery PIN reissue.
+// Price policy, updated v8.9.44: all view; admin + receptionist edit
+// every price; Lab Scientist/Lab Manager add/update Laboratory only
+// (audit) + delivery PIN reissue.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,7 +53,7 @@ async function request(method, route, { role = 'admin', body } = {}) {
 const putPrice = (role, category, key, body) =>
   request('PUT', '/api/prices/' + category + '/' + encodeURIComponent(key), { role, body });
 
-test('price policy (v8.9.8 admin/receptionist edit) + delivery PIN reissue', async (t) => {
+test('price policy (v8.9.44 scientist lab prices) + delivery PIN reissue', async (t) => {
   await db.ready;
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -65,10 +66,10 @@ test('price policy (v8.9.8 admin/receptionist edit) + delivery PIN reissue', asy
       body: { id: 'PANEL-V82', name: 'Demo Vitamin Panel', code: 'VIT', tests: [{ name: 'Vitamin D', code: 'VITD' }] }
     });
     assert.equal(panel.status, 200, panel.text);
-    // Scientist creates the panel but cannot set its price (v8.9.8);
-    // receptionist sets it.
+    // v8.9.44: scientist CAN add the Laboratory price; receptionist
+    // then updates it to the centre price.
     assert.equal((await putPrice('scientist', 'labTests', 'Demo Vitamin Panel',
-      { name: 'Demo Vitamin Panel', price: 1 })).status, 403);
+      { name: 'Demo Vitamin Panel', price: 1 })).status, 200);
     const price = await putPrice('receptionist', 'labTests', 'Demo Vitamin Panel',
       { name: 'Demo Vitamin Panel', code: 'VIT', category: 'Laboratory', price: 85 });
     assert.equal(price.status, 200, price.text);
@@ -94,11 +95,17 @@ test('price policy (v8.9.8 admin/receptionist edit) + delivery PIN reissue', asy
     // Receptionist edits every category; department roles are read-only.
     assert.equal((await putPrice('receptionist', 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 100 })).status, 200);
     assert.equal((await putPrice('receptionist', 'imaging', 'Demo Ultrasound', { name: 'Demo Ultrasound', code: 'US-DEMO', category: 'US', price: 200 })).status, 200);
-    for (const role of ['scientist', 'radiographer', 'radiologist', 'sonographer']) {
+    for (const role of ['scientist', 'lab_manager', 'radiographer', 'radiologist', 'sonographer']) {
       const cross = await putPrice(role, 'imaging', 'X-Ray Demo', { name: 'X-Ray Demo', code: 'XR-DEMO', category: 'XR', price: 1 });
-      assert.equal(cross.status, 403, role + ' cannot edit prices');
-      assert.match(cross.body.message, /Only an administrator or receptionist/);
+      assert.equal(cross.status, 403, role + ' cannot edit imaging prices');
     }
+    // Scientist/manager lab add+update works; delete/clear blocked.
+    assert.equal((await putPrice('lab_manager', 'labTests', 'Demo Vitamin Panel',
+      { name: 'Demo Vitamin Panel', code: 'VIT', category: 'Laboratory', price: 85 })).status, 200);
+    assert.equal((await request('DELETE', '/api/prices/labTests/' +
+      encodeURIComponent('Demo Vitamin Panel'), { role: 'scientist' })).status, 403);
+    assert.equal((await request('POST', '/api/prices/clear-all',
+      { role: 'scientist', body: { confirm: 'CLEAR PRICES' } })).status, 403);
     // View-only roles: can view all, cannot write/delete
     for (const role of ['billing', 'doctor', 'nurse', 'pharmacist']) {
       const view = await request('GET', '/api/prices', { role });
@@ -114,17 +121,18 @@ test('price policy (v8.9.8 admin/receptionist edit) + delivery PIN reissue', asy
     assert.equal((await putPrice('pharmacist', 'pharmacy', 'Demo Drug', { price: 5 })).status, 403);
     assert.equal((await putPrice('admin', 'services', 'OPD', { name: 'OPD Consultation', price: 30 })).status, 200);
     assert.equal((await putPrice('receptionist', 'pharmacy', 'Demo Drug', { name: 'Demo Drug', price: 5 })).status, 200);
-    // Sync: read-only roles load but insert nothing; receptionist inserts
+    // Sync: scientist inserts Laboratory only; imaging skipped.
     const sync = await request('POST', '/api/prices/sync', {
       role: 'scientist',
-      body: { labTests: { 'Sync Sneak': { name: 'Sync Sneak', price: 9 } } }
+      body: { labTests: { 'Sync Sneak': { name: 'Sync Sneak', price: 9 } },
+              imaging: { 'Sync X-Ray': { name: 'Sync X-Ray', price: 9 } } }
     });
     assert.equal(sync.status, 200);
-    assert.equal(sync.body.inserted, 0);
+    assert.equal(sync.body.inserted, 1);
     assert.equal(sync.body.skipped, 1);
     const syncOk = await request('POST', '/api/prices/sync', {
       role: 'receptionist',
-      body: { labTests: { 'Sync Sneak': { name: 'Sync Sneak', price: 9 } } }
+      body: { imaging: { 'Sync X-Ray': { name: 'Sync X-Ray', price: 9 } } }
     });
     assert.equal(syncOk.body.inserted, 1);
   });

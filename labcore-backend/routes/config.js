@@ -100,8 +100,8 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
   const existingRow = await db.prepare('SELECT name, data_json FROM panels WHERE id = ?').get(id);
   let existingPanel = null;
   try { existingPanel = existingRow ? JSON.parse(existingRow.data_json) : null; } catch (e) {}
-  // v8.9.8: panel price written only by admin/receptionist; a
-  // scientist's submitted price is dropped (existing preserved).
+  // Panel price: admin/receptionist or (v8.9.44) Lab Scientist /
+  // Lab Manager; anyone else's submitted price is dropped.
   const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
   try {
     await db.prepare(

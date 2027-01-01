@@ -780,19 +780,19 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
       <div class="sa-form-grid" id="pinFields">
         <div class="sa-form-group">
           <label>Temporary setup PIN <span class="req">*</span></label>
-          <input type="text" inputmode="numeric" id="f_pin" placeholder="4+ digits"
-                 autocomplete="off" maxlength="8">
+          <input type="text" inputmode="numeric" id="f_pin" placeholder="Random 6-12 digits"
+                 autocomplete="off" maxlength="12" inputmode="numeric">
           <div class="sa-err" id="err_pin">Temporary PIN must be 6-12 digits</div>
         </div>
         <div class="sa-form-group">
           <label>Confirm PIN <span class="req">*</span></label>
           <input type="text" inputmode="numeric" id="f_pin2" placeholder="Re-enter PIN"
-                 autocomplete="off" maxlength="8">
+                 autocomplete="off" maxlength="12">
           <div class="sa-err" id="err_pin2">PINs do not match</div>
         </div>
         <div class="sa-form-group full">
           <div class="sa-form-hint">
-            This temporary setup PIN is replaced when the staff member sets up a strong password at first sign-in.
+            Use a random 6-12 digit PIN — sequences and simple patterns are refused. It expires in 72 hours and is replaced when the staff member sets up a strong password at first sign-in.
             You can reset it later from the drawer or the actions column.
           </div>
         </div>
@@ -890,13 +890,13 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
     <div class="lc-modal-body">
       <div class="sa-form-group">
         <label>New PIN <span class="req">*</span></label>
-        <input type="text" inputmode="numeric" id="resetPin1" placeholder="4+ digits"
-               autocomplete="off" maxlength="8">
+        <input type="text" inputmode="numeric" id="resetPin1" placeholder="Random 6-12 digits"
+               autocomplete="off" maxlength="12">
       </div>
       <div class="sa-form-group" style="margin-top:12px">
         <label>Confirm PIN <span class="req">*</span></label>
         <input type="text" inputmode="numeric" id="resetPin2" placeholder="Re-enter PIN"
-               autocomplete="off" maxlength="8">
+               autocomplete="off" maxlength="12">
       </div>
       <div class="sa-err" id="err_resetPin" style="margin-top:8px"></div>
     </div>
@@ -2074,7 +2074,8 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
     if (currentFormMode === 'create') {
       pin = $('f_pin').value.trim();
       pin2 = $('f_pin2').value.trim();
-      if (!pin || pin.length < 6) { showFormError('err_pin', 'Temporary PIN must be 6-12 digits'); ok = false; }
+      var pinProblem2 = temporaryPinProblem(pin);
+      if (pinProblem2) { showFormError('err_pin', pinProblem2); ok = false; }
       if (pin !== pin2) { showFormError('err_pin2', 'PINs do not match'); ok = false; }
     }
 
@@ -2236,15 +2237,39 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
     $('resetPinModal').classList.remove('show');
     currentResetId = null;
   }
+  // Mirror of server utils/temporary-pin.js (server is authority).
+  function temporaryPinProblem(pin) {
+    var s = String(pin || '');
+    if (!/^\d{6,12}$/.test(s)) return 'Temporary PIN must be 6-12 digits.';
+    var d = s.split('').map(Number);
+    var weak = 'That temporary PIN is too easy to guess. Use a random 6-12 digit PIN — no sequences, repeated digits or simple patterns. It expires in 72 hours and they must set a strong password at first sign-in.';
+    if (new Set(d).size <= 2) return weak;
+    var diffs = []; for (var i = 1; i < d.length; i++) diffs.push(d[i] - d[i - 1]);
+    if (diffs.every(function (x) { return x === diffs[0]; })) return weak;
+    var mod = diffs.map(function (x) { return ((x % 10) + 10) % 10; });
+    if (mod[0] !== 0 && mod.every(function (x) { return x === mod[0]; })) return weak;
+    for (var k = 1; k <= 3 && k < s.length; k++) {
+      if (s === s.slice(0, k).repeat(Math.ceil(s.length / k)).slice(0, s.length)) return weak;
+    }
+    if (s.length % 2 === 0) {
+      var paired = true;
+      for (var j = 0; j < s.length; j += 2) if (s[j] !== s[j + 1]) paired = false;
+      if (paired) return weak;
+    }
+    if (['123321','111222','222111','123654','159753','147258','258369','741852','963852','12344321','246810','135790','024680','975310','864210'].indexOf(s) !== -1) return weak;
+    return null;
+  }
   async function submitResetPin() {
     if (!currentResetId) return;
     var p1 = $('resetPin1').value.trim();
     var p2 = $('resetPin2').value.trim();
     var err = $('err_resetPin');
 
-    if (!p1 || p1.length < 4) {
-      err.textContent = 'Temporary PIN must be 6-12 digits';
+    var pinProblem = temporaryPinProblem(p1);
+    if (pinProblem) {
+      err.textContent = pinProblem;
       err.classList.add('show');
+      if (window.lcToast) window.lcToast(pinProblem, 'warning');
       return;
     }
     if (p1 !== p2) {
@@ -2640,7 +2665,8 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
         var importedTitle = String(r['Professional Title'] || r.ProfessionalTitle || r.professionalTitle || '').trim();
         if (!name || !email || !role || !pin) { fail.push('Row ' + (i + 2) + ': missing name, email, role or PIN'); continue; }
         if (roles.indexOf(role) < 0) { fail.push('Row ' + (i + 2) + ': unknown role "' + role + '"'); continue; }
-        if (!/^\d{6,12}$/.test(pin)) { fail.push('Row ' + (i + 2) + ': Temporary PIN must be 6-12 digits'); continue; }
+        var rowPinProblem = temporaryPinProblem(pin);
+        if (rowPinProblem) { fail.push('Row ' + (i + 2) + ': ' + rowPinProblem); continue; }
         try {
           await window.lcApiFetch('/staff', {
             method: 'POST',

@@ -192,7 +192,8 @@ test('needs-attention queue: aging, overdue, oldest first, role-filtered', async
 
   const scientist = await buildNeedsAttention({ id: 's', role: 'scientist' }, { now: NOW });
   assert.deepEqual(scientist.categories.map(c => c.key),
-    ['specimen-waiting', 'awaiting-validation'], 'scientist sees no money/imaging');
+    ['specimen-waiting', 'awaiting-validation', 'amendment-requests'],
+    'scientist sees lab queue + amendment review (v8.9.44), no money/imaging');
 
   const receptionist = await buildNeedsAttention({ id: 'r', role: 'receptionist' }, { now: NOW });
   assert.deepEqual(receptionist.categories.map(c => c.key), ['unpaid-balance']);
@@ -200,7 +201,8 @@ test('needs-attention queue: aging, overdue, oldest first, role-filtered', async
   const customLab = await buildNeedsAttention(
     { id: 'c', role: 'custom:lab-assistant', effectiveRoles: ['scientist'] }, { now: NOW });
   assert.deepEqual(customLab.categories.map(c => c.key),
-    ['specimen-waiting', 'awaiting-validation'], 'custom lab role sees lab queue');
+    ['specimen-waiting', 'awaiting-validation', 'amendment-requests'],
+    'custom lab role sees lab queue + amendment review');
 
   const radiologist = await buildNeedsAttention({ id: 'rad', role: 'radiologist' }, { now: NOW });
   assert.deepEqual(radiologist.categories.map(c => c.key), ['imaging-report']);

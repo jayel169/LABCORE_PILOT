@@ -22,10 +22,10 @@ const PORT = 21000 + Math.floor(Math.random() * 15000);
 const BASE = 'http://127.0.0.1:' + PORT;
 const DB_PATH = path.join(tempDir, 'v8925.sqlite');
 const OWNER_EMAIL = 'owner@demo.local';
-const OWNER_PIN = '87654321';
+const OWNER_PIN = '73928146';
 const OWNER_PASSWORD = 'ZebraDemoPass123';
 const DELEGATED_EMAIL = 'delegated@demo.local';
-const DELEGATED_PIN = '246810';
+const DELEGATED_PIN = '481739';
 const DELEGATED_PASSWORD = 'YakDemoPass1234';
 
 const ENV = Object.assign({}, process.env, {
@@ -133,7 +133,7 @@ test('v8.9.25 owner never needs another admin approval', async (t) => {
     const created = await req('POST', '/api/staff', {
       token: ownerToken,
       body: { name: 'Reception Demo', role: 'receptionist',
-        email: 'reception@demo.local', pin: '135790', department: 'Front desk' }
+        email: 'reception@demo.local', pin: '592847', department: 'Front desk' }
     });
     assert.equal(created.status, 200, created.text);
     receptionistId = created.json.id;

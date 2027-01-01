@@ -17,14 +17,14 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v8944-owner-'));
 const PORT = 22000 + Math.floor(Math.random() * 12000);
 const BASE = 'http://127.0.0.1:' + PORT;
 
-const OWNER = { email: 'owner@demo.local', pin: '87654321', password: 'CobaltRiverStone123' };
-const READY = { email: 'ready-admin@demo.local', pin: '246810', password: 'AmberHarbourLight123' };
-const TEMP = { email: 'temp-admin@demo.local', pin: '135790' };
-const INACTIVE = { email: 'inactive-admin@demo.local', pin: '112233', password: 'VelvetMountainTrail123' };
-const SCIENTIST = { email: 'scientist@demo.local', pin: '445566', password: 'CopperGardenBridge123' };
-const THIRD = { email: 'third-admin@demo.local', pin: '998877', password: 'SilverWillowMeadow123' };
-const RECEPTION = { email: 'reception@demo.local', pin: '121212', password: 'GoldenMeadowStream123' };
-const NOHIST = { email: 'nohist@demo.local', pin: '343434' };
+const OWNER = { email: 'owner@demo.local', pin: '73928146', password: 'CobaltRiverStone123' };
+const READY = { email: 'ready-admin@demo.local', pin: '481739', password: 'AmberHarbourLight123' };
+const TEMP = { email: 'temp-admin@demo.local', pin: '592847' };
+const INACTIVE = { email: 'inactive-admin@demo.local', pin: '739184', password: 'VelvetMountainTrail123' };
+const SCIENTIST = { email: 'scientist@demo.local', pin: '628491', password: 'CopperGardenBridge123' };
+const THIRD = { email: 'third-admin@demo.local', pin: '491837', password: 'SilverWillowMeadow123' };
+const RECEPTION = { email: 'reception@demo.local', pin: '481592', password: 'GoldenMeadowStream123' };
+const NOHIST = { email: 'nohist@demo.local', pin: '592817' };
 
 const ENV = Object.assign({}, process.env, {
   NODE_ENV: 'development', PORT: String(PORT),
@@ -327,7 +327,7 @@ test('v8.9.44 two owners + builder + delete account API', async (t) => {
       ['PUT', '/api/staff/' + ownerId, { adminPermissions: [] }],
       ['PUT', '/api/staff/' + ownerId + '/sidebar-permissions', { sidebarPages: [] }],
       ['POST', '/api/staff/' + ownerId + '/disable', {}],
-      ['POST', '/api/staff/' + ownerId + '/reset-pin', { newPin: '654321' }],
+      ['POST', '/api/staff/' + ownerId + '/reset-pin', { newPin: '739281' }],
       ['DELETE', '/api/staff/' + ownerId, { confirm: 'EMP-00001' }]
     ];
     for (const [method, route, body] of attempts) {
@@ -339,7 +339,7 @@ test('v8.9.44 two owners + builder + delete account API', async (t) => {
     for (const [method, route, body] of [
       ['PUT', '/api/staff/' + ready.id, { role: 'receptionist' }],
       ['POST', '/api/staff/' + ready.id + '/disable', {}],
-      ['POST', '/api/staff/' + ready.id + '/reset-pin', { newPin: '654321' }],
+      ['POST', '/api/staff/' + ready.id + '/reset-pin', { newPin: '739281' }],
       ['DELETE', '/api/staff/' + ready.id, { confirm: 'x' }]
     ]) {
       const r = await req(method, route, { token: ownerToken, body });
@@ -389,7 +389,7 @@ test('v8.9.44 two owners + builder + delete account API', async (t) => {
     await stepUp(ownerToken, OWNER.password);
     const reuse = await req('POST', '/api/staff', { token: ownerToken, body: {
       name: 'Reuse Demo', role: 'scientist', email: 'reuse@demo.local',
-      pin: '565656', employeeId: nohistPreview.json.confirmValue, department: 'Laboratory'
+      pin: '817394', employeeId: nohistPreview.json.confirmValue, department: 'Laboratory'
     } });
     assert.equal(reuse.status, 409, reuse.text);
 
@@ -415,13 +415,13 @@ test('v8.9.44 two owners + builder + delete account API', async (t) => {
     await stepUp(ownerToken, OWNER.password);
     const reuse2 = await req('POST', '/api/staff', { token: ownerToken, body: {
       name: 'Reuse Two Demo', role: 'scientist', email: 'reuse2@demo.local',
-      pin: '676767', employeeId: sciEmp, department: 'Laboratory'
+      pin: '394817', employeeId: sciEmp, department: 'Laboratory'
     } });
     assert.equal(reuse2.status, 409, reuse2.text);
     await stepUp(ownerToken, OWNER.password);
     const fresh = await req('POST', '/api/staff', { token: ownerToken, body: {
       name: 'Fresh Scientist Demo', role: 'scientist', email: SCIENTIST.email,
-      pin: '787878', department: 'Laboratory'
+      pin: '817493', department: 'Laboratory'
     } });
     assert.equal(fresh.status, 200, fresh.text);
     assert.notEqual(fresh.json.employeeId, sciEmp);

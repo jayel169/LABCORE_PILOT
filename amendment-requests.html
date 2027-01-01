@@ -65,8 +65,9 @@
 <div class="main">
   <h1>Amendment Requests</h1>
   <p class="sub">Results validated <strong>within 72 hours</strong> can be amended directly in Result Entry.
-  After 72 hours, lab staff submit the reason and exact proposed change here — the
-  <strong>Lab Manager</strong> approves, rejects or responds (an administrator can also decide).
+  After 72 hours, lab staff submit the reason and exact proposed change here —
+  <strong>another Lab Scientist</strong>, the Lab Manager or an administrator approves, rejects or responds.
+  You can never decide your own request.
   Approval preserves the original and sends the corrected result for revalidation — the requester or the approver may revalidate it.</p>
   <div class="bar">
     <div class="seg" id="seg" role="tablist" aria-label="Request list">
@@ -181,7 +182,7 @@
         html += '<button type="button" class="b p" data-act="approve">Approve amendment</button>' +
           '<button type="button" class="b danger" data-act="reject">Reject…</button>';
       } else if (canReview && mine) {
-        html += '<span class="meta">Your own request — another Lab Manager or an administrator must decide it.</span>';
+        html += '<span class="meta">Your own request — another Lab Scientist, the Lab Manager or an administrator must decide it.</span>';
       }
       if (mine) {
         html += '<button type="button" class="b" data-act="cancel">Withdraw request</button>';

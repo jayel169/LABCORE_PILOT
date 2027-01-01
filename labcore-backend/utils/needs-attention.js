@@ -130,8 +130,9 @@ async function buildNeedsAttention(user, opts) {
       }));
   }
 
-  // v8.9.32: pending Lab Manager amendment requests.
-  const canReviewAmendments = isAdmin || roles.has('lab_manager') ||
+  // v8.9.44: pending amendment requests — every scientist reviews.
+  const canReviewAmendments = isAdmin || roles.has('scientist') ||
+    roles.has('lab_manager') ||
     (Array.isArray(user.permissions) &&
      user.permissions.includes('lab.amendments.review'));
   if (canReviewAmendments) {
@@ -143,8 +144,9 @@ async function buildNeedsAttention(user, opts) {
         WHERE entity_type = 'result'
           AND request_type = 'Change validated result'
           AND status = 'pending'
-        ORDER BY created_at ASC LIMIT 200`).all();
-      finish('amendment-requests', 'Amendment requests for Lab Manager',
+          AND (requested_by_id IS NULL OR requested_by_id != ?)
+        ORDER BY created_at ASC LIMIT 200`).all(String(user.id || ''));
+      finish('amendment-requests', 'Amendment requests to review',
         'amendment-requests.html',
         pending.map(r => {
           const mins = ageMinutes(r.created_at, now);

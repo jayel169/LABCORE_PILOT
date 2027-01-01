@@ -4,11 +4,10 @@
 //     upload/claim). Own ultrasound study upload + report via
 //     /api/imaging still works. Custom roles need imaging.view itself
 //     for DICOM (imaging.upload/report alone do not open it).
-//  2) Price Management read-only for all except admin + receptionist
-//     (create/edit/delete/clear/sync, every category; department edit
-//     and custom prices.edit superseded). Imaging exam / lab panel
-//     creation by other roles saves needsPricing, writes no price, and
-//     notifies admin+receptionist once (deduped, Price Management link).
+//  2) Prices: admin + receptionist every category; v8.9.44 Lab
+//     Scientist/Lab Manager add/update Laboratory only (no delete/
+//     clear/other categories). Imaging creation by other roles saves
+//     needsPricing and notifies admin+receptionist once (deduped).
 // Real requireRole/requireStepUp + attachCustomRole; only requireAuth
 // is stubbed (identity from headers). Fictional demo data only.
 const test = require('node:test');
@@ -176,7 +175,7 @@ test('custom roles: DICOM requires imaging.view itself', async () => {
   assert.equal(r.status, 403, 'view-only still cannot upload');
 });
 
-test('prices: read-only except admin+receptionist (PUT/DELETE/clear/sync, all GET)', async () => {
+test('prices v8.9.44: scientist lab add/update only; delete/clear/other categories blocked', async () => {
   const key = 'Demo Price Item 898';
   const path = '/prices/labTests/' + encodeURIComponent(key);
   // Receptionist creates; admin edits.
@@ -190,9 +189,22 @@ test('prices: read-only except admin+receptionist (PUT/DELETE/clear/sync, all GE
     assert.equal(r.status, 200, who.role + ' views prices');
     assert.equal(r.body.labTests[key].price, 45);
   }
-  // Department roles + custom prices.edit cannot write/delete/clear.
+  // Scientist updates the Laboratory price (step-up), but cannot
+  // delete/clear or touch imaging; imaging roles + custom helper
+  // cannot write/delete/clear anything.
+  r = await req('PUT', path, { ...SCI, stepUp: true, body: { name: key, price: 45 } });
+  assert.equal(r.status, 200, 'scientist updates lab price');
+  r = await req('PUT', '/prices/imaging/' + encodeURIComponent(key),
+    { ...SCI, stepUp: true, body: { name: key, price: 1 } });
+  assert.equal(r.status, 403, 'scientist imaging price blocked');
+  assert.match(r.body.message, /Laboratory prices only/);
+  r = await req('DELETE', path, { ...SCI, stepUp: true });
+  assert.equal(r.status, 403, 'scientist delete blocked');
+  r = await req('POST', '/prices/clear-all',
+    { ...SCI, stepUp: true, body: { confirm: 'CLEAR PRICES' } });
+  assert.equal(r.status, 403, 'scientist clear blocked');
   const helper = { role: 'custom:price-helper-898', user: 'staff-help-898', name: 'Hana Helper (Demo)' };
-  for (const who of [SCI, RADG, SONO, RADIOLOGIST, helper]) {
+  for (const who of [RADG, SONO, RADIOLOGIST, helper]) {
     r = await req('PUT', path, { ...who, body: { name: key, price: 1 } });
     assert.equal(r.status, 403, who.role + ' PUT price');
     assert.equal(r.body.error, 'price_edit_not_allowed');
@@ -274,36 +286,31 @@ test('imaging exam by sonographer/radiographer: no price written, needsPricing +
   assert.equal(r.body.priceIgnored, true);
 });
 
-test('lab panel by scientist: price not written, needsPricing + notify; admin price writes', async () => {
-  let r = await req('PUT', '/config/panels/PANEL-V898',
-    { ...SCI, body: { id: 'PANEL-V898', name: 'Demo Renal Panel 898', code: 'REN898', price: 500, tests: [{ name: 'Urea' }] } });
+test('lab panel by scientist: v8.9.44 scientist price writes; unpriced notifies lab editors', async () => {
+  // Unpriced panel: needsPricing + notify admin/receptionist/scientists.
+  let r = await req('PUT', '/config/panels/PANEL-V898B',
+    { ...SCI, body: { id: 'PANEL-V898B', name: 'Demo Unpriced Panel 898', code: 'UNP898', tests: [{ name: 'Urea' }] } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.needsPricing, true);
-  assert.equal(r.body.priceIgnored, true);
-  let prices = await req('GET', '/prices', RECEP);
-  assert.equal(prices.body.labTests['Demo Renal Panel 898'], undefined);
-  const panels = await req('GET', '/config/panels', SCI);
-  const panel = panels.body.find(p => p.id === 'PANEL-V898');
-  assert.equal(panel.price, undefined, 'panel blob carries no scientist price');
-
   let notes = await priceNeededNotes();
-  const panelNotes = notes.filter(n => n.title.includes('Demo Renal Panel 898'));
-  assert.deepEqual(panelNotes.map(n => n.staff_name).sort(), [ADMIN.name, RECEP.name].sort());
+  const panelNotes = notes.filter(n => n.title.includes('Demo Unpriced Panel 898'));
+  assert.ok(panelNotes.length >= 2, 'admin/receptionist notified');
+  assert.match(panelNotes[0].body || '', /Lab Scientist or Lab Manager can do this/);
   assert.match(panelNotes[0].link, /^\/price-management\.html\?category=labTests&item=/);
 
-  // Admin re-save with a price writes it (panel + Price Management).
+  // Scientist panel save carrying a Laboratory price writes it.
   r = await req('PUT', '/config/panels/PANEL-V898',
-    { ...ADMIN, body: { id: 'PANEL-V898', name: 'Demo Renal Panel 898', code: 'REN898', price: 500, tests: [{ name: 'Urea' }] } });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.needsPricing, false);
-  prices = await req('GET', '/prices', SCI);
-  assert.equal(prices.body.labTests['Demo Renal Panel 898'].price, 500);
-  // Scientist re-save cannot change/remove it.
-  r = await req('PUT', '/panels/PANEL-V898',
-    { ...SCI, body: { id: 'PANEL-V898', name: 'Demo Renal Panel 898', code: 'REN898', price: 1, tests: [{ name: 'Urea' }] } });
+    { ...SCI, body: { id: 'PANEL-V898', name: 'Demo Renal Panel 898', code: 'REN898', price: 500, tests: [{ name: 'Urea' }] } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.priceIgnored, true);
   assert.equal(r.body.needsPricing, false);
-  prices = await req('GET', '/prices', ADMIN);
+  assert.equal(r.body.priceIgnored, false);
+  let prices = await req('GET', '/prices', RECEP);
   assert.equal(prices.body.labTests['Demo Renal Panel 898'].price, 500);
+  // Scientist can update the Laboratory price too.
+  r = await req('PUT', '/panels/PANEL-V898',
+    { ...SCI, body: { id: 'PANEL-V898', name: 'Demo Renal Panel 898', code: 'REN898', price: 450, tests: [{ name: 'Urea' }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.priceIgnored, false);
+  prices = await req('GET', '/prices', ADMIN);
+  assert.equal(prices.body.labTests['Demo Renal Panel 898'].price, 450);
 });

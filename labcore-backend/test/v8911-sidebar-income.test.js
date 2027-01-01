@@ -378,7 +378,7 @@ test('custom role sidebarPages: stored, enforced, user override wins', async () 
     ...ADMIN,
     body: {
       name: 'Desk Helper Person (Demo)', role: 'custom:desk-helper-8911',
-      email: 'desk.helper.demo@example.com', pin: '123456', department: 'Reception'
+      email: 'desk.helper.demo@example.com', pin: '583941', department: 'Reception'
     }
   });
   assert.equal(r.status, 200, r.text.slice(0, 300));

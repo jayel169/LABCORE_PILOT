@@ -18,10 +18,10 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v8923-sec-'));
 const PORT = 21000 + Math.floor(Math.random() * 15000);
 const BASE = 'http://127.0.0.1:' + PORT;
 const OWNER_EMAIL = 'owner@demo.local';
-const OWNER_PIN = '87654321';
+const OWNER_PIN = '73928146';
 const OWNER_PASSWORD = 'DemoChiefPass123';
 const DELEGATED_EMAIL = 'delegated@demo.local';
-const DELEGATED_PIN = '246810';
+const DELEGATED_PIN = '481739';
 const DELEGATED_PASSWORD = 'DemoSecondPass123';
 
 const ENV = Object.assign({}, process.env, {
@@ -178,7 +178,7 @@ test('v8.9.23 security completion + owner/delegated admins', async (t) => {
     const ownerId = me.json.id;
     await stepUp(delegatedToken, DELEGATED_PASSWORD);
     const reset = await req('POST', '/api/staff/' + ownerId + '/reset-pin', {
-      token: delegatedToken, body: { newPin: '112233' }
+      token: delegatedToken, body: { newPin: '739184' }
     });
     // staff_roles tick missing, so the gate blocks before the handler;
     // either way the owner is protected.

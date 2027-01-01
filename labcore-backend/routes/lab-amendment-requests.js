@@ -1,12 +1,15 @@
 // routes/lab-amendment-requests.js — v8.9.32 (Jacob).
 //
-// Lab Manager amendment queue. A validated laboratory result may be
-// amended directly only within 72 hours of validation (server time
-// vs orders.validated_at; exactly 72:00:00.000 is still inside).
+// Amendment queue. A validated laboratory result may be amended
+// directly only within 72 hours of validation (server time vs
+// orders.validated_at; exactly 72:00:00.000 is still inside).
 // After that, lab staff submit an amendment request — reason plus
-// the exact proposed change — and the Lab Manager (admin oversight)
-// approves, rejects, or responds. Nobody, admin included, amends a
-// post-72-hour result directly.
+// the exact proposed change. v8.9.44 (Jacob): EVERY Lab Scientist
+// gets the chance to review another person's request — any other
+// Lab Scientist, the Lab Manager, an admin, or a custom role ticked
+// 'lab.amendments.review' approves, rejects, or responds. The
+// requester can never decide their own. Nobody, admin included,
+// amends a post-72-hour result directly.
 //
 // Approval applies the exact proposed change and puts the result in
 // Awaiting Validation: the original is preserved in amendments[]
@@ -17,8 +20,8 @@
 //
 // Requests reuse the deletion_requests table (entity_type='result',
 // request_type='Change validated result') so backups, legacy pending
-// requests and the one-pending rule carry over; the Lab Manager
-// never sees the generic deletion queue. The respond thread lives
+// requests and the one-pending rule carry over; reviewers never
+// see the generic deletion queue. The respond thread lives
 // in lab_amendment_responses (schema-v8932.sql).
 'use strict';
 
@@ -61,12 +64,14 @@ async function validatorFields(order, data) {
 function canRequest(user) {
   return customRoles.hasEffectiveRole(user, 'admin', 'scientist');
 }
-/* Who may decide: Lab Manager, admin (oversight/fallback), or a
-   custom role ticked 'lab.amendments.review'. Delegated admins are
-   additionally gated by the deletion_approvals tick in middleware. */
+/* Who may decide (v8.9.44): every Lab Scientist, the Lab Manager,
+   admin (oversight), or a custom role ticked 'lab.amendments.review'.
+   Self-decision is blocked separately on approve/reject. Delegated
+   admins are additionally gated by the deletion_approvals tick. */
 function canReview(user) {
   if (!user) return false;
-  if (user.role === 'lab_manager' || user.role === 'admin') return true;
+  if (user.role === 'scientist' || user.role === 'lab_manager' ||
+      user.role === 'admin') return true;
   if (user.hasAdminPower) return true;
   return customRoles.hasPermission(user, 'lab.amendments.review');
 }
@@ -258,7 +263,7 @@ router.post('/', async (req, res) => {
     return res.status(409).json({
       error: 'amendment_window_open',
       elapsedMinutes: Math.floor(boundary.elapsedMs / 60000),
-      message: 'This result was validated within the last 72 hours, so it can still be amended directly with a reason. No Lab Manager request is needed yet.'
+      message: 'This result was validated within the last 72 hours, so it can still be amended directly with a reason. No amendment request is needed yet.'
     });
   }
   const supplied = body.validatedAt || (body.payload && body.payload.validatedAt);
@@ -276,7 +281,7 @@ router.post('/', async (req, res) => {
   ).get(orderId);
   if (existing) {
     return res.status(409).json({ error: 'already_pending', id: existing.id,
-      message: 'An amendment request for this result is already waiting for the Lab Manager.' });
+      message: 'An amendment request for this result is already waiting for another Lab Scientist, the Lab Manager or an administrator to decide.' });
   }
 
   const patient = await db.prepare('SELECT full_name FROM patients WHERE id = ?')
@@ -311,7 +316,7 @@ router.post('/', async (req, res) => {
   } catch (e) {
     if (/unique|duplicate/i.test(e.message || '')) {
       return res.status(409).json({ error: 'already_pending',
-        message: 'An amendment request for this result is already waiting for the Lab Manager.' });
+        message: 'An amendment request for this result is already waiting for another Lab Scientist, the Lab Manager or an administrator to decide.' });
     }
     throw e;
   }
@@ -339,7 +344,8 @@ router.post('/', async (req, res) => {
     visitId: order.encounter_id,
     meta: { event: 'lab.amendment_requested', requestId: id, orderId }
   };
-  await notifyRoles(req, ['lab_manager', 'admin'], note);
+  // Every other scientist + Lab Manager + admins (actor excluded).
+  await notifyRoles(req, ['scientist', 'lab_manager', 'admin'], note);
   // Custom roles ticked for review duty are notified by name.
   try {
     const rows = await db.prepare(
@@ -358,14 +364,14 @@ router.post('/', async (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* GET / — reviewer queue (Lab Manager / admin / ticked custom role)   */
+/* GET / — reviewer queue (scientist / manager / admin / ticked)      */
 /* GET /mine — my own requests                                         */
 /* ------------------------------------------------------------------ */
 router.get('/', async (req, res) => {
   if (!canReview(req.user)) {
     return res.status(403).json({
       error: 'amendment_review_forbidden',
-      message: 'Amendment requests are reviewed by the Lab Manager (or an administrator). Your own requests are under "My requests".'
+      message: 'Amendment requests are reviewed by another Lab Scientist, the Lab Manager or an administrator. Your own requests are under "My requests".'
     });
   }
   const status = String(req.query.status || 'pending').trim();
@@ -453,7 +459,7 @@ router.post('/:id/respond', async (req, res) => {
     visitId: row.visit_id,
     meta: { event: 'lab.amendment_responded', requestId: row.id }
   };
-  if (isRequester) await notifyRoles(req, ['lab_manager', 'admin'], note);
+  if (isRequester) await notifyRoles(req, ['scientist', 'lab_manager', 'admin'], note);
   else if (row.requested_by_id) await notifyStaff(req, [row.requested_by_id], note);
 
   const responses = await responsesFor([row.id]);
@@ -496,7 +502,7 @@ router.post('/:id/reject', async (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   if (String(row.requested_by_id) === String(req.user.id)) {
     return res.status(403).json({ error: 'self_review_forbidden',
-      message: 'You cannot decide your own amendment request. Another Lab Manager or an administrator must decide it.' });
+      message: 'You cannot decide your own amendment request. Another Lab Scientist, the Lab Manager or an administrator must decide it.' });
   }
   const note = String((req.body || {}).note || '').trim();
   if (!note) {
@@ -548,7 +554,7 @@ router.post('/:id/approve', async (req, res) => {
   }
   if (String(request.requested_by_id) === String(req.user.id)) {
     return res.status(403).json({ error: 'self_review_forbidden',
-      message: 'You cannot approve your own amendment request. Another Lab Manager or an administrator must decide it.' });
+      message: 'You cannot approve your own amendment request. Another Lab Scientist, the Lab Manager or an administrator must decide it.' });
   }
   const note = String((req.body || {}).note || '').trim();
   const payload = safeParse(request.payload_json) || {};

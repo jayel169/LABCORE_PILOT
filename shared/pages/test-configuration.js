@@ -389,13 +389,22 @@ function saveCategory() {
             renderPanels();
         }
 
-        /* v8.9.8 (Jacob): no price field in panel creation. Panels are
-           created unpriced (Needs pricing badge); admin/receptionist set
-           prices in Price Management. Pricing tab is read-only for others. */
+        /* No price field in panel creation. Panels are created
+           unpriced (Needs pricing badge); admin/receptionist set every
+           price and, since v8.9.44, Lab Scientist/Lab Manager may
+           add/update Laboratory prices in Price Management / here. */
         var panelPricesLoaded = false;
         function canEditPricesHere() {
             return window.lcCanEditPrices ? window.lcCanEditPrices() : false;
         }
+        function canEditLabPricesHere() {
+            return window.lcCanEditLabPrices ? window.lcCanEditLabPrices() : false;
+        }
+        function canEditPriceCategoryHere(category) {
+            return canEditPricesHere() ||
+                (category === 'labTests' && canEditLabPricesHere());
+        }
+        var PRICE_LOCK_MSG = 'View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices';
         function panelPriceValue(p) {
             return window.lcGetLabTestPrice ? (Number(window.lcGetLabTestPrice(p.name, 0)) || 0) : 0;
         }
@@ -1421,7 +1430,7 @@ function saveCategory() {
             }
             showToast(isEdit ? 'Panel updated successfully'
                 : (panelPriceValue(savedPanel) > 0 ? 'Panel created successfully'
-                   : 'Panel created — Needs pricing: admin/receptionist set the price in Price Management'));
+                   : 'Panel created — Needs pricing: set the Laboratory price in Price Management (admin, receptionist, Lab Scientist or Lab Manager)'));
         }
 
         async function deletePanel(id) {
@@ -2732,6 +2741,7 @@ function saveCategory() {
 
         function renderPricing() {
             const canEdit = canEditPricesHere();
+            const canEditLab = canEditPriceCategoryHere('labTests');
             const services = window.lcGetAllServices ? window.lcGetAllServices() : {};
             const servicesContainer = document.getElementById('pricingServices');
             if (servicesContainer) {
@@ -2739,7 +2749,7 @@ function saveCategory() {
                     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--lc-bg);border-radius:4px;">
                         <span style="flex:1;font-size:12px;font-weight:600;">${value.name}</span>
                         <span style="font-size:11px;color:var(--lc-muted);">${value.code || ''}</span>
-                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="services" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin and receptionist can edit prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
+                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="services" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
                         <button class="btn btn-sm btn-danger" onclick="removePricingItem('services','${key}')" style="padding:2px 6px;font-size:10px;${canEdit ? '' : 'display:none;'}">✕</button>
                     </div>
                 `).join('');
@@ -2752,7 +2762,7 @@ function saveCategory() {
                     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--lc-bg);border-radius:4px;">
                         <span style="flex:1;font-size:11px;font-weight:600;">${key}</span>
                         <span style="font-size:10px;color:var(--lc-muted);">${value.category || ''}</span>
-                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="labTests" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin and receptionist can edit prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
+                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="labTests" data-key="${key}" onchange="updatePriceInput(this)" ${canEditLab ? '' : 'disabled title="View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
                         <button class="btn btn-sm btn-danger" onclick="removePricingItem('labTests','${key}')" style="padding:2px 6px;font-size:10px;${canEdit ? '' : 'display:none;'}">✕</button>
                     </div>
                 `).join('');
@@ -2765,7 +2775,7 @@ function saveCategory() {
                     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--lc-bg);border-radius:4px;">
                         <span style="flex:1;font-size:11px;font-weight:600;">${key}</span>
                         <span style="font-size:10px;color:var(--lc-muted);">${value.category || ''}</span>
-                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="imaging" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin and receptionist can edit prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
+                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="imaging" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
                         <button class="btn btn-sm btn-danger" onclick="removePricingItem('imaging','${key}')" style="padding:2px 6px;font-size:10px;${canEdit ? '' : 'display:none;'}">✕</button>
                     </div>
                 `).join('');
@@ -2777,7 +2787,7 @@ function saveCategory() {
                 pharmacyContainer.innerHTML = Object.entries(pharmacy).map(([key, value]) => `
                     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--lc-bg);border-radius:4px;">
                         <span style="flex:1;font-size:11px;font-weight:600;">${key}</span>
-                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="pharmacy" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin and receptionist can edit prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
+                        <input type="number" step="0.01" min="0" value="${value.price}" data-category="pharmacy" data-key="${key}" onchange="updatePriceInput(this)" ${canEdit ? '' : 'disabled title="View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices"'} style="width:80px;padding:4px 6px;border:1px solid var(--lc-border);border-radius:4px;font-size:12px;text-align:right;">
                         <button class="btn btn-sm btn-danger" onclick="removePricingItem('pharmacy','${key}')" style="padding:2px 6px;font-size:10px;${canEdit ? '' : 'display:none;'}">✕</button>
                     </div>
                 `).join('');
@@ -2785,8 +2795,8 @@ function saveCategory() {
         }
 
         function updatePriceInput(input) {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); renderPricing(); return; }
             const category = input.dataset.category;
+            if (!canEditPriceCategoryHere(category)) { showToast(PRICE_LOCK_MSG, 'warning'); renderPricing(); return; }
             const key = input.dataset.key;
             const price = parseFloat(input.value);
             if (isNaN(price) || price < 0) { input.style.borderColor = '#B3261E'; showToast('Please enter a valid price', 'error'); return; }
@@ -2799,12 +2809,12 @@ function saveCategory() {
         }
 
         function saveAllPrices() {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); return; }
+            if (!canEditPricesHere()) { showToast(PRICE_LOCK_MSG, 'warning'); return; }
             showToast('All prices saved successfully', 'success');
         }
 
         function resetAllPrices() {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); return; }
+            if (!canEditPricesHere()) { showToast(PRICE_LOCK_MSG, 'warning'); return; }
             if (!confirm('Reset all prices to default values?')) return;
             if (window.lcResetPrices) { window.lcResetPrices(); renderPricing(); showToast('Prices reset to defaults', 'info'); }
         }
@@ -2822,7 +2832,7 @@ function saveCategory() {
         }
 
         function importPrices() {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); return; }
+            if (!canEditPricesHere()) { showToast(PRICE_LOCK_MSG, 'warning'); return; }
             const input = document.createElement('input');
             input.type = 'file'; input.accept = '.json';
             input.onchange = function (e) {
@@ -2840,7 +2850,7 @@ function saveCategory() {
         }
 
         function addPricingItem(category) {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); return; }
+            if (!canEditPriceCategoryHere(category === 'labPanels' ? 'labTests' : category)) { showToast(PRICE_LOCK_MSG, 'warning'); return; }
             const names = {
                 'services': 'Service Name (e.g., Dental Checkup)',
                 'labPanels': 'Panel Name (e.g., Full Blood Count)',
@@ -2866,7 +2876,7 @@ function saveCategory() {
         }
 
         function removePricingItem(category, key) {
-            if (!canEditPricesHere()) { showToast('View only — admin and receptionist can edit prices', 'warning'); return; }
+            if (!canEditPricesHere()) { showToast(PRICE_LOCK_MSG, 'warning'); return; }
             if (!confirm('Remove "' + key + '" from pricing?')) return;
             if (window.lcRemovePriceEntry) {
                 window.lcRemovePriceEntry(category, key);
@@ -2880,9 +2890,22 @@ function saveCategory() {
         ========================================================= */
 
         (function applyPricingPermissions() {
+            var t = document.getElementById('pricingHowItWorksText');
             if (canEditPricesHere()) {
-                var t = document.getElementById('pricingHowItWorksText');
                 if (t) t.textContent = 'You can edit prices here, or in Price Management. New panels show as Needs pricing until a price is set.';
+                return;
+            }
+            if (canEditLabPricesHere()) {
+                if (t) t.textContent = 'You can add and update Laboratory prices here or in Price Management. Other categories are view-only; deleting/clearing prices stays with admin/receptionist.';
+                ['[onclick="importPrices()"]',
+                 '[onclick="resetAllPrices()"]'].forEach(function (sel) {
+                    document.querySelectorAll(sel).forEach(function (el) { el.style.display = 'none'; });
+                });
+                document.querySelectorAll('[onclick^="addPricingItem"]').forEach(function (el) {
+                    if (!/labTests|labPanels/.test(el.getAttribute('onclick') || '')) {
+                        el.style.display = 'none';
+                    }
+                });
                 return;
             }
             ['[onclick="saveAllPrices()"]', '[onclick="importPrices()"]',

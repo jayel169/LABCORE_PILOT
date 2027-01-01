@@ -276,7 +276,7 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
     let firstStaffId = null;
     for (let i = 0; i < 3; i++) {
       r = await request('POST', '/staff', { role: 'admin',
-        body: { name: 'Staff Demo ' + i, role: 'receptionist', pin: '123456',
+        body: { name: 'Staff Demo ' + i, role: 'receptionist', pin: '583941',
           email: 'staff-v896-' + i + '@demo.local' } });
       assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 300));
       employeeIds.push(r.body.employeeId);
@@ -290,12 +290,12 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
       { role: 'admin', user: 'admin-9', body: { confirm: employeeIds[0] } });
     assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
     r = await request('POST', '/staff', { role: 'admin',
-      body: { name: 'Staff Reuse Demo', role: 'receptionist', pin: '123456',
+      body: { name: 'Staff Reuse Demo', role: 'receptionist', pin: '583941',
         email: 'staff-v896-reuse@demo.local', employeeId: employeeIds[0] } });
     assert.equal(r.status, 409, 'deleted employee ID refused');
     for (let i = 3; i < 8; i++) {
       r = await request('POST', '/staff', { role: 'admin',
-        body: { name: 'Staff Demo ' + i, role: 'receptionist', pin: '123456',
+        body: { name: 'Staff Demo ' + i, role: 'receptionist', pin: '583941',
           email: 'staff-v896-' + i + '@demo.local' } });
       assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
       employeeIds.push(r.body.employeeId);

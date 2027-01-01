@@ -468,9 +468,10 @@
             'pharmacy': 'pharmacy'
         };
 
-        // v8.9.8 price policy mirror (server is the authority):
-        // view = all staff; edit/delete/create/clear = admin + receptionist only.
-        const PRICE_READONLY_MSG = 'View only — admin and receptionist can edit prices';
+        // Price policy mirror (server is the authority): view = all
+        // staff; admin + receptionist edit/delete/clear every price;
+        // v8.9.44 Lab Scientist/Lab Manager add+update Laboratory only.
+        const PRICE_READONLY_MSG = 'View only — admin and receptionist edit every price; Lab Scientist and Lab Manager add/update Laboratory prices';
         function priceRole() { const u = window.lcGetUser && window.lcGetUser(); return u ? (u.role || u.id) : ''; }
         // v8.9.18: mirror of server utils/departments.js — imaging is
         // Radiography or Sonography; ambiguous rows are Needs sorting.
@@ -512,8 +513,19 @@
             if (window.lcCanEditPrices) return window.lcCanEditPrices();
             return priceRole() === 'admin' || priceRole() === 'receptionist';
         }
-        function canEditItem(item) { return canEditAnyPrice(); }
-        function lockNote(item) { return PRICE_READONLY_MSG; }
+        function canEditLabPrice() {
+            if (window.lcCanEditLabPrices) return window.lcCanEditLabPrices();
+            return priceRole() === 'scientist' || priceRole() === 'lab_manager';
+        }
+        function canEditItem(item) {
+            if (canEditAnyPrice()) return true;
+            return canEditLabPrice() && item && item.category === 'lab';
+        }
+        function lockNote(item) {
+            return canEditLabPrice()
+                ? 'View only — you can add/update Laboratory prices; this category stays with admin/receptionist'
+                : PRICE_READONLY_MSG;
+        }
 
         // An analyte is a component test inside a panel. It is normally
         // priced through its panel, so an unpriced analyte is NOT a
@@ -1002,9 +1014,10 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
                     (hasPrice ? '✓ Active' : isAnalyte(item) ? 'Via panel (optional)' : '⚠ No price') + '</span></td>' +
                     '<td>' + (canEditItem(item)
                         ? '<button class="btn btn-sm btn-primary" onclick="editItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">Edit</button> ' +
-                          (!item.fromConfig
+                          (!item.fromConfig && canEditAnyPrice()
                             ? '<button class="btn btn-sm btn-danger" onclick="deleteItem(\'' + esc(item.category) + '\',\'' + esc(item.key) + '\')">Delete</button>'
-                            : '<span style="font-size:11px;color:var(--lc-muted);">Locked</span>')
+                            : item.fromConfig
+                              ? '<span style="font-size:11px;color:var(--lc-muted);">Locked</span>' : '')
                         : '<span title="' + esc(lockNote(item)) + '" style="font-size:11px;color:var(--lc-muted);">View only</span>') +
                     '</td></tr>'
                 );
@@ -1282,7 +1295,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         // ADD / EDIT MODAL
         // =========================================================
         function openAddModal() {
-            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
+            if (!canEditAnyPrice() && !canEditLabPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
             editingKey = null;
             editingCategory = null;
             document.getElementById('modalTitle').textContent = 'Add New Price';
@@ -1291,10 +1304,12 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             document.getElementById('modalCode').value = '';
             document.getElementById('modalPrice').value = '';
             document.getElementById('modalSubCategory').value = '';
-            // Admin + receptionist have full controls: every category.
-            document.getElementById('modalCategory').value = 'consultation';
+            // Admin + receptionist: every category. Scientist/manager:
+            // Laboratory only, other categories disabled in the picker.
+            document.getElementById('modalCategory').value =
+                canEditAnyPrice() ? 'consultation' : 'lab';
             Array.from(document.getElementById('modalCategory').options).forEach(function(opt) {
-                opt.disabled = false;
+                opt.disabled = !canEditAnyPrice() && opt.value !== 'lab';
             });
             toggleModalFields();
             document.getElementById('priceModal').classList.add('active');
@@ -1302,7 +1317,9 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
         }
 
         function editItem(category, key) {
-            if (!canEditAnyPrice()) { window.lcToast(PRICE_READONLY_MSG, 'warning'); return; }
+            if (!canEditItem({ category: category })) {
+                window.lcToast(lockNote({ category: category }), 'warning'); return;
+            }
             const item = allItems.find(function(i) {
                 return i.category === category && i.key === key;
             });
@@ -1478,17 +1495,24 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
         function applyPricePermissions() {
             const canEdit = canEditAnyPrice();
+            const canLab = canEditLabPrice();
             const text = document.getElementById('pricePolicyText');
             if (text) text.textContent = canEdit
                 ? 'You can view and edit every price. Every change is recorded in Price History below.'
-                : PRICE_READONLY_MSG + '. Prices stay visible so you can quote patients.';
+                : canLab
+                  ? 'You can add and update Laboratory prices (including needs-pricing lab panels). Sonography, Radiography, Pharmacy and other prices are view-only, and deleting/clearing prices stays with admin/receptionist. Every change is recorded in Price History below.'
+                  : PRICE_READONLY_MSG + '. Prices stay visible so you can quote patients.';
             const hide = function(sel) { document.querySelectorAll(sel).forEach(function(el) { el.style.display = 'none'; }); };
             if (!canEdit) {
-                // Read-only: no edit/delete/add/clear/bulk/import/reset/sync controls.
-                hide('[onclick="saveAllPrices()"]'); hide('[onclick="openAddModal()"]');
+                // No delete/clear/import/reset/sync for scientist/manager
+                // or read-only roles; scientist keeps Add (lab) + inline
+                // Laboratory editing + bulk save of lab rows only.
                 hide('[onclick="importPrices()"]'); hide('[onclick="resetAllPrices()"]');
                 hide('[onclick="clearAllPrices()"]'); hide('[onclick="syncFromTestConfig()"]');
-                hide('.bulk-toolbar');
+                if (!canLab) {
+                    hide('[onclick="saveAllPrices()"]'); hide('[onclick="openAddModal()"]');
+                    hide('.bulk-toolbar');
+                }
                 const banner = document.getElementById('priceSyncBanner');
                 if (banner) banner.style.display = 'none';
             }
@@ -1559,7 +1583,7 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 <script>
 window.clearAllPrices = async function(){
   if (!(window.lcCanEditPrices && window.lcCanEditPrices())) {
-    if (window.lcToast) window.lcToast('View only — admin and receptionist can edit prices', 'warning');
+    if (window.lcToast) window.lcToast('Clearing prices stays with admin/receptionist — Lab Scientist/Lab Manager can add/update Laboratory prices only', 'warning');
     return;
   }
   var typed = prompt('Clear ALL prices so you can enter your own?\n\nPrices used on existing bills are archived (hidden, history kept); unused prices are removed. Starter prices will NOT come back on restart.\n\nType CLEAR PRICES to confirm:');

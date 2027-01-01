@@ -188,7 +188,7 @@ test('assign to staff: roleLabel shown, not legacy', async () => {
     ...ADMIN,
     body: {
       name: 'Fafa Front Desk (Demo)', role: 'custom:front-desk-assistant',
-      email: 'fafa.demo@example.com', pin: '123456', department: 'Reception'
+      email: 'fafa.demo@example.com', pin: '583941', department: 'Reception'
     }
   });
   assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 300));
@@ -201,7 +201,7 @@ test('assign to staff: roleLabel shown, not legacy', async () => {
     ...ADMIN,
     body: {
       name: 'No Role (Demo)', role: 'custom:does-not-exist',
-      email: 'norole.demo@example.com', pin: '123456'
+      email: 'norole.demo@example.com', pin: '583941'
     }
   });
   assert.equal(r.status, 400, 'nonexistent custom role refused');
@@ -326,7 +326,7 @@ test('admin-powers toggle: on allows grant + admin gate; off strips + revokes se
     ...ADMIN,
     body: {
       name: 'Second Desk (Demo)', role: 'custom:front-desk-assistant',
-      email: 'second.demo@example.com', pin: '123456'
+      email: 'second.demo@example.com', pin: '583941'
     }
   });
   assert.equal(r.status, 403, 'assigning admin-power role needs step-up');

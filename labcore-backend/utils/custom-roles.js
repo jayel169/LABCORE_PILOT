@@ -55,7 +55,7 @@ const PERMISSION_CATALOGUE = [
   // v8.9.32: reviewing post-72-hour amendment requests is checked
   // directly (roles: []) so ticking it does not silently grant the
   // whole Lab Scientist area.
-  { id: 'lab.amendments.review', group: 'Laboratory', label: 'Review lab amendment requests (Lab Manager duty)',
+  { id: 'lab.amendments.review', group: 'Laboratory', label: 'Review lab amendment requests',
     description: 'Approve/reject/respond to amendment requests for results validated over 72 hours ago. Does not by itself grant result entry or money access.', roles: [] },
   // Imaging
   { id: 'imaging.view', group: 'Imaging', label: 'View imaging studies & DICOM',
@@ -321,7 +321,7 @@ async function attachCustomRole(db, staff) {
   staff.hasAdminPower = false;
   staff.customRoleSidebarPages = null;
   if (staff.role === 'lab_manager') {
-    // v8.9.32 Lab Manager: full laboratory (scientist) work plus
+    // Lab Manager: full laboratory (scientist) work plus
     // reviewing post-72-hour amendment requests. No money, admin,
     // imaging/DICOM or deletion powers come with it.
     staff.effectiveRoles = ['scientist'];

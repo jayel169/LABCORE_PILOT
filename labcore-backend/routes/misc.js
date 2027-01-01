@@ -55,14 +55,14 @@ router.get('/prices', requireAuth, async (req, res) => {
 function canEditPriceForUser(user) {
   return pricePolicy.canEditPricesForUser(user);
 }
-function priceDenied(res) {
+function priceDenied(req, res) {
   return res.status(403).json({
     error: 'price_edit_not_allowed',
-    message: pricePolicy.editDeniedMessage()
+    message: pricePolicy.editDeniedMessage(req && req.user)
   });
 }
 function requirePriceEditor(req, res, next) {
-  if (!canEditPriceForUser(req.user)) return priceDenied(res);
+  if (!canEditPriceForUser(req.user)) return priceDenied(req, res);
   return next();
 }
 
@@ -126,7 +126,8 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
   // Scope is judged on the EXISTING entry first, so re-labelling an
   // ultrasound as X-Ray (or vice versa) cannot steal edit rights.
   const scopeEntry = before || clean;
-  if (!canEditPriceForUser(req.user)) return priceDenied(res);
+  // v8.9.44: scientist/manager may add/update labTests only.
+  if (!pricePolicy.canEditPriceCategory(req.user, category)) return priceDenied(req, res);
   const department = pricePolicy.priceDepartment(category, key,
     Object.assign({}, scopeEntry, clean.department ? { department: clean.department } : {}));
   clean.department = department;
@@ -137,7 +138,10 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     let stepped = false;
     await requireStepUp(req, res, () => { stepped = true; });
     if (!stepped) return;
-    if (!await securityFeatures.requireSensitiveApproval(req, res, {
+    // Scientist/manager lab-price edits are their authorised job:
+    // step-up + audit + admin alert, no second-admin approval queue.
+    if (!pricePolicy.isLabPriceEditor(req.user) &&
+        !await securityFeatures.requireSensitiveApproval(req, res, {
       kind: 'price_change',
       title: 'Price change: ' + key + ' to GHS ' + price.toFixed(2),
       detail: category + ':' + key + (before ? ' was GHS ' + Number(before.price).toFixed(2) : ' (new)')
@@ -188,7 +192,8 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
 });
 
 router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
-  if (!canEditPriceForUser(req.user)) return priceDenied(res);
+  // Delete stays admin/receptionist only — scientists cannot delete.
+  if (!canEditPriceForUser(req.user)) return priceDenied(req, res);
   const { category, key } = req.params;
   if (!pricePolicy.CATEGORIES.includes(category) || !key) {
     return res.status(400).json({ error: 'invalid_price_key', message: 'That price category or item is not valid.' });
@@ -240,9 +245,10 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   // step-up + sensitive-approval path as PUT /prices, not a bypass.
   // The gate only fires when an editor actually has missing prices
   // to insert, so ordinary page loads stay quiet.
-  if (canEditPriceForUser(req.user)) {
+  if (canEditPriceForUser(req.user) || pricePolicy.isLabPriceEditor(req.user)) {
     const missing = [];
     for (const category of pricePolicy.CATEGORIES) {
+      if (!pricePolicy.canEditPriceCategory(req.user, category)) continue;
       for (const key of Object.keys(prices[category] || {})) {
         const exists = await db.prepare(
           'SELECT category FROM prices WHERE category = ? AND key = ?'
@@ -254,7 +260,8 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
       let stepped = false;
       await requireStepUp(req, res, () => { stepped = true; });
       if (!stepped) return;
-      if (!await securityFeatures.requireSensitiveApproval(req, res, {
+      if (!pricePolicy.isLabPriceEditor(req.user) &&
+          !await securityFeatures.requireSensitiveApproval(req, res, {
         kind: 'price_change',
         title: 'Price sync: create ' + missing.length + ' price(s)',
         detail: missing.slice(0, 20).join(', ')
@@ -265,7 +272,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   const inserted = [];
   for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
-      if (!canEditPriceForUser(req.user)) { skippedCount++; continue; }
+      if (!pricePolicy.canEditPriceCategory(req.user, category)) { skippedCount++; continue; }
       const stamped = Object.assign({}, value, {
         department: pricePolicy.priceDepartment(category, key, value),
         needsSorting: category === 'imaging' &&
@@ -307,8 +314,8 @@ router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async 
   const existingRow = await db.prepare('SELECT name, data_json FROM panels WHERE id = ?').get(id);
   let existingPanel = null;
   try { existingPanel = existingRow ? JSON.parse(existingRow.data_json) : null; } catch (e) {}
-  // v8.9.8: panel price is written only by admin/receptionist; a
-  // scientist's submitted price is dropped (existing price preserved).
+  // Panel price written by admin/receptionist or (v8.9.44) Lab
+  // Scientist/Lab Manager; anyone else's price is dropped.
   const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
   await db.prepare(`
     INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?)

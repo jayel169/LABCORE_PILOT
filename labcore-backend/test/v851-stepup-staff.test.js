@@ -24,7 +24,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v851-'));
 const PORT = 21000 + Math.floor(Math.random() * 15000);
 const BASE = 'http://127.0.0.1:' + PORT;
 const EMAIL = 'admin@demo.local';
-const BOOT_PIN = '87654321';
+const BOOT_PIN = '73928146';
 const PASSWORD = 'DemoPassphrase123';
 
 const ENV = Object.assign({}, process.env, {
@@ -103,7 +103,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
   await t.test('creating a receptionist needs no step-up', async () => {
     const r = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Reception Demo', role: 'receptionist', email: 'reception@demo.local', pin: '123456' }
+      body: { name: 'Reception Demo', role: 'receptionist', email: 'reception@demo.local', pin: '583941' }
     });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.role, 'receptionist');
@@ -113,7 +113,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
   await t.test('creating an admin is blocked until step-up, nothing saved', async () => {
     const r = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '123456' }
+      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '583941' }
     });
     assert.equal(r.status, 403, r.text);
     assert.equal(r.json.error, 'step_up_required');
@@ -127,7 +127,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.match(bad.json.message, /incorrect/i);
     const retry = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '123456' }
+      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '583941' }
     });
     assert.equal(retry.status, 403, 'still gated after wrong password');
   });
@@ -138,7 +138,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.equal(step.json.stepUpValidMinutes, 10);
     const r = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '123456', adminPermissions: 'all' }
+      body: { name: 'Admin Two Demo', role: 'admin', email: 'admin2@demo.local', pin: '583941', adminPermissions: 'all' }
     });
     assert.equal(r.status, 200, r.text);
     admin2Id = r.json.id;
@@ -149,7 +149,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
   // v8.9.23: second admin approves sensitive actions.
   async function admin2Approve(approvalId) {
     const first = await req('POST', '/api/auth/login', {
-      body: { email: 'admin2@demo.local', pin: '123456' }
+      body: { email: 'admin2@demo.local', pin: '583941' }
     });
     let admin2Token;
     if (first.json && first.json.setupRequired) {
@@ -178,7 +178,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
   await t.test('step-up window is reused: second admin + backup without re-prompt', async () => {
     const r = await req('POST', '/api/staff', {
       token,
-      body: { name: 'Admin Three Demo', role: 'admin', email: 'admin3@demo.local', pin: '123456' }
+      body: { name: 'Admin Three Demo', role: 'admin', email: 'admin3@demo.local', pin: '583941' }
     });
     assert.equal(r.status, 200, r.text);
     let dl = await req('GET', '/api/backup/download', { token });
@@ -202,7 +202,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.equal(promote.status, 403, promote.text);
     assert.equal(promote.json.error, 'step_up_required');
     const reset = await req('POST', '/api/staff/' + admin2Id + '/reset-pin', {
-      token: ft, body: { newPin: '654321' }
+      token: ft, body: { newPin: '739281' }
     });
     assert.equal(reset.status, 403, reset.text);
     assert.equal(reset.json.error, 'step_up_required');
@@ -229,7 +229,7 @@ test('v8.5.1 step-up staff flow', async (t) => {
     assert.equal(promote2.status, 200, promote2.text);
     assert.equal(promote2.json.role, 'admin');
     const reset2 = await req('POST', '/api/staff/' + admin2Id + '/reset-pin', {
-      token: ft, body: { newPin: '654321' }
+      token: ft, body: { newPin: '739281' }
     });
     assert.equal(reset2.status, 200, reset2.text);
   });

@@ -266,7 +266,7 @@
       var name = String(opts.name || '').trim();
     if (!name) throw new Error('Name is required');
     if (!opts.role) throw new Error('Role is required');
-    if (!opts.pin || String(opts.pin).length < 6) throw new Error('Temporary PIN must be 6-12 digits');
+    if (!/^\d{6,12}$/.test(String(opts.pin || ''))) throw new Error('Temporary PIN must be 6-12 digits');
 
     var email = String(opts.email || '').trim();
     if (!email) throw new Error('Email is required');
@@ -367,7 +367,7 @@
   };
 
   window.lcResetStaffPin = function (id, newPin) {
-    if (!newPin || String(newPin).length < 6) throw new Error('Temporary PIN must be 6-12 digits');
+    if (!/^\d{6,12}$/.test(String(newPin || ''))) throw new Error('Temporary PIN must be 6-12 digits');
     var list = loadStaff();
     var i = list.findIndex(function (s) { return s.id === id; });
     if (i < 0) throw new Error('Staff not found');

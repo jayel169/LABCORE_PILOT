@@ -1422,7 +1422,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
             error: 'amendment_window_expired',
             elapsedMinutes: Math.floor(elapsedMs / 60000),
             validatedAt: row.validated_at,
-            message: 'This result was validated over 72 hours ago. Submit an amendment request with the reason and proposed change — the Lab Manager will approve, reject or respond.'
+            message: 'This result was validated over 72 hours ago. Submit an amendment request with the reason and proposed change — another Lab Scientist, the Lab Manager or an administrator will approve, reject or respond.'
           });
         }
         // v8.9.18: snapshot the ORIGINAL validated copy server-side so the

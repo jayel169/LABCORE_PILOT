@@ -11,6 +11,7 @@ const reservedIds = require('../utils/reserved-ids');
 const securityFeatures = require('../utils/security-features');
 const adminPerms = require('../utils/admin-permissions');
 const professionalTitle = require('../utils/professional-title');
+const { validateTemporaryPin } = require('../utils/temporary-pin');
 
 const router = express.Router();
 // v8.5: main roles only for new assignments. Legacy accounts keep working
@@ -393,7 +394,8 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
       (p.role === 'admin' ? ' sections:' + (grantedAdminPerms.join(',') || 'none') : ''),
     detail: 'New staff ' + String(p.email || '').trim().toLowerCase()
   })) return;
-  if (!/^\d{6,12}$/.test(String(p.pin))) return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
+  const pinProblem = validateTemporaryPin(p.pin);
+  if (pinProblem) return res.status(400).json(pinProblem);
   const email = String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
   const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=?').get(email);
@@ -596,9 +598,8 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
 router.post('/:id/reset-pin', requireAuth, requireRole('admin'), async (req, res) => {
   const id = req.params.id;
   const { newPin } = req.body || {};
-  if (!/^\d{6,12}$/.test(String(newPin || ''))) {
-    return res.status(400).json({ error: 'temporary PIN must contain 6-12 digits' });
-  }
+  const pinProblem = validateTemporaryPin(newPin);
+  if (pinProblem) return res.status(400).json(pinProblem);
   const row = await db.prepare('SELECT * FROM staff WHERE id = ?').get(id);
   if (!row || isDeletedStaff(row)) return res.status(404).json({ error: 'not_found' });
   if (ownerProtected(req, res, row)) return;

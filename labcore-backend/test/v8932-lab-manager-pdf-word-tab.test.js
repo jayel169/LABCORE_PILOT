@@ -104,7 +104,7 @@ test('v8.9.35 static wiring: version, save PDF/Word, Lab Manager, Tab, responsiv
   assert.match(css, /overflow-wrap:anywhere/);
 });
 
-test('Lab Manager queue: boundary, request, respond, self-review blocked, approve preserves original; reject unchanged', async () => {
+test('Amendment queue v8.9.44: every scientist reviews another person; self blocked; approve preserves original; reject unchanged', async () => {
   await db.ready;
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -141,25 +141,33 @@ test('Lab Manager queue: boundary, request, respond, self-review blocked, approv
       proposed: { results: { Haemoglobin: { value: '10.6' } } } } });
     assert.equal(r.status, 409); assert.equal(r.body.error, 'already_pending');
 
-    // Scientist cannot see reviewer queue; Lab Manager can.
-    r = await request('GET', '/lab-amendment-requests?status=pending', { user: 'sci-1' });
+    // v8.9.44: every scientist sees the reviewer queue; receptionist
+    // and imaging roles do not. Lab Manager/admin still can.
+    r = await request('GET', '/lab-amendment-requests?status=pending', { user: 'sci-2' });
+    assert.equal(r.status, 200); assert.equal(r.body.requests.length, 1);
+    r = await request('GET', '/lab-amendment-requests?status=pending', { role: 'receptionist', user: 'rec-1' });
+    assert.equal(r.status, 403);
+    r = await request('GET', '/lab-amendment-requests?status=pending', { role: 'radiographer', user: 'rad-1' });
     assert.equal(r.status, 403);
     r = await request('GET', '/lab-amendment-requests?status=pending', { role: 'lab_manager', user: 'lm-1' });
     assert.equal(r.status, 200); assert.equal(r.body.requests.length, 1);
 
-    // Manager responds needs-info; status stays pending.
+    // Scientist C responds needs-info; status stays pending.
     r = await request('POST', `/lab-amendment-requests/${reqId}/respond`,
-      { role: 'lab_manager', user: 'lm-1', body: { body: 'Attach audit note please', kind: 'needs_info' } });
+      { user: 'sci-3', body: { body: 'Attach audit note please', kind: 'needs_info' } });
     assert.ok([200,201].includes(r.status), JSON.stringify(r.body));
 
-    // Requester cannot approve own (even as manager identity same id).
+    // Requester cannot approve/reject own request.
     r = await request('POST', `/lab-amendment-requests/${reqId}/approve`,
-      { role: 'lab_manager', user: 'sci-1', body: {} });
-    assert.ok(r.status >= 400, 'self approval blocked: ' + r.status);
+      { user: 'sci-1', body: {} });
+    assert.equal(r.status, 403); assert.equal(r.body.error, 'self_review_forbidden');
+    r = await request('POST', `/lab-amendment-requests/${reqId}/reject`,
+      { user: 'sci-1', body: { note: 'self' } });
+    assert.equal(r.status, 403);
 
-    // Lab Manager approves: original preserved, awaiting validation.
+    // Scientist B approves: original preserved, awaiting validation.
     r = await request('POST', `/lab-amendment-requests/${reqId}/approve`,
-      { role: 'lab_manager', user: 'lm-1', body: { note: 'Verified against analyser printout' } });
+      { user: 'sci-2', body: { note: 'Verified against analyser printout' } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const order = await db.prepare('SELECT * FROM orders WHERE id = ?').get('ORD-OLD');
     const data = JSON.parse(order.data_json);
@@ -175,8 +183,9 @@ test('Lab Manager queue: boundary, request, respond, self-review blocked, approv
       proposed: { results: { Haemoglobin: { value: '9.9' } } } } });
     assert.equal(r.status, 201);
     const rejId = r.body.id;
+    // Scientist C rejects another person's request.
     r = await request('POST', `/lab-amendment-requests/${rejId}/reject`,
-      { role: 'lab_manager', user: 'lm-1', body: { note: 'Original matches analyser; no change' } });
+      { user: 'sci-3', body: { note: 'Original matches analyser; no change' } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const rej = await db.prepare('SELECT * FROM orders WHERE id = ?').get('ORD-REJ');
     assert.equal(JSON.parse(rej.data_json).results.Haemoglobin.value, '9.0');

@@ -37,7 +37,7 @@ const ENV = Object.assign({}, process.env, {
   AUDIT_HMAC_KEY: crypto.randomBytes(24).toString('hex'),
   ADMIN_EMAIL: 'admin@demo.local',
   ADMIN_NAME: 'Admin Demo',
-  ADMIN_PIN: '87654321',
+  ADMIN_PIN: '73928146',
   DISABLE_DEFAULT_CATALOGUE_SEED: 'true',
   IMAGING_DISK_ROOT: path.join(tempDir, 'imaging'),
   CORS_ORIGIN: 'http://127.0.0.1:' + PORT,
@@ -214,13 +214,13 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
     });
 
     // ---- bootstrap admin + staff -------------------------------------
-    const admin = await loginWithPin('admin@demo.local', '87654321', PASSWORDS.admin);
+    const admin = await loginWithPin('admin@demo.local', '73928146', PASSWORDS.admin);
     assert.match(admin.cookies.raw, /labcore_session=[^;]+; HttpOnly/);
     assert.match(admin.cookies.raw, /SameSite=Strict/);
 
     await t.test('temporary PIN is destroyed after password enrolment', async () => {
       const again = await req('POST', '/api/auth/login', {
-        body: { email: 'admin@demo.local', pin: '87654321' }
+        body: { email: 'admin@demo.local', pin: '73928146' }
       });
       assert.equal(again.status, 401);
     });
@@ -228,7 +228,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
     await t.test('creating another admin requires step-up re-auth', async () => {
       const denied = await req('POST', '/api/staff', {
         token: admin.token,
-        body: { name: 'Second Admin Demo', role: 'admin', email: 'admin2@demo.local', pin: '12345678' }
+        body: { name: 'Second Admin Demo', role: 'admin', email: 'admin2@demo.local', pin: '58394172' }
       });
       assert.equal(denied.status, 403);
       assert.equal(denied.json.error, 'step_up_required');
@@ -237,19 +237,19 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       });
       assert.equal(step.status, 200, step.text);
     });
-    await createStaff(admin.token, 'Second Admin Demo', 'admin', 'admin2@demo.local', '12345678');
-    const admin2 = await loginWithPin('admin2@demo.local', '12345678', PASSWORDS.admin2);
+    await createStaff(admin.token, 'Second Admin Demo', 'admin', 'admin2@demo.local', '58394172');
+    const admin2 = await loginWithPin('admin2@demo.local', '58394172', PASSWORDS.admin2);
 
-    const sciRow = await createStaff(admin.token, 'Scientist One Demo', 'scientist', 'sci1@demo.local', '11112222');
-    await createStaff(admin.token, 'Scientist Two Demo', 'scientist', 'sci2@demo.local', '33334444');
-    await createStaff(admin.token, 'Reception Demo', 'receptionist', 'rec@demo.local', '55556666');
-    await createStaff(admin.token, 'Billing Desk Demo', 'receptionist', 'bill@demo.local', '77778888'); // v8.5 billing is legacy; receptionist is billing desk
-    await createStaff(admin.token, 'Radiographer Demo', 'radiographer', 'rad@demo.local', '99990000');
-    const sci = await loginWithPin('sci1@demo.local', '11112222', PASSWORDS.scientist);
-    const sci2 = await loginWithPin('sci2@demo.local', '33334444', PASSWORDS.scientist2);
-    const rec = await loginWithPin('rec@demo.local', '55556666', PASSWORDS.receptionist);
-    const bill = await loginWithPin('bill@demo.local', '77778888', PASSWORDS.billing);
-    const rad = await loginWithPin('rad@demo.local', '99990000', PASSWORDS.radiographer);
+    const sciRow = await createStaff(admin.token, 'Scientist One Demo', 'scientist', 'sci1@demo.local', '48173920');
+    await createStaff(admin.token, 'Scientist Two Demo', 'scientist', 'sci2@demo.local', '59284716');
+    await createStaff(admin.token, 'Reception Demo', 'receptionist', 'rec@demo.local', '62849173');
+    await createStaff(admin.token, 'Billing Desk Demo', 'receptionist', 'bill@demo.local', '73918462'); // v8.5 billing is legacy; receptionist is billing desk
+    await createStaff(admin.token, 'Radiographer Demo', 'radiographer', 'rad@demo.local', '81739465');
+    const sci = await loginWithPin('sci1@demo.local', '48173920', PASSWORDS.scientist);
+    const sci2 = await loginWithPin('sci2@demo.local', '59284716', PASSWORDS.scientist2);
+    const rec = await loginWithPin('rec@demo.local', '62849173', PASSWORDS.receptionist);
+    const bill = await loginWithPin('bill@demo.local', '73918462', PASSWORDS.billing);
+    const rad = await loginWithPin('rad@demo.local', '81739465', PASSWORDS.radiographer);
     assert.ok(sciRow.id);
 
     await t.test('CSRF: cookie session without token cannot mutate, with token can', async () => {
@@ -292,15 +292,17 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       assert.equal(unscoped.status, 400);
     });
 
-    await t.test('price tampering by non-admin/receptionist is refused (v8.9.8)', async () => {
-      // v8.9.8: only admin + receptionist edit prices; scientist and
-      // radiographer are read-only and must be refused.
-      for (const token of [sci.token, rad.token]) {
-        const r = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
-          token, body: { price: 0 }
-        });
-        assert.equal(r.status, 403);
-      }
+    await t.test('price scope: scientist lab only, radiographer refused (v8.9.44)', async () => {
+      // Radiographer cannot write any price; scientist cannot write
+      // imaging. (Scientist Laboratory add/update is allowed v8.9.44.)
+      const radLab = await req('PUT', '/api/prices/labTests/Full%20Blood%20Count%20(FBC)', {
+        token: rad.token, body: { price: 0 }
+      });
+      assert.equal(radLab.status, 403);
+      const sciImaging = await req('PUT', '/api/prices/imaging/Chest%20X-Ray', {
+        token: sci.token, body: { price: 0 }
+      });
+      assert.equal(sciImaging.status, 403);
       await req('POST', '/api/auth/step-up', {
         token: admin.token, body: { password: PASSWORDS.admin }
       });
@@ -530,7 +532,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       assert.equal(meta.status, 200);
       assert.deepEqual(Object.keys(meta.json).sort(), ['expiresAt', 'id'],
         'pre-PIN metadata leaks nothing');
-      const wrongPin = created.json.pin === '00000000' ? '11111111' : '00000000';
+      const wrongPin = created.json.pin === '73928146' ? '11111111' : '73928146';
       for (let i = 0; i < 3; i++) {
         const bad = await req('POST', '/api/deliveries/public/' + created.json.id + '/verify',
           { body: { pin: wrongPin } });

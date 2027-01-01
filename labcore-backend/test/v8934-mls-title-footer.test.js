@@ -102,7 +102,7 @@ test('v8.9.35 MLS title + footer redesign', async (t) => {
   await t.test('staff API: scientist/manager default MLS, custom only if set', async () => {
     let r = await request('POST', '/api/staff', { body: {
       name: 'Ama Owusu', role: 'scientist', email: 'ama@demo.local',
-      pin: '123456', department: 'Laboratory' } });
+      pin: '583941', department: 'Laboratory' } });
     assert.equal(r.status, 200, r.text);
     scientist = r.body;
     assert.equal(scientist.professionalTitle, null);
@@ -111,20 +111,20 @@ test('v8.9.35 MLS title + footer redesign', async (t) => {
 
     r = await request('POST', '/api/staff', { body: {
       name: 'Kofi Mensah', role: 'lab_manager', email: 'kofi@demo.local',
-      pin: '123456', department: 'Laboratory' } });
+      pin: '583941', department: 'Laboratory' } });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.body.displayName, 'Kofi Mensah, MLS');
 
     r = await request('POST', '/api/staff', { body: {
       name: 'Esi Quartey', role: 'custom:qa-officer', email: 'esi@demo.local',
-      pin: '123456', department: 'Laboratory' } });
+      pin: '583941', department: 'Laboratory' } });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.body.effectiveProfessionalTitle, '');
     assert.equal(r.body.displayName, 'Esi Quartey');
 
     r = await request('POST', '/api/staff', { body: {
       name: 'Yaw Darko', role: 'custom:qa-officer', email: 'yaw@demo.local',
-      pin: '123456', department: 'Laboratory', professionalTitle: 'BSc' } });
+      pin: '583941', department: 'Laboratory', professionalTitle: 'BSc' } });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.body.displayName, 'Yaw Darko, BSc');
   });

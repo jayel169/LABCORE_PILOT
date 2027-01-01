@@ -250,9 +250,17 @@
     return roles.indexOf('sonographer') !== -1 &&
       !roles.some(function (r) { return ['radiographer', 'radiologist', 'admin'].indexOf(r) !== -1; });
   };
+  /* All-categories price editor (incl. delete/clear): admin/receptionist. */
   window.lcCanEditPrices = function (u) {
     var roles = effectiveRoleList(u || (window.lcGetUser && window.lcGetUser()));
     return roles.indexOf('admin') !== -1 || roles.indexOf('receptionist') !== -1;
+  };
+  /* v8.9.44 (Jacob): Lab Scientist / Lab Manager add+update
+     Laboratory prices only — no delete/clear, no other category. */
+  window.lcCanEditLabPrices = function (u) {
+    var user = u || (window.lcGetUser && window.lcGetUser());
+    var role = user && (user.role || user.id);
+    return role === 'scientist' || role === 'lab_manager';
   };
 
   /* v8.9.11 sidebar pages (Jacob): an admin may tick exactly which
