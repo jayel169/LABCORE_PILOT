@@ -1,4 +1,4 @@
--- v8.9.34 professional title for validators (Jacob: MLS title for
+-- v8.9.35 professional title for validators (Jacob: MLS title for
 -- the lab scientists who validate results).
 -- staff.professional_title: NULL = role default (Lab Scientist and
 -- Lab Manager show MLS; other/custom roles show no title),

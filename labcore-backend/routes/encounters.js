@@ -70,7 +70,7 @@ function rowToOrder(row) {
     enteredBy: row.entered_by,
     validatedAt: row.validated_at,
     validatedBy: row.validated_by,
-    // v8.9.34 title snapshot (historical rows: null, resolved from
+    // v8.9.35 title snapshot (historical rows: null, resolved from
     // current staff title by enrichValidatorTitle at read time).
     validatedById: base.validatedById || null,
     validatedByTitle: base.validatedByTitle === undefined ? null : base.validatedByTitle,
@@ -1278,7 +1278,7 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         validatedAt: requestedStage === 'Validated' ? new Date().toISOString() : null,
         validatedBy: requestedStage === 'Validated' ? req.user.name : null
       });
-      // v8.9.34: stamp the validator's professional title snapshot
+      // v8.9.35: stamp the validator's professional title snapshot
       // (MLS for Lab Scientist / Lab Manager unless cleared/changed).
       if (requestedStage === 'Validated') {
         Object.assign(updated, professionalTitle.validatorSnapshot(req.user));

@@ -23,6 +23,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const securityFeatures = require('../utils/security-features');
 const commission = require('../utils/commission');
+const patientAge = require('../utils/patient-age');
 
 const router = express.Router();
 // Scoped to this router's own prefixes only: mounted at /api, an
@@ -188,7 +189,7 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
       visitId: r.visit_id,
       patientId: r.patient_id,
       patientName: r.full_name || pat.fullName || 'Unknown',
-      age: ageOf(r.dob || pat.dob, r.created_at),
+      age: patientAge.displayAge(r.dob || pat.dob, r.created_at ? new Date(r.created_at) : new Date()),
       sex: r.sex || pat.sex || '',
       requests,
       departments: Array.from(new Set(requests.map(l => l.department).filter(Boolean))),

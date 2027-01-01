@@ -244,7 +244,7 @@ select{max-width:100%}
   }
 }
 
-/* v8.9.34: report action bars never squeeze labels into vertical
+/* v8.9.35: report action bars never squeeze labels into vertical
    letters — buttons keep a readable width and the bar wraps/grids. */
 @media screen{
   .modal-footer .btn,.modal-foot .btn,.report-actions .btn{

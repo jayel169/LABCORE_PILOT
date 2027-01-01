@@ -869,7 +869,7 @@
     if (!dob) return '';
     try {
       if (window.lcAgeFromDob && window.lcAgeFromDob(dob) != null) {
-        return window.lcAgeFromDob(dob) + ' yrs';
+        return window.lcAgeDisplay ? window.lcAgeDisplay(patient) : window.lcAgeFromDob(dob) + ' years';
       }
     } catch (e) {}
     // Imaging pages do not all load labcore-utils: compute here so the
@@ -985,7 +985,7 @@
       '<span class="flag flag-delta">Δ</span>Delta change</div>';
   }
 
-  // v8.9.34: validator display carries the professional title
+  // v8.9.35: validator display carries the professional title
   // snapshot (e.g. "Ama Owusu, MLS") resolved server-side. The
   // client never appends MLS blindly — a cleared/custom title and
   // historical reports must show exactly what the server resolved.
@@ -1704,7 +1704,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.34';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.35';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1744,7 +1744,7 @@
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.34' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.35' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';
@@ -1851,7 +1851,7 @@
       return false;
     }
     return lcPrintOpen('imaging', {
-      patient: { id: study.patientId, fullName: study.patientName, sex: study.sex, dob: study.dob },
+      patient: { id: study.patientId, fullName: study.patientName, sex: study.sex, dob: study.dob, ageValue: study.ageValue, ageUnit: study.ageUnit, ageDisplay: study.ageDisplay },
       encounter: {
         visitId: study.visitId,
         consultant: study.requestingDoctor || study.consultant,

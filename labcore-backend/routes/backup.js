@@ -8,6 +8,7 @@ const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth'
 const sec = require('../utils/security');
 const { writeAudit } = require('../utils/audit');
 const securityFeatures = require('../utils/security-features');
+const patientClear = require('../utils/patient-clear');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -68,6 +69,60 @@ router.get('/download', requireStepUp, async (req, res) => {
   }
 });
 
+
+
+/* v8.9.35: owner-only clear of patient/test clinical data only.
+   Staff accounts (roles, permissions/sidebar ticks, professional
+   titles/MLS, password/PIN state, owner/delegated status), panels,
+   reference ranges, prices, settings, stock and audit/IDs are preserved. */
+async function requireOwner(req, res, next) {
+  if (!await securityFeatures.isOwnerActor(req)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only the owner admin can clear patient data. Delegated admins cannot run this.' });
+  }
+  next();
+}
+router.get('/clear-patients/preview', requireOwner, async (req, res) => {
+  try { res.json(await patientClear.preview()); }
+  catch (e) { res.status(500).json({ error: 'preview_failed', message: 'Could not preview the clear. Nothing was deleted.' }); }
+});
+router.post('/clear-patients', requireOwner, requireStepUp, async (req, res) => {
+  if (!req.body || req.body.confirm !== 'CLEAR PATIENT DATA') {
+    return res.status(400).json({ error: 'confirmation_required',
+      message: 'Type CLEAR PATIENT DATA exactly to confirm. Nothing was deleted.' });
+  }
+  const golive = require('../utils/golive');
+  const imagingStorage = require('../storage/imaging');
+  try {
+    await writeAudit(req, 'system.patient_clear_started', { entity: 'database',
+      note: 'Owner started patient-data-only clear (staff/config preserved)' });
+    const result = await patientClear.runClear({
+      keepSessionTokenHash: req.tokenHash || null,
+      snapshotFn: () => golive.runManualBackup(req.user),
+      deleteFileFn: key => imagingStorage.delete(key)
+    });
+    await writeAudit(req, result.partial ? 'system.patient_clear_partial_files_failed' : 'system.patient_clear_completed', {
+      entity: 'database',
+      after: { deleted: result.deleted, deletedTotal: result.deletedTotal,
+        sessionsRevoked: result.sessionsRevoked, files: result.files,
+        snapshot: result.snapshot.filename },
+      note: 'Patient/test clinical data cleared; staff accounts, panels, reference ranges, prices, settings, stock, audit log and reserved IDs preserved. Counts only — no patient identifiers.'
+    });
+    await securityFeatures.alertAdmins(req, { kind: 'patient_clear', includeActor: true,
+      title: 'Patient data cleared by owner',
+      body: 'Patient/test clinical data was cleared for go-live. Staff accounts, test panels, reference ranges, prices and settings were kept. Other devices were signed out.',
+      dedupeKey: 'security:patient-clear:' + Date.now() }).catch(() => {});
+    res.json({ ok: true, ...result,
+      message: result.partial
+        ? 'Patient data cleared, but some imaging files could not be deleted. Check storage and retry file cleanup.'
+        : 'Patient data cleared. Staff accounts, panels, reference ranges, prices and settings were kept.' });
+  } catch (e) {
+    await writeAudit(req, 'system.patient_clear_failed', { entity: 'database',
+      note: 'Patient-data clear refused/failed: ' + (e.code || e.message) }).catch(() => {});
+    res.status(e.status || 500).json({ error: e.code || 'clear_failed',
+      message: e.message || 'Clear failed. Nothing was deleted.' });
+  }
+});
 
 /**
  * POST /api/backup/factory-reset

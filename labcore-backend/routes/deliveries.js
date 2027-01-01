@@ -9,6 +9,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const reservedIds = require('../utils/reserved-ids');
 const professionalTitle = require('../utils/professional-title');
+const patientAge = require('../utils/patient-age');
 
 function hashPin(pin) {
   return bcrypt.hashSync(String(pin), 10);
@@ -397,7 +398,7 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
           confidentialityNote: facilitySettings.confidentialityNote || '',
           reportValidityNote: facilitySettings.reportValidityNote || ''
         },
-        patient: { id: patient.id, fullName: patient.full_name, dob: patient.dob, sex: patient.sex },
+        patient: { id: patient.id, fullName: patient.full_name, dob: patient.dob, ageValue: patient.age_value ?? null, ageUnit: patient.age_unit || null, ageDisplay: patientAge.displayAge(patient.dob), sex: patient.sex },
         encounter: { visitId: enc.visit_id, date: enc.date,
           consultant: enc.consultant || (() => { try { const d = JSON.parse(enc.data_json || '{}'); return d.referringDoctorName || d.referringDoctor || ''; } catch (e) { return ''; } })() },
         orders: orders.map(o => {

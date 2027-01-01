@@ -283,15 +283,7 @@ function ageInYears(dob) {
 function allAgeGroupKey(groups) {
   return (groups || []).find(g => /^(all|all ages)$/i.test(String(g).trim())) || null;
 }
-function ageFromDob(dob) {
-  if (!dob) return "—";
-  const b = parseDob(dob), t = new Date();
-  if (!b) return "—";
-  let a = t.getFullYear() - b.getFullYear();
-  const m = t.getMonth() - b.getMonth();
-  if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
-  return a + " yrs";
-}
+function ageFromDob(dob) { return window.lcAgeDisplay ? window.lcAgeDisplay(dob) : '—'; }
 function resolveAgeGroupKeys(dob, groups) {
   const G = groups && groups.length ? groups : ["all"];
   const allKey = allAgeGroupKey(G);
@@ -982,7 +974,7 @@ function renderWorklist() {
       '<td data-label="Accession"><strong class="wl-acc">' + esc(o.specimenId || "—") + '</strong><div class="wl-sub">' + esc(c.visitId) + '</div></td>' +
       '<td data-label="Patient ID"><span class="lc-pid">' + esc(c.patientId) + '</span></td>' +
       '<td data-label="Patient"><div><div class="wl-pt">' + esc(c.patientName) + '</div><div class="wl-sub">' +
-        [c.sex ? esc(c.sex) : '', ageInYears(c.dob) != null ? ageInYears(c.dob) + 'y' : ''].filter(Boolean).join(' · ') + '</div></div></td>' +
+        [c.sex ? esc(c.sex) : '', c.dob ? ageFromDob(c.dob) : ''].filter(Boolean).join(' · ') + '</div></div></td>' +
       '<td data-label="Requesting doctor">' + esc(c.doctor || '—') + '</td>' +
       '<td data-label="Status"><span class="badge ' + pillClass + '">' + pillText + '</span></td>' +
       '<td data-label="TAT"><span class="tat ' + tatCls + '">' + tatStr + '</span></td>' +
@@ -1038,7 +1030,7 @@ function renderPatientRows(body, filtered) {
     rows.push('<tr class="wl-row' + (stat ? ' wl-stat' : '') + '" data-ci="' + ci + '" data-item="' + esc(first.item) + '">' +
       '<td data-label="Patient ID"><span class="lc-pid">' + esc(c.patientId) + '</span></td>' +
       '<td data-label="Patient"><div><div class="wl-pt">' + esc(c.patientName) + (stat ? ' <span class="re-pri re-pri-stat">STAT</span>' : '') + '</div>' +
-        '<div class="wl-sub">' + [c.sex ? esc(c.sex) : '', ageInYears(c.dob) != null ? ageInYears(c.dob) + 'y' : ''].filter(Boolean).join(' · ') + '</div></div></td>' +
+        '<div class="wl-sub">' + [c.sex ? esc(c.sex) : '', c.dob ? ageFromDob(c.dob) : ''].filter(Boolean).join(' · ') + '</div></div></td>' +
       '<td data-label="Visit"><strong class="wl-acc">' + esc(c.visitId) + '</strong></td>' +
       '<td data-label="Requesting doctor">' + esc(c.doctor || '—') + '</td>' +
       '<td data-label="Tests"><div class="re-chips">' + chips + '</div></td>' +
@@ -1378,7 +1370,7 @@ function openPanelEntry(panelName) {
   if (anBar) anBar.style.display = locked ? "none" : "flex";
   document.getElementById("entryTitle").textContent = panelName;
   document.getElementById("entrySub").textContent =
-    currentCase.patientName + " · Age: " + (ageInYears(currentCase.dob) != null ? ageInYears(currentCase.dob) + "y" : "—") + " · " + (currentCase.sex || "—") +
+    currentCase.patientName + " · Age: " + ageFromDob(currentCase.dob) + " · " + (currentCase.sex || "—") +
     (instrument ? " · 🔬 " + instrument : "");
   document.getElementById("entryInfo").innerHTML =
     "<div><div class=\"info-label\">Patient</div><div class=\"info-value\">" + esc(currentCase.patientName) +
@@ -1701,7 +1693,7 @@ function openPanelEntry(panelName) {
   const closeBtn = '<button class="btn re-footer-btn" onclick="closeEntryKeepPanel()">Close</button>';
 
   if (released) {
-    /* v8.9.34 (Jacob screenshot): the old one-row footer squeezed
+    /* v8.9.35 (Jacob screenshot): the old one-row footer squeezed
        Print/Save buttons into vertical letters beside an oversized
        report selector. Two deliberate rows instead: report output
        first (type + Print primary + PDF/Word/secure QR), then
@@ -3685,7 +3677,7 @@ async function openPatientProfile(patientId) {
 
 function buildFullChartHtml(p) {
   const esc2 = window.lcEsc || (s => String(s || ''));
-  const age = (window.lcAgeFromDob && window.lcAgeFromDob(p.dob) != null) ? window.lcAgeFromDob(p.dob) + ' yrs' : '—';
+  const age = window.lcAgeDisplay ? window.lcAgeDisplay(p) : ageFromDob(p.dob);
   let html = '<div class="info-grid">' +
     '<div><div class="info-label">Patient ID</div><div class="info-value">' + esc2(p.id) + '</div></div>' +
     '<div><div class="info-label">Sex / DOB</div><div class="info-value">' + esc2(p.sex || '—') + ' · ' + esc2(p.dob || '—') + ' (' + esc2(age) + ')</div></div>' +

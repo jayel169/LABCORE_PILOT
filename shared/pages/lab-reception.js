@@ -313,16 +313,7 @@
             return "Awaiting Specimen";
         }
 
-        function ageFromDob(dob) {
-            if (!dob) return "—";
-            var b = new Date(dob);
-            var t = new Date();
-            if (isNaN(b.getTime())) return "—";
-            var a = t.getFullYear() - b.getFullYear();
-            var m = t.getMonth() - b.getMonth();
-            if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
-            return a + "y";
-        }
+        function ageFromDob(dob) { return window.lcAgeDisplay ? window.lcAgeDisplay(dob) : '—'; }
 
         function formatDateDisplay(dateString) {
             if (!dateString) return "N/A";

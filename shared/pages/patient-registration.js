@@ -314,52 +314,72 @@ function toggleAgeMode(prefix) {
   var mode = document.getElementById(prefix + "_ageMode").value;
   var ageInput = document.getElementById(prefix + "_ageInput");
   var dobInput = document.getElementById(prefix + "_dob");
+  var ageWrap = document.getElementById(prefix + "_ageWrap");
   if (mode === "age") {
-    ageInput.style.display = "block";
+    if (ageWrap) ageWrap.style.display = "flex"; else ageInput.style.display = "block";
     dobInput.style.display = "none";
     if (ageInput.value) ageToDob(prefix);
   } else {
-    ageInput.style.display = "none";
+    if (ageWrap) ageWrap.style.display = "none"; else ageInput.style.display = "none";
     dobInput.style.display = "block";
     if (dobInput.value) calcAge(prefix);
   }
 }
 
+function ageUnitLimits(unit) { return {days:47450,weeks:6778,months:1560,years:130}[unit] || 130; }
+function subtractAge(value, unit) {
+  var d = new Date(); d.setHours(0,0,0,0);
+  if (unit === 'days') d.setDate(d.getDate() - value);
+  else if (unit === 'weeks') d.setDate(d.getDate() - value * 7);
+  else {
+    var months = unit === 'years' ? value * 12 : value;
+    var day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - months);
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, last));
+  }
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
 function ageToDob(prefix) {
   var ageVal = document.getElementById(prefix + "_ageInput").value;
-  var age = parseInt(ageVal, 10);
-  if (isNaN(age) || age < 0 || age > 130) {
+  var unitEl = document.getElementById(prefix + "_ageUnit");
+  var unit = unitEl ? unitEl.value : 'years';
+  var age = Number(ageVal);
+  if (ageVal === '' || !Number.isInteger(age) || age < 0 || age > ageUnitLimits(unit)) {
     document.getElementById(prefix + "_dob").value = "";
     document.getElementById(prefix + "_age").value = "";
-    return;
+    return false;
   }
-  var today = new Date();
-  var year = today.getFullYear() - age;
-  // Approximate DOB as 1 Jan of the birth year so the rest of the system still has a date
-  var approx = year + "-01-01";
-  document.getElementById(prefix + "_dob").value = approx;
-  document.getElementById(prefix + "_age").value = age + " yrs";
+  document.getElementById(prefix + "_dob").value = subtractAge(age, unit);
+  document.getElementById(prefix + "_age").value = age + " " + (age === 1 ? unit.slice(0,-1) : unit);
+  return true;
 }
-
 function calcAge(prefix) {
   var dob = $(prefix + "_dob").value;
-  if (!dob) { $(prefix + "_age").value = ""; return; }
-  var birth = new Date(dob);
-  var today = new Date();
-  var age = today.getFullYear() - birth.getFullYear();
-  var m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  $(prefix + "_age").value = age + " years";
+  $(prefix + "_age").value = dob ? ageFromDob(dob) : "";
 }
-
 function ageFromDob(dob) {
+  if (window.lcAgeDisplay) return window.lcAgeDisplay(dob);
   if (!dob) return "—";
-  var birth = new Date(dob);
-  var today = new Date();
-  var age = today.getFullYear() - birth.getFullYear();
-  var m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  return age + " yrs";
+  var birth = new Date(String(dob).slice(0,10) + 'T00:00:00');
+  var today = new Date(); today.setHours(0,0,0,0);
+  var days = Math.floor((today - birth) / 86400000);
+  if (isNaN(days) || days < 0) return "—";
+  if (days < 14) return days + (days === 1 ? " day" : " days");
+  if (days < 60) { var w = Math.floor(days/7); return w + (w === 1 ? " week" : " weeks"); }
+  var years = today.getFullYear() - birth.getFullYear();
+  var months = today.getMonth() - birth.getMonth();
+  if (today.getDate() < birth.getDate()) months--;
+  if (months < 0) { years--; months += 12; }
+  if (years < 2) { var m = years*12+months; return m + (m === 1 ? " month" : " months"); }
+  return years + (years === 1 ? " year" : " years");
+}
+function patientAgeFields(prefix) {
+  var mode = document.getElementById(prefix + "_ageMode");
+  if (mode && mode.value === 'age') {
+    return { ageValue: Number(document.getElementById(prefix + "_ageInput").value),
+      ageUnit: document.getElementById(prefix + "_ageUnit").value, dob: document.getElementById(prefix + "_dob").value };
+  }
+  return { ageValue: null, ageUnit: null, dob: document.getElementById(prefix + "_dob").value };
 }
 
 function generatePatientId() {
@@ -1364,7 +1384,7 @@ function saveNewPatientConfirmed() {
   if (!dobEl || !dobEl.value.trim()) {
     if (ageMode && ageMode.value === "age" && ageInput && ageInput.value.trim()) {
       // age was entered but conversion failed
-      showModalAlert("newPatient", "Please enter a valid age (0–130).");
+      showModalAlert("newPatient", "Please enter a valid age and choose Days, Weeks, Months or Years.");
     } else {
       showModalAlert("newPatient", "Please enter either Age or Date of Birth.");
     }
@@ -1413,6 +1433,8 @@ function saveNewPatientConfirmed() {
     fullName: document.getElementById("np_fullName").value.trim(),
     preferredName: document.getElementById("np_preferredName").value.trim(),
     dob: document.getElementById("np_dob").value,
+    ageValue: patientAgeFields('np').ageValue,
+    ageUnit: patientAgeFields('np').ageUnit,
     sex: document.getElementById("np_sex").value,
     nationalId: document.getElementById("np_nationalId").value.trim(),
     mobile: document.getElementById("np_mobile").value.trim(),
@@ -2138,15 +2160,13 @@ function openEditPatient(patientId) {
   // Prefill age mode from existing DOB
   var ageMode = document.getElementById("ep_ageMode");
   var ageInput = document.getElementById("ep_ageInput");
-  if (p.dob) {
-    var yrs = ageFromDob(p.dob);
-    var num = parseInt(yrs, 10);
-    if (!isNaN(num)) {
-      ageInput.value = num;
-      ageMode.value = "age";
-    } else {
-      ageMode.value = "dob";
-    }
+  var ageUnitEl = document.getElementById("ep_ageUnit");
+  if (p.ageValue != null && p.ageUnit) {
+    ageInput.value = p.ageValue;
+    if (ageUnitEl) ageUnitEl.value = p.ageUnit;
+    ageMode.value = "age";
+  } else if (p.dob) {
+    ageMode.value = "dob";
   } else {
     ageMode.value = "age";
     ageInput.value = "";
@@ -2202,7 +2222,7 @@ function savePatientEdits() {
   }
 
   var before = {
-    fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, sex: p.sex,
+    fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, ageValue: p.ageValue, ageUnit: p.ageUnit, sex: p.sex,
     nationalId: p.nationalId, mobile: p.mobile, email: p.email, address: p.address,
     whatsappOptIn: !!p.whatsappOptIn, emailOptIn: !!p.emailOptIn,
     emgName: p.emgName, emgRelation: p.emgRelation, emgMobile: p.emgMobile, altPhone: p.altPhone,
@@ -2212,7 +2232,8 @@ function savePatientEdits() {
 
   p.fullName      = fullName;
   p.preferredName = document.getElementById("ep_preferredName").value.trim();
-  p.dob           = dob;
+  var epAge = patientAgeFields('ep');
+  p.dob = epAge.dob; p.ageValue = epAge.ageValue; p.ageUnit = epAge.ageUnit; p.dobEstimated = epAge.ageValue != null;
   p.sex           = sex;
   p.nationalId    = document.getElementById("ep_nationalId").value.trim();
   p.mobile        = mobile;
@@ -2243,7 +2264,7 @@ function savePatientEdits() {
       patientName: p.fullName,
       before: before,
       after: {
-        fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, sex: p.sex,
+        fullName: p.fullName, preferredName: p.preferredName, dob: p.dob, ageValue: p.ageValue, ageUnit: p.ageUnit, sex: p.sex,
         nationalId: p.nationalId, mobile: p.mobile, email: p.email, address: p.address,
         whatsappOptIn: p.whatsappOptIn, emailOptIn: p.emailOptIn,
         emgName: p.emgName, emgRelation: p.emgRelation, emgMobile: p.emgMobile, altPhone: p.altPhone,

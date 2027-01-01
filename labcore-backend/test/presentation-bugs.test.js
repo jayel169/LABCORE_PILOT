@@ -101,7 +101,7 @@ test('printed standard report header populates from patient encounters', () => {
   ];
   // Caller shape that used to blank the header: top-level visitId, no encounter.
   const html = sandbox.window.lcPrintBuildHtml('standard', { patient, visitId: 'LC-VISIT-1', orders });
-  for (const expected of ['Ama Serwaa (Demo)', 'LC-DEMO-1', 'Female', '34 yrs',
+  for (const expected of ['Ama Serwaa (Demo)', 'LC-DEMO-1', 'Female', '34 years',
     'LC-VISIT-1', 'Dr. Kyei (Demo)', 'SP-DEMO-0101, SP-DEMO-0102']) {
     assert.ok(html.includes(expected), 'header includes ' + expected);
   }

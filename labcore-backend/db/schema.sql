@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS staff (
   failed_login_count INTEGER DEFAULT 0,
   locked_until    TEXT,
   sidebar_permissions_json TEXT, -- v8.9.11: NULL = role defaults, JSON array = ticked sidebar hrefs
-  professional_title TEXT        -- v8.9.34: NULL = role default (scientist/lab_manager MLS), '' = cleared, else exact title
+  professional_title TEXT        -- v8.9.35: NULL = role default (scientist/lab_manager MLS), '' = cleared, else exact title
 );
 
 -- ---------- SESSIONS (audit-friendly) ----------
@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS patients (
   full_name       TEXT NOT NULL,
   preferred_name  TEXT,
   dob             TEXT,
+  age_value       INTEGER, -- v8.9.35 age as entered
+  age_unit        TEXT,    -- days|weeks|months|years
+  age_recorded_at TEXT,
+  dob_estimated   INTEGER DEFAULT 0,
   sex             TEXT,
   national_id     TEXT,
   mobile          TEXT,

@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.34"></script>
-<script src="shared/labcore-messages.js?v=8.9.34"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.35"></script>
+<script src="shared/labcore-messages.js?v=8.9.35"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Patients | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.34">
-<script src="shared/labcore-storage-guard.js?v=8.9.34"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.34"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.35">
+<script src="shared/labcore-storage-guard.js?v=8.9.35"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.35"></script>
 
 <!-- Export Libraries -->
 
 
-<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.34">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.34">
+<link rel="stylesheet" href="shared/pages/patient-registration.css?v=8.9.35">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.35">
 </head>
 <body>
 
@@ -193,7 +193,7 @@
             <option value="age">Enter Age</option>
             <option value="dob">Enter Date of Birth</option>
           </select>
-          <input type="number" id="np_ageInput" min="0" max="130" placeholder="Age in years" oninput="ageToDob('np')" style="display:block">
+          <div id="np_ageWrap" style="display:flex;gap:8px;flex-wrap:wrap"><input type="number" id="np_ageInput" min="0" step="1" inputmode="numeric" placeholder="Age" oninput="ageToDob('np')" style="flex:1 1 90px;min-width:0"><select id="np_ageUnit" onchange="ageToDob('np')" aria-label="Age unit" style="flex:1 1 110px;min-width:0"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option><option value="years" selected>Years</option></select></div>
           <input type="date" id="np_dob" onchange="calcAge('np')" style="display:none">
           <input id="np_age" type="hidden">
         </div>
@@ -521,7 +521,7 @@
             <option value="age">Enter Age</option>
             <option value="dob">Enter Date of Birth</option>
           </select>
-          <input type="number" id="ep_ageInput" min="0" max="130" placeholder="Age in years" oninput="ageToDob('ep')" style="display:block">
+          <div id="ep_ageWrap" style="display:flex;gap:8px;flex-wrap:wrap"><input type="number" id="ep_ageInput" min="0" step="1" inputmode="numeric" placeholder="Age" oninput="ageToDob('ep')" style="flex:1 1 90px;min-width:0"><select id="ep_ageUnit" onchange="ageToDob('ep')" aria-label="Age unit" style="flex:1 1 110px;min-width:0"><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option><option value="years" selected>Years</option></select></div>
           <input type="date" id="ep_dob" onchange="calcAge('ep')" style="display:none">
           <input id="ep_age" type="hidden">
         </div>
@@ -676,28 +676,28 @@
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-api.js?v=8.9.34"></script>
-<script src="shared/labcore-ids.js?v=8.9.34"></script>
-<script src="shared/labcore-utils.js?v=8.9.34"></script>
-<script src="shared/labcore-ward.js?v=8.9.34"></script>
-<script src="shared/labcore-auth.js?v=8.9.34"></script>
-<script src="shared/labcore-staff.js?v=8.9.34"></script>
-<script src="shared/labcore-audit.js?v=8.9.34"></script>
-<script src="shared/labcore-settings.js?v=8.9.34"></script>
-<script src="shared/labcore-pricing.js?v=8.9.34"></script>
-<script src="shared/labcore-icons.js?v=8.9.34"></script>
-<script src="shared/labcore-ui.js?v=8.9.34"></script>
-<script src="shared/labcore-export.js?v=8.9.34"></script><script src="shared/labcore-nav.js?v=8.9.34"></script>
-<script src="shared/labcore-search.js?v=8.9.34"></script>
-<script src="shared/labcore-notifications.js?v=8.9.34"></script>
-<script src="shared/labcore-print.js?v=8.9.34"></script>
-<script src="shared/labcore-report-save.js?v=8.9.34"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.34"></script>
-<script src="shared/labcore-timeline.js?v=8.9.34"></script>
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.34">
-<script src="shared/labcore-imaging-sync.js?v=8.9.34"></script>
-<script src="shared/pages/patient-registration.js?v=8.9.34"></script>
-<script src="shared/labcore-lively.js?v=8.9.34"></script>
+<script src="shared/labcore-api.js?v=8.9.35"></script>
+<script src="shared/labcore-ids.js?v=8.9.35"></script>
+<script src="shared/labcore-utils.js?v=8.9.35"></script>
+<script src="shared/labcore-ward.js?v=8.9.35"></script>
+<script src="shared/labcore-auth.js?v=8.9.35"></script>
+<script src="shared/labcore-staff.js?v=8.9.35"></script>
+<script src="shared/labcore-audit.js?v=8.9.35"></script>
+<script src="shared/labcore-settings.js?v=8.9.35"></script>
+<script src="shared/labcore-pricing.js?v=8.9.35"></script>
+<script src="shared/labcore-icons.js?v=8.9.35"></script>
+<script src="shared/labcore-ui.js?v=8.9.35"></script>
+<script src="shared/labcore-export.js?v=8.9.35"></script><script src="shared/labcore-nav.js?v=8.9.35"></script>
+<script src="shared/labcore-search.js?v=8.9.35"></script>
+<script src="shared/labcore-notifications.js?v=8.9.35"></script>
+<script src="shared/labcore-print.js?v=8.9.35"></script>
+<script src="shared/labcore-report-save.js?v=8.9.35"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.35"></script>
+<script src="shared/labcore-timeline.js?v=8.9.35"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.35">
+<script src="shared/labcore-imaging-sync.js?v=8.9.35"></script>
+<script src="shared/pages/patient-registration.js?v=8.9.35"></script>
+<script src="shared/labcore-lively.js?v=8.9.35"></script>
 
 <div class="modal-bg" id="referringDoctorsModal">
   <div class="modal" style="max-width:520px">
@@ -769,7 +769,12 @@
     <div class="modal-foot"><button class="btn btn-outline" type="button" onclick="closeModal('invoiceModal')">Close</button></div>
   </div>
 </div>
-<script src="shared/labcore-animations.js?v=8.9.34"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.34">
+<script src="shared/labcore-animations.js?v=8.9.35"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.35">
+<script>(function(){try{var u=JSON.parse(localStorage.getItem('labcore_current_user')||'{}');
+if(u.isOwner===true){var a=document.createElement('a');a.id='ownerClearShortcut';
+a.href='backup.html#patientClearCard';a.textContent='Owner: Clear patient data only →';
+a.style.cssText='display:inline-block;margin:12px 16px;font-size:13px;font-weight:600';
+document.body.appendChild(a);}}catch(e){}})();</script>
 </body>
 </html>

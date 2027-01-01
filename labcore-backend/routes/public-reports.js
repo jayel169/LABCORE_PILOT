@@ -8,6 +8,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const { requestingDoctorName } = require('../utils/encounter-status');
 const professionalTitle = require('../utils/professional-title');
+const patientAge = require('../utils/patient-age');
 
 const router = express.Router();
 
@@ -80,7 +81,7 @@ router.get('/:visitId', requireAuth, requireRole('admin', 'scientist', 'doctor',
     patient: {
       id: patient.id,
       fullName: patient.full_name,
-      dob: patient.dob,
+      dob: patient.dob, ageValue: patient.age_value ?? null, ageUnit: patient.age_unit || null, ageDisplay: patientAge.displayAge(patient.dob),
       sex: patient.sex
     },
     encounter: {

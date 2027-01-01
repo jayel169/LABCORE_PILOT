@@ -1,4 +1,4 @@
-// v8.9.34 — MLS professional title for lab validators + Result
+// v8.9.35 — MLS professional title for lab validators + Result
 // Entry validated-footer redesign (Jacob screenshots/request).
 // Fictional demo data only, fresh isolated DB, ephemeral port.
 'use strict';
@@ -66,7 +66,7 @@ async function request(method, route, { role = 'admin', body } = {}) {
   return { status: response.status, body: parsed, text };
 }
 
-test('v8.9.34 MLS title + footer redesign', async (t) => {
+test('v8.9.35 MLS title + footer redesign', async (t) => {
   await t.test('utility: defaults, clear, custom, no duplicate MLS', () => {
     assert.equal(title.effectiveProfessionalTitle({ role: 'scientist', professional_title: null }), 'MLS');
     assert.equal(title.effectiveProfessionalTitle({ role: 'lab_manager', professional_title: null }), 'MLS');
@@ -210,8 +210,8 @@ test('v8.9.34 MLS title + footer redesign', async (t) => {
     }
     assert.match(read('labcore-backend/db/index.js'),
       /professional_title/);
-    assert.match(read('service-worker.js'), /labcore-v8\.9\.34/);
-    assert.match(read('dashboard.html'), /What's new in v8\.9\.34/);
+    assert.match(read('service-worker.js'), /labcore-v8\.9\.35/);
+    assert.match(read('dashboard.html'), /What's new in v8\.9\.35/);
   });
 
   await t.test('static: footer redesign, no squeezed vertical buttons', () => {

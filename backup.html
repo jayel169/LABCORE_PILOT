@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.34"></script>
-<script src="shared/labcore-messages.js?v=8.9.34"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.35"></script>
+<script src="shared/labcore-messages.js?v=8.9.35"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Backup | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.34">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.35">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -65,6 +65,28 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
  </div></div>
 </div>
 
+ <div class="card" id="patientClearCard" style="margin-top:16px;border-color:#e8c39a;display:none">
+  <h2>Clear patient / test clinical data only <span class="pill urgent">owner only</span></h2>
+  <div class="body">
+   <p style="margin-top:0"><button class="btn" style="background:#B3261E;color:#fff;border-color:#B3261E;font-weight:700" type="button" onclick="previewPatientClear();document.getElementById('patientClearConfirm').focus()">Clear patient data only</button></p>
+   <p>For go-live: removes <strong>patients, visits, diagnostic requests, specimens, results, imaging/DICOM, billing, receipts, refunds, day closes, report links and email/WhatsApp history</strong> — and nothing else. A fresh backup snapshot is taken first; if it fails, nothing is deleted.</p>
+   <p style="margin:0 0 10px"><strong>Kept exactly as they are:</strong></p>
+   <ul id="patientClearKept" style="margin:0 0 12px;padding-left:20px;line-height:1.6">
+    <li><strong>All staff accounts intact</strong> — accounts, roles, permissions/sidebar ticks, professional titles/MLS, passwords/PIN state, owner/delegated status. Nobody must be recreated.</li>
+    <li>Test panels, analytes, reference ranges and coded values</li>
+    <li>Prices, facility settings/themes/templates, doctors and commission settings</li>
+    <li>Stock/pharmacy catalogues and quantities, QC controls</li>
+    <li>Audit log and reserved ID numbers (IDs are never reused)</li>
+   </ul>
+   <p style="font-size:12.5px;color:var(--lc-text-subtle)">Other devices will be signed out (accounts stay). Old backups and the audit log still contain history until backups are pruned — keep them private. Every device should also clear its browser/offline data.</p>
+   <button class="btn" type="button" onclick="previewPatientClear()">1. Preview what will be cleared</button>
+   <div id="patientClearPreview" style="margin:12px 0;font-size:13.5px;line-height:1.6"></div>
+   <input id="patientClearConfirm" placeholder="2. Type: CLEAR PATIENT DATA" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #BDBACB;border-radius:8px;margin-bottom:10px">
+   <button class="btn" id="patientClearBtn" style="background:#B3261E;color:#fff;border-color:#B3261E" type="button" onclick="runPatientClear()">Clear patient data only</button>
+   <div id="patientClearResult" style="margin-top:12px;font-size:13.5px;line-height:1.6"></div>
+  </div>
+ </div>
+
  <div class="card" style="margin-top:16px;border-color:#f0c0bc">
   <h2>Factory reset <span class="pill urgent">destructive</span></h2>
   <div class="body">
@@ -76,11 +98,11 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
  </div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.34"></script>
-<script src="shared/labcore-api.js?v=8.9.34"></script><script src="shared/labcore-auth.js?v=8.9.34"></script><script src="shared/labcore-icons.js?v=8.9.34"></script><script src="shared/labcore-ui.js?v=8.9.34"></script>
-<script src="shared/labcore-utils.js?v=8.9.34"></script>
-<script src="shared/labcore-settings.js?v=8.9.34"></script>
-<script src="shared/labcore-nav.js?v=8.9.34"></script><script src="shared/labcore-admin-tabs.js?v=8.9.34"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.35"></script>
+<script src="shared/labcore-api.js?v=8.9.35"></script><script src="shared/labcore-auth.js?v=8.9.35"></script><script src="shared/labcore-icons.js?v=8.9.35"></script><script src="shared/labcore-ui.js?v=8.9.35"></script>
+<script src="shared/labcore-utils.js?v=8.9.35"></script>
+<script src="shared/labcore-settings.js?v=8.9.35"></script>
+<script src="shared/labcore-nav.js?v=8.9.35"></script><script src="shared/labcore-admin-tabs.js?v=8.9.35"></script>
 <script>
 
 function toast(m,t){(window.lcToast||function(x){alert(x)})(m,t)}
@@ -97,8 +119,32 @@ document.getElementById('dl').onclick=async function(){
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=m?m[1]:(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-backup.db';a.click();toast('Backup downloaded ('+Math.round(blob.size/1024)+' KB)','success');
  }catch(e){toast('Backup failed: '+e.message,'error');}
  b.disabled=false;b.textContent='Download full backup';};
- var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'-browser-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();}
- var reader=new FileReader();reader.onload=function(){try{var data=JSON.parse(reader.result);Object.keys(data).forEach(function(k){localStorage.setItem(k,data[k]);});toast('Restored. Refresh the page.','success');}catch(e){toast('That file is not a valid backup.','error');}};reader.readAsText(f);}
+
+(function(){try{var u=JSON.parse(localStorage.getItem('labcore_current_user')||'{}');
+ if(u.isOwner===true)document.getElementById('patientClearCard').style.display='block';}catch(e){}})();
+async function previewPatientClear(){
+ var box=document.getElementById('patientClearPreview');box.textContent='Counting…';
+ try{var p=await window.lcApiFetch('/backup/clear-patients/preview');
+  var rows=Object.keys(p.clear).filter(function(k){return p.clear[k]>0})
+   .map(function(k){return '<div>'+k.replace(/_/g,' ')+': <strong>'+p.clear[k]+'</strong></div>'}).join('');
+  box.innerHTML='<strong>Will clear '+p.clearTotal+' patient-linked records</strong> plus '+p.files.count+' imaging/DICOM file(s).'+
+   (rows||'<div>No patient records found.</div>')+
+   '<div style="margin-top:6px">Staff accounts kept: <strong>'+(p.preserve.staff||0)+'</strong> · Panels kept: <strong>'+(p.preserve.panels||0)+'</strong> · Reference ranges kept: <strong>'+(p.preserve.reference_ranges||0)+'</strong> · Prices kept: <strong>'+(p.preserve.prices||0)+'</strong></div>'+
+   (p.unknownTables&&p.unknownTables.length?'<div style="color:#B3261E">Blocked: unclassified table(s) '+p.unknownTables.join(', ')+'</div>':'');
+ }catch(e){box.innerHTML='<span style="color:#B3261E">'+(e.message||e)+'</span>';}
+}
+async function runPatientClear(){
+ var phrase=(document.getElementById('patientClearConfirm')||{}).value||'';
+ if(phrase!=='CLEAR PATIENT DATA'){toast('Type CLEAR PATIENT DATA exactly to confirm','warning');return;}
+ if(!confirm('Clear ONLY patient/test clinical data? Staff accounts, panels, reference ranges, prices and settings stay. A backup snapshot is taken first.'))return;
+ var btn=document.getElementById('patientClearBtn');btn.disabled=true;btn.textContent='Taking backup, then clearing…';
+ try{var r=await window.lcApiFetch('/backup/clear-patients',{method:'POST',body:JSON.stringify({confirm:'CLEAR PATIENT DATA'})});
+  document.getElementById('patientClearResult').innerHTML='<strong>'+(r.message||'Done')+'</strong><div>Records cleared: '+r.deletedTotal+' · Files deleted: '+r.files.deleted+'/'+r.files.total+' · Other sessions signed out: '+r.sessionsRevoked+'</div><div>Backup snapshot: '+(r.snapshot.filename||'taken')+'</div>';
+  toast(r.message||'Patient data cleared','success');previewPatientClear();
+ }catch(e){document.getElementById('patientClearResult').innerHTML='<span style="color:#B3261E">'+(e.message||e)+'</span>';toast('Clear failed: '+(e.message||e),'error');}
+ btn.disabled=false;btn.textContent='Clear patient data only';
+}
+
 async function factoryReset(){
   var phrase=(document.getElementById('resetConfirm')||{}).value||'';
   if(phrase!=='DELETE ALL DATA'){toast('Type DELETE ALL DATA exactly to confirm','warning');return;}
@@ -110,8 +156,8 @@ async function factoryReset(){
 }
 
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.34">
-<script src="shared/labcore-animations.js?v=8.9.34"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.34">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.35">
+<script src="shared/labcore-animations.js?v=8.9.35"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.35">
 </body>
 </html>

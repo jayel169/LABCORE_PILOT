@@ -12,6 +12,7 @@ const { syncEncounterStatus } = require('../utils/encounter-status');
 const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
 const duplicatePatients = require('../utils/duplicate-patients');
 const professionalTitle = require('../utils/professional-title');
+const patientAge = require('../utils/patient-age');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -41,11 +42,15 @@ function sanitizePatientForRole(patient, role) {
 function rowToPatient(row) {
   if (!row) return null;
   const base = row.data_json ? JSON.parse(row.data_json) : {};
-  return Object.assign({}, base, {
+  return patientAge.enrich(Object.assign({}, base, {
     id: row.id,
     fullName: row.full_name,
     preferredName: row.preferred_name || base.preferredName,
     dob: row.dob,
+    ageValue: row.age_value == null ? (base.ageValue ?? null) : row.age_value,
+    ageUnit: row.age_unit || base.ageUnit || null,
+    ageRecordedAt: row.age_recorded_at || base.ageRecordedAt || null,
+    dobEstimated: Boolean(row.dob_estimated ?? base.dobEstimated),
     sex: row.sex,
     nationalId: row.national_id,
     mobile: row.mobile,
@@ -67,7 +72,7 @@ function rowToPatient(row) {
     updatedAt: row.updated_at || base.updatedAt || null,
     encounters: base.encounters || [],
     admission: base.admission || null
-  });
+  }));
 }
 
 /** GET /api/patients  — list all (or search with ?q=) */
@@ -177,7 +182,7 @@ router.post('/duplicate-check',
     const candidate = {
       id: body.id || null,
       fullName: String(body.fullName || '').slice(0, 200),
-      dob: body.dob || null,
+      dob: (body.ageValue !== undefined && body.ageValue !== null && String(body.ageValue).trim() !== '' ? (patientAge.validateAgeInput(body).dob || null) : (body.dob || null)),
       mobile: String(body.mobile || '').slice(0, 40),
       altPhone: String(body.altPhone || '').slice(0, 40)
     };
@@ -222,17 +227,17 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
   const now = new Date().toISOString();
 
   const insertPatient = db.prepare(
-    "INSERT INTO patients (id, full_name, preferred_name, dob, sex, national_id, mobile, email, " +
+    "INSERT INTO patients (id, full_name, preferred_name, dob, age_value, age_unit, age_recorded_at, dob_estimated, sex, national_id, mobile, email, " +
     "                      address, emg_name, emg_relation, emg_mobile, alt_phone, allergies, " +
     "                      chronic, blood_group, payment_type, ins_name, ins_number, status, " +
     "                      merged_into, merged_at, merged_by, created_at, updated_at, data_json) " +
-    "VALUES (@id, @full_name, @preferred_name, @dob, @sex, @national_id, @mobile, @email, " +
+    "VALUES (@id, @full_name, @preferred_name, @dob, @age_value, @age_unit, @age_recorded_at, @dob_estimated, @sex, @national_id, @mobile, @email, " +
     "        @address, @emg_name, @emg_relation, @emg_mobile, @alt_phone, @allergies, " +
     "        @chronic, @blood_group, @payment_type, @ins_name, @ins_number, @status, " +
     "        @merged_into, @merged_at, @merged_by, @created_at, @updated_at, @data_json) " +
     "ON CONFLICT(id) DO UPDATE SET " +
     "  full_name=excluded.full_name, preferred_name=excluded.preferred_name, " +
-    "  dob=excluded.dob, sex=excluded.sex, national_id=excluded.national_id, " +
+    "  dob=excluded.dob, age_value=excluded.age_value, age_unit=excluded.age_unit, age_recorded_at=excluded.age_recorded_at, dob_estimated=excluded.dob_estimated, sex=excluded.sex, national_id=excluded.national_id, " +
     "  mobile=excluded.mobile, email=excluded.email, address=excluded.address, " +
     "  emg_name=excluded.emg_name, emg_relation=excluded.emg_relation, " +
     "  emg_mobile=excluded.emg_mobile, alt_phone=excluded.alt_phone, " +
@@ -277,6 +282,26 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
     await resolveIds(p, renamed);
     const savedPatient = await db.prepare('SELECT status, merged_into, merged_at, merged_by, created_at, data_json FROM patients WHERE id = ?').get(p.id);
     const previousPatient = savedPatient ? JSON.parse(savedPatient.data_json || '{}') : {};
+    // v8.9.35 age units: explicit age+unit wins; explicit DOB wins;
+    // a resave omitting both preserves existing DOB/age-as-entered.
+    const hasAgeInput = p.ageValue !== undefined && p.ageValue !== null && String(p.ageValue).trim() !== '';
+    if (hasAgeInput || p.dob) {
+      const checkedAge = patientAge.validateAgeInput(p);
+      if (checkedAge.error) { const e = new Error(checkedAge.error); e.status = 400; e.error = 'invalid_age'; throw e; }
+      Object.assign(p, checkedAge);
+    } else if (savedPatient) {
+      p.dob = previousPatient.dob || null;
+      p.ageValue = previousPatient.ageValue ?? null;
+      p.ageUnit = previousPatient.ageUnit || null;
+      p.ageRecordedAt = previousPatient.ageRecordedAt || null;
+      p.dobEstimated = Boolean(previousPatient.dobEstimated);
+    } else {
+      // Legacy/API saves without age stay valid (existing patients/flows
+      // unchanged); the registration UI requires DOB or age + unit.
+      p.dob = p.dob || null; p.ageValue = null; p.ageUnit = null;
+      p.ageRecordedAt = null; p.dobEstimated = false;
+    }
+    patientAge.enrich(p);
     const existingOrders = await db.prepare(
       'SELECT * FROM orders WHERE patient_id = ?'
     ).all(p.id);
@@ -624,6 +649,10 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
       full_name: p.fullName || '',
       preferred_name: p.preferredName || '',
       dob: p.dob || null,
+      age_value: p.ageValue ?? null,
+      age_unit: p.ageUnit || null,
+      age_recorded_at: p.ageRecordedAt || null,
+      dob_estimated: p.dobEstimated ? 1 : 0,
       sex: p.sex || null,
       national_id: p.nationalId || null,
       mobile: p.mobile || null,
@@ -816,8 +845,9 @@ router.post('/', requireRole('admin', 'receptionist', 'scientist', 'nurse', 'doc
     try { await db.exec('ROLLBACK'); } catch (rollbackError) {
       console.error('[patients] rollback failed:', rollbackError);
     }
+    if (e.status) return res.status(e.status).json({ error: e.error || 'invalid_patient', message: e.message });
     console.error('[patients] save failed:', e);
-    return res.status(500).json({ error: 'save_failed' });
+    return res.status(500).json({ error: 'save_failed', message: 'Patient could not be saved. Nothing was changed.' });
   }
 
   for (const p of registered) {

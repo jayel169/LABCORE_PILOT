@@ -29,9 +29,29 @@
         return age;
     };
 
-    window.lcAgeDisplay = function(dob) {
-        const age = window.lcAgeFromDob(dob);
-        return age !== null ? age + " yrs" : "—";
+    window.lcAgeDays = function(dob) {
+        if (!dob) return null;
+        const birth = new Date(String(dob).slice(0,10) + 'T00:00:00');
+        const today = new Date(); today.setHours(0,0,0,0);
+        const days = Math.floor((today - birth) / 86400000);
+        return isNaN(days) || days < 0 ? null : days;
+    };
+    window.lcAgeDisplay = function(dobOrPatient) {
+        const patient = dobOrPatient && typeof dobOrPatient === 'object' ? dobOrPatient : null;
+        const dob = patient ? (patient.dob || patient.dateOfBirth || patient.birthDate) : dobOrPatient;
+        const days = window.lcAgeDays(dob);
+        if (days === null) return "—";
+        const plural = (n,u) => n + ' ' + u + (n === 1 ? '' : 's');
+        if (days < 14) return plural(days, 'day');
+        if (days < 60) return plural(Math.floor(days/7), 'week');
+        const birth = new Date(String(dob).slice(0,10) + 'T00:00:00');
+        const today = new Date(); today.setHours(0,0,0,0);
+        let years = today.getFullYear() - birth.getFullYear();
+        let months = today.getMonth() - birth.getMonth();
+        if (today.getDate() < birth.getDate()) months--;
+        if (months < 0) { years--; months += 12; }
+        if (years < 2) return plural(years*12+months, 'month');
+        return plural(years, 'year');
     };
 
     // ---------- DATE FORMATTING ----------

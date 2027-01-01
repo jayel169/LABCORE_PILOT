@@ -39,7 +39,7 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
     sidebarPages: resolved.sidebarPages,
     sidebarPagesSource: resolved.source,
     department: r.department,
-    // v8.9.34: stored title (null = role default, '' = cleared) plus
+    // v8.9.35: stored title (null = role default, '' = cleared) plus
     // the effective title/display name reports actually show.
     professionalTitle: r.professional_title === undefined ? null : r.professional_title,
     effectiveProfessionalTitle: professionalTitle.effectiveProfessionalTitle(r),
