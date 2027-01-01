@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.36';
+      s.src = 'shared/labcore-auth.js?v=8.9.37';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1033,19 +1033,19 @@
     });
   }
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.36';
+  s.src = 'shared/labcore-offline.js?v=8.9.37';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.36';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.37';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.36';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.37';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1059,7 +1059,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.36';
+  s.src = 'shared/labcore-export.js?v=8.9.37';
   s.defer = true;
   document.head.appendChild(s);
 })();

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.36"></script>
-<script src="shared/labcore-messages.js?v=8.9.36"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.37"></script>
+<script src="shared/labcore-messages.js?v=8.9.37"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Price Management | LabCore</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.36">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.37">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -244,7 +244,7 @@
             .sync-banner { flex-direction: column; align-items: stretch; text-align: center; }
         }
     </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.36">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.37">
 </head>
 <body>
 
@@ -256,7 +256,7 @@
         <div class="topbar">
             <div>
                 <h1>Price Management</h1>
-                <p>Configure prices by department — Laboratory, Radiography, Sonography, Pharmacy</p>
+                <p>Configure prices by department — Laboratory, Sonography, Radiography, Pharmacy</p>
             </div>
             <div class="topbar-right">
                 <button class="btn btn-sm btn-warning" onclick="refreshPrices()">Refresh</button>
@@ -279,8 +279,12 @@
                 <div class="label">Laboratory Tests</div>
             </div>
             <div class="stat-card">
-                <div class="number" id="statImaging">0</div>
-                <div class="label">Imaging / Radiology</div>
+                <div class="number" id="statSonography">0</div>
+                <div class="label">Sonography</div>
+            </div>
+            <div class="stat-card">
+                <div class="number" id="statRadiography">0</div>
+                <div class="label">Radiography</div>
             </div>
             <div class="stat-card">
                 <div class="number" id="statPharmacy">0</div>
@@ -304,8 +308,8 @@
             <button class="filter-tab active" data-filter="all" onclick="setFilter('all')">All <span class="count" id="countAll">0</span></button>
             <button class="filter-tab" data-filter="consultation" onclick="setFilter('consultation')" style="display:none">Consultation</button>
             <button class="filter-tab" data-filter="lab" onclick="setFilter('lab')">Lab Tests <span class="count" id="countLab">0</span></button>
-            <button class="filter-tab" data-filter="radiography" onclick="setFilter('radiography')">Radiography <span class="count" id="countRadiography">0</span></button>
             <button class="filter-tab" data-filter="sonography" onclick="setFilter('sonography')">Sonography <span class="count" id="countSonography">0</span></button>
+            <button class="filter-tab" data-filter="radiography" onclick="setFilter('radiography')">Radiography <span class="count" id="countRadiography">0</span></button>
             <button class="filter-tab" data-filter="needs-sorting" onclick="setFilter('needs-sorting')">Needs sorting <span class="count" id="countNeedsSorting">0</span></button>
             <button class="filter-tab" data-filter="pharmacy" onclick="setFilter('pharmacy')">Pharmacy <span class="count" id="countPharmacy">0</span></button>
             <button class="filter-tab" data-filter="missing" onclick="setFilter('missing')">Missing Prices <span class="count" id="countMissing">0</span></button>
@@ -383,7 +387,7 @@
                     <select id="modalCategory" onchange="toggleModalFields()">
                         <option value="consultation">Other Services</option>
                         <option value="lab">Laboratory Tests</option>
-                        <option value="imaging">Imaging (Radiography / Sonography)</option>
+                        <option value="imaging">Sonography / Radiography</option>
                         <option value="pharmacy">Pharmacy / Medications</option>
                     </select>
                 </div>
@@ -406,10 +410,10 @@
                     <input type="text" id="modalSubCategory" placeholder="e.g., Hematology, XR, US, Antibiotics">
                 </div>
                 <div class="form-group" id="modalDepartmentGroup" style="display:none;">
-                    <label>Imaging department <span class="required">*</span></label>
+                    <label>Sonography / Radiography department <span class="required">*</span></label>
                     <select id="modalDepartment">
-                        <option value="Radiography">Radiography (X-ray, CT, MRI, mammography, fluoroscopy)</option>
                         <option value="Sonography">Sonography (ultrasound scans)</option>
+                        <option value="Radiography">Radiography (X-ray, CT, MRI, mammography, fluoroscopy)</option>
                     </select>
                 </div>
             </div>
@@ -419,21 +423,21 @@
             </div>
         </div>
     </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.36"></script>
-<script src="shared/labcore-api.js?v=8.9.36"></script>
-    <script src="shared/labcore-utils.js?v=8.9.36"></script>
-    <script src="shared/labcore-ward.js?v=8.9.36"></script>
-    <script src="shared/labcore-audit.js?v=8.9.36"></script>
-<script src="shared/labcore-auth.js?v=8.9.36"></script>
-<script src="shared/labcore-staff.js?v=8.9.36"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js?v=8.9.36"></script>
-    <script src="shared/labcore-ui.js?v=8.9.36"></script>
-<script src="shared/labcore-settings.js?v=8.9.36"></script>
-<script src="shared/labcore-export.js?v=8.9.36"></script><script src="shared/labcore-nav.js?v=8.9.36"></script>
-    <script src="shared/labcore-search.js?v=8.9.36"></script>
-<script src="shared/labcore-notifications.js?v=8.9.36"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.37"></script>
+<script src="shared/labcore-api.js?v=8.9.37"></script>
+    <script src="shared/labcore-utils.js?v=8.9.37"></script>
+    <script src="shared/labcore-ward.js?v=8.9.37"></script>
+    <script src="shared/labcore-audit.js?v=8.9.37"></script>
+<script src="shared/labcore-auth.js?v=8.9.37"></script>
+<script src="shared/labcore-staff.js?v=8.9.37"></script>   <!-- NEW -->    <script src="shared/labcore-icons.js?v=8.9.37"></script>
+    <script src="shared/labcore-ui.js?v=8.9.37"></script>
+<script src="shared/labcore-settings.js?v=8.9.37"></script>
+<script src="shared/labcore-export.js?v=8.9.37"></script><script src="shared/labcore-nav.js?v=8.9.37"></script>
+    <script src="shared/labcore-search.js?v=8.9.37"></script>
+<script src="shared/labcore-notifications.js?v=8.9.37"></script>
 
-<script src="shared/labcore-timeline.js?v=8.9.36"></script>
-    <script src="shared/labcore-pricing.js?v=8.9.36"></script>
+<script src="shared/labcore-timeline.js?v=8.9.37"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.37"></script>
 
     <script>
         // FIX #21: enforce auth + role gate.
@@ -898,15 +902,18 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
             };
             setText('statServices', services.length);
             setText('statLabTests', lab.length);
-            setText('statImaging', imaging.length);
+            var sonographyCount = imaging.filter(function(i){return itemDepartment(i)==='Sonography';}).length;
+            var radiographyCount = imaging.filter(function(i){return itemDepartment(i)==='Radiography';}).length;
+            setText('statSonography', sonographyCount);
+            setText('statRadiography', radiographyCount);
             setText('statPharmacy', pharmacy.length);
             setText('countAll', primary.length);
             setText('countAnalytes', analytes.length);
             setText('countConsultation', services.length);
             setText('countLab', lab.length);
             setText('countImaging', imaging.length);
-            setText('countRadiography', imaging.filter(function(i){return itemDepartment(i)==='Radiography';}).length);
-            setText('countSonography', imaging.filter(function(i){return itemDepartment(i)==='Sonography';}).length);
+            setText('countSonography', sonographyCount);
+            setText('countRadiography', radiographyCount);
             setText('countNeedsSorting', imaging.filter(function(i){return itemDepartment(i)==='Needs sorting';}).length);
             setText('countPharmacy', pharmacy.length);
             setText('countMissing', missing.length);
@@ -1547,8 +1554,8 @@ if (window.lcApiGetImagingProcedures && ['admin','radiographer','radiologist','s
 
         console.log('💰 Price Management loaded — auth-gated, audit-logged');
     </script>
-    <script src="shared/labcore-connectivity.js?v=8.9.36"></script>
-<script src="shared/labcore-animations.js?v=8.9.36"></script>
+    <script src="shared/labcore-connectivity.js?v=8.9.37"></script>
+<script src="shared/labcore-animations.js?v=8.9.37"></script>
 <script>
 window.clearAllPrices = async function(){
   if (!(window.lcCanEditPrices && window.lcCanEditPrices())) {
@@ -1565,6 +1572,6 @@ window.clearAllPrices = async function(){
   } catch(e){ if (window.lcToast) window.lcToast(e.message, 'error'); else alert(e.message); }
 };
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.36">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.37">
 </body>
 </html>
