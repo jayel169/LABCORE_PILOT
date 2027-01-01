@@ -11,8 +11,9 @@
 // Approval applies the exact proposed change and puts the result in
 // Awaiting Validation: the original is preserved in amendments[]
 // .before / previousValidation, delivered stamps are cleared (log
-// kept), and a validator who is neither requester nor approver must
-// revalidate. Rejection leaves the result untouched.
+// kept). v8.9.38 (Jacob): either the requester or the approver may
+// revalidate (any other permitted validator may too); the requester
+// still cannot self-approve. Rejection leaves the result untouched.
 //
 // Requests reuse the deletion_requests table (entity_type='result',
 // request_type='Change validated result') so backups, legacy pending
@@ -758,7 +759,7 @@ router.post('/:id/approve', async (req, res) => {
     patientId: order.patient_id, patientName: request.patient_name,
     visitId: order.encounter_id, specimenId: order.specimen_id,
     panel: order.item,
-    note: 'Post-72-hour amendment approved; awaiting revalidation by a third person'
+    note: 'Post-72-hour amendment approved; awaiting revalidation by the requester, the approver, or another permitted validator'
   });
 
   if (request.requested_by_id) {
@@ -766,7 +767,7 @@ router.post('/:id/approve', async (req, res) => {
       kind: 'lab-amendment-decision', type: 'success', icon: '✅',
       title: 'Amendment approved: ' + order.item,
       body: req.user.name + ' approved your amendment. The corrected result is ' +
-        'now awaiting validation by another person; the original is preserved.',
+        'now awaiting validation — you or the approver may revalidate it; the original is preserved.',
       link: buildLink('amendment-requests.html', { id: request.id }),
       entity: 'deletion_request', entityId: request.id,
       patientId: order.patient_id, patientName: request.patient_name || '',
@@ -778,8 +779,8 @@ router.post('/:id/approve', async (req, res) => {
   await notifyRoles(req, ['scientist', 'admin'], {
     kind: 'awaiting-validation', type: 'info', icon: '🔎',
     title: 'Amended result awaiting validation: ' + order.item,
-    body: 'A post-72-hour amendment was approved and needs revalidation by ' +
-      'someone other than the requester and approver.',
+    body: 'A post-72-hour amendment was approved and needs revalidation. ' +
+      'The requester or the approver may revalidate it.',
     link: buildLink('result-entry.html', {
       patientId: order.patient_id, visitId: order.encounter_id, orderId: order.id
     }),

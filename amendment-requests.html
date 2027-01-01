@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.37"></script>
-<script src="shared/labcore-messages.js?v=8.9.37"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.38"></script>
+<script src="shared/labcore-messages.js?v=8.9.38"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Amendment Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.37">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.37">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.38">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.38">
 <style>
   *{box-sizing:border-box}
   body{margin:0;background:var(--lc-bg,#F5F4FB);color:var(--lc-text,#1E1B4B);font-family:var(--lc-font,system-ui,sans-serif)}
@@ -67,7 +67,7 @@
   <p class="sub">Results validated <strong>within 72 hours</strong> can be amended directly in Result Entry.
   After 72 hours, lab staff submit the reason and exact proposed change here — the
   <strong>Lab Manager</strong> approves, rejects or responds (an administrator can also decide).
-  Approval preserves the original and sends the corrected result for revalidation by a third person.</p>
+  Approval preserves the original and sends the corrected result for revalidation — the requester or the approver may revalidate it.</p>
   <div class="bar">
     <div class="seg" id="seg" role="tablist" aria-label="Request list">
       <button data-view="queue" class="on">Waiting for decision</button>
@@ -79,16 +79,16 @@
   <div id="list" aria-live="polite"><div class="empty">Loading amendment requests…</div></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.37"></script>
-<script src="shared/labcore-api.js?v=8.9.37"></script>
-<script src="shared/labcore-utils.js?v=8.9.37"></script>
-<script src="shared/labcore-auth.js?v=8.9.37"></script>
-<script src="shared/labcore-staff.js?v=8.9.37"></script>
-<script src="shared/labcore-settings.js?v=8.9.37"></script>
-<script src="shared/labcore-icons.js?v=8.9.37"></script>
-<script src="shared/labcore-ui.js?v=8.9.37"></script>
-<script src="shared/labcore-nav.js?v=8.9.37"></script>
-<script src="shared/labcore-lively.js?v=8.9.37"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.38"></script>
+<script src="shared/labcore-api.js?v=8.9.38"></script>
+<script src="shared/labcore-utils.js?v=8.9.38"></script>
+<script src="shared/labcore-auth.js?v=8.9.38"></script>
+<script src="shared/labcore-staff.js?v=8.9.38"></script>
+<script src="shared/labcore-settings.js?v=8.9.38"></script>
+<script src="shared/labcore-icons.js?v=8.9.38"></script>
+<script src="shared/labcore-ui.js?v=8.9.38"></script>
+<script src="shared/labcore-nav.js?v=8.9.38"></script>
+<script src="shared/labcore-lively.js?v=8.9.38"></script>
 <script>
 (function () {
   'use strict';
@@ -276,13 +276,13 @@
         });
         toast('Response sent', 'success');
       } else if (btn.dataset.act === 'approve') {
-        if (!window.confirm('Approve this amendment? The original stays preserved, the corrected result goes for revalidation by a third person, and the patient must be given the amended report after revalidation.')) {
+        if (!window.confirm('Approve this amendment? The original stays preserved, the corrected result goes for revalidation (you or the requester may revalidate it), and the patient must be given the amended report after revalidation.')) {
           btn.disabled = false; return;
         }
         await window.lcApiFetch('/lab-amendment-requests/' + encodeURIComponent(id) + '/approve', {
           method: 'POST', body: JSON.stringify({ note: text })
         });
-        toast('Amendment approved — awaiting revalidation by a third person', 'success');
+        toast('Amendment approved — awaiting revalidation', 'success');
       } else if (btn.dataset.act === 'reject') {
         if (!text) {
           fail('Write the reason in the response box first — the requester is told why.');
@@ -316,7 +316,7 @@
   load();
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.37">
-<script src="shared/labcore-animations.js?v=8.9.37"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.38">
+<script src="shared/labcore-animations.js?v=8.9.38"></script>
 </body>
 </html>

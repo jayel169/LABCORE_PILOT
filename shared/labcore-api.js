@@ -239,6 +239,17 @@
       throw approvalErr;
     }
     if (res.ok && lcPendingApprovals[approvalKey]) delete lcPendingApprovals[approvalKey];
+    if (data && data.waitingToSync) {
+      // v8.9.38: queued offline — NOT saved on the server. Warn after
+      // the calling screen's own message so it cannot read as success,
+      // and do not throw (a manual retry would duplicate the change).
+      window.__lcLastWaitingSyncAt = Date.now();
+      setTimeout(function () {
+        if (window.lcToast) window.lcToast(
+          'Waiting to sync — this is not saved on the server yet. ' +
+          'Do not issue a final receipt/report from it until it syncs.', 'warning');
+      }, 700);
+    }
     if (!res.ok) {
       if (res.status === 403 && data && data.error === 'security_setup_required') {
         window.lcClearToken();

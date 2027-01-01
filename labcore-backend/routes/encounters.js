@@ -1270,22 +1270,22 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         const samePerson = editorIds.length
           ? editorIds.includes(String(req.user.id))
           : editorNames.includes(req.user.name);
-        // v8.9.32: a Lab-Manager-approved post-72-hour amendment is
-        // revalidated by a THIRD person — neither requester nor
-        // approver — whatever the facility four-eyes toggle says.
+        // v8.9.38 (Jacob): a Lab-Manager-approved post-72-hour
+        // amendment may be revalidated by EITHER the requester or
+        // the approver (or any other permitted validator). The
+        // requester still cannot self-approve the amendment
+        // request itself; that guard lives in lab-amendment-requests.
+        // Because approval stamps the requester as submitter, the
+        // four-eyes same-person block must not re-block either party
+        // for this approved amendment.
         const pendingAmendment = Array.isArray(data.amendments) && data.amendments.length
           ? data.amendments[data.amendments.length - 1] : null;
-        if (pendingAmendment && pendingAmendment.status === 'in-progress' &&
-            pendingAmendment.requestId &&
-            [pendingAmendment.amendedById, pendingAmendment.approvedById,
-             data.amendmentApprovedById]
-              .filter(Boolean).map(String).includes(String(req.user.id))) {
-          return res.status(403).json({
-            error: 'amendment_third_person_required',
-            message: 'This amended result must be revalidated by a third person — not the person who requested the amendment and not the Lab Manager/admin who approved it.'
-          });
-        }
-        if (samePerson) {
+        const amendmentParty = Boolean(pendingAmendment &&
+          pendingAmendment.status === 'in-progress' && pendingAmendment.requestId &&
+          [pendingAmendment.amendedById, pendingAmendment.requestedById,
+           pendingAmendment.approvedById, data.amendmentApprovedById]
+            .filter(Boolean).map(String).includes(String(req.user.id)));
+        if (samePerson && !amendmentParty) {
           let fourEyes = true; // v8 default ON, fail closed
           try {
             const fac = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();

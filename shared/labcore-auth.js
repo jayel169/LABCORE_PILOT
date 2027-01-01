@@ -460,6 +460,13 @@
   };
 
   window.lcLogout = async function (reason) {
+    // v8.9.38: warn before signing out with unsynced work; the
+    // encrypted queue is preserved for the same staff member.
+    if (!reason && window.lcOfflineBeforeLogout) {
+      try {
+        if (!(await window.lcOfflineBeforeLogout())) return;
+      } catch (e) {}
+    }
     const u = window.lcGetUser();
     try {
       if (window.lcAudit && u) {
@@ -477,8 +484,9 @@
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem('labcore_token');
     localStorage.removeItem('labcore_current_session');
-    // v8.5: purge every sensitive browser store on logout (memory cache,
-    // session profile, legacy localStorage keys, offline queue).
+    // Purge sensitive browser stores on logout (memory cache, session
+    // profile, legacy localStorage keys). The encrypted offline queue
+    // is preserved for its owner (v8.9.38).
     if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
     if (revokeError && window.lcToast) {
       window.lcToast('Signed out locally, but the server session could not be revoked.', 'warning');

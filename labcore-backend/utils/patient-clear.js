@@ -9,7 +9,7 @@ const CLEAR_TABLES = [
   'referral_tests','analyser_unmatched','analyser_imports','refund_requests','billing_payments',
   'receipts','insurance_claims','commission_payouts','day_closes','deliveries','report_collections',
   'email_outbox','email_optins','whatsapp_outbox','whatsapp_optins','notifications',
-  'appointments','admissions','encounters','patients'
+  'appointments','admissions','encounters','patients','idempotency_keys'
 ];
 const PRESERVE_TABLES = [
   'staff','custom_roles','password_history','panels','reference_ranges','units','prices',

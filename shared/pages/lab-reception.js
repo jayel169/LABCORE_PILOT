@@ -223,7 +223,7 @@
 
                     var tests = labOrders.map(function (o) {
                         var rawStatus = String(o.status || "Pending").trim();
-                        var status = normalizeOrderStatus(rawStatus);
+                        var status = normalizeOrderStatus(rawStatus, o);
                         var testName = o.item || o.test || o.name || "Unknown Test";
                         var specInfo = getTestSpecimenInfo(testName);
 
@@ -303,13 +303,19 @@
             }
         }
 
-        function normalizeOrderStatus(status) {
-            var value = String(status || "").trim().toLowerCase();
-            if (value === "pending" || value === "awaiting specimen" || value === "awaiting sample" || value === "sample pending") return "Awaiting Specimen";
-            if (value === "specimen received" || value === "sample received" || value === "received") return "Specimen Received";
-            if (value === "validated" || value === "completed") return "Completed";
-            if (value === "preliminary" || value === "awaiting validation" || value === "in progress") return "In Progress";
-            if (value === "verified") return "Verified";
+        // v8.9.38: one honest stage per test, from resultStatus first.
+        // A registered specimen is NOT "awaiting specimen" — it is
+        // Ready to Type until a result is submitted for validation.
+        function normalizeOrderStatus(status, order) {
+            var value = String((order && (order.resultStatus || order.status)) || status || "").trim().toLowerCase();
+            if (value === "cancelled" || value === "canceled" || value === "deleted") return "Cancelled";
+            if (value === "rejected" || value === "specimen rejected") return "Rejected";
+            if (value === "validated" || value === "completed" || value === "verified" || value === "delivered") return "Completed";
+            if (value === "awaiting validation" || value === "preliminary" || value === "submitted") return "Awaiting Validation";
+            var hasSpecimen = Boolean(order && (order.specimenId || order.specimenReceivedDate));
+            if (value === "specimen received" || value === "sample received" || value === "received" ||
+                value === "awaiting results" || value === "draft" || value === "in progress" ||
+                value === "processing" || hasSpecimen) return "Ready to Type";
             return "Awaiting Specimen";
         }
 
@@ -388,8 +394,8 @@
                 "Patients: " + visits.length + " visits | Total lab orders: " + totalLabOrders + " | Showing: " + data.length + " (fuzzy search active)";
 
             if (data.length === 0) {
-                table.innerHTML = '<tr><td colspan="11"><div class="empty">No laboratory requests found. Orders from Consultation will appear here automatically.</div></td></tr>';
-                updateSummary([]);
+                table.innerHTML = '<tr><td colspan="11"><div class="empty">No laboratory requests found. New laboratory requests will appear here automatically.</div></td></tr>';
+                updateSummary();
                 return;
             }
 
@@ -432,7 +438,7 @@
 
                 var testsHTML = "";
                 visibleTests.forEach(function (test) {
-                    var isReceived = test.status === "Specimen Received" || test.status === "In Progress" || test.status === "Completed" || test.status === "Verified";
+                    var isReceived = test.status !== "Awaiting Specimen" && test.status !== "Cancelled";
                     testsHTML += '<span class="test-tag ' + (isReceived ? "received" : "") + '">' + esc(test.name) + '</span>';
                 });
                 if (remaining > 0) testsHTML += '<span class="more-tests">+' + remaining + ' more</span>';
@@ -469,7 +475,7 @@
                 table.appendChild(row);
             });
 
-            updateSummary(data);
+            updateSummary();
             if (!deepLinkScrolled && (deepLinkVisitId || deepLinkPatientId)) {
                 var hl = table.querySelector("tr.lc-row-highlight");
                 if (hl) {
@@ -480,31 +486,42 @@
         }
 
         function getOverallStatus(tests) {
-            if (!tests || tests.length === 0) return '<span class="status status-awaiting"><span class="status-dot"></span>Awaiting Specimen</span>';
-
-            var completed = tests.filter(function (t) { return t.status === "Completed" || t.status === "Verified"; }).length;
-            var received = tests.filter(function (t) { return t.status === "Specimen Received"; }).length;
-            var inProgress = tests.filter(function (t) { return t.status === "In Progress"; }).length;
-            var awaiting = tests.filter(function (t) { return t.status === "Awaiting Specimen"; }).length;
-
-            if (completed === tests.length) return '<span class="status status-completed"><span class="status-dot"></span>Completed</span>';
-            if (awaiting === 0 && (received > 0 || inProgress > 0)) return '<span class="status status-progress"><span class="status-dot"></span>In Progress</span>';
-            if (received > 0 || inProgress > 0) return '<span class="status status-progress"><span class="status-dot"></span>Partially Received</span>';
+            var active = (tests || []).filter(function (t) { return t.status !== "Cancelled"; });
+            if (!active.length) return '<span class="status status-awaiting"><span class="status-dot"></span>Awaiting Specimen</span>';
+            var count = function (st) { return active.filter(function (t) { return t.status === st; }).length; };
+            if (count("Completed") === active.length) return '<span class="status status-completed"><span class="status-dot"></span>Completed</span>';
+            if (count("Awaiting Validation") > 0 && count("Awaiting Specimen") === 0 && count("Ready to Type") === 0)
+                return '<span class="status status-progress"><span class="status-dot"></span>Awaiting Validation</span>';
+            if (count("Ready to Type") > 0 && count("Awaiting Specimen") === 0)
+                return '<span class="status status-progress"><span class="status-dot"></span>Specimen Registered — Ready to Type</span>';
+            if (count("Awaiting Specimen") > 0 && (count("Ready to Type") > 0 || count("Awaiting Validation") > 0 || count("Completed") > 0))
+                return '<span class="status status-progress"><span class="status-dot"></span>Partially Received</span>';
+            if (count("Rejected") > 0 && count("Awaiting Specimen") === 0)
+                return '<span class="status status-awaiting"><span class="status-dot"></span>Specimen Rejected</span>';
             return '<span class="status status-awaiting"><span class="status-dot"></span>Awaiting Specimen</span>';
         }
 
-        function updateSummary(data) {
-            var awaiting = 0, progress = 0, completed = 0;
-            data.forEach(function (visit) {
+        function updateSummary() {
+            // Cards always describe ALL live requests, never the
+            // search-filtered rows. Visits and tests are labelled.
+            var awaiting = 0, ready = 0, validation = 0, completed = 0;
+            var specimenIds = {};
+            visits.forEach(function (visit) {
                 visit.tests.forEach(function (test) {
+                    if (test.specimenId) specimenIds[test.specimenId] = true;
                     if (test.status === "Awaiting Specimen") awaiting++;
-                    else if (test.status === "Specimen Received" || test.status === "In Progress") progress++;
-                    else if (test.status === "Completed" || test.status === "Verified") completed++;
+                    else if (test.status === "Ready to Type") ready++;
+                    else if (test.status === "Awaiting Validation") validation++;
+                    else if (test.status === "Completed") completed++;
                 });
             });
-            document.getElementById("totalVisits").textContent = data.length;
+            document.getElementById("totalVisits").textContent = visits.length;
             document.getElementById("awaitingCount").textContent = awaiting;
-            document.getElementById("progressCount").textContent = progress;
+            var specEl = document.getElementById("specimensCount");
+            if (specEl) specEl.textContent = Object.keys(specimenIds).length;
+            document.getElementById("progressCount").textContent = ready;
+            var valEl = document.getElementById("validationCount");
+            if (valEl) valEl.textContent = validation;
             document.getElementById("completedCount").textContent = completed;
         }
 
@@ -1126,7 +1143,7 @@
                             }
                             if (orderIndex < 0 || !encounter.orders[orderIndex]) return;
                             var order = encounter.orders[orderIndex];
-                            if (normalizeOrderStatus(order.status) !== "Awaiting Specimen") return;
+                            if (normalizeOrderStatus(order.status, order) !== "Awaiting Specimen") return;
                             if (plan.orders.indexOf(order) === -1) plan.orders.push(order);
                         });
                         if (plan.orders.length) plans.push(plan);
@@ -1587,18 +1604,21 @@
         renderTable();
         refreshPatientsFromServer();
         refreshCriticalCount();
-        setInterval(function () {
+        // v8.9.38 live: re-fetch from the SERVER every 20s and on
+        // return to the tab (previously only re-rendered stale
+        // browser storage, so other sessions' work never appeared).
+        function liveRefresh() {
             var modal = document.getElementById("registerModal");
-            if (!modal.classList.contains("active")) renderTable();
-        }, 30000);
-        setInterval(refreshCriticalCount, 60000);
-
+            if (modal && modal.classList.contains("active")) return;
+            if (document.hidden) return;
+            refreshPatientsFromServer();
+            refreshCriticalCount();
+        }
+        setInterval(liveRefresh, 20000);
         document.addEventListener("visibilitychange", function () {
-            if (!document.hidden) {
-                var modal = document.getElementById("registerModal");
-                if (!modal.classList.contains("active")) renderTable();
-            }
+            if (!document.hidden) liveRefresh();
         });
+        window.addEventListener("focus", liveRefresh);
 
                 /* =========================================================
            BARCODE SCAN MODE

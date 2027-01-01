@@ -204,6 +204,9 @@ app.use('/api', require('./middleware/page-access').pageAccess);
 // v8.9.23 owner/delegated-admin hierarchy: delegated admins only reach
 // the Admin & Management APIs the owner ticked for them.
 app.use('/api', require('./middleware/delegated-admin').delegatedAdminGate);
+// v8.9.38: offline-queued writes carry an idempotency key; a replay
+// returns the original response instead of writing twice.
+app.use('/api', require('./middleware/idempotency').idempotency);
 app.use('/api/auth',         require('./routes/auth'));
 app.use('/api/patients',     require('./routes/patients'));
 app.use('/api/encounters',   require('./routes/encounters'));

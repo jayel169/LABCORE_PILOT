@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.37"></script>
-<script src="shared/labcore-messages.js?v=8.9.37"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.38"></script>
+<script src="shared/labcore-messages.js?v=8.9.38"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.37">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.38">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.37">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.38">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,10 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.37</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.38</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li><strong>Stronger offline sync:</strong> if the connection or server drops, saved changes wait encrypted on the device under a <strong>Waiting to sync</strong> button — they are not saved on the server until they sync, and they can never be recorded twice. Tap the button to see, retry or discard each waiting change. Refunds, approvals, deletions, password actions and uploads are blocked offline in plain words instead of being faked. Signing out keeps your waiting changes encrypted for you.</li>
+      <li><strong>Amendment revalidation relaxed:</strong> after the Lab Manager/admin approves a post-72-hour amendment, either the person who requested it or the approver may revalidate it. The requester still cannot approve their own request, and the original stays preserved internally.</li>
       <li><strong>Price Management</strong> now shows <strong>Sonography</strong> and <strong>Radiography</strong> as separate summary cards with their own counts, matching the Sonography and Radiography tabs.</li>
       <li><strong>Cancel test + refund</strong> is now one workflow: from Diagnostic Requests → Edit tests (or beside an X-ray/scan), Billing, or Income &amp; Payments → Payments preview, tap <strong>Cancel + refund</strong> on a test. You see the exact patient, visit, test, specimen, stage and money first; the test goes on hold so the lab cannot run it, and on administrator approval it is cancelled and the refund completed together with a credit note. A validated or delivered result is never cancelled — that path is refund only, with a clear warning.</li>
       <li>Registration age units: register by date of birth or by age in Days, Weeks, Months or Years. Babies show as days/weeks/months everywhere, and reference ranges match the exact age.</li>
@@ -432,7 +434,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <li>Lab Scientist and Lab Manager validators now sign validated reports as “Name, MLS” — print, Save as PDF/Word, secure report link and validated lists. An administrator can edit or clear the professional title in Staff Accounts; custom roles show a title only if one is set.</li>
       <li>Result Entry validated-result footer redesigned: report type, Print, Save as PDF, Save as Word and Print with secure QR sit on one clean row, with More, Close and Amend below — no squeezed or vertical-letter buttons on phone, tablet, laptop or desktop.</li>
       <li>Save as PDF and Save as Word now look exactly like printing — same letterhead, colours, tables, flags and A4 margins — from print previews, Report Centre, Result Entry, scan results, patient profile, the secure report link and Settings (sample). Word stays editable; the PDF is a crisp print-identical image of each page, so its text is not selectable (use Print → Save as PDF if you need selectable text). Saving a file does not mark a report delivered.</li>
-      <li>New Lab Manager role: results validated within 72 hours amend directly; after 72 hours lab staff request the amendment with reason and exact proposed change, and the Lab Manager (or an administrator) approves, rejects or responds in Amendment Requests. The original is preserved and a third person revalidates.</li>
+      <li>New Lab Manager role: results validated within 72 hours amend directly; after 72 hours lab staff request the amendment with reason and exact proposed change, and the Lab Manager (or an administrator) approves, rejects or responds in Amendment Requests. The original is preserved; after approval either the requester or the approver may revalidate.</li>
       <li>Result Entry: one Tab press moves to the next result box, Shift+Tab goes back, Ctrl+Enter saves.</li>
       <li>Layout polish across phone, tablet, laptop and desktop: buttons wrap instead of overlapping, text stays inside its box, and transitions are smooth (reduced-motion respected).</li>
       <li>Order Corrections redesigned: summary counts, search and filters, tidy cards/table, and a detail drawer with history and approve/reject confirmation.</li>
@@ -598,7 +600,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
   <!-- LAB STATS (scientist / admin / lab custom roles only) -->
   <section id="labDashboard" data-dashboard-scope="lab" aria-label="Laboratory">
-  <div class="section-title">Laboratory</div>
+  <div class="section-title">Laboratory <span id="dashboardLiveState" style="font-size:12px;font-weight:600;color:var(--lc-muted);margin-left:8px">Live</span></div>
   <div class="stats">
     <div class="stat-card awaiting">
       <div class="label">Awaiting specimen</div>
@@ -719,20 +721,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.37"></script>
-<script src="shared/labcore-api.js?v=8.9.37"></script>
-<script src="shared/labcore-utils.js?v=8.9.37"></script>
-<script src="shared/labcore-ward.js?v=8.9.37"></script>
-<script src="shared/labcore-nursing.js?v=8.9.37"></script>
-<script src="shared/labcore-settings.js?v=8.9.37"></script><script src="shared/labcore-nursing.js?v=8.9.37"></script>
-<script src="shared/labcore-audit.js?v=8.9.37"></script>
-<script src="shared/labcore-auth.js?v=8.9.37"></script>
-<script src="shared/labcore-staff.js?v=8.9.37"></script>
-<script src="shared/labcore-icons.js?v=8.9.37"></script>
-<script src="shared/labcore-ui.js?v=8.9.37"></script>
-<script src="shared/labcore-nav.js?v=8.9.37"></script>
-<script src="shared/labcore-search.js?v=8.9.37"></script>
-<script src="shared/labcore-notifications.js?v=8.9.37"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.38"></script>
+<script src="shared/labcore-api.js?v=8.9.38"></script>
+<script src="shared/labcore-utils.js?v=8.9.38"></script>
+<script src="shared/labcore-ward.js?v=8.9.38"></script>
+<script src="shared/labcore-nursing.js?v=8.9.38"></script>
+<script src="shared/labcore-settings.js?v=8.9.38"></script><script src="shared/labcore-nursing.js?v=8.9.38"></script>
+<script src="shared/labcore-audit.js?v=8.9.38"></script>
+<script src="shared/labcore-auth.js?v=8.9.38"></script>
+<script src="shared/labcore-staff.js?v=8.9.38"></script>
+<script src="shared/labcore-icons.js?v=8.9.38"></script>
+<script src="shared/labcore-ui.js?v=8.9.38"></script>
+<script src="shared/labcore-nav.js?v=8.9.38"></script>
+<script src="shared/labcore-search.js?v=8.9.38"></script>
+<script src="shared/labcore-notifications.js?v=8.9.38"></script>
 
 <script>
 (function () {
@@ -835,6 +837,16 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
      showed zero. Fetch /api/patients into memory and re-render. */
   var patientsCache = [];
   var patientsLoading = false;
+  var dashboardUpdatedAt = null;
+  function markDashboardUpdated(ok) {
+    var el = document.getElementById('dashboardLiveState');
+    if (!el) return;
+    if (ok) dashboardUpdatedAt = new Date();
+    el.textContent = ok
+      ? 'Live · updated ' + dashboardUpdatedAt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})
+      : 'Connection problem — showing last known counts' +
+        (dashboardUpdatedAt ? ' from ' + dashboardUpdatedAt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '');
+  }
   function loadPatients() { return patientsCache; }
   async function refreshPatients() {
     // Imaging / front-desk roles never fetch the lab patient queue.
@@ -842,8 +854,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     patientsLoading = true;
     try {
       var rows = await window.lcApiGetPatients(5000);
-      if (Array.isArray(rows)) { patientsCache = rows; renderAll(); }
-    } catch (e) { console.warn('dashboard patients', e); }
+      if (Array.isArray(rows)) { patientsCache = rows; renderAll(); markDashboardUpdated(true); }
+    } catch (e) { console.warn('dashboard patients', e); markDashboardUpdated(false); }
     finally { patientsLoading = false; }
   }
   window.lcDashboardRefresh = function () { refreshPatients(); refreshImaging(); };
@@ -870,7 +882,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
       }
 
-      (p.visits || []).forEach(function (e) {
+      (p.encounters || p.visits || []).forEach(function (e) {
         if (e.locationType !== 'Emergency') return;
         if (e.status === 'Completed') return;
         erWait++;
@@ -892,7 +904,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var patients = loadPatients();
 
     patients.forEach(function (p) {
-      (p.visits || []).forEach(function (e) {
+      (p.encounters || p.visits || []).forEach(function (e) {
         if (e.locationType !== 'Emergency') return;
         if (e.status === 'Completed') return;
         if (e.triageLevel) counts[e.triageLevel] = (counts[e.triageLevel] || 0) + 1;
@@ -949,7 +961,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var tatHours = [];
 
     patients.forEach(function (p) {
-      (p.visits || []).forEach(function (enc) {
+      (p.encounters || p.visits || []).forEach(function (enc) {
         (enc.orders || []).forEach(function (o) {
           if (o.type !== 'Laboratory') return;
           // v8.9.13: one stage per active lab order, matching Result
@@ -1028,7 +1040,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
     var perTest = {}, statHours = [], allHours = [];
 
     patients.forEach(function (p) {
-      (p.visits || []).forEach(function (enc) {
+      (p.encounters || p.visits || []).forEach(function (enc) {
         (enc.orders || []).forEach(function (o) {
           if (o.type !== 'Laboratory') return;
           if (!o.validatedAt) return;
@@ -1096,7 +1108,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
         // Compare each order against its own panel SLA
         var within = 0, total = 0;
         patients.forEach(function (p) {
-          (p.visits || []).forEach(function (enc) {
+          (p.encounters || p.visits || []).forEach(function (enc) {
             (enc.orders || []).forEach(function (o) {
               if (o.type !== 'Laboratory') return;
               if (!o.validatedAt) return;
@@ -1455,15 +1467,16 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   refreshPatients();
   refreshImaging();
   refreshCriticalStats();
-  setInterval(refreshPatients, 30000);
+  setInterval(function(){ if(!document.hidden) refreshPatients(); }, 20000);
   setInterval(refreshImaging, 30000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { refreshPatients(); refreshImaging(); }
+    if (!document.hidden) { refreshPatients(); refreshImaging(); refreshCriticalStats(); }
   });
+  window.addEventListener('focus', function () { refreshPatients(); refreshImaging(); });
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.37"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.38"></script>
 
 <script>
 (function () {
@@ -1733,8 +1746,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.37"></script>
-<script src="shared/labcore-animations.js?v=8.9.37"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.38"></script>
+<script src="shared/labcore-animations.js?v=8.9.38"></script>
 
 <script>
 (function () {
@@ -1804,6 +1817,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.37">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.38">
 </body>
 </html>

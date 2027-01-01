@@ -1,4 +1,4 @@
-// v8.9.37 — Jacob 2027-01-01, live Price Management screenshot:
+// v8.9.38 — Jacob 2027-01-01, live Price Management screenshot:
 // "Also it's not imaging/radiology. Its sonography and radiography
 // please fix this ASAP, cos im seeing it"
 // Summary card said 31 IMAGING / RADIOLOGY while tabs already showed
@@ -46,9 +46,9 @@ test('Test Configuration pricing heading uses Sonography & Radiography', () => {
   assert.ok(html.includes('Sonography &amp; Radiography'));
 });
 
-test('version bumped to 8.9.37', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.37'));
-  assert.match(read('package.json'), /"version": "8\.9\.37"/);
-  assert.ok(read('price-management.html').includes('?v=8.9.37'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.37"));
+test('version bumped to 8.9.38', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.38'));
+  assert.match(read('package.json'), /"version": "8\.9\.38"/);
+  assert.ok(read('price-management.html').includes('?v=8.9.38'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.38"));
 });

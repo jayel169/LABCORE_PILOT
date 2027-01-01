@@ -25,7 +25,7 @@
       'padding:6px 16px;font-size:12px;font-weight:600;' +
       'letter-spacing:0.02em;box-shadow:0 2px 6px rgba(0,0,0,0.15);' +
       'transform:translateY(-100%);transition:transform 0.25s ease;pointer-events:none;';
-    banner.textContent = 'Offline — you can still view cached data. New registrations and payments will sync when you are back online.';
+    banner.textContent = 'Offline — changes you save will wait encrypted on this device and sync when you are back online. They are not saved on the server yet.';
     document.body.appendChild(banner);
     return banner;
   }
@@ -67,6 +67,18 @@
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
+  function syncSuffix() {
+    var st = window.lcOfflineQueueState ? window.lcOfflineQueueState() : null;
+    if (!st) return '';
+    var attention = (st.failed || 0) + (st.conflict || 0) + (st.expired || 0);
+    if (st.syncing) return ' · Syncing…';
+    if (attention) return ' · Sync failed/conflict (' + attention + ')';
+    if (st.pending) return ' · Waiting to sync (' + st.pending + ')';
+    return ' · Synced';
+  }
+  window.addEventListener('lc-sync-state', function () {
+    if (currentState) renderPill(currentState);
+  });
   function renderPill(state, data) {
     currentState = state;
     var el = ensurePill();
@@ -74,17 +86,17 @@
       : (state === 'offline' || state === 'unreachable') ? '#b3261e' : '#b45309';
     var text;
     if (state === 'offline') {
-      text = 'Offline' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+      text = 'Offline' + syncSuffix() + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
     } else if (state === 'waking') {
       text = 'Server waking up… (free hosting sleeps when idle)';
     } else if (state === 'unreachable') {
-      text = 'Server unreachable — retrying' + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
+      text = 'Server down — retrying' + syncSuffix() + (lastSyncAt ? ' · last sync ' + timeOf(lastSyncAt) : '');
     } else if (state === 'session') {
       text = 'Session expired — tap to sign in again';
     } else if (state === 'permission') {
       text = 'Online · limited access for your account';
     } else if (state === 'server-error') {
-      text = 'Server error — retrying';
+      text = 'Server down — retrying' + syncSuffix();
     } else {
       var queues = [];
       if (data && data.whatsappQueued > 0) queues.push('WhatsApp queue ' + data.whatsappQueued);
@@ -92,7 +104,7 @@
         queues.push('analyser waiting ' + data.analyserPending);
       }
       if (data && data.backupAlert) queues.push('backup warning');
-      text = 'Online' + (queues.length ? ' · ' + queues.join(' · ') : '');
+      text = 'Online' + syncSuffix() + (queues.length ? ' · ' + queues.join(' · ') : '');
     }
     el.title = text + ' — tap to recheck, drag to move, double-tap to reset';
     el.innerHTML = '<span class="lc-drag-grip" aria-hidden="true">⠿</span>' +
@@ -170,6 +182,10 @@
       }
       failingSince = null;
       lastSyncAt = new Date();
+      // v8.9.38: server-health recovery flushes the offline queue.
+      if (window.lcFlushOfflineQueue) {
+        try { window.lcFlushOfflineQueue(); } catch (e) {}
+      }
       var role = user.role || '';
       var moneyRole = ['admin', 'billing', 'receptionist'].indexOf(role) >= 0;
       if (!moneyRole) { renderPill('online'); return; }

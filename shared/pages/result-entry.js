@@ -3943,7 +3943,7 @@ function openAmendmentRequest(panelName) {
     '<div class="modal" style="width:min(640px,100%)" role="dialog" aria-modal="true" aria-label="Request amendment">' +
     '<div class="modal-header"><div><h2>Request amendment — ' + esc(panelName) + '</h2>' +
     '<p>Validated over 72 hours ago. The Lab Manager will approve, reject or respond. ' +
-    'The validated result stays unchanged until approval and revalidation by a third person.</p></div>' +
+    'The validated result stays unchanged until approval and revalidation. After approval, either you or the Lab Manager/admin who approved it may revalidate.</p></div>' +
     '<button type="button" class="modal-close" aria-label="Close">×</button></div>' +
     '<div class="modal-body">' +
     '<label style="font-weight:700;font-size:12px">Reason for the correction (required)</label>' +

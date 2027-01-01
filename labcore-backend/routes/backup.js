@@ -178,7 +178,7 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     'refund_requests', 'day_closes', 'backup_runs',
     'whatsapp_outbox', 'whatsapp_optins',
     'analyser_unmatched', 'analyser_imports', 'analyser_mappings', 'analysers',
-    'specimen_rejections', 'dicom_instances', 'security_events', 'auth_throttle', 'report_collections'
+    'specimen_rejections', 'dicom_instances', 'security_events', 'auth_throttle', 'report_collections', 'idempotency_keys'
     // audit_log deliberately preserved; staff deliberately preserved.
     // reserved_ids + id_sequences deliberately preserved (see above);
     // they are only added when the explicit wipe option is confirmed.

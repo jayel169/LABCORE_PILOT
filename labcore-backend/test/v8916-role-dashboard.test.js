@@ -156,7 +156,7 @@ test('data fetching follows scope: imaging roles never fetch the lab queue', () 
   // Critical-alert cards stay lab/clinical only, custom lab included.
   assert.ok(dash.includes('var canCritical = scope.lab'));
   // Live refresh kept for both queues.
-  assert.ok(dash.includes('setInterval(refreshPatients, 30000)'));
+  assert.ok(dash.includes('refreshPatients(); }, 20000)'));
   assert.ok(dash.includes('setInterval(refreshImaging, 30000)'));
   assert.ok(dash.includes("document.addEventListener('visibilitychange'"));
 });
@@ -194,9 +194,9 @@ test('needs attention is scope-filtered on the client too', () => {
 });
 
 test("what's-new updated; cache-bust versions bumped", () => {
-  assert.ok(dash.includes("What's new in v8.9.37"));
+  assert.ok(dash.includes("What's new in v8.9.38"));
   assert.ok(dash.includes('Newest first everywhere'));
-  assert.ok(dash.includes('?v=8.9.37'), 'asset versions bumped to v8.9.18');
+  assert.ok(dash.includes('?v=8.9.38'), 'asset versions bumped to v8.9.18');
   assert.ok(!dash.includes('?v=8.9.16'), 'no stale v8.9.16 asset versions');
   assert.ok(!dash.includes('localStorage.setItem'),
     'dashboard stores nothing (no sensitive data) in localStorage');
