@@ -1487,7 +1487,7 @@
                 window.lcToast('No specimen IDs to print', 'warning');
                 return;
             }
-            /* v8.9.42: label preselect ids stay in page memory only. */
+            /* v8.9.43: label preselect ids stay in page memory only. */
             var url = 'label-designer.html';
             if (patientId) url += '?patient=' + encodeURIComponent(patientId);
             if (visitId) url += (patientId ? '&' : '?') + 'visit=' + encodeURIComponent(visitId);

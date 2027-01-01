@@ -36,8 +36,10 @@ function startLocalSchedule() {
         lastRunDate = today;
         await golive.runScheduledBackup();
         console.log('[backup] scheduled local backup completed.');
+        try { require('./telegram').notify('💾 LabCore scheduled backup completed.', { category: 'backup', dedupeKey: 'backup-ok:' + today, cooldownMs: 3600000 }); } catch (_) {}
       }
-    } catch (e) { console.error('[backup] scheduled local backup failed:', e.message); alertBackupFailure(e.message); }
+    } catch (e) { console.error('[backup] scheduled local backup failed:', e.message); alertBackupFailure(e.message);
+      try { require('./telegram').notifyError('Scheduled backup failed: ' + e.message, 'backup'); } catch (_) {} }
   };
   const timer = setInterval(tick, 60 * 1000);
   timer.unref();
@@ -91,10 +93,12 @@ function startBackupScheduler() {
         retryCount = 0;
         console.log('[backup] run completed successfully.');
         recordRun('success', 'Scheduled S3 backup completed', startedAt);
+        try { require('./telegram').notify('💾 LabCore off-site backup completed.', { category: 'backup', dedupeKey: 'backup-s3-ok', cooldownMs: 3600000 }); } catch (_) {}
       } else {
         console.error('[backup] process exited with code', code);
         recordRun('failed', 'Scheduled S3 backup exited with code ' + code, startedAt);
         alertBackupFailure('offsite (S3) backup exited with code ' + code);
+        try { require('./telegram').notifyError('Off-site backup failed (exit code ' + code + ')', 'backup'); } catch (_) {}
         scheduleRetry();
       }
     });

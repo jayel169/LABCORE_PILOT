@@ -88,6 +88,19 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
+      # Private Telegram tracking bot (v8.9.43, optional, read-only).
+      # Jacob sets these himself in Render; bot stays inactive until
+      # TELEGRAM_BOT_TOKEN + TELEGRAM_ALLOWED_CHAT_IDS are present.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ALLOWED_CHAT_IDS
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: TELEGRAM_ALERTS_ENABLED
+        sync: false
+      - key: TELEGRAM_DAILY_SUMMARY_TIME
+        sync: false
 
 databases:
   - name: labcore-postgres

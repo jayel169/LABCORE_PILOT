@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  // v8.9.42: client audit entries are MEMORY-ONLY for this page.
+  // v8.9.43: client audit entries are MEMORY-ONLY for this page.
   // The server hash-chained audit log is the source of truth; patient
   // identifiers must never persist in browser storage (Jacob's rule).
   const MAX_LOG = 2000;

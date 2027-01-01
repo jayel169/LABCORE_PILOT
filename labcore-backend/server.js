@@ -188,6 +188,7 @@ const PUBLIC_API = [
   /^\/deliveries\/public\//,
   /^\/billing\/paystack\/webhook$/,
   /^\/whatsapp\/webhook$/,
+  /^\/telegram\/webhook$/,
   /^\/health$/,
   /^\/client-errors$/
 ];
@@ -206,7 +207,21 @@ app.post('/api/client-errors', clientErrorLimiter, express.json({ limit: '16kb' 
     if (auth.tryGetUser) { const u = auth.tryGetUser(req); if (u) role = u.role; }
   } catch (_) {}
   sentry.captureClientError(req.body || {}, role);
+  try { require('./utils/telegram').notifyError('Browser error: ' + String((req.body || {}).message || 'unknown').slice(0, 200)); } catch (_) {}
   res.status(202).json({ ok: true, sentry: sentry.isEnabled() });
+});
+// v8.9.43 private Telegram tracking bot webhook (secret-header +
+// allowlisted chat IDs inside the handler; read-only commands).
+const telegramLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'too_many_requests', message: 'Try again shortly.' }
+});
+app.post('/api/telegram/webhook', telegramLimiter, express.json({ limit: '64kb' }), async (req, res) => {
+  try {
+    const out = await require('./utils/telegram')
+      .handleUpdate(req.body || {}, req.get('x-telegram-bot-api-secret-token'));
+    res.status(out.status).json(out.body);
+  } catch (_) { res.status(200).json({ ok: true }); }
 });
 app.use('/api', (req, res, next) => {
   // v8.7.1: facility branding (name/short/logo only) for the login screen
@@ -265,6 +280,15 @@ app.use('/api/management',   require('./routes/management-reports'));
 app.use('/api/admin-reports', require('./routes/admin-reports')); // v8.9.12 admin retrieval
 app.use('/api/security',     require('./routes/security'));
 app.use('/api',              require('./routes/misc'));
+
+/* ---------- TELEGRAM BOT STATUS (admin, no secrets) ---------- */
+app.get('/api/telegram/status', (req, res) => {
+  const role = req.user && req.user.role;
+  if (role !== 'admin' && !(req.user && req.user.isOwner)) {
+    return res.status(403).json({ error: 'forbidden', message: 'Admin only.' });
+  }
+  res.json(require('./utils/telegram').status());
+});
 
 /* ---------- HEALTH ---------- */
 // v8.9.39 uptime-monitor health: fast, no patient data, honest
@@ -343,6 +367,7 @@ app.use((err, req, res, next) => {
   if (status >= 500) {
     console.error('[error]', req.method, req.path, err.message);
     try { require('./utils/sentry').captureException(err, req); } catch (_) {}
+    try { require('./utils/telegram').notifyError(req.method + ' ' + req.path + ' — ' + err.message); } catch (_) {}
   }
   const expose = status < 500 || process.env.NODE_ENV !== 'production';
   res.status(status).json({
@@ -375,6 +400,13 @@ db.ready
     criticalAlertsRouter.notifyOverdueAlerts().catch(error => {
       console.error('[critical-alerts] startup escalation failed:', error);
     });
+    try {
+      const tg = require('./utils/telegram');
+      tg.startDailySummary();
+      tg.notify('🟢 LabCore started / deployed\nVersion v' + require('../package.json').version +
+        '\n' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+        { category: 'system', dedupeKey: 'start:' + require('../package.json').version, cooldownMs: 5 * 60 * 1000 });
+    } catch (_) {}
     console.log(`🧪 LabCore app listening on http://localhost:${PORT}`);
     console.log(`   Health: http://localhost:${PORT}/api/health`);
     server.once('close', () => clearInterval(criticalEscalationTimer));

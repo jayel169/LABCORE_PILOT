@@ -141,6 +141,7 @@ async function writeAuditNow(reqOrUser, event, payload) {
       `).run('SEC-' + uuid(), row.at, sec.kind, sec.severity, row.staff_id,
         row.by_name, row.ip, (row.event + ' ' + row.note).slice(0, 1000)).catch(() => {});
     }
+    try { require('./telegram').notifyAuditEvent(row); } catch (_) {}
     return row;
   } catch (error) {
     console.warn('[audit] write failed:', error.message, '(event was:', event + ')');

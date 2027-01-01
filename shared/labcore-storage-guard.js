@@ -1,11 +1,11 @@
-/* LabCore storage guard (v8.5, hardened v8.9.42) — Jacob's rule:
+/* LabCore storage guard (v8.5, hardened v8.9.43) — Jacob's rule:
    NO sensitive data in browser localStorage/sessionStorage: patients,
    visits, invoices/payments, specimens, results, audit entries with
    identifiers, staff records, PIN/password hashes, tokens/sessions,
    commission, imaging/report data.
    - Writes to sensitive keys go to an in-memory map that dies with the
      page; the server is the source of truth and re-fetches on load.
-   - Both localStorage AND sessionStorage are intercepted (v8.9.42).
+   - Both localStorage AND sessionStorage are intercepted (v8.9.43).
    - The only exception is a minimal signed-in profile in
      sessionStorage (role/name/sidebar ticks/timestamps + staff id for
      offline-queue binding; never a token, PIN, employee id, department
@@ -107,7 +107,7 @@
     }
     return rawRemove.apply(this, arguments);
   };
-  /* Memory-only patient/order cache (v8.9.42): replaces every former
+  /* Memory-only patient/order cache (v8.9.43): replaces every former
      hms_patients_v3 / hms_lab_orders localStorage access. Data lives
      only for this page; the server re-fetches on navigation/reload. */
   function clone(v) { try { return v == null ? v : JSON.parse(JSON.stringify(v)); } catch (e) { return v; } }

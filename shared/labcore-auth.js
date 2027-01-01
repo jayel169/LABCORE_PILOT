@@ -1,6 +1,6 @@
 // shared/labcore-auth.js
 // LabCore Auth — server session (HttpOnly cookie) + minimal tab profile.
-// No PINs/passwords/tokens in browser storage (v8.9.42).
+// No PINs/passwords/tokens in browser storage (v8.9.43).
 (function () {
   'use strict';
 
@@ -157,7 +157,7 @@
   window.lcMainRoles = {};
   window.lcMainRoleIds.forEach(function (id) { window.lcMainRoles[id] = ROLES[id]; });
 
-  /* v8.9.42: legacy browser role-PIN code (weak hash + stored PIN
+  /* v8.9.43: legacy browser role-PIN code (weak hash + stored PIN
      hashes) removed. Login is server-authenticated only; no PIN or
      password material ever lives in browser storage. */
 
@@ -489,7 +489,7 @@
     }, 30 * 1000);
   }
 
-  /* v8.9.42: refresh the minimal tab profile from the server.
+  /* v8.9.43: refresh the minimal tab profile from the server.
      The full staff profile lives server-side; browser storage holds
      only the sanitized fields the storage guard allows. */
   window.lcRefreshUserFromServer = function () {
