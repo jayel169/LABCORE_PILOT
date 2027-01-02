@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.45"></script>
-<script src="shared/labcore-messages.js?v=8.9.45"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.46"></script>
+<script src="shared/labcore-messages.js?v=8.9.46"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.45">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.46">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.45">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.46">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,9 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.45</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.46</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li><strong>Receptionist shift analytics:</strong> Analytics → My Desk now has <strong>Shift analytics</strong> for an exact start/end period (night shifts can cross midnight). It shows registrations by who registered them, sales by who collected them, payment methods, outstanding balances and the signed Shift Close. Administrators are notified in LabCore when a shift is signed off, and Visit Income now shows Patient ID.</li>
       <li><strong>Backup + monitoring (Builder):</strong> Admin &amp; Management → Backup now has a Builder-only <strong>Backup &amp; Monitoring</strong> card — encrypted off-site database + imaging backup to private Cloudflare R2 (daily 02:00 Africa/Accra once connected in Render), restore-test proof, Sentry test error and stale-backup alerts. Plaintext off-site backup is refused; there is no live restore button.</li>
       <li><strong>Lab Scientists can add prices:</strong> Lab Scientist and Lab Manager can add/update <strong>Laboratory prices only</strong> in Price Management (including needs-pricing lab panels). Sonography, Radiography, Pharmacy and other prices stay view-only for them, and deleting/clearing prices stays with admin/receptionist.</li>
       <li><strong>Every Lab Scientist can review amendments:</strong> after 72 hours, another Lab Scientist, the Lab Manager or an administrator can approve, reject or respond in <strong>Amendment Requests</strong> — nobody decides their own request, the original stays preserved, and either the requester or approver may revalidate.</li>
@@ -730,20 +731,20 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.45"></script>
-<script src="shared/labcore-api.js?v=8.9.45"></script>
-<script src="shared/labcore-utils.js?v=8.9.45"></script>
-<script src="shared/labcore-ward.js?v=8.9.45"></script>
-<script src="shared/labcore-nursing.js?v=8.9.45"></script>
-<script src="shared/labcore-settings.js?v=8.9.45"></script><script src="shared/labcore-nursing.js?v=8.9.45"></script>
-<script src="shared/labcore-audit.js?v=8.9.45"></script>
-<script src="shared/labcore-auth.js?v=8.9.45"></script>
-<script src="shared/labcore-staff.js?v=8.9.45"></script>
-<script src="shared/labcore-icons.js?v=8.9.45"></script>
-<script src="shared/labcore-ui.js?v=8.9.45"></script>
-<script src="shared/labcore-nav.js?v=8.9.45"></script>
-<script src="shared/labcore-search.js?v=8.9.45"></script>
-<script src="shared/labcore-notifications.js?v=8.9.45"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.46"></script>
+<script src="shared/labcore-api.js?v=8.9.46"></script>
+<script src="shared/labcore-utils.js?v=8.9.46"></script>
+<script src="shared/labcore-ward.js?v=8.9.46"></script>
+<script src="shared/labcore-nursing.js?v=8.9.46"></script>
+<script src="shared/labcore-settings.js?v=8.9.46"></script><script src="shared/labcore-nursing.js?v=8.9.46"></script>
+<script src="shared/labcore-audit.js?v=8.9.46"></script>
+<script src="shared/labcore-auth.js?v=8.9.46"></script>
+<script src="shared/labcore-staff.js?v=8.9.46"></script>
+<script src="shared/labcore-icons.js?v=8.9.46"></script>
+<script src="shared/labcore-ui.js?v=8.9.46"></script>
+<script src="shared/labcore-nav.js?v=8.9.46"></script>
+<script src="shared/labcore-search.js?v=8.9.46"></script>
+<script src="shared/labcore-notifications.js?v=8.9.46"></script>
 
 <script>
 (function () {
@@ -1485,7 +1486,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.45"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.46"></script>
 
 <script>
 (function () {
@@ -1755,8 +1756,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.45"></script>
-<script src="shared/labcore-animations.js?v=8.9.45"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.46"></script>
+<script src="shared/labcore-animations.js?v=8.9.46"></script>
 
 <script>
 (function () {
@@ -1826,6 +1827,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.45">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.46">
 </body>
 </html>

@@ -41,7 +41,7 @@ test('scrubbing removes fictional patient/secret details', () => {
     assert.ok(!serialized.includes(leak), 'event leaked ' + leak);
   }
   assert.equal(event.environment, 'production');
-  assert.match(event.release, /^labcore@8\.9\.45$/);
+  assert.match(event.release, /^labcore@8\.9\.46$/);
   assert.ok(!('user' in event) && !('breadcrumbs' in event));
   assert.equal(event.request.url, '/api/patients/:id');
 });
@@ -56,8 +56,8 @@ test('DSN parsing accepts Sentry shape, rejects junk', () => {
 });
 
 test('static wiring: health, client-errors, frontend, version', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.45'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.45"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.46'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.46"));
   const server = read('labcore-backend/server.js');
   assert.match(server, /\/api\/client-errors/);
   assert.match(server, /clientErrorLimiter/);

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.45"></script>
-<script src="shared/labcore-messages.js?v=8.9.45"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.46"></script>
+<script src="shared/labcore-messages.js?v=8.9.46"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Analytics | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.45">
-<script src="shared/labcore-storage-guard.js?v=8.9.45"></script>
-<script src="shared/vendor/chart.umd.js?v=8.9.45"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.45"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.46">
+<script src="shared/labcore-storage-guard.js?v=8.9.46"></script>
+<script src="shared/vendor/chart.umd.js?v=8.9.46"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.46"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -78,7 +78,7 @@ tr:hover{background:#F8F7FB}
 @media (max-width:900px){.main{margin-left:0;padding-top:70px}}
 @media (max-width:600px){.cards{grid-template-columns:1fr}.profile-card{align-items:flex-start;flex-wrap:wrap}.profile-details{flex-basis:calc(100% - 70px)}.profile-actions{width:100%}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.45">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.46">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -136,6 +136,20 @@ tr:hover{background:#F8F7FB}
       </div>
     </section>
     <div class="cards" id="mineCards"></div>
+    <div class="card" id="shiftAnalyticsCard">
+      <div class="card-head"><h2>Shift analytics</h2><span style="font-size:12px;color:var(--lc-muted)">Exact shift period · Africa/Accra</span></div>
+      <div class="card-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+          <div id="shiftPersonWrap" style="display:none"><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">Person</label><select id="shiftPerson" style="padding:8px;border:1px solid var(--lc-border);border-radius:6px;min-width:180px"></select></div>
+          <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">Shift start</label><input id="shiftStart" type="datetime-local" style="padding:7px;border:1px solid var(--lc-border);border-radius:6px"></div>
+          <div><label style="display:block;font-size:11px;font-weight:700;color:var(--lc-muted)">Shift end</label><input id="shiftEnd" type="datetime-local" style="padding:7px;border:1px solid var(--lc-border);border-radius:6px"></div>
+          <button class="btn btn-primary" type="button" onclick="renderShiftAnalytics()">Apply shift</button>
+          <button class="btn" type="button" onclick="window.print()">Print</button>
+        </div>
+        <p style="font-size:12px;color:var(--lc-muted)">Registrations are by <strong>registered by</strong>. Sales are by <strong>collected by</strong> and match Shift Close. A balance collected by the next shift belongs to that next shift's sales.</p>
+        <div id="shiftAnalyticsBody">Choose a person and exact shift period.</div>
+      </div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Your activity this period</h2></div>
       <div class="card-body"><div class="chart-wrap"><canvas id="mineChart"></canvas></div></div>
@@ -365,17 +379,17 @@ tr:hover{background:#F8F7FB}
     </div>
   </div>
 </div>
-<script src="shared/labcore-api.js?v=8.9.45"></script>
-<script src="shared/labcore-utils.js?v=8.9.45"></script>
-<script src="shared/labcore-ward.js?v=8.9.45"></script>
-<script src="shared/labcore-auth.js?v=8.9.45"></script>
-<script src="shared/labcore-staff.js?v=8.9.45"></script>
-<script src="shared/labcore-audit.js?v=8.9.45"></script>
-<script src="shared/labcore-analytics.js?v=8.9.45"></script>
-<script src="shared/labcore-icons.js?v=8.9.45"></script>
-<script src="shared/labcore-settings.js?v=8.9.45"></script>
-<script src="shared/labcore-ui.js?v=8.9.45"></script>
-<script src="shared/labcore-export.js?v=8.9.45"></script><script src="shared/labcore-nav.js?v=8.9.45"></script>
+<script src="shared/labcore-api.js?v=8.9.46"></script>
+<script src="shared/labcore-utils.js?v=8.9.46"></script>
+<script src="shared/labcore-ward.js?v=8.9.46"></script>
+<script src="shared/labcore-auth.js?v=8.9.46"></script>
+<script src="shared/labcore-staff.js?v=8.9.46"></script>
+<script src="shared/labcore-audit.js?v=8.9.46"></script>
+<script src="shared/labcore-analytics.js?v=8.9.46"></script>
+<script src="shared/labcore-icons.js?v=8.9.46"></script>
+<script src="shared/labcore-settings.js?v=8.9.46"></script>
+<script src="shared/labcore-ui.js?v=8.9.46"></script>
+<script src="shared/labcore-export.js?v=8.9.46"></script><script src="shared/labcore-nav.js?v=8.9.46"></script>
 <script>
 (function () {
   'use strict';
@@ -567,6 +581,109 @@ tr:hover{background:#F8F7FB}
         }).join('')
       : '<tr><td colspan="3" class="empty">No recorded activity in this period.</td></tr>';
   }
+
+
+  // ---------- SHIFT ANALYTICS (v8.9.46) ----------
+  var shiftData = null;
+  function shiftMoney(n) {
+    return 'GH₵' + (Number(n) || 0).toLocaleString('en-GH',
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function localInputValue(d) {
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  async function initShiftAnalytics() {
+    var startEl = document.getElementById('shiftStart');
+    var endEl = document.getElementById('shiftEnd');
+    if (!startEl || startEl.value) return;
+    var now = new Date();
+    var start = new Date(now); start.setHours(8, 0, 0, 0);
+    if (now < start) start.setDate(start.getDate() - 1);
+    var end = new Date(start); end.setHours(end.getHours() + 12);
+    if (end > now) end = now;
+    startEl.value = localInputValue(start);
+    endEl.value = localInputValue(end);
+    if (isAdmin()) {
+      try {
+        var staff = await window.lcApiFetch('/staff');
+        var sel = document.getElementById('shiftPerson');
+        var people = (Array.isArray(staff) ? staff : []).filter(function (x) {
+          return x.status === 'active' && ['receptionist', 'billing', 'admin'].indexOf(x.role) !== -1;
+        });
+        sel.innerHTML = people.map(function (x) {
+          return '<option value="' + esc(x.id) + '">' + esc(x.name) + ' (' + esc(x.role) + ')</option>';
+        }).join('');
+        document.getElementById('shiftPersonWrap').style.display = '';
+      } catch (e) { /* own analytics still works */ }
+    }
+    renderShiftAnalytics();
+  }
+  async function renderShiftAnalytics() {
+    var body = document.getElementById('shiftAnalyticsBody');
+    if (!body) return;
+    var start = document.getElementById('shiftStart').value;
+    var end = document.getElementById('shiftEnd').value;
+    if (!start || !end) { body.textContent = 'Choose shift start and end.'; return; }
+    var sel = document.getElementById('shiftPerson');
+    var staffId = isAdmin() && sel && sel.value ? sel.value : window.__shiftMeId;
+    if (!staffId) {
+      try { var me = await window.lcApiFetch('/auth/me'); staffId = me && me.id; window.__shiftMeId = staffId; } catch (e) {}
+    }
+    body.textContent = 'Loading shift analytics…';
+    try {
+      shiftData = await window.lcApiFetch('/analytics/person?staffId=' +
+        encodeURIComponent(staffId) + '&start=' + encodeURIComponent(start) +
+        '&end=' + encodeURIComponent(end));
+    } catch (e) {
+      body.innerHTML = '<p style="color:var(--lc-red)">Could not load shift analytics: ' +
+        esc(e.message || 'error') + '</p>';
+      return;
+    }
+    var r = shiftData.registrations || {}, c = shiftData.collected || {};
+    var methods = Object.keys(c.byMethod || {}).map(function (k) {
+      var m = c.byMethod[k];
+      return '<tr><td>' + esc(k) + '</td><td class="num">' + shiftMoney(m.gross) +
+        '</td><td class="num">' + shiftMoney(m.refunds) + '</td><td class="num">' +
+        shiftMoney(m.net) + '</td></tr>';
+    }).join('');
+    var closes = (shiftData.shiftCloses || []).map(function (x) {
+      var counted = Object.values(x.counted || {}).reduce(function (s, v) { return s + (Number(v) || 0); }, 0);
+      var expected = x.totals ? Number(x.totals.expectedTotal) || 0 : 0;
+      return '<tr><td>' + esc(x.periodLabel) + '</td><td>' + esc(x.status) +
+        '</td><td>' + esc(x.signedBy || '—') + '</td><td>' +
+        esc(x.signedAt ? new Date(x.signedAt).toLocaleString('en-GB') : '—') +
+        '</td><td class="num">' + shiftMoney(expected) + '</td><td class="num">' +
+        shiftMoney(counted) + '</td><td class="num">' + shiftMoney(counted - expected) + '</td></tr>';
+    }).join('');
+    var rows = (r.rows || []).map(function (x) {
+      return '<tr><td>' + esc(x.visitId) + '</td><td>' + esc(x.patientId) + '</td><td>' +
+        esc(x.patientName) + '</td><td>' + esc((x.requests || []).map(function (q) {
+          return q.item + ' — ' + shiftMoney(q.price);
+        }).join('; ')) + '</td><td class="num">' + shiftMoney(x.billed) +
+        '</td><td class="num">' + shiftMoney(x.paidToDate) + '</td><td class="num">' +
+        shiftMoney(x.balance) + '</td><td>' + esc(x.billingStatus) + '</td></tr>';
+    }).join('');
+    body.innerHTML =
+      '<h3 style="margin:8px 0">' + esc(shiftData.person.name) + ' · ' + esc(shiftData.period.label) + '</h3>' +
+      '<div class="cards">' +
+      '<div class="kpi blue"><div class="label">Patients / visits registered</div><div class="value">' + r.patients + ' / ' + r.visits + '</div></div>' +
+      '<div class="kpi"><div class="label">Requests registered</div><div class="value">' + r.requests + '</div></div>' +
+      '<div class="kpi"><div class="label">Billed on registrations</div><div class="value">' + shiftMoney(r.billed) + '</div></div>' +
+      '<div class="kpi green"><div class="label">Net sales collected in shift</div><div class="value">' + shiftMoney(c.net) + '</div></div>' +
+      '<div class="kpi warn"><div class="label">Outstanding on registrations</div><div class="value">' + shiftMoney(r.outstanding) + '</div></div>' +
+      '</div>' +
+      '<p>Collected gross ' + shiftMoney(c.gross) + ' · refunds ' + shiftMoney(c.refunds) +
+      ' · net ' + shiftMoney(c.net) + ' · ' + c.paymentCount + ' payment(s)</p>' +
+      '<div style="overflow:auto"><table><thead><tr><th>Method</th><th class="num">Gross</th><th class="num">Refunds</th><th class="num">Net</th></tr></thead><tbody>' +
+      (methods || '<tr><td colspan="4">No collections in this shift.</td></tr>') + '</tbody></table></div>' +
+      '<h4>Shift sign-off</h4><div style="overflow:auto"><table><thead><tr><th>Period</th><th>Status</th><th>Signed by</th><th>Signed at</th><th class="num">Expected</th><th class="num">Counted</th><th class="num">Variance</th></tr></thead><tbody>' +
+      (closes || '<tr><td colspan="7">Not signed off yet for this period.</td></tr>') + '</tbody></table></div>' +
+      '<h4>Registrations in this shift</h4><div style="overflow:auto"><table><thead><tr><th>Visit ID</th><th>Patient ID</th><th>Patient</th><th>Requests</th><th class="num">Billed</th><th class="num">Paid to date</th><th class="num">Balance</th><th>Status</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="8">No registrations in this shift.</td></tr>') + '</tbody></table></div>';
+  }
+  window.renderShiftAnalytics = renderShiftAnalytics;
 
   // ---------- RENDER: TESTS ----------
   async function renderDiagnosticRegister() {
@@ -962,7 +1079,7 @@ tr:hover{background:#F8F7FB}
   // ---------- REFRESH ALL ----------
   async function refreshAll() {
     try { if (window.lcAnalytics && window.lcAnalytics.refresh) await window.lcAnalytics.refresh();
-      if (currentTab === 'mine') renderMine();
+      if (currentTab === 'mine') { renderMine(); initShiftAnalytics(); }
       else if (currentTab === 'tests') renderDiagnosticRegister();
       else if (currentTab === 'users') renderUsers();
       else if (currentTab === 'tat') renderTat();
@@ -1811,8 +1928,8 @@ tr:hover{background:#F8F7FB}
   console.log('Reports & Analytics ready for', user && user.name);
 })();
 </script>
-<script src="shared/labcore-lively.js?v=8.9.45"></script>
-<script src="shared/labcore-animations.js?v=8.9.45"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.45">
+<script src="shared/labcore-lively.js?v=8.9.46"></script>
+<script src="shared/labcore-animations.js?v=8.9.46"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.46">
 </body>
 </html>

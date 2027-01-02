@@ -206,6 +206,17 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
       timestamp: r.created_at || enc.createdAt || enc.date || null
     };
   });
+  // v8.9.46: registrar choices stay stable after filtering (active
+  // front-desk/admin staff + anyone named on rows in the period), so
+  // filtering by Priscilla does not make Florence/Lizzy disappear.
+  const registrarSet = new Set(rows.map(r => r.registeredBy).filter(Boolean));
+  try {
+    const staffRows = await db.prepare(
+      `SELECT name FROM staff WHERE status = 'active' AND deleted_at IS NULL
+        AND role IN ('admin', 'billing', 'receptionist')`).all();
+    staffRows.forEach(s => { if (s.name) registrarSet.add(s.name); });
+  } catch (e) { /* rows-only fallback */ }
+  const registrars = Array.from(registrarSet).sort();
   const q = String(req.query.q || '').trim().toLowerCase();
   const dept = String(req.query.department || '').trim().toLowerCase();
   const statusF = String(req.query.status || '').trim().toLowerCase();
@@ -223,7 +234,7 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
     acc.refunded += row.refunded; return acc;
   }, { billed: 0, discount: 0, paid: 0, balance: 0, refunded: 0 });
   Object.keys(totals).forEach(k => { totals[k] = money(totals[k]); });
-  res.json({ period, rows, totals, count: rows.length });
+  res.json({ period, rows, totals, count: rows.length, registrars });
 });
 
 router.get('/commission/summary', requireRole('admin'), async (req, res) => {

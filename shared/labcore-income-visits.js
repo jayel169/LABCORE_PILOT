@@ -48,7 +48,7 @@
   async function load() {
     var body = $('visitBody');
     if (!body || !window.lcApiFetch) return;
-    body.innerHTML = '<tr><td colspan="12">Loading visits…</td></tr>';
+    body.innerHTML = '<tr><td colspan="13">Loading visits…</td></tr>';
     var range = presetRange();
     var fromTime = $('visitFromTime').value || '00:00';
     var toTime = $('visitToTime').value || '23:59';
@@ -75,10 +75,10 @@
       });
       fillSelect('visitDept', Object.keys(depts).sort(), true);
       fillSelect('visitMethod', Object.keys(methods).sort(), true);
-      fillSelect('visitRegBy', Object.keys(regs).sort(), true);
+      fillSelect('visitRegBy', (data.registrars && data.registrars.length ? data.registrars : Object.keys(regs).sort()), true);
       render();
     } catch (e) {
-      body.innerHTML = '<tr><td colspan="12">Could not load visits: ' +
+      body.innerHTML = '<tr><td colspan="13">Could not load visits: ' +
         esc(e.message || 'error') + '</td></tr>';
     }
   }
@@ -91,7 +91,7 @@
   function render() {
     var body = $('visitBody');
     if (!state.rows.length) {
-      body.innerHTML = '<tr><td colspan="12">No visits match these filters.</td></tr>';
+      body.innerHTML = '<tr><td colspan="13">No visits match these filters.</td></tr>';
     } else {
       body.innerHTML = state.rows.map(function (r) {
         var reqs = (r.requests || []).map(function (q) {
@@ -101,6 +101,7 @@
         return '<tr data-visit="' + esc(r.visitId) + '" data-patient="' + esc(r.patientId) +
           '" style="cursor:pointer" title="Open this visit / bill">' +
           '<td>' + esc(r.visitId) + '</td>' +
+          '<td>' + esc(r.patientId || '—') + '</td>' +
           '<td><strong>' + esc(r.patientName) + '</strong></td>' +
           '<td>' + (r.age == null ? '—' : r.age) + '</td>' +
           '<td>' + esc(r.sex || '—') + '</td>' +
@@ -123,7 +124,7 @@
     }
     var t = state.totals || {};
     $('visitTotals').innerHTML =
-      '<td colspan="5"><strong>Totals (' + state.rows.length + ' visits)</strong></td>' +
+      '<td colspan="6"><strong>Totals (' + state.rows.length + ' visits)</strong></td>' +
       '<td class="num"><strong>' + money(t.billed) + '</strong></td>' +
       '<td class="num"><strong>' + money(t.discount) + '</strong></td>' +
       '<td class="num"><strong>' + money(t.paid) + '</strong></td>' +
@@ -137,11 +138,11 @@
         title: 'Income & Payments — visits',
         filename: 'income-visits',
         subtitle: state.rows.length + ' visits (filtered view, newest first)',
-        columns: ['Visit ID', 'Patient', 'Age', 'Sex', 'Diagnostic requests (price)',
+        columns: ['Visit ID', 'Patient ID', 'Patient', 'Age', 'Sex', 'Diagnostic requests (price)',
           'Total billed', 'Discount', 'Amount paid', 'Balance', 'Billing status',
           'Registered by', 'Timestamp'],
         rows: state.rows.map(function (r) {
-          return [r.visitId, r.patientName, r.age == null ? '' : r.age, r.sex || '',
+          return [r.visitId, r.patientId || '', r.patientName, r.age == null ? '' : r.age, r.sex || '',
             (r.requests || []).map(function (q) {
               return q.item + ' (' + (Number(q.price) || 0).toFixed(2) + ')';
             }).join('; '),

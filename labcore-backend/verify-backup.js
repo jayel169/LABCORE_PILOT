@@ -1,4 +1,4 @@
-// labcore-backend/verify-backup.js — v8.9.45 isolated off-site proof.
+// labcore-backend/verify-backup.js — v8.9.46 isolated off-site proof.
 // Downloads latest encrypted manifest/backup, verifies checksum, decrypts
 // and parses/restores in isolation. Never touches the live database.
 'use strict';

@@ -160,6 +160,18 @@ function classifyAudit(row) {
   if (/^security\.(sessions_revoked|mfa_disabled|owner_override|sole_admin_override)/.test(e)) {
     return { category: 'security', text: `🛡️ LabCore security event: ${e}\nBy: ${by}\n${accraNow()}` };
   }
+  if (/^day_close\.(signed_off|overlap_override)$/.test(e)) {
+    let after = {};
+    try { after = JSON.parse(row.after_json || '{}') || {}; } catch (_) {}
+    const sum = obj => Object.values(obj || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+    const expected = sum(after.expected), counted = sum(after.counted);
+    return { category: 'money', text:
+      `🧾 Shift close signed off: ${scrub(after.collectorName || who).slice(0, 60)}\n` +
+      `Period: ${String(after.periodStart || '').slice(0, 16).replace('T', ' ')} → ` +
+      `${String(after.periodEnd || '').slice(0, 16).replace('T', ' ')} (Africa/Accra)\n` +
+      `Expected ${money(expected)} · Counted ${money(counted)} · Variance ${money(counted - expected)}\n` +
+      `Signed by: ${by}\n${accraNow()}` };
+  }
   if (/^day_close\.reopened/.test(e)) {
     return { category: 'money', text: `🧾 Shift Close reopened\nBy: ${by}\n${accraNow()}` };
   }

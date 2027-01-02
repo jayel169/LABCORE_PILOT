@@ -23,7 +23,7 @@ router.get('/status', (req, res) => {
   });
 });
 
-/* v8.9.45 Builder-only Backup & Monitoring. Pastor Ben (Owner) and
+/* v8.9.46 Builder-only Backup & Monitoring. Pastor Ben (Owner) and
    delegated admins get 403 here; operational Download full backup
    below keeps its existing admin + step-up + approval rules. */
 router.get('/monitoring', requireBuilder('backup-monitoring'), async (req, res) => {

@@ -183,7 +183,7 @@ test('every counter excludes acknowledged + prompted', () => {
 });
 
 test('version bumped to 8.9.36', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.45'));
-  assert.match(read('package.json'), /"version": "8\.9\.45"/);
-  assert.ok(read('critical-followup.html').includes('?v=8.9.45'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.46'));
+  assert.match(read('package.json'), /"version": "8\.9\.46"/);
+  assert.ok(read('critical-followup.html').includes('?v=8.9.46'));
 });

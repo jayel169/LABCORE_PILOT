@@ -829,6 +829,147 @@ async function getLogistics(fromStr, toStr) {
 /* =========================================================
    ROUTES
    ========================================================= */
+// v8.9.46: exact-shift individual analytics. Registration cohort is
+// [start,end) by registered-by; collected money reuses Shift Close
+// totals for the same collector/period, so Analytics, Income users
+// breakdown and the signed Z-report reconcile. Self or admin only.
+router.get('/person', requireAuth, async (req, res, next) => {
+  try {
+    const dayClose = require('../utils/day-close');
+    const staffId = String(req.query.staffId || req.user.id);
+    const isAdmin = dayClose.isAdminActor(req.user);
+    if (!isAdmin && staffId !== String(req.user.id)) {
+      return res.status(403).json({
+        error: 'own_analytics_only',
+        message: 'You can only view your own shift analytics. Ask an administrator to view another person.'
+      });
+    }
+    const person = await db.prepare(
+      'SELECT id, name, role, department, status FROM staff WHERE id = ?'
+    ).get(staffId);
+    if (!person) {
+      return res.status(404).json({ error: 'staff_not_found', message: 'That staff member was not found.' });
+    }
+    const period = dayClose.parsePeriod(req.query.start, req.query.end, { allowFuture: true });
+    const preview = await dayClose.previewPeriod(period.start, period.end, {
+      actor: req.user, collectorId: staffId
+    }).catch(async err => {
+      // previewPeriod refuses future ends; analytics may look ahead.
+      if (err && err.error === 'future_period') {
+        const scope = await dayClose.resolveScope(req.user, staffId);
+        return { totals: await dayClose.getPeriodTotals(period, scope), overlaps: [] };
+      }
+      throw err;
+    });
+    const totals = preview.totals || {};
+    const encRows = await db.prepare(`
+      SELECT e.visit_id, e.patient_id, e.department, e.service, e.status,
+             e.created_at, e.data_json, p.full_name
+        FROM encounters e JOIN patients p ON p.id = e.patient_id
+       WHERE e.deleted_at IS NULL
+         AND COALESCE(e.created_at, e.date) >= ?
+         AND COALESCE(e.created_at, e.date) < ?
+       ORDER BY COALESCE(e.created_at, e.date), e.visit_id
+    `).all(period.start, period.end);
+    const mine = encRows.filter(row => {
+      const enc = safeParse(row.data_json || '{}');
+      return String(enc.registeredById || '') === staffId ||
+        (!enc.registeredById && String(enc.registeredBy || '') === person.name);
+    });
+    const visitIds = mine.map(r => r.visit_id);
+    const paidByVisit = {};
+    if (visitIds.length) {
+      const marks = visitIds.map(() => '?').join(',');
+      const pays = await db.prepare(`
+        SELECT visit_id, amount, status, refunded_amount, received_at
+          FROM billing_payments WHERE visit_id IN (${marks})
+      `).all(...visitIds);
+      pays.forEach(pay => {
+        const status = String(pay.status || '').toLowerCase();
+        const settled = status === 'successful' || status === 'completed' ||
+          (status === 'voided' && pay.received_at);
+        if (!settled) return;
+        paidByVisit[pay.visit_id] = (paidByVisit[pay.visit_id] || 0) +
+          (Number(pay.amount) || 0) - (Number(pay.refunded_amount) || 0);
+      });
+    }
+    const byDepartment = {};
+    const byStatus = {};
+    let billed = 0, paidToDate = 0, requests = 0, cancelledRequests = 0;
+    const rows = mine.map(row => {
+      const enc = safeParse(row.data_json || '{}');
+      const lines = (Array.isArray(enc.billing) ? enc.billing : [])
+        .filter(l => l && !l.voided);
+      const orders = Array.isArray(enc.orders) ? enc.orders : [];
+      const rowBilled = round2(lines.reduce(
+        (s, l) => s + (Number(l.amount != null ? l.amount : l.unitPrice) || 0), 0));
+      const discount = round2(Number(enc.discount != null ? enc.discount : enc.discountAmount) || 0);
+      const netBilled = round2(Math.max(0, rowBilled - discount));
+      const paid = round2(paidByVisit[row.visit_id] || 0);
+      const balance = round2(Math.max(0, netBilled - paid));
+      const status = netBilled <= 0.001 ? 'No charge'
+        : balance <= 0.001 ? 'Paid' : paid > 0.001 ? 'Partial' : 'Unpaid';
+      billed += netBilled; paidToDate += paid;
+      byStatus[status] = (byStatus[status] || 0) + 1;
+      const reqs = lines.length ? lines.map(l => ({
+        item: l.item || 'Item', department: l.department || row.department || '',
+        price: round2(l.amount != null ? l.amount : l.unitPrice)
+      })) : orders.filter(o => o && !o.deleted).map(o => ({
+        item: o.item || 'Test', department: o.department || row.department || '', price: 0
+      }));
+      reqs.forEach(q => {
+        requests++;
+        const dept = q.department || 'Not recorded';
+        byDepartment[dept] = byDepartment[dept] || { department: dept, requests: 0, billed: 0 };
+        byDepartment[dept].requests++;
+        byDepartment[dept].billed = round2(byDepartment[dept].billed + q.price);
+      });
+      cancelledRequests += orders.filter(o => o &&
+        String(o.status || '').toLowerCase() === 'cancelled').length;
+      return {
+        visitId: row.visit_id, patientId: row.patient_id,
+        patientName: row.full_name || '', registeredAt: row.created_at,
+        registeredBy: enc.registeredBy || person.name,
+        departments: Array.from(new Set(reqs.map(q => q.department).filter(Boolean))),
+        requests: reqs, billed: netBilled, paidToDate: paid,
+        balance, billingStatus: status
+      };
+    });
+    const closes = (await dayClose.listCloses(100, req.user))
+      .filter(c => String(c.collectorId || '') === staffId &&
+        dayClose.parseInstant(c.periodStart) < period.endMs &&
+        dayClose.parseInstant(c.periodEnd) > period.startMs);
+    const byMethod = {};
+    (totals.byMethod || []).forEach(m => {
+      byMethod[m.method] = { gross: round2(m.gross), refunds: round2(m.refunds), net: round2(m.net) };
+    });
+    res.json({
+      person: { id: person.id, name: person.name, role: person.role,
+        department: person.department || '', status: person.status },
+      period: { start: period.start, end: period.end,
+        startLocal: period.startLocal, endLocal: period.endLocal,
+        timezone: period.timezone, label: period.label },
+      registrations: {
+        visits: rows.length,
+        patients: new Set(rows.map(r => r.patientId)).size,
+        requests, cancelledRequests,
+        billed: round2(billed), paidToDate: round2(paidToDate),
+        outstanding: round2(Math.max(0, billed - paidToDate)),
+        byDepartment: Object.values(byDepartment),
+        byStatus, rows
+      },
+      collected: {
+        gross: round2(totals.grossTotal), refunds: round2(totals.refundsTotal),
+        net: round2(totals.expectedTotal), byMethod,
+        paymentCount: (totals.payments || []).length,
+        refundCount: (totals.refundRows || []).length,
+        payments: totals.payments || [], refundRows: totals.refundRows || []
+      },
+      shiftCloses: closes
+    });
+  } catch (err) { next(err); }
+});
+
 router.get('/me', requireAuth, async (req, res) => {
   const from = String(req.query.from || '').trim();
   const to = String(req.query.to || '').trim();

@@ -912,6 +912,31 @@ async function requireCollectorScope(actor, collectorId, onBehalfReason) {
   return { scope, onBehalf };
 }
 
+// v8.9.46: Pastor Ben / admins are notified in-app when a shift is
+// signed off (collector, period, expected/counted/variance; no patient
+// details). Best-effort: never blocks the close itself.
+async function notifyShiftClose(actor, close, totals, countedClean, discrepancies) {
+  try {
+    const { notifyRoles } = require('./notify');
+    const expectedTotal = round2(totals.expectedTotal);
+    const countedTotal = round2(GROUPS.reduce((acc, g) => acc + (countedClean[g] || 0), 0));
+    const variance = round2(countedTotal - expectedTotal);
+    await notifyRoles({ user: actor }, ['admin'], {
+      kind: 'shift-close', type: variance === 0 ? 'success' : 'warning',
+      title: 'Shift close signed off: ' + (close.collectorName || 'Unknown collector'),
+      body: (close.collectorName || 'Collector') + ' signed off ' + close.periodLabel +
+        '. Expected GH₵' + expectedTotal.toFixed(2) +
+        ', counted GH₵' + countedTotal.toFixed(2) +
+        ', variance GH₵' + variance.toFixed(2) +
+        '. Signed by ' + (close.signedBy || actor.name) + '.',
+      link: '/day-close.html',
+      dedupeKey: 'shift-close:' + close.id,
+      meta: { event: 'day_close.signed_off', closeId: close.id,
+        collectorId: close.collectorId, expectedTotal, countedTotal, variance }
+    });
+  } catch (e) { /* notification is best-effort */ }
+}
+
 async function closePeriod(input) {
   const { start, end, periodStart, periodEnd, counted, explanation,
     overrideReason, actor, collectorId, onBehalfReason } = input || {};
@@ -979,6 +1004,7 @@ async function closePeriod(input) {
       (override ? ' · ADMIN OVERLAP OVERRIDE: ' + override.reason : '')
   });
   const close = await getCloseById(id);
+  await notifyShiftClose(actor, close, totals, countedClean, discrepancies);
   return Object.assign({}, close, {
     totals, commission: liability, warnings: info.warnings, scope: publicScope(scope),
     nextPeriodStart: period.end, nextPeriodStartLocal: period.endLocal
@@ -1075,6 +1101,7 @@ async function closeDay(input) {
       (override ? ' · ADMIN OVERLAP OVERRIDE: ' + override.reason : '')
   });
   const close = await getCloseById(closeId);
+  await notifyShiftClose(actor, close, totals, countedClean, discrepancies);
   return Object.assign({}, close, {
     totals, commission: liability, warnings: info.warnings, scope: publicScope(scope),
     nextPeriodStart: period.end, nextPeriodStartLocal: period.endLocal

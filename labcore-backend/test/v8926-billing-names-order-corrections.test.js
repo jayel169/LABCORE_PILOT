@@ -39,7 +39,7 @@ test('order corrections discoverable in Admin & Management', () => {
 });
 
 test('version bumped to 8.9.36', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.45'));
-  assert.ok(read('billing.html').includes('?v=8.9.45'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.45"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.46'));
+  assert.ok(read('billing.html').includes('?v=8.9.46'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.46"));
 });

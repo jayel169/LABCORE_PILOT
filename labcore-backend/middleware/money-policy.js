@@ -153,6 +153,8 @@ async function moneyPolicy(req, res, next) {
       // v8.9.18: My Desk + own-department Logistics are for every
       // department; the analytics route strips money for clinical
       // roles and the strip wrapper below removes any residue.
+      // /analytics/person carries collected money: blocked when
+      // money-hidden (e.g. receptionist handles payments OFF).
       const analyticsOwn = path === '/analytics/me' || path === '/analytics/logistics';
       if (!statusOnly && !analyticsOwn && blocked(path, prefixes)) {
         return res.status(403).json({ error: 'financial_access_restricted', message: 'Billing and amounts are not available to your role.' });
