@@ -13,7 +13,7 @@ async function setFlag(key, actor) {
   await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(key, value);
 }
-// v8.9.50 tombstones: a price/panel an authorised user deleted or
+// v8.9.52 tombstones: a price/panel an authorised user deleted or
 // cleared must never resurrect via starter-catalogue seeding, stale
 // browser price sync, or a stale panel/procedure save carrying the old
 // amount. Tombstones live in settings (wiped by factory reset, which

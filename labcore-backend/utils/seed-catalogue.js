@@ -149,7 +149,7 @@ async function seedDefaultCatalogue() {
   const clearCat = require('./clear-catalogue');
   const panelsCleared = await clearCat.isCleared('catalogue_panels_cleared');
   const pricesCleared = await clearCat.isCleared('catalogue_prices_cleared');
-  // v8.9.50: individually deleted prices/panels carry tombstones, so
+  // v8.9.52: individually deleted prices/panels carry tombstones, so
   // emptying a category/table one row at a time cannot resurrect the
   // starter catalogue on restart.
   const priceTombstones = await clearCat.loadPriceTombstones();
@@ -161,7 +161,7 @@ async function seedDefaultCatalogue() {
   const examsEmpty = await countRows('SELECT COUNT(*) AS n FROM imaging_exams') === 0;
   const unitsEmpty = await countRows('SELECT COUNT(*) AS n FROM units') === 0;
   const priceCategories = [];
-  // v8.9.50: placeholder prices seed only into a fresh install (no
+  // v8.9.52: placeholder prices seed only into a fresh install (no
   // panels yet). A configured centre that deleted/cleared every price
   // in a category — including before tombstones existed — must never
   // get placeholder prices back on restart; needs-pricing is the

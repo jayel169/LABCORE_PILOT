@@ -2210,7 +2210,7 @@ async function upsertImagingPrice(req, name, modality, code, price) {
     department: modality === 'US' ? 'Sonography' : 'Radiography', needsSorting: false };
   const beforeRow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
-  // v8.9.50: stale procedure save carrying the exact deleted amount
+  // v8.9.52: stale procedure save carrying the exact deleted amount
   // must not resurrect it; a different amount is an explicit re-price.
   const clearCat = require('../utils/clear-catalogue');
   const tomb = await clearCat.priceTombstone('imaging', name).catch(() => null);

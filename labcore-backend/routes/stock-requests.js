@@ -111,7 +111,7 @@ router.post('/', requireRole(...REQUESTERS), async (req, res) => {
       String(req.user.id), req.user.name || 'Staff', req.user.role, stockItemId, now, now);
   await writeAudit(req, 'stock_request.created', { entity: 'stock_request', entityId: id, department, note: quantity + ' x ' + itemName + ' (' + department + ')' });
   const created = await db.prepare('SELECT * FROM stock_requests WHERE id = ?').get(id);
-  // v8.9.50: bell the approvers (admins) — best-effort, deduped.
+  // v8.9.52: bell the approvers (admins) — best-effort, deduped.
   await stockNotify.notifyStockRequestCreated(req, created);
   res.status(201).json(shape(created));
 });
@@ -210,7 +210,7 @@ router.patch('/:id', requireRole('admin'), async (req, res) => {
           allocations.map(a => (a.item.batch_number ? 'batch ' + a.item.batch_number + ' ' : '') + a.take).join(', ')
         : '')
   });
-  // v8.9.50: bell the requester with the decision; on fulfilment also
+  // v8.9.52: bell the requester with the decision; on fulfilment also
   // warn the department if a deducted batch is now low.
   await stockNotify.notifyStockRequestDecided(req, old, status,
     String((req.body || {}).adminNote || old.admin_note || ''));

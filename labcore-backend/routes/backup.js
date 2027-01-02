@@ -189,7 +189,7 @@ router.post('/clear-patients', requireOwner, requireStepUp, async (req, res) => 
  * first real use; on a live system it would allow old numbers (on
  * printed receipts, labels and reports) to be issued again.
  */
-// v8.9.50: factory reset is OWNER-only (typed confirmation + step-up
+// v8.9.52: factory reset is OWNER-only (typed confirmation + step-up
 // below), never a delegated/custom admin power, whatever ticks say.
 router.post('/factory-reset', requireOwner, requireStepUp, async (req, res) => {
   const confirm = String((req.body && req.body.confirm) || '');
@@ -226,7 +226,7 @@ router.post('/factory-reset', requireOwner, requireStepUp, async (req, res) => {
     'analyser_unmatched', 'analyser_imports', 'analyser_mappings', 'analysers',
     'specimen_rejections', 'dicom_instances', 'dicom_measurements', 'security_events',
     'auth_throttle', 'report_collections', 'idempotency_keys',
-    // v8.9.50: queued messages, pending approvals, per-user notification
+    // v8.9.52: queued messages, pending approvals, per-user notification
     // state and the specimen catalogue must not survive a factory reset
     // and resurrect/send/approve against the fresh install.
     'email_outbox', 'email_optins', 'sensitive_approvals',

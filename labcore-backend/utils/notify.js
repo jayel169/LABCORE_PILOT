@@ -1,7 +1,7 @@
 // utils/notify.js — v8.9.3 central in-app notifications.
 //
 // One place that writes rows into the existing `notifications` table
-// (one row per person, keyed by staff_id since v8.9.50 — staff_name is
+// (one row per person, keyed by staff_id since v8.9.52 — staff_name is
 // only a display snapshot, so renaming yourself to someone else's name
 // can never steal their inbox and same-name staff stay isolated), so every
 // workflow (new orders, imaging worklists, results ready, assignment)

@@ -440,7 +440,7 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (18, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
-  // v8.9.50 notifications keyed by staff ID, not name: renaming yourself
+  // v8.9.52 notifications keyed by staff ID, not name: renaming yourself
   // to an admin's name must not steal their inbox, and two staff who
   // share a name must stay isolated. staff_name stays as a display
   // snapshot. Backfill only where the snapshot name matches exactly
@@ -871,7 +871,7 @@ if (!postgres) {
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_day_closes_collector ON day_closes(collector_id, period_start, period_end, status)');
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (17, ?)')
     .run(new Date().toISOString());
-  // v8.9.50 notifications keyed by staff ID (see PostgreSQL note).
+  // v8.9.52 notifications keyed by staff ID (see PostgreSQL note).
   const notificationColumns = new Set(
     sqlite.prepare('PRAGMA table_info(notifications)').all().map(c => c.name));
   if (!notificationColumns.has('staff_id')) {

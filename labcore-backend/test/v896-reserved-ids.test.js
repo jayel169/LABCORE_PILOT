@@ -354,7 +354,7 @@ test('v8.9.6 reserved IDs: delete/refund/cancel then create many, no reuse', asy
     }
 
     // ---- Factory reset keeps the registry by default ----
-    // v8.9.50: factory reset is owner-only, so the mock admin is a
+    // v8.9.52: factory reset is owner-only, so the mock admin is a
     // real Owner Admin staff row.
     await db.prepare(`INSERT INTO staff (id, name, role, email, pin_hash,
       password_hash, status, is_owner, created_at)

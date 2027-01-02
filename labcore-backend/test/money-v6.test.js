@@ -201,7 +201,7 @@ test('money v6: dedupe, commission, access', async () => {
       ], { imagingExam: 'X-Ray Chest PA' })
     ], 'doctor');
     const cons = await getPatient('PAT-CONS');
-    assert.equal(billingTotal(cons, 'VIS-CONS'), 100, 'v8.9.50: no hardcoded consultation price (needs-pricing 0) + X-ray 100 once');
+    assert.equal(billingTotal(cons, 'VIS-CONS'), 100, 'v8.9.52: no hardcoded consultation price (needs-pricing 0) + X-ray 100 once');
 
     // Legacy encounter-only imaging (no order) still charges once.
     await savePatient('PAT-LEG', 'Legacy Demo', [

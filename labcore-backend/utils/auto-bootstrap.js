@@ -18,7 +18,7 @@ async function bootstrapFirstAdmin() {
   }
   const existing = await db.prepare('SELECT COUNT(*) AS n FROM staff').get();
   if (Number(existing.n) > 0) return;
-  // v8.9.50: fresh install — first employee is plain 1 (the registry
+  // v8.9.52: fresh install — first employee is plain 1 (the registry
   // still wins after a reset that kept tombstones; see employee-ids).
   const firstId = uuid();
   const firstEmployee = await employeeIds.allocateFirstEmployeeId(firstId);

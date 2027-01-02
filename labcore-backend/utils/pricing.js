@@ -1,6 +1,6 @@
 const db = require('../db');
 
-// v8.9.50: NO built-in default service prices. The generic services
+// v8.9.52: NO built-in default service prices. The generic services
 // were removed from Price Management in v8.9.13; falling back to
 // hardcoded amounts here silently resurrected a cleared/deleted
 // service price at billing time. No configured price = null =

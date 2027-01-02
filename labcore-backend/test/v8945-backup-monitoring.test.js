@@ -235,7 +235,7 @@ test('v8.9.49 monitoring API access (Builder only)', async (t) => {
     if (Date.now() > deadline) throw new Error('server did not start: ' + log);
     await new Promise(r => setTimeout(r, 200));
   }
-  assert.equal((await req('GET', '/api/health')).json.version, '8.9.51');
+  assert.equal((await req('GET', '/api/health')).json.version, '8.9.52');
   assert.equal((await req('GET', '/api/backup/monitoring')).status, 401, 'unauthenticated blocked');
 
   const owner = await setupAndLogin(OWNER);

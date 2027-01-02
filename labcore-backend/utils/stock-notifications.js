@@ -1,4 +1,4 @@
-// utils/stock-notifications.js — v8.9.50 stock bell notifications.
+// utils/stock-notifications.js — v8.9.52 stock bell notifications.
 //
 // Stock used to be silent in the bell: a request waited for an admin
 // who might never open Stock Requests, and the requester never heard

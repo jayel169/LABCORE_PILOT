@@ -25,7 +25,6 @@
     ensureModal();
     document.getElementById('lcUiTitle').textContent = title || '';
     document.getElementById('lcUiBody').textContent = body || '';
-    if (window.lcBranding) window.lcBranding.apply();
     var actions = document.getElementById('lcUiActions');
     actions.innerHTML = '';
     buttons.forEach(function (b) {
@@ -150,7 +149,6 @@
     var body = document.getElementById('lcUiBody');
     body.innerHTML =
       '<div style="text-align:center;margin-bottom:14px">' +
-        '<div data-facility-logo style="width:52px;height:52px;margin:0 auto 8px;border-radius:12px;background:#0E6B61;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;overflow:hidden"></div>' +
         '<div style="font-weight:800;font-size:15px;color:#0E6B61">' + esc(facilityName()) + '</div>' +
         '<div style="width:56px;height:56px;border-radius:50%;background:#0E6B61;color:#fff;' +
           'display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;margin:12px auto 8px">' +

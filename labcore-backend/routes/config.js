@@ -132,7 +132,7 @@ router.delete('/panels/:id', requireRole('admin', 'scientist'), async (req, res)
   try {
     const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(req.params.id);
     await db.prepare('DELETE FROM panels WHERE id = ?').run(req.params.id);
-    // v8.9.50: deleted panels must not re-seed on restart.
+    // v8.9.52: deleted panels must not re-seed on restart.
     await require('../utils/clear-catalogue').recordPanelTombstones(
       [{ id: req.params.id, name: existingPanel && existingPanel.name }], req.user).catch(() => {});
     if (existingPanel) await tatTarget.removePanelTat(req, existingPanel.name);

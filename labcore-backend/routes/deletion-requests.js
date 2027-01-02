@@ -342,7 +342,7 @@ async function impactPatient(row, parts, meta) {
 // ---------------------------------------------------------------------------
 // NOTIFICATIONS
 // ---------------------------------------------------------------------------
-// v8.9.50: notifications are keyed by staff_id, never by name — two
+// v8.9.52: notifications are keyed by staff_id, never by name — two
 // staff sharing a name (or a rename to an admin's name) must not move
 // or steal an inbox. staff_name is kept only as a display snapshot.
 async function notifyStaffById(staffId, payload) {

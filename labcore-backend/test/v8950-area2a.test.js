@@ -1,4 +1,4 @@
-// v8950-area2a.test.js — v8.9.50 AREA 2A regression tests.
+// v8950-area2a.test.js — v8.9.52 AREA 2A regression tests.
 // Fictional demo data only, fresh isolated DB, ephemeral port.
 // Covers: (1) notifications keyed by staff ID not name (rename theft,
 // same-name isolation, broadcast, legacy backfill), (2) stock bell

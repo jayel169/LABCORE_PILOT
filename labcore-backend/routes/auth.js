@@ -448,7 +448,7 @@ async function requireAuthOrSetup(req, res, next) {
   return requireAuth(req, res, next);
 }
 
-// v8.9.50: enrolment start must never silently disable MFA. The new
+// v8.9.52: enrolment start must never silently disable MFA. The new
 // secret is PENDING (settings, 15-minute expiry) until confirm proves
 // possession; the active secret/enabled flag are untouched. A full
 // session must re-prove the current password (or a step-up within
@@ -544,7 +544,7 @@ router.post('/mfa/enroll/start', requireAuthOrSetup, async (req, res) => {
 
 router.post('/mfa/enroll/confirm', requireAuthOrSetup, async (req, res) => {
   const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
-  // Pending secret first; legacy in-flight enrolment (pre-v8.9.50,
+  // Pending secret first; legacy in-flight enrolment (pre-v8.9.52,
   // secret already in mfa_secret_enc with MFA off) still confirms.
   const pendingEnc = await getPendingMfaSecret(staff.id);
   const secretEnc = pendingEnc ||

@@ -124,7 +124,7 @@ router.get('/', requireRole(...stock.VIEW_ROLES), async (req, res) => {
     ' ORDER BY department, name_key, expiry_date IS NULL, expiry_date, created_at LIMIT 5000'
   ).all(...args);
   const today = stock.todayIso();
-  // v8.9.50: opening Stock also surfaces low/expiry bells for items
+  // v8.9.52: opening Stock also surfaces low/expiry bells for items
   // that crossed the threshold with time (deduped per item per day).
   await stockNotify.notifyStockWarnings(req, rows);
   let items = rows.map(r => shape(r, today));
@@ -160,7 +160,7 @@ router.get('/summary', requireRole(...stock.VIEW_ROLES), async (req, res) => {
     : await db.prepare('SELECT * FROM stock_items WHERE active = 1').all();
   const today = stock.todayIso();
   const items = rows.map(r => shape(r, today));
-  // v8.9.50: low-stock/expiry bells (department-scoped, deduped to
+  // v8.9.52: low-stock/expiry bells (department-scoped, deduped to
   // one per item per day per person, so this sweep cannot spam).
   await stockNotify.notifyStockWarnings(req, rows);
   res.json(Object.assign(summarise(items), {

@@ -46,7 +46,7 @@ const RULES = [
   { prefix: '/export-check', key: 'exports' },
   { prefix: '/activity/money', key: 'income' },
   { prefix: '/analytics/logistics', key: 'income' },
-  // v8.9.50: admin-only surfaces that were not mapped, so a delegated
+  // v8.9.52: admin-only surfaces that were not mapped, so a delegated
   // admin with no ticks could use them through their admin role gate.
   // Panel catalogue writes are Settings work (like /config writes);
   // carrying a price additionally needs the price tick.

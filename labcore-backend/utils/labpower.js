@@ -528,7 +528,7 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
     }
   }
 
-  // v8.9.50: a Cancelled (removed / cancel+refund) or refunded order
+  // v8.9.52: a Cancelled (removed / cancel+refund) or refunded order
   // must never be resurrected as a free recollection. Only live
   // orders are rejected/recollected; cancelled ones are left exactly
   // as they are (no rejection stamp, no new order).

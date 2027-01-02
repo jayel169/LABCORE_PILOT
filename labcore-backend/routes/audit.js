@@ -52,7 +52,7 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
 });
 
 /** POST /api/audit  — the frontend can push an audit event (mirrors lcAudit) */
-// v8.9.50 allowlist audit: every frontend lcAudit/auditLog caller was
+// v8.9.52 allowlist audit: every frontend lcAudit/auditLog caller was
 // checked against this list. Legitimate UI events (print/save/view a
 // report or label, result-entry stage notes, ward/nursing entries,
 // specimen receipt/rejection, patient merge/update, receipt printing)
@@ -71,7 +71,7 @@ const CLIENT_AUDIT_EVENTS = new Set([
   'receipt.printed', 'receipt.reprinted', 'admission.created', 'admission.discharged',
   'admission.transferred', 'ward-round.started', 'medication.prescribed',
   'medication.administered', 'report.link_opened', 'report.link_revoked',
-  // v8.9.50: legitimate frontend callers that were silently dropped.
+  // v8.9.52: legitimate frontend callers that were silently dropped.
   'label.printed', 'attachment.print_preview',
   'report.printed', 'report.saved_pdf', 'report.saved_word',
   'report.viewed', 'report.sent',

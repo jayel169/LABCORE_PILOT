@@ -70,7 +70,7 @@ const root = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('v8.9.49 static: exact-shift analytics, patient ID, close notification', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.52'));
   assert.ok(read('reports.html').includes('Shift analytics'));
   assert.ok(read('reports.html').includes('shiftPerson'));
   assert.ok(read('income-report.html').includes('<th>Patient ID</th>'));

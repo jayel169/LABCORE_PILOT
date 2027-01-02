@@ -8,63 +8,22 @@ const customRoles = require('../utils/custom-roles');
 const { actorIsBuilder } = require('../utils/builder-admin');
 
 const router = express.Router();
-const crypto = require('crypto');
 
 // v8.7.1: public branding for the login screen (facility name/short/logo
 // only — the same identity printed on every receipt). Login is signed-out,
 // so it cannot use the authenticated settings route; without this the
 // saved facility name never showed there.
-async function facilitySettings() {
-  const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
-  if (!row) return {};
-  try { return JSON.parse(row.value) || {}; } catch (e) { return {}; }
-}
-function logoVersion(settings) {
-  if (!settings.logoDataUrl) return 'none';
-  return crypto.createHash('sha256').update(settings.logoDataUrl).digest('hex').slice(0, 12);
-}
 router.get('/branding', async (req, res) => {
-  const settings = await facilitySettings();
-  res.set('Cache-Control', 'no-store');
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'facility'").get();
+  let settings = {};
+  if (row) {
+    try { settings = JSON.parse(row.value) || {}; } catch (e) {}
+  }
   res.json({
     facilityName: settings.facilityName || '',
     facilityShort: settings.facilityShort || '',
     logoDataUrl: settings.logoDataUrl || '',
-    logoVersion: logoVersion(settings),
     sidebarStyle: settings.sidebarStyle || 'dark'
-  });
-});
-
-// v8.9.51: PWA/install manifest carries the FACILITY name + logo (was
-// static LabCore/LC). Icons reference the logo data URL at install sizes;
-// browsers scale preserving aspect. No logo -> facility initials icon.
-router.get('/manifest.webmanifest', async (req, res) => {
-  const settings = await facilitySettings();
-  const name = settings.facilityName || 'Diagnostic Centre';
-  const short = settings.facilityShort || name;
-  let icons;
-  if (settings.logoDataUrl) {
-    const type = (settings.logoDataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/png';
-    icons = [192, 512].map(size => ({
-      src: settings.logoDataUrl, sizes: size + 'x' + size, type, purpose: 'any maskable'
-    }));
-  } else {
-    const initials = (settings.facilityShort || name.split(/\s+/).map(w => w[0]).join('')).slice(0, 3).toUpperCase();
-    icons = [192, 512].map(size => ({
-      src: 'data:image/svg+xml,' + encodeURIComponent(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect fill='#0E6B61' width='192' height='192' rx='36'/>" +
-        "<text x='96' y='118' font-size='72' font-weight='700' text-anchor='middle' fill='#fff' font-family='sans-serif'>" +
-        initials.replace(/[<>&]/g, '') + '</text></svg>'),
-      sizes: size + 'x' + size, type: 'image/svg+xml', purpose: 'any maskable'
-    }));
-  }
-  res.set('Cache-Control', 'no-cache');
-  res.type('application/manifest+json').json({
-    name, short_name: short.slice(0, 30),
-    description: name + ' — laboratory, radiography and ultrasound reports',
-    start_url: '/login.html', display: 'standalone',
-    theme_color: '#0E6B61', background_color: '#072925',
-    orientation: 'portrait-primary', icons
   });
 });
 
@@ -224,7 +183,7 @@ router.put('/', async (req, res, next) => {
   `).run(value);
   const changedKeys = Object.keys(merged).filter(k =>
     JSON.stringify(merged[k]) !== JSON.stringify(current[k]));
-  const pick = obj => Object.fromEntries(changedKeys.map(k => [k, /dataurl$/i.test(k) && obj[k] ? '[image ' + Math.round(String(obj[k]).length * 3 / 4096) + ' KB]' : obj[k]]));
+  const pick = obj => Object.fromEntries(changedKeys.map(k => [k, obj[k]]));
   await writeAudit(req, 'settings.updated', {
     entity: 'facility-settings',
     before: pick(current), after: pick(merged),

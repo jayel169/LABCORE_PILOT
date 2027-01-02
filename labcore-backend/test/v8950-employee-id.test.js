@@ -1,4 +1,4 @@
-// LabCore Pilot v8.9.50 — plain employee IDs (Jacob, 2027-01-02).
+// LabCore Pilot v8.9.52 — plain employee IDs (Jacob, 2027-01-02).
 // Fictional demo accounts only. Legacy EMP-##### installation:
 // owner deletes unwanted accounts, previews remaining accounts in
 // creation order, typed-confirm renumbers them 1, 2; next new is 3;
@@ -90,7 +90,7 @@ async function insertStaff(row) {
   });
 }
 
-test('v8.9.50 plain employee IDs: legacy delete-then-renumber, never reuse', async (t) => {
+test('v8.9.52 plain employee IDs: legacy delete-then-renumber, never reuse', async (t) => {
   await db.ready;
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -342,7 +342,7 @@ test('v8.9.50 plain employee IDs: legacy delete-then-renumber, never reuse', asy
   });
 });
 
-test('v8.9.50 fresh install: first employee is 1, next is 2', async () => {
+test('v8.9.52 fresh install: first employee is 1, next is 2', async () => {
   const freshDir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v8950-fresh-'));
   const script = path.join(freshDir, 'fresh.js');
   fs.writeFileSync(script, `
@@ -376,7 +376,7 @@ test('v8.9.50 fresh install: first employee is 1, next is 2', async () => {
   assert.deepEqual(out.state, { established: true, lastValue: 2 });
 });
 
-test('v8.9.50 Staff Accounts UI: owner panel, preview modal, cancel, read-only ID', () => {
+test('v8.9.52 Staff Accounts UI: owner panel, preview modal, cancel, read-only ID', () => {
   const html = read('staff-accounts.html');
   assert.match(html, /id="employeeIdPanel"/);
   assert.match(html, /Renumber Employee IDs/);
@@ -412,7 +412,7 @@ test('v8.9.50 Staff Accounts UI: owner panel, preview modal, cancel, read-only I
   assert.match(read('labcore-backend/db/seed.js'), /allocateFirstEmployeeId/);
 });
 
-test('v8.9.50 renumber blocked when target plain ID was issued to someone else', async () => {
+test('v8.9.52 renumber blocked when target plain ID was issued to someone else', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'labcore-v8950-conflict-'));
   const script = path.join(dir, 'conflict.js');
   fs.writeFileSync(script, `

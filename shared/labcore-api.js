@@ -516,7 +516,7 @@
     return res;
   };
 
-  // v8.9.50: the server accepts at most 100 patients per save
+  // v8.9.52: the server accepts at most 100 patients per save
   // (routes/patients.js). Registration loads up to 200, so sending the
   // whole list in one request was rejected and the new patient never
   // reached the server. Send sequentially in chunks the server

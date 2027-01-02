@@ -88,7 +88,7 @@ async function upsertPanelPrice(req, panel) {
     "SELECT data_json FROM prices WHERE category='labTests' AND key=?").get(panel.name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
   if (before && Number(before.price) === price && !before.archived) return price;
-  // v8.9.50: a deleted/cleared price must not ride back in on a stale
+  // v8.9.52: a deleted/cleared price must not ride back in on a stale
   // panel save carrying the exact old amount. A different amount is
   // an explicit re-price and clears the tombstone.
   const clearCat = require('./clear-catalogue');
@@ -114,7 +114,7 @@ async function resolvePriceNeeded(name) {
   const item = String(name || '').trim();
   if (!item) return 0;
   // Every recipient's copy goes (rows are staff_id-keyed since
-  // v8.9.50; resolving is deliberately not scoped to one person).
+  // v8.9.52; resolving is deliberately not scoped to one person).
   // Match the stored meta item when present so a same-titled row for
   // a different item is not swept; legacy rows without meta fall back
   // to the exact title.
@@ -134,7 +134,7 @@ async function resolvePriceNeeded(name) {
   return removed;
 }
 
-/** v8.9.50: before a panel save is persisted, drop a submitted price
+/** v8.9.52: before a panel save is persisted, drop a submitted price
  *  that is exactly a deleted/cleared (tombstoned) amount, so the
  *  mirrored panel.price cannot resurrect it on any surface. */
 async function stripTombstonedPanelPrice(panel) {

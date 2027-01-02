@@ -66,7 +66,7 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
   };
 }
 
-// v8.9.50 plain employee IDs (Jacob): 1, 2, 3... A fresh install
+// v8.9.52 plain employee IDs (Jacob): 1, 2, 3... A fresh install
 // starts at 1; an existing EMP-##### installation is never auto-
 // renumbered — the owner deletes unwanted accounts, then uses the
 // explicit preview + typed-confirm renumber below. Until that
@@ -253,7 +253,7 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   res.json(rows.map(r => rowToStaff(r, info.names.get(r.role), info.sidebarByRole.get(r.role))));
 });
 
-// v8.9.50 Renumber Employee IDs (Jacob): Owner Admins only (the
+// v8.9.52 Renumber Employee IDs (Jacob): Owner Admins only (the
 // Builder is an owner). Explicit preview + typed confirmation +
 // step-up password; never automatic. Remaining accounts become
 // 1..N in account-creation order, the next new account is N+1, and
@@ -487,7 +487,7 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   const id = uuid();
   let employeeId = String(p.employeeId || '').trim();
   if (employeeId) {
-    // v8.9.50: employee IDs are auto-assigned plain numbers (legacy
+    // v8.9.52: employee IDs are auto-assigned plain numbers (legacy
     // EMP-##### only until the owner's explicit renumber). A typed ID
     // is refused so the sequence cannot be bypassed — except claiming
     // an ID previously issued by POST /api/ids/allocate, and an ID
@@ -606,7 +606,7 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=? AND id!=? AND deleted_at IS NULL').get(email, id);
   if (existing) return res.status(409).json({ error: 'email_taken' });
   if (p.employeeId != null) {
-    // v8.9.50: an employee ID cannot be typed over. The only way IDs
+    // v8.9.52: an employee ID cannot be typed over. The only way IDs
     // change is the owner's explicit Renumber Employee IDs action,
     // which keeps the reserved-ID registry and history intact.
     const employeeId = String(p.employeeId).trim();
@@ -863,7 +863,7 @@ router.delete('/:id', requireAuth, requireRole('admin'), requireStepUp, async (r
     ownerRef: row.id, source: 'staff-deletion' });
   await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(row.id);
   if (mode === 'permanent') {
-    // Inbox rows are keyed by staff_id (v8.9.50): deleting this account
+    // Inbox rows are keyed by staff_id (v8.9.52): deleting this account
     // must never touch a same-name colleague's notifications. Legacy
     // pre-migration rows (staff_id NULL) are only swept when the name
     // is unique to this account, so they cannot be someone else's.

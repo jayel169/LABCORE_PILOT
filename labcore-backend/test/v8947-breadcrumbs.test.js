@@ -72,10 +72,10 @@ test('responsive collapse + print exclusion + hamburger clearance', () => {
 });
 
 test('version bumped everywhere', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.51"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.52'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.52"));
   assert.ok(read('dashboard.html').includes('Breadcrumbs + Back button'));
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.51');
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.52');
 });
 
 // ---- v8.9.47 addition: two-column Performed By / Approved By sign-off

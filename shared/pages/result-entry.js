@@ -32,7 +32,7 @@ let ackedCriticals = {};
 let currentPanelAttachments = [];
 let currentParamAttachments = {};
 let pendingCriticalQueue = [];
-/* v8.9.50: critical values typed but not yet SAVED cannot be
+/* v8.9.52: critical values typed but not yet SAVED cannot be
    acknowledged server-side (409 critical_value_not_current — only
    the current saved value may be acked). The popup therefore offers
    "Save result first": the ack is deferred, saving is allowed, and
@@ -2005,7 +2005,7 @@ function askReason(title, label, okText) {
    ========================================================= */
 var _draftTimer = null;
 
-/* v8.9.50: the key includes the VISIT. Keyed by patient+panel only,
+/* v8.9.52: the key includes the VISIT. Keyed by patient+panel only,
    an unsaved draft from one visit was offered (and injected) into
    the same panel on a later visit. Legacy patient+panel drafts are
    simply never read again. */

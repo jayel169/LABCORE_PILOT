@@ -37,7 +37,7 @@ async function main() {
   }
 
   const id = uuid();
-  // v8.9.50: fresh install — first employee is plain 1.
+  // v8.9.52: fresh install — first employee is plain 1.
   const firstEmployee = await employeeIds.allocateFirstEmployeeId(id);
   const now = new Date().toISOString();
   const pinHash = bcrypt.hashSync(pin, 12);

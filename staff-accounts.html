@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.51"></script>
-<script src="shared/labcore-messages.js?v=8.9.51"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.52"></script>
+<script src="shared/labcore-messages.js?v=8.9.52"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Accounts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.51">
-<script src="shared/labcore-storage-guard.js?v=8.9.51"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.51"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.52">
+<script src="shared/labcore-storage-guard.js?v=8.9.52"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.52"></script>
 <style>
 /* ============================================================
    STAFF ACCOUNTS — LabCore 3.0 clinical theme
@@ -337,7 +337,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 .sa-owner-panel-name { font-weight: 700; }
 .sa-owner-panel-state { font-size: 12px; color: var(--lc-text-muted); margin-top: 2px; line-height: 1.45; }
 .sa-owner-panel-row .btn { min-height: 42px; }
-/* v8.9.50 Renumber Employee IDs preview */
+/* v8.9.52 Renumber Employee IDs preview */
 .sa-renumber-list { margin: 0 0 14px; padding: 0; list-style: none; }
 .sa-renumber-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -594,7 +594,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   .sa-drawer { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.51">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.52">
 </head>
 <body>
 
@@ -685,7 +685,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
       </div>
     </div>
 
-    <!-- v8.9.50: owner-only plain employee IDs panel. -->
+    <!-- v8.9.52: owner-only plain employee IDs panel. -->
     <div id="employeeIdPanel" class="sa-owner-transfer sa-owner-panel" style="display:none"></div>
 
     <!-- v8.9.44: owner-only handover panel, visible without
@@ -1038,7 +1038,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   </div>
 </div>
 
-<!-- RENUMBER EMPLOYEE IDS MODAL (v8.9.50, Owner Admins only) -->
+<!-- RENUMBER EMPLOYEE IDS MODAL (v8.9.52, Owner Admins only) -->
 <div class="lc-modal-bg" id="renumberEmployeeIdsModal">
   <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="renumberEmployeeIdsTitle" style="width:min(560px,100%)">
     <div class="lc-modal-head">
@@ -1069,18 +1069,18 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 </div>
 
 <!-- Toast container is injected by labcore-utils.js -->
-<script src="shared/labcore-api.js?v=8.9.51"></script>
-<script src="shared/labcore-utils.js?v=8.9.51"></script>
-<script src="shared/labcore-ward.js?v=8.9.51"></script>
-<script src="shared/labcore-auth.js?v=8.9.51"></script>
-<script src="shared/labcore-staff.js?v=8.9.51"></script>
-<script src="shared/labcore-audit.js?v=8.9.51"></script>
-<script src="shared/labcore-icons.js?v=8.9.51"></script>
-<script src="shared/labcore-ui.js?v=8.9.51"></script>
-<script src="shared/labcore-settings.js?v=8.9.51"></script>
-<script src="shared/labcore-export.js?v=8.9.51"></script><script src="shared/labcore-nav.js?v=8.9.51"></script><script src="shared/labcore-admin-tabs.js?v=8.9.51"></script>
-<script src="shared/labcore-search.js?v=8.9.51"></script>
-<script src="shared/labcore-notifications.js?v=8.9.51"></script>
+<script src="shared/labcore-api.js?v=8.9.52"></script>
+<script src="shared/labcore-utils.js?v=8.9.52"></script>
+<script src="shared/labcore-ward.js?v=8.9.52"></script>
+<script src="shared/labcore-auth.js?v=8.9.52"></script>
+<script src="shared/labcore-staff.js?v=8.9.52"></script>
+<script src="shared/labcore-audit.js?v=8.9.52"></script>
+<script src="shared/labcore-icons.js?v=8.9.52"></script>
+<script src="shared/labcore-ui.js?v=8.9.52"></script>
+<script src="shared/labcore-settings.js?v=8.9.52"></script>
+<script src="shared/labcore-export.js?v=8.9.52"></script><script src="shared/labcore-nav.js?v=8.9.52"></script><script src="shared/labcore-admin-tabs.js?v=8.9.52"></script>
+<script src="shared/labcore-search.js?v=8.9.52"></script>
+<script src="shared/labcore-notifications.js?v=8.9.52"></script>
 <script>
 /* ============================================================
    STAFF ACCOUNTS — page controller
@@ -1617,7 +1617,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   }
 
   /* ============================================================
-     RENUMBER EMPLOYEE IDS (v8.9.50, Jacob: plain 1, 2, 3...)
+     RENUMBER EMPLOYEE IDS (v8.9.52, Jacob: plain 1, 2, 3...)
      Owner Admins only. Nothing renumbers automatically: the owner
      deletes unwanted accounts first, then previews the remaining
      accounts in creation order (current -> new), types the
@@ -2966,7 +2966,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.51"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.51">
+<script src="shared/labcore-animations.js?v=8.9.52"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.52">
 </body>
 </html>

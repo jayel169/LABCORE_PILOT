@@ -591,7 +591,7 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     const stored = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(patientId);
     const savedPatient = JSON.parse(stored.data_json);
     const savedEncounter = savedPatient.encounters[0];
-    // v8.9.50: no hardcoded default service price — the unconfigured
+    // v8.9.52: no hardcoded default service price — the unconfigured
     // Consultation service is a needs-pricing line at 0, never GH₵80
     // resurrected from code.
     assert.deepEqual(

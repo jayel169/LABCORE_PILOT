@@ -149,7 +149,7 @@ async function validateLink(req, link) {
   return { studyId: study.id, patientId: study.patient_id, visitId: study.visit_id, study };
 }
 
-// v8.9.50 DICOM lock/payment rules, mirroring the imaging files route:
+// v8.9.52 DICOM lock/payment rules, mirroring the imaging files route:
 //  - no uploads onto a signed/released/cancelled (locked) study;
 //  - uploading onto a Requested/In Progress study STARTS work, so the
 //    same payment gate as creating an imaging study applies (paid,
@@ -306,7 +306,7 @@ router.post('/patient/:patientId/upload', requireRole(...UPLOADERS),
             study.performed_by_id && study.performed_by_id!==req.user.id)
           throw Object.assign(new Error('Study belongs to another performer.'),{status:403});
       } else if (body.studyId==='__new') {
-        // v8.9.50: auto-creating a study here must not bypass the
+        // v8.9.52: auto-creating a study here must not bypass the
         // payment gate that POST /imaging/studies applies.
         const enc=await db.prepare(
           'SELECT visit_id FROM encounters WHERE patient_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(patient.id);
@@ -587,7 +587,7 @@ function cleanMeasurement(body) {
   };
 }
 const MEASUREMENT_WRITERS = ['radiographer', 'radiologist', 'admin']; // v8.9.8: no sonographer
-// v8.9.50: view-only custom roles (imaging.view alone) write nothing,
+// v8.9.52: view-only custom roles (imaging.view alone) write nothing,
 // and a radiologist may not annotate a study assigned to / claimed by
 // another radiologist (same lock as report writing).
 async function measurementAssignmentBlock(req, row) {

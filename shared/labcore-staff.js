@@ -17,7 +17,7 @@
 // A staff record shape:
 //   {
 //     id: 'staff-xxxx',           // internal unique
-//     employeeId: '3',            // human-facing plain number (v8.9.50)
+//     employeeId: '3',            // human-facing plain number (v8.9.52)
 //     name: 'Dr. Ama Owusu',      // display name
 //     role: 'doctor',             // one of labcore-auth ROLES keys
 //     department: 'Cardiology',   // free text, auto-adds to dept list
@@ -121,7 +121,7 @@
   }
 
   function nextEmployeeId() {
-    // v8.9.50 plain numbers. This local fallback only mirrors the
+    // v8.9.52 plain numbers. This local fallback only mirrors the
     // server, which is authoritative and never reuses a number:
     // next plain integer after the highest plain ID in the cache.
     // Legacy EMP-##### IDs are ignored here — before the owner's

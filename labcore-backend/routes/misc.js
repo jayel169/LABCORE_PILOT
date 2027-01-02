@@ -73,7 +73,7 @@ router.post('/prices/clear-all', requireAuth, requirePriceEditor, requireStepUp,
     return res.status(400).json({ error:'confirm_required', message:'Type CLEAR PRICES to confirm clearing every price.' });
   }
   const result = await require('../utils/clear-catalogue').clearAllPrices(req);
-  // v8.9.50: the Price needed tag/notification returns for every
+  // v8.9.52: the Price needed tag/notification returns for every
   // panel/exam that just lost its price (deduped per item).
   try {
     const panels = await db.prepare(
@@ -235,7 +235,7 @@ router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
     })) return;
   }
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
-  // v8.9.50 tombstone: seeding / stale sync / stale panel saves must
+  // v8.9.52 tombstone: seeding / stale sync / stale panel saves must
   // not resurrect this price; the item is needs-pricing again.
   const clearCat = require('../utils/clear-catalogue');
   await clearCat.recordPriceTombstones(
@@ -286,7 +286,7 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   // step-up + sensitive-approval path as PUT /prices, not a bypass.
   // The gate only fires when an editor actually has missing prices
   // to insert, so ordinary page loads stay quiet.
-  // v8.9.50: tombstoned (deleted/cleared) prices are never re-imported
+  // v8.9.52: tombstoned (deleted/cleared) prices are never re-imported
   // by a stale browser sync; explicit PUT /prices is the way back.
   const priceTombstones = await require('../utils/clear-catalogue')
     .loadPriceTombstones().catch(() => ({}));
@@ -553,7 +553,7 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
    Broadcast rows (staff_id AND staff_name NULL) are shared, so per-user
    read/dismiss state lives in notification_user_state — clearing mine
    never touches another user's copy or the underlying task.
-   v8.9.50: personal rows are keyed by staff_id, never by name, so a
+   v8.9.52: personal rows are keyed by staff_id, never by name, so a
    rename to someone else's name cannot steal their inbox and two
    staff sharing a name stay isolated. Legacy rows whose name matched
    more than one staff account keep staff_id NULL with a name set and
@@ -636,7 +636,7 @@ router.post('/notifications/:id/unread', requireAuth, async (req, res) => {
 
 router.post('/notifications', requireAuth, async (req, res) => {
   const p = req.body || {};
-  // v8.9.50: the recipient is a staff ID, never a name. staffId is the
+  // v8.9.52: the recipient is a staff ID, never a name. staffId is the
   // preferred target; a legacy staffName is resolved only when it
   // matches exactly one staff account. No target = admin broadcast
   // (staff_id and staff_name both NULL); non-admins may only notify

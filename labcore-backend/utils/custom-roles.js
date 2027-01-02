@@ -351,7 +351,7 @@ async function attachCustomRole(db, staff) {
   return staff;
 }
 
-/** v8.9.50: patient/encounter record reads are requireAuth-only at
+/** v8.9.52: patient/encounter record reads are requireAuth-only at
  *  several routes (shared plumbing), and page-access is a no-op when
  *  a custom role has no sidebar tick list — so a custom role ticked
  *  only e.g. prices.view/settings.view (no effective base role) could

@@ -48,7 +48,7 @@ router.post('/allocate', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   if (type === 'employee') {
-    // v8.9.50: plain 1, 2, 3... once established (fresh install or
+    // v8.9.52: plain 1, 2, 3... once established (fresh install or
     // after the owner's renumber); legacy EMP-##### before that.
     // An allocated-but-unused employee ID is burned, never reused.
     const allocated = await employeeIds.allocateNextEmployeeId(

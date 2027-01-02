@@ -21,7 +21,7 @@ const adminPinHash = bcrypt.hashSync(demoPin, 12);
 const existing = await db.prepare("SELECT id FROM staff WHERE email = ?").get('admin@labcore.local');
 
 if (!existing) {
-  // v8.9.50: fresh install — first employee is plain 1. If other
+  // v8.9.52: fresh install — first employee is plain 1. If other
   // staff already exist (demo seed on a used database), keep the
   // legacy series instead of establishing plain IDs out of order.
   const employeeIds = require('../utils/employee-ids');

@@ -133,7 +133,7 @@
     }
   }
 
-  /* v8.9.50: notification toasts use the ONE global toast stack
+  /* v8.9.52: notification toasts use the ONE global toast stack
      (labcore-messages.js) — same cards, queue, dedupe and z-scale.
      Dismissing with × only hides the popup; it stays unread in the
      bell. The View action marks it read and follows the deep link.

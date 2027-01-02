@@ -128,7 +128,7 @@ function effectiveLines(encounter, orderTypeById) {
   return out;
 }
 
-// v8.9.36/v8.9.50: lines voided because their test was cancelled
+// v8.9.36/v8.9.52: lines voided because their test was cancelled
 // with a refund, REMOVED, or REPLACED before validation. They are
 // not billed any more, but collections must still allocate over the
 // ORIGINAL lines and a refund negative must land on the voided line

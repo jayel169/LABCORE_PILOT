@@ -9,7 +9,7 @@
 //   3. It is paid: paymentStatus === 'paid', or amountPaid >= billed (billed > 0).
 //      A visit with NO bill raised (nothing billed, or only unpriced lines) is
 //      NOT paid, unless "nothing billed counts as paid" is switched on.
-//      v8.9.50: ANY unpriced (needsPricing) line blocks the gate even
+//      v8.9.52: ANY unpriced (needsPricing) line blocks the gate even
 //      when the priced part is fully paid — a mixed bill must not let
 //      work start on a test nobody has priced yet.
 //   4. An exception in Settings applies: STAT priority, Emergency

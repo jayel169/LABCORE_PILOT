@@ -1,4 +1,4 @@
-// shared/labcore-messages.js — v8.9.50 global toast layer (Jacob redesign).
+// shared/labcore-messages.js — v8.9.52 global toast layer (Jacob redesign).
 // ONE stack for every toast: lcMessage/lcToast call sites, notification
 // toasts and critical alerts. API compatible: lcMessage(msg,type[,ms])
 // and lcToast(msg,type[,ms]) still work; the third argument may instead

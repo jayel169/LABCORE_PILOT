@@ -71,7 +71,7 @@ test('v8.7.1 sidebar picker + facility name', async (t) => {
     assert.equal(b.status, 200);
     assert.equal(b.body.facilityName, LONG_NAME);
     assert.equal(b.body.facilityShort, 'ADLIC');
-    assert.deepEqual(Object.keys(b.body).sort(), ['facilityName', 'facilityShort', 'logoDataUrl', 'logoVersion', 'sidebarStyle']);
+    assert.deepEqual(Object.keys(b.body).sort(), ['facilityName', 'facilityShort', 'logoDataUrl', 'sidebarStyle']);
     const denied = await req('GET', '/api/settings'); // full settings stay authenticated
     assert.equal(denied.status, 401);
   });

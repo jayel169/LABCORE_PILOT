@@ -52,7 +52,7 @@
           return;
         }
         if (seen[id]) return;
-        // v8.9.50: do NOT mark seen just for showing it. The critical
+        // v8.9.52: do NOT mark seen just for showing it. The critical
         // toast is persistent; it is marked seen locally only when
         // the user dismisses it or taps View. Dedupe by alert id in
         // the toast stack stops the 30s poll stacking copies.

@@ -9,8 +9,8 @@ const root = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('version bumped to 8.9.36', () => {
-  assert.match(read('package.json'), /"version": "8\.9\.51"/);
-  assert.match(read('dashboard.html'), /What's new in v8\.9\.51/);
+  assert.match(read('package.json'), /"version": "8\.9\.50"/);
+  assert.match(read('dashboard.html'), /What's new in v8\.9\.50/);
   assert.doesNotMatch(read('dashboard.html'), /\?v=8\.9\.33/);
 });
 

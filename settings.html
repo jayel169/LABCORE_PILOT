@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.51"></script>
-<script src="shared/labcore-messages.js?v=8.9.51"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.52"></script>
+<script src="shared/labcore-messages.js?v=8.9.52"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.51">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.52">
 <style>
 .st-wrap { max-width: 1100px; }
 .st-card {
@@ -184,7 +184,7 @@
   .st-grid { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.51">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.52">
 </head>
 <body>
 
@@ -275,8 +275,8 @@
               </div>
               <div class="st-field full">
                 <label>Logo</label>
-                <input type="file" id="f_logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="onLogoSelected(event)">
-                <div class="st-hint">PNG, JPG, WebP or SVG. Square logo works best (e.g. 512×512); wide logos keep their shape. It becomes the website logo: browser tab, login, sidebar, install icon, reports and receipts. Click Save settings to publish to every device.</div>
+                <input type="file" id="f_logoFile" accept="image/*" onchange="onLogoSelected(event)">
+                <div class="st-hint">PNG or JPG, up to 200 KB. Shown on printed reports.</div>
                 <div class="st-logo-preview" id="logoPreview"></div>
               </div>
             </div>
@@ -801,7 +801,7 @@
           <div class="st-report-mock">
             <div class="rm-hdr">
               <div class="rm-hdr-left">
-                <div class="rm-logo" id="pvLogo">DC</div>
+                <div class="rm-logo" id="pvLogo">LC</div>
                 <div>
                   <div class="rm-name" id="pvName">⚠ Facility name not configured</div>
                   <div class="rm-tag" id="pvTag">Laboratory Report</div>
@@ -820,22 +820,22 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.51"></script>
-<script src="shared/labcore-api.js?v=8.9.51"></script>
-<script src="shared/labcore-utils.js?v=8.9.51"></script>
-<script src="shared/labcore-ward.js?v=8.9.51"></script>
-<script src="shared/labcore-auth.js?v=8.9.51"></script>
-<script src="shared/labcore-staff.js?v=8.9.51"></script>
-<script src="shared/labcore-audit.js?v=8.9.51"></script>
-<script src="shared/labcore-ids.js?v=8.9.51"></script>
-<script src="shared/labcore-settings.js?v=8.9.51"></script>
-<script src="shared/labcore-icons.js?v=8.9.51"></script>
-<script src="shared/labcore-ui.js?v=8.9.51"></script>
-<script src="shared/labcore-nav.js?v=8.9.51"></script><script src="shared/labcore-admin-tabs.js?v=8.9.51"></script>
-<script src="shared/labcore-search.js?v=8.9.51"></script>
-<script src="shared/labcore-notifications.js?v=8.9.51"></script>
-<script src="shared/labcore-print.js?v=8.9.51"></script>
-<script src="shared/labcore-report-save.js?v=8.9.51"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.52"></script>
+<script src="shared/labcore-api.js?v=8.9.52"></script>
+<script src="shared/labcore-utils.js?v=8.9.52"></script>
+<script src="shared/labcore-ward.js?v=8.9.52"></script>
+<script src="shared/labcore-auth.js?v=8.9.52"></script>
+<script src="shared/labcore-staff.js?v=8.9.52"></script>
+<script src="shared/labcore-audit.js?v=8.9.52"></script>
+<script src="shared/labcore-ids.js?v=8.9.52"></script>
+<script src="shared/labcore-settings.js?v=8.9.52"></script>
+<script src="shared/labcore-icons.js?v=8.9.52"></script>
+<script src="shared/labcore-ui.js?v=8.9.52"></script>
+<script src="shared/labcore-nav.js?v=8.9.52"></script><script src="shared/labcore-admin-tabs.js?v=8.9.52"></script>
+<script src="shared/labcore-search.js?v=8.9.52"></script>
+<script src="shared/labcore-notifications.js?v=8.9.52"></script>
+<script src="shared/labcore-print.js?v=8.9.52"></script>
+<script src="shared/labcore-report-save.js?v=8.9.52"></script>
 
 <script>
 (function () {
@@ -974,7 +974,7 @@
       host.innerHTML = '<span class="empty-note">No logo uploaded yet</span>';
       return;
     }
-    host.innerHTML = '<span style="display:inline-flex;gap:8px;align-items:center"><span style="background:#fff;padding:6px;border-radius:8px"><img src="' + url + '" alt="logo on light" style="max-height:56px;max-width:140px;object-fit:contain"></span><span style="background:#12312c;padding:6px;border-radius:8px"><img src="' + url + '" alt="logo on dark" style="max-height:56px;max-width:140px;object-fit:contain;background:#fff;border-radius:6px"></span></span>' +
+    host.innerHTML = '<img src="' + url + '" alt="logo">' +
       '<button class="btn btn-sm lc-btn-outline" onclick="clearLogo()">Remove</button>';
   }
 
@@ -1008,35 +1008,19 @@
   window.onLogoSelected = function (ev) {
     var file = ev.target.files && ev.target.files[0];
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) {
-      showAlert('Choose a PNG, JPG, WebP or SVG logo.', 'error'); ev.target.value = ''; return;
+    if (file.size > MAX_LOGO_BYTES) {
+      showAlert('Logo is too large. Max 200 KB.', 'error');
+      ev.target.value = '';
+      return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      showAlert('Logo file is too large. Choose one under 2 MB; it will be resized automatically.', 'error');
-      ev.target.value = ''; return;
-    }
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () {
-      /* Rasterize (SVG included -> safe PNG, scripts never stored) and
-         downscale to max 512px, aspect preserved, white backing so a
-         dark/transparent logo stays readable on dark sidebars/tabs. */
-      var scale = Math.min(1, 512 / Math.max(img.naturalWidth || 512, img.naturalHeight || 512));
-      var w = Math.max(1, Math.round((img.naturalWidth || 512) * scale));
-      var h = Math.max(1, Math.round((img.naturalHeight || 512) * scale));
-      var c = document.createElement('canvas'); c.width = w; c.height = h;
-      var ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      var dataUrl = c.toDataURL('image/png');
-      if (dataUrl.length > 500 * 1024) dataUrl = c.toDataURL('image/jpeg', 0.85);
-      window.lcSettings.set('logoDataUrl', dataUrl);
-      renderLogoPreview(); updatePreview();
-      if (window.lcBranding) window.lcBranding.refresh();
-      showAlert('Logo ready (' + w + '×' + h + '). Click Save settings to publish it as the website logo on every device.', 'info');
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      window.lcSettings.set('logoDataUrl', e.target.result);
+      renderLogoPreview();
+      updatePreview();
+      showAlert('Logo updated. Remember to click Save settings to sync to server.', 'info');
     };
-    img.onerror = function () { URL.revokeObjectURL(url); showAlert('That logo file could not be read. Try PNG or JPG.', 'error'); };
-    img.src = url;
+    reader.readAsDataURL(file);
   };
 
   window.onSignatureSelected = function (ev) {
@@ -1914,7 +1898,7 @@ if (facilityShortInput) {
 
 
 </script>
-<script src="shared/labcore-animations.js?v=8.9.51"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.51">
+<script src="shared/labcore-animations.js?v=8.9.52"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.52">
 </body>
 </html>

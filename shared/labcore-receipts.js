@@ -805,7 +805,7 @@
     // Logo block — use uploaded logo, or fall back to 2-letter initials
     var logoSnippet = f.logoDataUrl
       ? '<div class="lc-rcpt-logo" style="background:#fff;padding:2px"><img src="' + esc(f.logoDataUrl) + '" alt="logo" style="max-width:100%;max-height:100%;object-fit:contain"></div>'
-      : '<div class="lc-rcpt-logo">' + esc((f.name || 'Diagnostic Centre').slice(0, 2).toUpperCase()) + '</div>';
+      : '<div class="lc-rcpt-logo">' + esc((f.name || 'LC').slice(0, 2).toUpperCase()) + '</div>';
 
     // Contact line for header
     var contactBits = [];
