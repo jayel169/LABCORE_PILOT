@@ -109,8 +109,8 @@ test('static wiring: webhook public+secret, audit hook, blueprint placeholders, 
   assert.match(yaml, /plan: 0\.5c-512mb/);
   assert.match(yaml, /plan: 0\.1c-256mb/);
   assert.match(yaml, /sizeGB: 10/);
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.50'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.50"));
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.50');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.51"));
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.51');
   setEnv({});
 });

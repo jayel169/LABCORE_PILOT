@@ -160,7 +160,7 @@
       mark.classList.add('has-logo');
     } else if (mark.classList.contains('has-logo')) {
       mark.classList.remove('has-logo');
-      mark.innerHTML = window.lcIcon ? window.lcIcon('logo', 22) : 'LC';
+      mark.textContent = ((window.lcSettings&&window.lcSettings.get&&((window.lcSettings.get().facilityShort)||''))||'DC').slice(0,3).toUpperCase();
     }
   }
   // v8.7.1: refresh the facility NAME + short code too, not just the logo.
@@ -645,7 +645,7 @@
       document.title = document.title.replace(/labcore/ig, brandName);
     }
     brand.innerHTML =
-      '<div class="lc-brand-mark">' + (window.lcIcon ? window.lcIcon('logo', 22) : (window.lcEsc ? window.lcEsc(brandSub.slice(0,2) || 'LC') : 'LC')) + '</div>' +
+      '<div class="lc-brand-mark">' + (window.lcEsc ? window.lcEsc((brandSub||'DC').slice(0,3).toUpperCase()) : 'DC') + '</div>' +
       '<div class="lc-brand-text">' +
         '<div class="name">' + (window.lcEsc ? window.lcEsc(brandName) : brandName) + '</div>' +
         '<div class="sub">' + (window.lcEsc ? window.lcEsc(brandSub) : brandSub) + '</div>' +
@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.50';
+      s.src = 'shared/labcore-auth.js?v=8.9.51';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1024,7 +1024,7 @@
   if (!document.querySelector('link[rel="manifest"]')) {
     var m = document.createElement('link');
     m.rel = 'manifest';
-    m.href = '/manifest.json';
+    m.href = '/api/settings/manifest.webmanifest';
     document.head.appendChild(m);
   }
   if ('serviceWorker' in navigator) {
@@ -1033,22 +1033,22 @@
     });
   }
   var sentryScript = document.createElement('script');
-  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.50';
+  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.51';
   document.head.appendChild(sentryScript);
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.50';
+  s.src = 'shared/labcore-offline.js?v=8.9.51';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.50';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.51';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.50';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.51';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1062,7 +1062,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.50';
+  s.src = 'shared/labcore-export.js?v=8.9.51';
   s.defer = true;
   document.head.appendChild(s);
 })();

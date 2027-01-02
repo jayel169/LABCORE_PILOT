@@ -182,9 +182,9 @@ test('warning surfaces, modal choices, patient print exclusion, version', () => 
   assert.ok(read('dashboard.html').includes('No image attached'));
   assert.ok(!read('shared/labcore-imaging-print.js').includes('No image attached'),
     'patient print/PDF/Word carries no internal warning');
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.50'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.50"));
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.50');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.51"));
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.51');
 });
 
 test('thermal labels print at actual mm size, not A4 (Jacob addition)', () => {

@@ -190,7 +190,7 @@ const RULES = [
 
 // Always-shared prefixes (never page-gated).
 const EXEMPT_PREFIXES = ['/auth', '/health', '/notifications',
-  '/settings/branding', '/settings/messaging-status', '/analytics/me', '/ids'];
+  '/settings/branding', '/settings/manifest.webmanifest', '/settings/messaging-status', '/analytics/me', '/ids'];
 
 function matches(rule, method, path) {
   if (rule.methods && !rule.methods.includes(method)) return false;

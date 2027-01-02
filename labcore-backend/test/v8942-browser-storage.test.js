@@ -59,7 +59,7 @@ test('every literal storage key is guard-covered or an allowlisted preference', 
   }
   // Every page loads the guard.
   for (const f of frontendFiles().filter(f => f.endsWith('.html'))) {
-    assert.ok(read(f).includes('labcore-storage-guard.js?v=8.9.50'), f + ' missing guard');
+    assert.ok(read(f).includes('labcore-storage-guard.js?v=8.9.51'), f + ' missing guard');
   }
 });
 
@@ -130,8 +130,8 @@ test('guard diverts sensitive writes to memory in both storages', () => {
 });
 
 test('version wiring v8.9.44', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.50'));
-  assert.match(read('package.json'), /"version": "8\.9\.50"/);
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.50"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
+  assert.match(read('package.json'), /"version": "8\.9\.51"/);
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.51"));
   assert.ok(read('dashboard.html').includes('Browser storage cleaned up'));
 });

@@ -67,16 +67,16 @@ const preview = (user, extra = '') => request('GET',
   '&end=' + encodeURIComponent(END) + extra, { user });
 
 test('v8.9.40 static: personal shift UI, collector columns, version', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.50'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.51'));
   const page = read('day-close.html');
-  assert.ok(page.includes('?v=8.9.50'));
+  assert.ok(page.includes('?v=8.9.51'));
   assert.ok(page.includes('Your shift is personal'));
   assert.ok(page.includes('collected by you'));
   assert.ok(page.includes('id="collectorSelect"'));
   assert.ok(page.includes('Facility total (all collectors)'));
   assert.ok(page.includes('Registered by'));
   assert.ok(page.includes('Collected by'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.50"));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.51"));
   assert.ok(read('labcore-backend/db/schema.sql').includes('received_by_id'));
   assert.ok(read('labcore-backend/db/schema-v7.sql').includes('collector_id'));
 });
