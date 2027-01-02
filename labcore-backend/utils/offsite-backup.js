@@ -1,4 +1,4 @@
-// utils/offsite-backup.js — v8.9.46 encrypted off-site backup + monitoring.
+// utils/offsite-backup.js — v8.9.47 encrypted off-site backup + monitoring.
 // Database snapshots and imaging files are encrypted on this server
 // (AES-256-GCM, BACKUP_ENCRYPTION_KEY) BEFORE upload to private
 // S3-compatible storage (Cloudflare R2 recommended). Plaintext off-site

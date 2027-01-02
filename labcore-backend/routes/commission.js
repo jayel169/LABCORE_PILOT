@@ -206,7 +206,7 @@ router.get('/income/visits', requireRole('admin', 'billing', 'receptionist'), as
       timestamp: r.created_at || enc.createdAt || enc.date || null
     };
   });
-  // v8.9.46: registrar choices stay stable after filtering (active
+  // v8.9.47: registrar choices stay stable after filtering (active
   // front-desk/admin staff + anyone named on rows in the period), so
   // filtering by Priscilla does not make Florence/Lizzy disappear.
   const registrarSet = new Set(rows.map(r => r.registeredBy).filter(Boolean));

@@ -196,7 +196,7 @@ test('v8.9.35 MLS title + footer redesign', async (t) => {
   await t.test('static: print/settings/lists/staff UI carry titled display', () => {
     const print = read('shared/labcore-print.js');
     assert.match(print, /function validatorDisplay/);
-    assert.match(print, /names\.join\('; '\)/);
+    assert.match(print, /approvers\.join\('; '\)/);
     assert.match(print, /by ' \+ esc\(validatorDisplay\(order\)\)/);
     assert.doesNotMatch(print, /AMENDED RESULT — copy of the original/);
     assert.match(read('settings.html'), /Sample Scientist, MLS/);
@@ -210,8 +210,8 @@ test('v8.9.35 MLS title + footer redesign', async (t) => {
     }
     assert.match(read('labcore-backend/db/index.js'),
       /professional_title/);
-    assert.match(read('service-worker.js'), /labcore-v8\.9\.46/);
-    assert.match(read('dashboard.html'), /What's new in v8\.9\.46/);
+    assert.match(read('service-worker.js'), /labcore-v8\.9\.47/);
+    assert.match(read('dashboard.html'), /What's new in v8\.9\.47/);
   });
 
   await t.test('static: footer redesign, no squeezed vertical buttons', () => {

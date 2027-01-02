@@ -1000,28 +1000,43 @@
     return name + ', ' + title;
   }
 
+  // v8.9.47 (Jacob): two-column sign-off like the reference report —
+  // left Performed By (typed/submitted for validation), right
+  // Approved By (validator). Same person may appear on both sides.
+  // Legacy orders without performer evidence leave the left side
+  // blank; the validator is never guessed as the performer.
+  function performerDisplay(order) {
+    if (!order) return '';
+    if (order.performedByDisplay) return String(order.performedByDisplay);
+    var name = String(order.performedBy || order.submittedBy || order.enteredBy || '').trim();
+    var title = String(order.performedByTitle || '').trim();
+    if (!name) return '';
+    return title && name.toLowerCase().indexOf(title.toLowerCase()) === -1
+      ? name + ', ' + title : name;
+  }
+  function sigColumn(display, label, when) {
+    return '<div class="sig"><div class="space"></div><div class="who">' +
+      esc(display || ' ') + '</div><div class="role">' + esc(label) +
+      (when ? ' \u00b7 ' + esc(new Date(when).toLocaleString()) : '') + '</div></div>';
+  }
   function renderSignoff(orders) {
-    var names = [];
-    var latest = null;
+    var performers = [], approvers = [];
+    var performedLatest = null, approvedLatest = null;
     (orders || []).forEach(function (o) {
-      var display = validatorDisplay(o);
-      if (display && names.indexOf(display) === -1) names.push(display);
-      if (o.validatedAt) {
-        var t = new Date(o.validatedAt).getTime();
-        if (!isNaN(t) && (latest == null || t > latest)) latest = t;
-      }
+      var p = performerDisplay(o);
+      if (p && performers.indexOf(p) === -1) performers.push(p);
+      var a = validatorDisplay(o);
+      if (a && approvers.indexOf(a) === -1) approvers.push(a);
+      var pt = o.performedAt || o.submittedAt || o.enteredAt;
+      if (pt) { var t1 = new Date(pt).getTime();
+        if (!isNaN(t1) && (performedLatest == null || t1 > performedLatest)) performedLatest = t1; }
+      if (o.validatedAt) { var t2 = new Date(o.validatedAt).getTime();
+        if (!isNaN(t2) && (approvedLatest == null || t2 > approvedLatest)) approvedLatest = t2; }
     });
-    var signatory = setting('signatoryName', '');
-    var title = setting('signatoryTitle', 'Authorised Signatory');
-
-    var html = '<div class="signoff">';
-    html += '<div class="sig"><div class="space"></div><div class="who">' +
-      esc(names.length ? names.join('; ') : '—') + '</div><div class="role">Validated by' +
-      (latest ? ' · ' + esc(new Date(latest).toLocaleString()) : '') + '</div></div>';
-    html += '<div class="sig"><div class="space"></div><div class="who">' + esc(signatory || ' ') + '</div><div class="role">' +
-      esc(title) + '</div></div>';
-    html += '</div>';
-    return html;
+    return '<div class="signoff">' +
+      sigColumn(performers.join('; '), 'Performed By', performedLatest) +
+      sigColumn(approvers.join('; '), 'Approved By', approvedLatest) +
+      '</div>';
   }
 
   /* =========================================================
@@ -1318,10 +1333,10 @@
     var when = report.signedAt || report.writtenAt;
     html += '<div class="signoff">';
     html += '<div class="sig"><div class="space"></div><div class="who">' + esc(study.performedByName || '—') +
-      '</div><div class="role">' + (isUS ? 'Scanned by' : 'Images acquired by') +
+      '</div><div class="role">' + (isUS ? 'Performed By (scanned)' : 'Performed By (images acquired)') +
       (study.performedAt ? ' · ' + esc(fmtDate(study.performedAt, true)) : '') + '</div></div>';
     html += '<div class="sig"><div class="space"></div><div class="who">' + esc(signer || '—') +
-      '</div><div class="role">' + (signed ? 'Reported and signed by' : 'Prepared by (not yet signed)') +
+      '</div><div class="role">' + (signed ? 'Approved By (reported and signed)' : 'Prepared by (not yet signed)') +
       (when ? ' · ' + esc(fmtDate(when, true)) : '') + '</div></div>';
     html += '</div>';
 
@@ -1704,7 +1719,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.46';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.47';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1744,7 +1759,7 @@
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.46' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.47' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';

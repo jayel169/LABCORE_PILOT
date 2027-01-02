@@ -1,4 +1,4 @@
-// utils/backup-scheduler.js — v8.9.46 truthful in-process scheduler.
+// utils/backup-scheduler.js — v8.9.47 truthful in-process scheduler.
 // Old code spawned backup.js, which only set timers and exited 0, so a
 // scheduled S3 "success" could be recorded before any upload happened.
 // Now local snapshot, encrypted off-site database backup and imaging

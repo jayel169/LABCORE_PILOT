@@ -417,6 +417,10 @@ router.post('/public/:id/verify', publicVerifyLimiter, async (req, res) => {
             validatedBy: validator.validatedBy,
             validatedByTitle: validator.validatedByTitle,
             validatedByDisplay: validator.validatedByDisplay,
+      performedBy: (professionalTitle.enrichPerformerTitle(data, titleIndex), data.performedBy || null),
+      performedByTitle: data.performedByTitle === undefined ? null : data.performedByTitle,
+      performedByDisplay: data.performedByDisplay || null,
+      performedAt: data.performedAt || null,
             panelComment: data.panelComment || '',
             results: data.results || {}
           };

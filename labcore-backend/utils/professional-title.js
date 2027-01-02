@@ -102,6 +102,66 @@ function validatorSnapshot(staff) {
   };
 }
 
+// v8.9.47 (Jacob): Performed By = who typed/submitted for validation.
+// Snapshot name/title/date at submission so later renames, title edits
+// or account deletion never rewrite a signed report.
+function performerSnapshot(staff, at) {
+  const title = effectiveProfessionalTitle(staff);
+  return {
+    performedBy: staff && staff.name ? staff.name : null,
+    performedById: staff && staff.id ? staff.id : null,
+    performedByTitle: title,
+    performedByDisplay: formatNameWithTitle(staff && staff.name, title),
+    performedAt: at || new Date().toISOString()
+  };
+}
+function clearPerformerSnapshot(order) {
+  if (!order) return order;
+  order.performedBy = null; order.performedById = null;
+  order.performedByTitle = null; order.performedByDisplay = null;
+  order.performedAt = null;
+  return order;
+}
+// Legacy fallback: submittedBy (then enteredBy) is reliable evidence of
+// who performed; never guess the validator as performer. Unknown ->
+// performedBy stays null and the left sign-off side is left blank.
+function enrichPerformerTitle(order, index) {
+  if (!order || typeof order !== 'object') return order;
+  if (!order.performedBy) {
+    order.performedBy = order.submittedBy || order.enteredBy || null;
+    order.performedById = order.performedById || order.submittedById || order.enteredById || null;
+    order.performedAt = order.performedAt || order.submittedAt || order.enteredAt || null;
+  }
+  if (!order.performedBy) {
+    if (order.performedByDisplay === undefined) order.performedByDisplay = null;
+    if (order.performedByTitle === undefined) order.performedByTitle = null;
+    return order;
+  }
+  if (order.performedByDisplay) return order;
+  let title = null;
+  if (order.performedByTitle !== undefined && order.performedByTitle !== null) {
+    title = normalizeProfessionalTitle(order.performedByTitle) || '';
+  } else if (index) {
+    let staff = null;
+    if (order.performedById && index.byId.has(String(order.performedById))) {
+      staff = index.byId.get(String(order.performedById));
+    }
+    if (!staff) {
+      const key = String(order.performedBy).replace(/\s+/g, ' ').trim().toLowerCase();
+      const matches = index.byName.get(key) || [];
+      if (matches.length === 1) staff = matches[0];
+      else if (matches.length > 1) {
+        const titles = new Set(matches.map(effectiveProfessionalTitle));
+        if (titles.size === 1) staff = matches[0];
+      }
+    }
+    if (staff) title = effectiveProfessionalTitle(staff);
+  }
+  order.performedByTitle = title == null ? '' : title;
+  order.performedByDisplay = formatNameWithTitle(order.performedBy, order.performedByTitle);
+  return order;
+}
+
 function clearValidatorSnapshot(order) {
   if (!order) return order;
   order.validatedById = null;
@@ -151,6 +211,7 @@ async function loadStaffTitleIndex(db) {
 // set, or a title an admin cleared).
 function enrichValidatorTitle(order, index) {
   if (!order || typeof order !== 'object') return order;
+  enrichPerformerTitle(order, index);
   // Internal amendment history carries its own before/after validator
   // snapshots; resolve those too (patient print stays clean-final).
   if (Array.isArray(order.amendments)) {
@@ -228,6 +289,9 @@ module.exports = {
   formatNameWithTitle,
   displayNameForStaff,
   validatorSnapshot,
+  performerSnapshot,
+  clearPerformerSnapshot,
+  enrichPerformerTitle,
   clearValidatorSnapshot,
   staffTitleIndex,
   loadStaffTitleIndex,

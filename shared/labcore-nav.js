@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.46';
+      s.src = 'shared/labcore-auth.js?v=8.9.47';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1033,22 +1033,22 @@
     });
   }
   var sentryScript = document.createElement('script');
-  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.46';
+  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.47';
   document.head.appendChild(sentryScript);
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.46';
+  s.src = 'shared/labcore-offline.js?v=8.9.47';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.46';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.47';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.46';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.47';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1062,7 +1062,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.46';
+  s.src = 'shared/labcore-export.js?v=8.9.47';
   s.defer = true;
   document.head.appendChild(s);
 })();
@@ -1120,6 +1120,310 @@
       new MutationObserver(function () {
         if (pending) return; pending = true;
         setTimeout(function () { pending = false; labelTables(document); }, 250);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+
+/* =========================================================
+   v8.9.47 BREADCRUMBS + BACK BUTTON (Jacob, 2027-01-02)
+   Home > Register Patients > Bill Patient — every ancestor
+   clickable, current page marked, Back beside the trail.
+   - Injected on every authenticated page with the shared nav.
+   - Ancestors the signed-in role cannot open are omitted
+     (never linked, never revealed): role lists, sidebar tick
+     lists, custom-role effective roles and admin-only pages
+     are all respected. Server enforcement is unchanged.
+   - Labels are fixed page names only: no patient names,
+     results or IDs ever appear in a crumb, and nothing is
+     written to browser storage.
+   - Excluded: login, secure report viewer, index redirect,
+     clear-browser-data, security-setup, consultation stub.
+   ========================================================= */
+(function () {
+  'use strict';
+  var page = (location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
+  var EXCLUDED = ['login.html', 'report-viewer.html', 'index.html',
+    'clear-browser-data.html', 'security-setup.html', 'consultation.html'];
+  if (EXCLUDED.indexOf(page) !== -1) return;
+
+  /* page -> [label, parentPage] */
+  var ROUTES = {
+    'dashboard.html': ['Home', null],
+    'my-account.html': ['My Account', 'dashboard.html'],
+    'patient-registration.html': ['Register Patients', 'dashboard.html'],
+    'patient-merge.html': ['Patient Merge', 'patient-registration.html'],
+    'billing.html': ['Billing & Receipts', 'dashboard.html'],
+    'receipts.html': ['Receipts', 'billing.html'],
+    'income-report.html': ['Income & Payments', 'dashboard.html'],
+    'income-list.html': ['Income & Payments', 'dashboard.html'],
+    'refunds.html': ['Refunds & Voids', 'income-report.html'],
+    'cash-up.html': ['Daily Cash-up', 'income-report.html'],
+    'daily-summary.html': ['Daily Summary', 'income-report.html'],
+    'day-close.html': ['End-of-Day / Shift Close', 'admin-management.html'],
+    'requests.html': ['Diagnostic Requests', 'dashboard.html'],
+    'diagnostic-reports.html': ['Validated Results', 'dashboard.html'],
+    'results-ready.html': ['Results Ready', 'diagnostic-reports.html'],
+    'template-manager.html': ['Report Templates', 'diagnostic-reports.html'],
+    'lab-reception.html': ['Sample Registration', 'dashboard.html'],
+    'specimen-tracking.html': ['Specimen Tracking', 'lab-reception.html'],
+    'sample-rejection-report.html': ['Sample Rejection Report', 'lab-reception.html'],
+    'result-entry.html': ['Result Entry', 'requests.html'],
+    'amendment-requests.html': ['Amendment Requests', 'result-entry.html'],
+    'quality-control.html': ['Quality Control', 'dashboard.html'],
+    'lab-quality.html': ['Lab Quality', 'dashboard.html'],
+    'critical-followup.html': ['Critical Values', 'diagnostic-reports.html'],
+    'stock.html': ['Stock', 'dashboard.html'],
+    'stock-requests.html': ['Stock Requests', 'stock.html'],
+    'reports.html': ['Analytics', 'dashboard.html'],
+    'turnaround-monitor.html': ['Turnaround Time', 'reports.html'],
+    'tat-dashboard.html': ['TAT Dashboard', 'reports.html'],
+    'lab-workload.html': ['Lab Workload', 'reports.html'],
+    'test-volume.html': ['Test Volume', 'reports.html'],
+    'referral-tracking.html': ['Referral Tracking', 'dashboard.html'],
+    'analyser.html': ['Analyser Integration', 'dashboard.html'],
+    'dicom-viewer.html': ['DICOM Viewer', 'requests.html'],
+    'radiographer.html': ['Radiographer', 'requests.html'],
+    'sonographer.html': ['Sonographer', 'requests.html'],
+    'radiologist-console.html': ['Radiologist', 'requests.html'],
+    'scan-results.html': ['Scan Results', 'sonographer.html'],
+    'price-management.html': ['Price Management', 'dashboard.html'],
+    'test-configuration.html': ['Test Panels', 'dashboard.html'],
+    'label-designer.html': ['Label Designer', 'test-configuration.html'],
+    'admin-management.html': ['Admin & Management', 'dashboard.html'],
+    'settings.html': ['Settings', 'admin-management.html'],
+    'staff-accounts.html': ['Staff Accounts', 'admin-management.html'],
+    'backup.html': ['Backup', 'admin-management.html'],
+    'go-live.html': ['Go-Live Checklist', 'admin-management.html'],
+    'audit-log.html': ['Audit Log', 'admin-management.html'],
+    'security.html': ['Account Security', 'admin-management.html'],
+    'security-dashboard.html': ['Security Dashboard', 'admin-management.html'],
+    'management-reports.html': ['Management Reports', 'admin-management.html'],
+    'activity-reports.html': ['Admin Reports', 'admin-management.html'],
+    'admin-orders.html': ['Order Corrections', 'admin-management.html'],
+    'whatsapp.html': ['WhatsApp Messages', 'admin-management.html'],
+    'email.html': ['Email Messages', 'admin-management.html'],
+    'appointments.html': ['Appointments', 'dashboard.html'],
+    'triage-board.html': ['Triage Board', 'dashboard.html'],
+    'ward-board.html': ['Ward Board', 'dashboard.html'],
+    'nursing-station.html': ['Nursing Station', 'dashboard.html'],
+    'pharmacy.html': ['Pharmacy', 'dashboard.html']
+  };
+  window.lcBreadcrumbRoutes = ROUTES;
+  if (!ROUTES[page]) return;
+
+  var ADMIN_ONLY = ['settings.html', 'staff-accounts.html', 'backup.html',
+    'go-live.html', 'audit-log.html', 'security.html', 'security-dashboard.html',
+    'management-reports.html', 'activity-reports.html', 'admin-orders.html'];
+
+  function user() {
+    if (typeof window.lcGetUser === 'function') { try { return window.lcGetUser(); } catch (e) {} }
+    return null;
+  }
+  function roleOf(u) {
+    var r = u ? (u.role || u.id) : null;
+    if (r === 'accountant') r = 'receptionist';
+    if (r === 'radiology') r = 'radiographer';
+    return r;
+  }
+  /* Can this user open href? Mirrors the sidebar gates. */
+  function canOpen(href) {
+    if (href === 'dashboard.html' || href === 'my-account.html') return true;
+    var u = user(); if (!u) return false;
+    var role = roleOf(u);
+    if (href === 'dicom-viewer.html' && window.lcIsSonographerOnly &&
+        window.lcIsSonographerOnly(u)) return false;
+    if (Array.isArray(u.sidebarPages) &&
+        u.sidebarPages.map(function (p) { return String(p).toLowerCase(); })
+          .indexOf(href) === -1) return false;
+    var isCustom = typeof role === 'string' && role.indexOf('custom:') === 0;
+    var eff = isCustom && Array.isArray(u.effectiveRoles) ? u.effectiveRoles : null;
+    var perms = isCustom && Array.isArray(u.permissions) ? u.permissions : [];
+    if (ADMIN_ONLY.indexOf(href) !== -1) {
+      if (role === 'admin') return true;
+      if (eff && eff.indexOf('admin') !== -1) return true;
+      if (href === 'settings.html' &&
+          (perms.indexOf('settings.view') !== -1 ||
+           perms.indexOf('settings.edit_limited') !== -1)) return true;
+      if (href === 'amendment-requests.html' &&
+          perms.indexOf('lab.amendments.review') !== -1) return true;
+      return false;
+    }
+    var links = window.lcNavLinks || [];
+    for (var i = 0; i < links.length; i++) {
+      if (links[i][2].toLowerCase() === href) {
+        var roles = links[i][4];
+        if (!roles) return true;
+        if (eff) return eff.some(function (r) { return roles.indexOf(r) !== -1; });
+        return !!role && roles.indexOf(role) !== -1;
+      }
+    }
+    return true; /* authenticated page with no sidebar gate */
+  }
+
+  function trail() {
+    var params = new URLSearchParams(location.search);
+    var crumbs = [];
+    var cur = page, guard = 0;
+    /* Contextual detail flows */
+    if (page === 'billing.html' &&
+        (params.get('patientId') || params.get('patient') ||
+         params.get('visitId') || params.get('visit'))) {
+      return [
+        { label: 'Home', href: 'dashboard.html' },
+        { label: 'Register Patients', href: 'patient-registration.html' },
+        { label: 'Bill Patient', href: null }
+      ].filter(function (c, i, a) { return i === a.length - 1 || canOpen(c.href); });
+    }
+    while (cur && ROUTES[cur] && guard++ < 8) {
+      crumbs.unshift({ label: ROUTES[cur][0], href: cur === page ? null : cur });
+      cur = ROUTES[cur][1];
+    }
+    /* Drop ancestors this role cannot open (keep Home + current). */
+    crumbs = crumbs.filter(function (c, i) {
+      return i === crumbs.length - 1 || c.href === 'dashboard.html' || canOpen(c.href);
+    });
+    return crumbs;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  var bar = null, subCrumb = null;
+  function render() {
+    var crumbs = trail();
+    if (subCrumb && subCrumb !== crumbs[crumbs.length - 1].label) {
+      crumbs = crumbs.concat([{ label: subCrumb, href: null, sub: true }]);
+      crumbs[crumbs.length - 2].href = page;
+    }
+    var parent = null;
+    for (var i = crumbs.length - 2; i >= 0; i--) {
+      if (crumbs[i].href) { parent = crumbs[i].href; break; }
+    }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'lc-breadcrumb-bar';
+    }
+    var items = crumbs.map(function (c, idx) {
+      var last = idx === crumbs.length - 1;
+      var mid = idx > 0 && idx < crumbs.length - 1;
+      var inner = last
+        ? '<span class="lc-crumb-current" aria-current="page">' + esc(c.label) + '</span>'
+        : '<a class="lc-crumb-link" href="' + esc(c.href) + '">' + esc(c.label) + '</a>';
+      return '<li class="lc-crumb' + (mid ? ' lc-crumb-mid' : '') + '">' + inner + '</li>';
+    }).join('<li class="lc-crumb-sep" aria-hidden="true">&gt;</li>');
+    if (crumbs.length > 3) {
+      items = items.replace('</li><li class="lc-crumb-sep"',
+        '</li><li class="lc-crumb-ellipsis" aria-hidden="true">…</li><li class="lc-crumb-sep"');
+    }
+    bar.innerHTML =
+      '<button type="button" class="lc-back-btn" aria-label="Back to previous page">' +
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>' +
+        '<span>Back</span></button>' +
+      '<nav class="lc-breadcrumbs" aria-label="Breadcrumb"><ol>' + items + '</ol></nav>';
+    bar.querySelector('.lc-back-btn').addEventListener('click', function () {
+      var ref = document.referrer || '';
+      var sameOrigin = false;
+      try {
+        var u = new URL(ref);
+        sameOrigin = u.origin === location.origin &&
+          !/login\.html|report-viewer\.html/.test(u.pathname) &&
+          u.pathname !== location.pathname;
+      } catch (e) {}
+      if (sameOrigin && window.history.length > 1) { window.history.back(); return; }
+      window.location.href = parent || 'dashboard.html';
+    });
+    return bar;
+  }
+
+  function mount() {
+    if (!document.querySelector('aside.sidebar')) return;
+    var main = document.querySelector('main, .main, .content, .page-content, .app > div');
+    if (!main) return;
+    render();
+    if (bar.parentNode !== main) main.insertBefore(bar, main.firstChild);
+  }
+
+  function setSubCrumb(label) {
+    label = String(label || '').replace(/\s+/g, ' ').trim();
+    if (!label || label.length > 42) return;
+    if (subCrumb === label) return;
+    subCrumb = label;
+    mount();
+  }
+  window.lcSetBreadcrumb = setSubCrumb;
+
+  function init() {
+    mount();
+    /* Initial tab sub-crumb (e.g. Analytics > My Desk). */
+    var activeTab = document.querySelector(
+      '.tab.active, [role="tab"][aria-selected="true"], .lc-tab.active, [data-tab].active');
+    if (activeTab) setSubCrumb(activeTab.textContent);
+    if (/shift/i.test(location.hash) && page === 'reports.html') {
+      subCrumb = 'My Desk'; mount();
+      var ol = bar && bar.querySelector('.lc-breadcrumbs ol');
+      if (ol) {
+        var cur = ol.querySelector('.lc-crumb-current');
+        if (cur) { cur.outerHTML = '<a class="lc-crumb-link" href="reports.html">My Desk</a>'; }
+        ol.insertAdjacentHTML('beforeend',
+          '<li class="lc-crumb-sep" aria-hidden="true">&gt;</li>' +
+          '<li class="lc-crumb"><span class="lc-crumb-current" aria-current="page">Shift Analytics</span></li>');
+      }
+    }
+    /* Tab / section clicks update the final crumb. */
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest(
+        '[role="tab"], .tab, [data-tab], [data-income-tab], .lc-tab, ' +
+        '[data-settings-section], .settings-nav a, .lc-admin-tab');
+      if (!t || t.closest('.sidebar') || t.closest('.lc-breadcrumb-bar')) return;
+      setTimeout(function () { setSubCrumb(t.textContent); }, 30);
+    }, true);
+    /* Some pages replace main innerHTML (error states); re-mount. */
+    if (window.MutationObserver) {
+      var pending = false;
+      new MutationObserver(function () {
+        if (pending || (bar && document.body.contains(bar))) return;
+        pending = true;
+        setTimeout(function () { pending = false; mount(); }, 200);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 60); });
+  } else { setTimeout(init, 60); }
+})();
+
+/* v8.9.47: wide tables — keep the Actions column reachable.
+   Tables whose last header is Action/Actions get a sticky right
+   column inside their scroll card, so row buttons are never
+   clipped off-screen at 100% zoom (Jacob, Staff Accounts). */
+(function () {
+  'use strict';
+  function tag(root) {
+    (root || document).querySelectorAll('table').forEach(function (table) {
+      if (table.dataset.lcActionsTagged) return;
+      var heads = table.querySelectorAll('thead th');
+      if (!heads.length) return;
+      var last = (heads[heads.length - 1].textContent || '').trim().toLowerCase();
+      if (last !== 'actions' && last !== 'action') return;
+      table.dataset.lcActionsTagged = '1';
+      table.classList.add('lc-actions-table');
+      var wrap = table.parentElement;
+      if (wrap && wrap !== document.body) wrap.classList.add('lc-table-scroll');
+    });
+  }
+  function start() {
+    tag(document);
+    if (window.MutationObserver) {
+      var pending = false;
+      new MutationObserver(function () {
+        if (pending) return; pending = true;
+        setTimeout(function () { pending = false; tag(document); }, 300);
       }).observe(document.body, { childList: true, subtree: true });
     }
   }

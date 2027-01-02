@@ -48,7 +48,7 @@ services:
         value: "1"
       - key: PUBLIC_APP_URL
         sync: false
-      # Encrypted off-site backup to private Cloudflare R2 (v8.9.46).
+      # Encrypted off-site backup to private Cloudflare R2 (v8.9.47).
       # Jacob creates the bucket/token and enters these himself in
       # Render; sync:false means Blueprint sync never overwrites them.
       # Set ALLOW_NO_REMOTE_BACKUP to "false" in Render once the first

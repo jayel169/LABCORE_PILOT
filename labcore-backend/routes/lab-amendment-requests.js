@@ -634,6 +634,8 @@ router.post('/:id/approve', async (req, res) => {
     validatedById: null,
     validatedByTitle: null,
     validatedByDisplay: null,
+    performedByTitle: undefined,
+    performedByDisplay: null,
     amendments,
     amended: true,
     amendmentReason: request.reason,
@@ -648,6 +650,11 @@ router.post('/:id/approve', async (req, res) => {
     submittedBy: request.requested_by_name,
     submittedById: request.requested_by_id,
     submittedAt: now,
+    // v8.9.47: Performed By = requester who typed the correction;
+    // title resolves from their staff record on read.
+    performedBy: request.requested_by_name,
+    performedById: request.requested_by_id,
+    performedAt: now,
     lastEditedBy: request.requested_by_name,
     lastEditedById: request.requested_by_id
   });

@@ -487,11 +487,11 @@ test('v8.9.36 combined Cancel test + refund', async (t) => {
 
     await t.test('static wiring: version, modal, entry points, approver wording', () => {
       const read = f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8');
-      assert.ok(read('dashboard.html').includes("What's new in v8.9.46"));
+      assert.ok(read('dashboard.html').includes("What's new in v8.9.47"));
       assert.ok(read('dashboard.html').includes('Cancel test + refund'));
-      assert.ok(read('service-worker.js').includes('labcore-v8.9.46'));
+      assert.ok(read('service-worker.js').includes('labcore-v8.9.47'));
       assert.ok(read('shared/labcore-cancel-refund.js').includes('lcCancelRefund'));
-      assert.ok(read('requests.html').includes('labcore-cancel-refund.js?v=8.9.46'));
+      assert.ok(read('requests.html').includes('labcore-cancel-refund.js?v=8.9.47'));
       assert.ok(read('requests.html').includes('data-cancel-refund'));
       assert.ok(read('requests.html').includes('Refund only'));
       assert.ok(read('income-list.html').includes('pp-cancel-refund'));

@@ -1,4 +1,4 @@
-// labcore-backend/backup.js — v8.9.46 manual off-site backup CLI.
+// labcore-backend/backup.js — v8.9.47 manual off-site backup CLI.
 // Runs ONE encrypted database + imaging backup and exits with a truthful
 // status. Requiring this file starts no timers (the old version only set
 // timers, which let a spawned child exit 0 before backing up).

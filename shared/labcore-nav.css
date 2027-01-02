@@ -1543,3 +1543,76 @@ body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252
   background:#FCF1D6; color:#8a5a00; border:1px solid #e3c878; border-radius:999px;
   padding:1px 7px; white-space:nowrap; }
 .lc-nav-rail .lc-nav-badge { display:none !important; }
+
+/* ============================================================
+   v8.9.47 BREADCRUMBS + BACK BUTTON
+   ============================================================ */
+.lc-breadcrumb-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 0; max-width: 100%; box-sizing: border-box;
+}
+.lc-back-btn {
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
+  min-height: 36px; padding: 7px 14px 7px 10px; border-radius: 999px;
+  border: 1px solid var(--lc-border, #d8e2de);
+  background: var(--lc-surface, #fff); color: var(--lc-brand-primary, #0E6B61);
+  font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 40, 35, .08);
+}
+.lc-back-btn:hover { filter: brightness(.97); }
+.lc-back-btn:focus-visible, .lc-crumb-link:focus-visible {
+  outline: 2px solid var(--lc-brand-primary, #0E6B61); outline-offset: 2px;
+}
+.lc-breadcrumbs { min-width: 0; }
+.lc-breadcrumbs ol {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px;
+  list-style: none; margin: 0; padding: 0; font-size: 13.5px; line-height: 1.35;
+}
+.lc-crumb { display: inline-flex; align-items: center; min-width: 0; }
+.lc-crumb-link {
+  color: var(--lc-brand-primary, #0E6B61); text-decoration: none; font-weight: 600;
+  padding: 3px 2px; border-radius: 6px; overflow-wrap: anywhere;
+}
+.lc-crumb-link:hover { text-decoration: underline; }
+.lc-crumb-current { color: var(--lc-text, #1c2b28); font-weight: 700; overflow-wrap: anywhere; }
+.lc-crumb-sep { color: var(--lc-muted, #71827d); font-weight: 600; user-select: none; }
+.lc-crumb-ellipsis { display: none; color: var(--lc-muted, #71827d); }
+
+/* Keep clear of the fixed hamburger (slide-over widths) and the
+   desktop reopen button (collapsed sidebar) so neither overlaps
+   the breadcrumb bar or the page title below it — Jacob's
+   2027-01-02 screenshot showed the button clipping the title. */
+@media (max-width: 960px) {
+  .lc-breadcrumb-bar { margin-left: 52px; min-height: 40px; }
+}
+@media (min-width: 961px) {
+  html.lc-nav-collapsed .lc-breadcrumb-bar { margin-left: 52px; min-height: 40px; }
+}
+/* Small phones: collapse middle crumbs, keep Back + Home + current. */
+@media (max-width: 560px) {
+  .lc-breadcrumb-bar { gap: 8px; margin-bottom: 10px; }
+  .lc-crumb-mid { display: none; }
+  .lc-breadcrumbs li:has(+ .lc-crumb-mid) { display: none; }
+  .lc-crumb-ellipsis { display: inline-flex; }
+  .lc-breadcrumbs ol { font-size: 13px; }
+  .lc-back-btn { min-height: 38px; padding: 7px 12px 7px 9px; }
+}
+@media print {
+  .lc-breadcrumb-bar { display: none !important; }
+}
+
+/* v8.9.47 wide tables: sticky Actions column + contained scroll */
+.lc-table-scroll { overflow-x: auto; max-width: 100%; }
+@media (min-width: 641px) {
+  .lc-actions-table th:last-child, .lc-actions-table td:last-child {
+    position: sticky; right: 0; background: var(--lc-surface, #fff);
+    box-shadow: -10px 0 14px -12px rgba(15, 40, 35, .35); z-index: 1;
+  }
+  .lc-actions-table thead th:last-child { background: var(--lc-surface-2, #f2f5f4); }
+}
+.main, main.content, .content { min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media print {
+  .lc-actions-table th:last-child, .lc-actions-table td:last-child {
+    position: static; box-shadow: none;
+  }
+}

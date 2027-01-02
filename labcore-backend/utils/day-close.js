@@ -912,7 +912,7 @@ async function requireCollectorScope(actor, collectorId, onBehalfReason) {
   return { scope, onBehalf };
 }
 
-// v8.9.46: Pastor Ben / admins are notified in-app when a shift is
+// v8.9.47: Pastor Ben / admins are notified in-app when a shift is
 // signed off (collector, period, expected/counted/variance; no patient
 // details). Best-effort: never blocks the close itself.
 async function notifyShiftClose(actor, close, totals, countedClean, discrepancies) {

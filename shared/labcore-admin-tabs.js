@@ -57,7 +57,7 @@
     if (!visible.length) return;
     var style = document.createElement('style');
     style.textContent =
-      '.lc-admin-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px;margin:0 0 16px;' +
+      '.lc-admin-tabs{display:flex;gap:6px;overflow-x:auto;flex-wrap:wrap;padding:6px;margin:0 0 16px;' +
       'background:#fff;border:1px solid #e6e4e0;border-radius:14px;scrollbar-width:thin;' +
       '-webkit-overflow-scrolling:touch;max-width:100%}' +
       '.lc-admin-tabs a{flex:0 0 auto;padding:9px 14px;border-radius:10px;font-weight:700;' +

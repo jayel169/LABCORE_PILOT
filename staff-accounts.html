@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.46"></script>
-<script src="shared/labcore-messages.js?v=8.9.46"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
+<script src="shared/labcore-messages.js?v=8.9.47"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Accounts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.46">
-<script src="shared/labcore-storage-guard.js?v=8.9.46"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.46"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.47"></script>
 <style>
 /* ============================================================
    STAFF ACCOUNTS — LabCore 3.0 clinical theme
@@ -143,8 +143,42 @@
 /* Action menu */
 .sa-actions {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* v8.9.47: actions must fit at 100% zoom without shrinking text.
+   Secondary facts merge under Name / Role / Activity (9 cols -> 5),
+   Actions stays visible (sticky right inside the card). */
+.sa-table-scroll { overflow-x: auto; max-width: 100%; }
+.sa-table { table-layout: fixed; width: 100%; }
+.sa-table .sa-col-name { width: 23%; }
+.sa-table .sa-col-role { width: 19%; }
+.sa-table .sa-col-wards { width: 11%; }
+.sa-table .sa-col-activity { width: 17%; }
+.sa-table .sa-col-actions { width: 30%; }
+.sa-table td { overflow-wrap: anywhere; }
+.sa-sub { font-size: 11.5px; color: var(--lc-text-subtle); margin-top: 3px; line-height: 1.4; }
+.sa-email { overflow-wrap: anywhere; }
+.sa-table th:last-child, .sa-table td:last-child {
+  position: sticky; right: 0; background: var(--lc-surface);
+  box-shadow: -10px 0 14px -12px rgba(15, 40, 35, .35);
+}
+.sa-table thead th:last-child { background: var(--lc-surface-2); }
+.sa-actions .btn { white-space: nowrap; font-size: 12.5px; padding: 6px 10px; }
+.sa-toolbar-left { flex: 1 1 auto; min-width: 0; }
+.sa-search { flex: 1 1 220px; min-width: 0; }
+.sa-search input { width: 100%; min-width: 0; box-sizing: border-box; }
+.sa-filter { min-width: 0; flex: 0 1 auto; }
+@media (max-width: 1280px) {
+  .sa-table .sa-col-wards { width: 9%; }
+  .sa-table .sa-col-actions { width: 33%; }
+  .sa-table td, .sa-table th { padding: 10px; }
+}
+@media (max-width: 640px) {
+  .sa-table { table-layout: auto; }
+  .sa-table th:last-child, .sa-table td:last-child { position: static; box-shadow: none; }
+  .sa-actions { justify-content: flex-start; }
 }
 
 /* Detail drawer */
@@ -547,7 +581,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   .sa-drawer { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.46">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
 </head>
 <body>
 
@@ -644,23 +678,19 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 
     <!-- Table -->
     <div class="lc-card">
-      <div style="overflow-x:auto">
-        <table class="lc-table">
+      <div class="sa-table-scroll">
+        <table class="lc-table sa-table">
           <thead>
             <tr>
-              <th style="min-width:220px">Name</th>
-              <th>Employee ID</th>
-              <th>Role</th>
-              <th>Department</th>
-              <th>Wards</th>
-              <th>Last login</th>
-              <th style="text-align:right">Events (7d)</th>
-              <th>Status</th>
-              <th style="text-align:right;min-width:180px">Actions</th>
+              <th class="sa-col-name">Name</th>
+              <th class="sa-col-role">Role / Department</th>
+              <th class="sa-col-wards">Wards</th>
+              <th class="sa-col-activity">Activity</th>
+              <th class="sa-col-actions" style="text-align:right">Actions</th>
             </tr>
           </thead>
           <tbody id="staffBody">
-            <tr><td colspan="9">
+            <tr><td colspan="5">
               <div class="sa-empty">
                 <span class="icon">♙</span>
                 <h3>Loading staff accounts…</h3>
@@ -992,18 +1022,18 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 </div>
 
 <!-- Toast container is injected by labcore-utils.js -->
-<script src="shared/labcore-api.js?v=8.9.46"></script>
-<script src="shared/labcore-utils.js?v=8.9.46"></script>
-<script src="shared/labcore-ward.js?v=8.9.46"></script>
-<script src="shared/labcore-auth.js?v=8.9.46"></script>
-<script src="shared/labcore-staff.js?v=8.9.46"></script>
-<script src="shared/labcore-audit.js?v=8.9.46"></script>
-<script src="shared/labcore-icons.js?v=8.9.46"></script>
-<script src="shared/labcore-ui.js?v=8.9.46"></script>
-<script src="shared/labcore-settings.js?v=8.9.46"></script>
-<script src="shared/labcore-export.js?v=8.9.46"></script><script src="shared/labcore-nav.js?v=8.9.46"></script><script src="shared/labcore-admin-tabs.js?v=8.9.46"></script>
-<script src="shared/labcore-search.js?v=8.9.46"></script>
-<script src="shared/labcore-notifications.js?v=8.9.46"></script>
+<script src="shared/labcore-api.js?v=8.9.47"></script>
+<script src="shared/labcore-utils.js?v=8.9.47"></script>
+<script src="shared/labcore-ward.js?v=8.9.47"></script>
+<script src="shared/labcore-auth.js?v=8.9.47"></script>
+<script src="shared/labcore-staff.js?v=8.9.47"></script>
+<script src="shared/labcore-audit.js?v=8.9.47"></script>
+<script src="shared/labcore-icons.js?v=8.9.47"></script>
+<script src="shared/labcore-ui.js?v=8.9.47"></script>
+<script src="shared/labcore-settings.js?v=8.9.47"></script>
+<script src="shared/labcore-export.js?v=8.9.47"></script><script src="shared/labcore-nav.js?v=8.9.47"></script><script src="shared/labcore-admin-tabs.js?v=8.9.47"></script>
+<script src="shared/labcore-search.js?v=8.9.47"></script>
+<script src="shared/labcore-notifications.js?v=8.9.47"></script>
 <script>
 /* ============================================================
    STAFF ACCOUNTS — page controller
@@ -1653,7 +1683,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
     var body = $('staffBody');
     if (!list.length) {
       body.innerHTML =
-        '<tr><td colspan="9">' +
+        '<tr><td colspan="5">' +
           '<div class="sa-empty">' +
             '<span class="icon">♙</span>' +
             '<h3>No staff accounts found</h3>' +
@@ -1678,17 +1708,17 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
             '</div>' +
             '<div style="min-width:0">' +
               '<div style="font-weight:600;color:var(--lc-text)">' + esc(s.displayName || s.name) + '</div>' +
-              (s.email ? '<div style="font-size:11px;color:var(--lc-text-subtle)">' + esc(s.email) + '</div>' : '') +
+              (s.email ? '<div class="sa-sub sa-email">' + esc(s.email) + '</div>' : '') +
+              '<div class="sa-sub">ID: <span style="font-family:monospace">' + esc(s.employeeId || '—') + '</span></div>' +
             '</div>' +
           '</div>' +
         '</td>' +
-        '<td><span style="font-family:monospace;font-size:12px">' + esc(s.employeeId || '—') + '</span></td>' +
         '<td><span class="sa-role sa-role--' + esc(roleBadgeClass(s.role)) + '">' + esc(roleLabel(s.role, s)) + '</span>' +
           (s.isOwner ? ' <span class="lc-status lc-status--success" style="white-space:nowrap" title="Owner Admin — full centre access' + (s.isBuilderAdmin ? '; Builder — go-live/WhatsApp/email/Telegram setup' : '') + '">' + (s.isBuilderAdmin ? 'Owner · Builder' : 'Owner') + '</span>' : (s.isBuilderAdmin ? ' <span class="lc-status lc-status--success" title="Builder — go-live/WhatsApp/email/Telegram setup">Builder</span>' : '')) +
           (s.delegatedAdmin ? ' <span class="lc-status" title="Delegated admin — only ticked Admin & Management sections">Delegated</span>' : '') +
           (s.legacyRole || (window.lcMainRoleIds && window.lcMainRoleIds.indexOf(s.role) < 0 && !isCustomRoleId(s.role))
-            ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') + '</td>' +
-        '<td>' + (s.department ? esc(s.department) : '<span style="color:var(--lc-text-subtle)">—</span>') + '</td>' +
+            ? ' <span class="lc-status lc-status--danger" title="Reassign this account to a main role">Legacy role — reassign</span>' : '') +
+          '<div class="sa-sub">' + (s.department ? esc(s.department) : 'No department') + '</div></td>' +
         '<td>' +
           (wardList.length
             ? '<div class="sa-ward-chips">' +
@@ -1703,13 +1733,10 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
               '</div>'
             : '<span style="color:var(--lc-text-subtle);font-size:11px">None</span>') +
         '</td>' +
-        '<td style="font-size:12px;color:var(--lc-text-muted)">' + esc(timeAgo(s.lastLoginAt)) + '</td>' +
-        '<td style="text-align:right;font-variant-numeric:tabular-nums">' +
-          '<strong>' + prod.events + '</strong>' +
-          (prod.events > 0 ? '<div style="font-size:10px;color:var(--lc-text-subtle)">' +
-            prod.validated + ' val · ' + prod.entered + ' ent</div>' : '') +
-        '</td>' +
-        '<td><span class="lc-status ' + statusCls + '">' + statusLabel + '</span></td>' +
+        '<td class="sa-activity"><span class="lc-status ' + statusCls + '">' + statusLabel + '</span>' +
+          '<div class="sa-sub">Last login: ' + esc(timeAgo(s.lastLoginAt)) + '</div>' +
+          '<div class="sa-sub"><strong>' + prod.events + '</strong> events (7d)' +
+          (prod.events > 0 ? ' · ' + prod.validated + ' val · ' + prod.entered + ' ent' : '') + '</div></td>' +
         '<td style="text-align:right">' +
           '<div class="sa-actions" style="justify-content:flex-end">' +
             '<button class="btn btn-sm lc-btn-outline" onclick="event.stopPropagation();openDrawer(\'' +
@@ -2745,7 +2772,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.46"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.46">
+<script src="shared/labcore-animations.js?v=8.9.47"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
 </body>
 </html>

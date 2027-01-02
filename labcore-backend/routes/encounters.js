@@ -1346,7 +1346,12 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
               validatedBy: updated.validatedBy,
               validatedById: updated.validatedById || null,
               validatedByTitle: updated.validatedByTitle === undefined ? null : updated.validatedByTitle,
-              validatedByDisplay: updated.validatedByDisplay || null
+              validatedByDisplay: updated.validatedByDisplay || null,
+              performedBy: updated.performedBy || savedOrder.performedBy || savedOrder.submittedBy || null,
+              performedById: updated.performedById || savedOrder.performedById || savedOrder.submittedById || null,
+              performedByTitle: updated.performedByTitle === undefined ? null : updated.performedByTitle,
+              performedByDisplay: updated.performedByDisplay || savedOrder.performedByDisplay || null,
+              performedAt: updated.performedAt || savedOrder.performedAt || savedOrder.submittedAt || null
             };
             pending.completedAt = new Date().toISOString();
           }
@@ -1394,6 +1399,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         updated.submittedAt = new Date().toISOString();
         updated.submittedBy = req.user.name;
         updated.submittedById = req.user.id;
+        // v8.9.47: Performed By snapshot (typer/submitter).
+        Object.assign(updated, professionalTitle.performerSnapshot(req.user, updated.submittedAt));
       }
       if (requestedStage === 'Preliminary' && ['Validated', 'Delivered'].includes(previousStage)) {
         if (!order.amendmentReason || !String(order.amendmentReason).trim()) {
@@ -1467,6 +1474,8 @@ router.put('/:visitId/orders/:orderId', requireRole('admin', 'scientist'), async
         updated.validatedAt = null;
         updated.validatedBy = null;
         professionalTitle.clearValidatorSnapshot(updated);
+        professionalTitle.clearPerformerSnapshot(updated);
+        delete updated.submittedAt; delete updated.submittedBy; delete updated.submittedById;
       }
       updated.auditTrail = Array.isArray(savedOrder.auditTrail) ? savedOrder.auditTrail.slice() : [];
       const event = ['Validated', 'Delivered'].includes(previousStage)
