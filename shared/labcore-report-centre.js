@@ -528,6 +528,9 @@
           (rs.version ? ' · report v' + esc(rs.version) : '') +
           (st.study.accessionNumber ? ' · Acc ' + esc(st.study.accessionNumber) : '') +
           (st.study.counts ? ' · ' + esc(st.study.counts.images || 0) + ' image(s)' : '') + '</div>' +
+          ((st.study.imageCount === 0 || (st.study.counts && Number(st.study.counts.images || 0) === 0))
+            ? '<div data-no-image-banner="1" style="background:#FBF0DA;color:#6B4300;border:1px solid #EBD3A0;border-left:5px solid #C98A12;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12px"><strong>⚠ No image attached</strong><br>Internal note only — this warning is not printed on the patient report.</div>'
+            : '') +
           '<div style="font-size:12px;color:#6B6890;margin-top:4px">Signed by ' + esc(st.report.signedByName || st.study.reportedByName || '') +
           (st.report.signedAt ? ' · ' + esc(new Date(st.report.signedAt).toLocaleString('en-GB')) : '') +
           (st.report.amendedReason ? '<br>Amendment: ' + esc(st.report.amendedReason) : '') + '</div>' + styleBlock() +

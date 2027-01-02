@@ -1032,7 +1032,9 @@
     try {
       return await window.lcApiFetch(path, {
         method: 'PATCH',
-        body: JSON.stringify({ status: status, reason: opts.reason || '' })
+        body: JSON.stringify({ status: status, reason: opts.reason || '',
+          noImageAcknowledged: !!opts.noImageAcknowledged,
+          noImageReason: opts.noImageReason || '' })
       });
     } catch (err) {
       // v8.9 lifecycle vocabulary: if the server only speaks
@@ -1048,7 +1050,9 @@
       return window.lcApiFetch(path, {
         method: 'PATCH',
         body: JSON.stringify({ status: lifecycle, lifecycle: lifecycle,
-                               reason: opts.reason || '' })
+                               reason: opts.reason || '',
+                               noImageAcknowledged: !!opts.noImageAcknowledged,
+                               noImageReason: opts.noImageReason || '' })
       });
     }
   };

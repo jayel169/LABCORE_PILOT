@@ -1,4 +1,4 @@
-// v8.9.47 — Jacob's receptionist shift scenario (fictional demo data).
+// v8.9.48 — Jacob's receptionist shift scenario (fictional demo data).
 // Lizzy off; Priscilla 08:00-20:00; Florence 20:00-08:00 cross-midnight.
 // Completed equivalent dates are used so shift closes are not future-dated.
 const test = require('node:test');
@@ -69,8 +69,8 @@ async function request(method, route, { user = 'jacob', body } = {}) {
 const root = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('v8.9.47 static: exact-shift analytics, patient ID, close notification', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.47'));
+test('v8.9.48 static: exact-shift analytics, patient ID, close notification', () => {
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
   assert.ok(read('reports.html').includes('Shift analytics'));
   assert.ok(read('reports.html').includes('shiftPerson'));
   assert.ok(read('income-report.html').includes('<th>Patient ID</th>'));

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
 <style>
 .st-wrap { max-width: 1100px; }
 .st-card {
@@ -184,7 +184,7 @@
   .st-grid { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
 </head>
 <body>
 
@@ -547,14 +547,14 @@
               <div class="st-field">
                 <label>Default receipt paper (one person)</label>
                 <select id="f_receiptPaper">
-                  <option value="a4">A4 — one person</option>
-                  <option value="a5">A5 — one person</option>
-                  <option value="a6">A6 — one person</option>
+                  <option value="a4">A4 (210 × 297mm) — one person</option>
+                  <option value="a5">A5 (148 × 210mm) — one person</option>
+                  <option value="a6">A6 (105 × 148mm) — one person</option>
                   <option value="58mm">58 mm thermal — one person</option>
                   <option value="80mm">80 mm thermal — one person</option>
                   <option value="custom">Custom size — one person</option>
                 </select>
-                <div class="st-hint">Two patients on one A4 remains an explicit optional print in Billing; it is never the normal default.</div>
+                <div class="st-hint">This is the facility receipt default. Match it to the paper actually loaded and the printer/browser paper size. If you print receipts on A4 paper, choose A4 — no A5 printer setup is needed. Only choose A5 when A5 paper is loaded, then choose A5 in the printer/browser too and adjust the tray guides. Thermal choices need the matching 58mm or 80mm roll/printer. Print at Scale 100%, Margins None, Headers/footers off. Two patients on one A4 remains an explicit optional print in Billing; it is never the normal default.</div>
               </div>
               <div class="st-field">
                 <label>Custom width</label>
@@ -564,6 +564,28 @@
                 <label>Custom height</label>
                 <input type="text" id="f_receiptHeight" placeholder="210mm">
               </div>
+              <div class="st-field">
+                <label>Default specimen label size (thermal)</label>
+                <select id="f_labelSize" onchange="var m={'50x25':[50,25],'50x30':[50,30],'40x25':[40,25],'38x25':[38,25],'30x20':[30,20],'58x40':[58,40],'80x50':[80,50],'60x40':[60,40],'a4sheet':[48.5,25.4]}[this.value];if(m){document.getElementById('f_labelWidth').value=m[0];document.getElementById('f_labelHeight').value=m[1];}">
+                  <option value="50x25">50 × 25 mm</option>
+                  <option value="50x30">50 × 30 mm (standard)</option>
+                  <option value="40x25">40 × 25 mm</option>
+                  <option value="38x25">38 × 25 mm</option>
+                  <option value="30x20">30 × 20 mm</option>
+                  <option value="58x40">58 × 40 mm (58 mm roll)</option>
+                  <option value="80x50">80 × 50 mm (80 mm roll)</option>
+                  <option value="60x40">60 × 40 mm</option>
+                  <option value="custom">Custom width × height</option>
+                  <option value="a4sheet">Optional A4 label sheet</option>
+                </select>
+                <div class="st-hint">Normal label printing is one thermal label per page at this size — not A4. Full design in Label Designer.</div>
+              </div>
+              <div class="st-field"><label>Label width (mm)</label><input type="number" id="f_labelWidth" min="20" max="120" step="0.5" value="50"></div>
+              <div class="st-field"><label>Label height (mm)</label><input type="number" id="f_labelHeight" min="12" max="120" step="0.5" value="30"></div>
+              <div class="st-field"><label>Label orientation</label><select id="f_labelOrientation">
+                <option value="landscape">Landscape</option><option value="portrait">Portrait</option>
+                <option value="rotate90">Rotate content 90°</option></select></div>
+              <div class="st-field"><label>Label copies per specimen</label><input type="number" id="f_labelCopies" min="1" max="10" value="1"></div>
               <div class="st-field full">
                 <label>Receipt footer</label>
                 <input type="text" id="f_receiptFooter" placeholder="e.g. Thank you. Keep this receipt.">
@@ -797,22 +819,22 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/labcore-api.js?v=8.9.47"></script>
-<script src="shared/labcore-utils.js?v=8.9.47"></script>
-<script src="shared/labcore-ward.js?v=8.9.47"></script>
-<script src="shared/labcore-auth.js?v=8.9.47"></script>
-<script src="shared/labcore-staff.js?v=8.9.47"></script>
-<script src="shared/labcore-audit.js?v=8.9.47"></script>
-<script src="shared/labcore-ids.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script>
-<script src="shared/labcore-icons.js?v=8.9.47"></script>
-<script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script><script src="shared/labcore-admin-tabs.js?v=8.9.47"></script>
-<script src="shared/labcore-search.js?v=8.9.47"></script>
-<script src="shared/labcore-notifications.js?v=8.9.47"></script>
-<script src="shared/labcore-print.js?v=8.9.47"></script>
-<script src="shared/labcore-report-save.js?v=8.9.47"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script>
+<script src="shared/labcore-utils.js?v=8.9.48"></script>
+<script src="shared/labcore-ward.js?v=8.9.48"></script>
+<script src="shared/labcore-auth.js?v=8.9.48"></script>
+<script src="shared/labcore-staff.js?v=8.9.48"></script>
+<script src="shared/labcore-audit.js?v=8.9.48"></script>
+<script src="shared/labcore-ids.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script>
+<script src="shared/labcore-icons.js?v=8.9.48"></script>
+<script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-nav.js?v=8.9.48"></script><script src="shared/labcore-admin-tabs.js?v=8.9.48"></script>
+<script src="shared/labcore-search.js?v=8.9.48"></script>
+<script src="shared/labcore-notifications.js?v=8.9.48"></script>
+<script src="shared/labcore-print.js?v=8.9.48"></script>
+<script src="shared/labcore-report-save.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -929,6 +951,12 @@
     if ($('f_receiptWidth')) $('f_receiptWidth').value = s.receiptWidth || '148mm';
     if ($('f_receiptHeight')) $('f_receiptHeight').value = s.receiptHeight || '210mm';
     if ($('f_receiptFooter')) $('f_receiptFooter').value = s.receiptFooter || '';
+    var lt = s.labelTemplate || {};
+    if ($('f_labelSize')) $('f_labelSize').value = lt.sizeId || '50x30';
+    if ($('f_labelWidth')) $('f_labelWidth').value = lt.widthMm || 50;
+    if ($('f_labelHeight')) $('f_labelHeight').value = lt.heightMm || 30;
+    if ($('f_labelOrientation')) $('f_labelOrientation').value = lt.orientation || 'landscape';
+    if ($('f_labelCopies')) $('f_labelCopies').value = lt.copiesPerSpecimen || 1;
     if ($('f_showQr')) $('f_showQr').value = s.showQrOnReports === false ? 'off' : 'on';
     if ($('f_partialPrint')) $('f_partialPrint').value = s.allowPartialPrint === false ? 'off' : 'on';
 
@@ -1106,6 +1134,13 @@
         country: $('f_country').value.trim(),
         openingHours: ($('f_openingHours') && $('f_openingHours').value.trim()) || '',
         receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
+      labelTemplate: Object.assign({}, (window.lcSettings.get('labelTemplate') || {}), {
+        sizeId: ($('f_labelSize') && $('f_labelSize').value) || '50x30',
+        widthMm: Number($('f_labelWidth') && $('f_labelWidth').value) || 50,
+        heightMm: Number($('f_labelHeight') && $('f_labelHeight').value) || 30,
+        orientation: ($('f_labelOrientation') && $('f_labelOrientation').value) || 'landscape',
+        copiesPerSpecimen: Number($('f_labelCopies') && $('f_labelCopies').value) || 1
+      }),
         reportFooter: $('f_reportFooter').value.trim(),
         reportValidityNote: $('f_reportValidityNote').value.trim(),
         confidentialityNote: $('f_confidentialityNote').value.trim()
@@ -1863,7 +1898,7 @@ if (facilityShortInput) {
 
 
 </script>
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </body>
 </html>

@@ -1719,7 +1719,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.47';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.48';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1759,7 +1759,7 @@
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.47' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.48' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';

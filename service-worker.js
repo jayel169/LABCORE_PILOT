@@ -1,9 +1,9 @@
-// v8.9.13: versioned asset URLs (?v=8.9.47) + no-store network-first
+// v8.9.13: versioned asset URLs (?v=8.9.48) + no-store network-first
 // fetches, so a phone can never keep running a previous version's
 // CSS/JS after a deploy (Jacob: messages still behind the modal box
 // because his phone held the pre-fix stylesheet in cache).
-const CACHE_NAME = 'labcore-v8.9.47';
-const V = '?v=8.9.47';
+const CACHE_NAME = 'labcore-v8.9.48';
+const V = '?v=8.9.48';
 const ASSETS = [
   '/shared/labcore-theme-boot.js',
   '/shared/labcore-messages.js',

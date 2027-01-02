@@ -305,6 +305,68 @@
         : g.filter(function (x) { return x.kind !== 'dicom'; }).length
     };
   }
+  function imageCount(study, gallery) {
+    if (Array.isArray(gallery)) {
+      return gallery.filter(function (g) {
+        return g && (g.kind === 'image' || g.kind === 'dicom');
+      }).length;
+    }
+    var c = galleryCounts(study, []);
+    return c.declared ? Number(c.total || 0) : null;
+  }
+  function hasNoImage(study, gallery) {
+    var lc = lifecycle(study);
+    if (['acquired', 'submitted', 'reporting', 'signed', 'amended'].indexOf(lc) < 0) return false;
+    return imageCount(study, gallery) === 0;
+  }
+  function noImageBadge(study, gallery) {
+    if (!hasNoImage(study, gallery)) return '';
+    return '<span class="lc-badge lc-badge--no-image" data-no-image-badge="1" ' +
+      'title="No image or DICOM is attached to this study">⚠ No image attached</span>';
+  }
+  function noImageBanner(study, gallery, message) {
+    if (!hasNoImage(study, gallery)) return '';
+    return '<div class="lc-no-image-banner" data-no-image-banner="1" role="alert">' +
+      '<strong>⚠ No image attached</strong><span>' +
+      esc(message || 'This study has no image or DICOM attached. Images are optional, but check before continuing.') +
+      '</span></div>';
+  }
+  function confirmNoImage(opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var old = document.getElementById('lcNoImageConfirm');
+      if (old) old.remove();
+      var wrap = document.createElement('div');
+      wrap.id = 'lcNoImageConfirm';
+      wrap.className = 'lc-no-image-overlay';
+      wrap.innerHTML =
+        '<div class="lc-no-image-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lcNoImageTitle">' +
+        '<h3 id="lcNoImageTitle">⚠ No image attached</h3>' +
+        '<p>' + esc(opts.message || 'No image or DICOM is attached to this study. Images are optional. You can upload/request an image first, or continue without one.') + '</p>' +
+        '<label class="lc-no-image-reason">Reason (optional)' +
+        '<input type="text" id="lcNoImageReason" maxlength="300" placeholder="e.g. Image on film / machine export unavailable"></label>' +
+        '<div class="lc-no-image-actions">' +
+        (opts.uploadLabel ? '<button type="button" class="lc-btn" data-no-image-upload>' + esc(opts.uploadLabel) + '</button>' : '') +
+        '<button type="button" class="lc-btn" data-no-image-cancel>Cancel</button>' +
+        '<button type="button" class="lc-btn lc-btn--primary" data-no-image-continue>' +
+        esc(opts.continueLabel || 'Continue without image') + '</button></div></div>';
+      document.body.appendChild(wrap);
+      function done(value) { wrap.remove(); resolve(value); }
+      wrap.querySelector('[data-no-image-cancel]').addEventListener('click', function () { done(null); });
+      wrap.querySelector('[data-no-image-continue]').addEventListener('click', function () {
+        done({ acknowledged: true,
+          reason: (wrap.querySelector('#lcNoImageReason').value || '').trim() });
+      });
+      var up = wrap.querySelector('[data-no-image-upload]');
+      if (up) up.addEventListener('click', function () {
+        done(null);
+        if (opts.onUpload) opts.onUpload();
+      });
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) done(null); });
+      var cont = wrap.querySelector('[data-no-image-continue]');
+      if (cont) cont.focus();
+    });
+  }
   function countsBadge(study) {
     var c = galleryCounts(study, []);
     if (!c.declared) return '';
@@ -312,8 +374,10 @@
     if (c.files) bits.push(c.files + ' image' + (c.files === 1 ? '' : 's'));
     if (c.dicom) bits.push(c.dicom + ' DICOM');
     if (!bits.length && c.total) bits.push(c.total + ' image' + (c.total === 1 ? '' : 's'));
-    return bits.length
-      ? '<span class="lc-badge lc-badge--routine" title="Images on this study">' + esc(bits.join(' · ')) + '</span>'
+    if (bits.length) {
+      return '<span class="lc-badge lc-badge--routine" title="Images on this study">' + esc(bits.join(' · ')) + '</span>';
+    }
+    return hasNoImage(study) ? noImageBadge(study)
       : '<span class="lc-badge lc-badge--routine" title="No images yet">No images</span>';
   }
   function kindBadge(item) {
@@ -523,6 +587,8 @@
     reportState: reportState, currentReport: currentReport,
     galleryFrom: galleryFrom, imageGallery: imageGallery, fetchGallery: fetchGallery,
     galleryCounts: galleryCounts, countsBadge: countsBadge, kindBadge: kindBadge,
+    imageCount: imageCount, hasNoImage: hasNoImage, noImageBadge: noImageBadge,
+    noImageBanner: noImageBanner, confirmNoImage: confirmNoImage,
     normalizeItem: normalizeItem, priorsFrom: priorsFrom, fetchPriors: fetchPriors,
     dicomLink: dicomLink, absUrl: absUrl,
     getMeasurements: getMeasurements, saveMeasurement: saveMeasurement,

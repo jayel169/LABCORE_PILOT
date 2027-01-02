@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sonographer Workbench · LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
 <style>
   :root {
     --bg: #f0f4f8;
@@ -482,8 +482,8 @@
   @media (pointer:coarse) { button, .btn { min-height:40px; } }
   @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
 </head>
 <body class="lc-imaging lc-sonographer">
 
@@ -739,18 +739,18 @@
 
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/labcore-api.js?v=8.9.47"></script>
-<script src="shared/labcore-utils.js?v=8.9.47"></script>
-<script src="shared/labcore-auth.js?v=8.9.47"></script>
-<script src="shared/labcore-audit.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script>
-<script src="shared/labcore-icons.js?v=8.9.47"></script>
-<script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script>
-<script src="shared/labcore-messaging.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-pricing.js?v=8.9.47"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script>
+<script src="shared/labcore-utils.js?v=8.9.48"></script>
+<script src="shared/labcore-auth.js?v=8.9.48"></script>
+<script src="shared/labcore-audit.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script>
+<script src="shared/labcore-icons.js?v=8.9.48"></script>
+<script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script><script src="shared/labcore-nav.js?v=8.9.48"></script>
+<script src="shared/labcore-messaging.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-pricing.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -1142,7 +1142,9 @@
         '    <div class="queue-name">' + escapeHtml(name) + '</div>' +
         '    <div class="queue-meta">' + escapeHtml(ageSex) + '</div>' +
         '    <div class="queue-exam">' + escapeHtml(exam) + (when ? ' · ' + escapeHtml(when) : '') + '</div>' +
-        (window.LcImaging ? '    <div class="lc-row-badges">' + window.LcImaging.priorityBadge(s) +
+        (window.LcImaging ? '    <div class="lc-row-badges">' +
+          (window.LcImagingSync ? window.LcImagingSync.noImageBadge(s) : '') +
+          window.LcImaging.priorityBadge(s) +
           window.LcImaging.paymentBadge(s) + window.LcImaging.safetyBadge(s) +
           (window.LcImaging.accession(s) ? '<span class="lc-badge lc-badge--routine">Acc ' + escapeHtml(window.LcImaging.accession(s)) + '</span>' : '') +
           (window.LcImaging.requestingDoctor(s) ? '<span class="lc-badge lc-badge--routine">Req: ' + escapeHtml(window.LcImaging.requestingDoctor(s)) + '</span>' : '') +
@@ -1234,7 +1236,9 @@
           safetyRequired: it.safetyRequired,
           safetyChecklist: it.safetyChecklist || null,
           safetyCheckedAt: it.safetyCheckedAt || null,
-          safetyOverrideReason: it.safetyOverrideReason || null
+          safetyOverrideReason: it.safetyOverrideReason || null,
+          imageCount: it.imageCount, counts: it.counts || null,
+          lifecycleStatus: it.lifecycleStatus || null
         };
       });
       state.allStudies.sort(function (a, b) { var pr={STAT:0,Urgent:1}; var pa=pr[a.priority]!=null?pr[a.priority]:2; var pb=pr[b.priority]!=null?pr[b.priority]:2; if(pa!==pb) return pa-pb; return String(b.createdAt||b.requestedAt||'').localeCompare(String(a.createdAt||a.requestedAt||'')); });
@@ -1450,6 +1454,8 @@
         report: s.report || res.report ||
           reports.filter(function (r) { return r.isCurrent; })[0] || reports[0] || null,
         files: (res.files || s.files || []).slice(),
+        imageCount: s.imageCount, counts: s.counts || null,
+        lifecycleStatus: s.lifecycleStatus || null,
         previousStudies: res.previousStudies || []
       };
       // Clear previous blob URLs
@@ -1509,6 +1515,8 @@
       '    <button class="btn btn-sm" id="wsActionsBtn">Actions ▾</button>' +
       '  </div>' +
       '</div>' +
+      (window.LcImagingSync ? window.LcImagingSync.noImageBanner(s, null,
+        'No image is attached. Images are optional, but upload one if available before signing.') : '') +
       '<div class="ws-body" id="wsBody"></div>' +
       '<div class="ws-footer" id="wsFooter"></div>';
 
@@ -1972,6 +1980,8 @@
     });
 
     $('reportBody').innerHTML =
+      (window.LcImagingSync ? window.LcImagingSync.noImageBanner(s, null,
+        'No image is attached. Images are optional — upload one first or continue after the warning when signing.') : '') +
       '<div class="template-bar">' +
       '  <label>Template</label>' +
       '  <select id="templatePick">' + templateOptions + '</select>' +
@@ -2085,7 +2095,7 @@
       if (ind) { ind.className = 'autosave saved'; ind.querySelector('.autosave-text').textContent = 'Draft saved'; }
     });
 
-    $('submitReportBtn').addEventListener('click', function () {
+    $('submitReportBtn').addEventListener('click', async function () {
       var report = gatherReportFields();
       if (report.criticalFlag && !report.criticalNote.trim()) {
         toast('Critical note is required when flagging a critical finding', 'err'); return;
@@ -2095,6 +2105,26 @@
       }
       report.critical = report.criticalFlag;
       report.release = true;
+      var imageFiles = (s.files || []).filter(function (f) {
+        return (f.category || 'image') === 'image';
+      });
+      if (!imageFiles.length && window.LcImagingSync) {
+        var ack = await window.LcImagingSync.confirmNoImage({
+          message: 'No image is attached to this ultrasound study. Images are optional. Upload an image first, or sign and release without one. This choice is recorded.',
+          uploadLabel: 'Upload image',
+          continueLabel: 'Continue without image',
+          onUpload: function () {
+            showPageTab('study', true, true);
+            setTimeout(function () {
+              var b = $('addImagesBtn');
+              if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.click(); }
+            }, 150);
+          }
+        });
+        if (!ack) return;
+        report.noImageAcknowledged = true;
+        report.noImageReason = ack.reason;
+      }
       if (['Reported', 'Verified', 'Released'].indexOf(s.status) >= 0) {
         var reason = prompt('Amend this released report? The previous signed version is preserved.\nReason for amendment (required):');
         if (!reason || !reason.trim()) { toast('Amendment reason is required', 'err'); return; }
@@ -2438,13 +2468,13 @@
   </div>
 </div>
 
-<script src="shared/labcore-print.js?v=8.9.47"></script>
-<script src="shared/labcore-rich-report.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.47">
-<script src="shared/labcore-lively.js?v=8.9.47"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-send.js?v=8.9.47"></script>
+<script src="shared/labcore-print.js?v=8.9.48"></script>
+<script src="shared/labcore-rich-report.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.48">
+<script src="shared/labcore-lively.js?v=8.9.48"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-send.js?v=8.9.48"></script>
 <script>
 document.addEventListener('click', function (e) {
   if (!window.lcSendImagingReport) return;
@@ -2453,7 +2483,7 @@ document.addEventListener('click', function (e) {
   if (e.target && e.target.id === 'sendEmailBtn') lcSendImagingReport(study, 'email');
 });
 </script>
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
 </body>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </html>

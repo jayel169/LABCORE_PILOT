@@ -441,3 +441,17 @@ body.lc-sonographer .lc-live-bar { margin: 16px 20px 0 calc(var(--lc-sidebar-w, 
     }
   }
 }
+
+/* v8.9.48: warn-only no-image state (images remain optional). */
+.lc-badge--no-image{background:#FBF0DA;color:#8A5600;border-color:#EBD3A0}
+.lc-no-image-banner{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;background:#FBF0DA;color:#6B4300;border:1px solid #EBD3A0;border-left:5px solid #C98A12;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;line-height:1.45}
+.lc-no-image-banner strong{white-space:nowrap}
+.lc-no-image-overlay{position:fixed;inset:0;z-index:2147483000;background:rgba(16,33,30,.58);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.lc-no-image-dialog{background:#fff;color:#10211E;width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:14px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.28);box-sizing:border-box}
+.lc-no-image-dialog h3{margin:0 0 8px;font-size:19px;color:#8A5600}
+.lc-no-image-dialog p{line-height:1.5;margin:0 0 14px}
+.lc-no-image-reason{display:block;font-size:13px;font-weight:650;margin-bottom:16px}
+.lc-no-image-reason input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #CBD8D4;border-radius:8px;font:inherit}
+.lc-no-image-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.lc-no-image-actions .lc-btn{min-height:42px}
+@media(max-width:640px){.lc-no-image-actions{flex-direction:column}.lc-no-image-actions .lc-btn{width:100%}}

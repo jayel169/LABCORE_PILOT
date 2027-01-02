@@ -42,25 +42,74 @@
       encodeTestsInBarcode: false,
       barcodeHeightMm: 8,
       headerText: shortName,
-      copiesPerSpecimen: 1
+      copiesPerSpecimen: 1,
+      orientation: 'landscape',
+      gapMm: 0,
+      insetMm: 1.5,
+      fontScale: 1,
+      barcodeScale: 1
     };
   }
   const DEFAULT_TEMPLATE = buildDefaultTemplate();
 
   const SIZE_PRESETS = {
-    '40x25': { widthMm: 40, heightMm: 25, label: '40 × 25 mm (small thermal)' },
-    '50x25': { widthMm: 50, heightMm: 25, label: '50 × 25 mm' },
+    '50x25': { widthMm: 50, heightMm: 25, label: '50 × 25 mm (thermal)' },
     '50x30': { widthMm: 50, heightMm: 30, label: '50 × 30 mm (standard thermal)' },
-    '60x40': { widthMm: 60, heightMm: 40, label: '60 × 40 mm' },
-    'a4sheet': { widthMm: 48.5, heightMm: 25.4, label: 'A4 sheet 4×10 (48.5 × 25.4 mm)' }
+    '40x25': { widthMm: 40, heightMm: 25, label: '40 × 25 mm (small thermal)' },
+    '38x25': { widthMm: 38, heightMm: 25, label: '38 × 25 mm (thermal)' },
+    '30x20': { widthMm: 30, heightMm: 20, label: '30 × 20 mm (small thermal)' },
+    '58x40': { widthMm: 58, heightMm: 40, label: '58 × 40 mm (58 mm roll)' },
+    '80x50': { widthMm: 80, heightMm: 50, label: '80 × 50 mm (80 mm roll)' },
+    '60x40': { widthMm: 60, heightMm: 40, label: '60 × 40 mm (thermal)' },
+    'custom': { widthMm: 50, heightMm: 30, label: 'Custom width × height (mm)' },
+    'a4sheet': { widthMm: 48.5, heightMm: 25.4, label: 'Optional A4 label sheet 4×10 (48.5 × 25.4 mm)' }
   };
+  function clampNum(v, min, max, fallback) {
+    var n = Number(v);
+    return isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  }
+  function normalizeTemplate(tpl) {
+    var out = Object.assign({}, buildDefaultTemplate(), tpl || {});
+    out.widthMm = clampNum(out.widthMm, 20, 120, 50);
+    out.heightMm = clampNum(out.heightMm, 12, 120, 30);
+    out.copiesPerSpecimen = Math.round(clampNum(out.copiesPerSpecimen, 1, 10, 1));
+    out.barcodeHeightMm = clampNum(out.barcodeHeightMm, 4, 25, 8);
+    out.gapMm = clampNum(out.gapMm, 0, 10, 0);
+    out.insetMm = clampNum(out.insetMm, 0.5, 5, 1.5);
+    out.fontScale = clampNum(out.fontScale, 0.7, 1.4, 1);
+    out.barcodeScale = clampNum(out.barcodeScale, 0.7, 1.5, 1);
+    if (['landscape', 'portrait', 'rotate90'].indexOf(out.orientation) < 0) out.orientation = 'landscape';
+    if (!SIZE_PRESETS[out.sizeId]) out.sizeId = 'custom';
+    return out;
+  }
+  function pageDimensions(tpl) {
+    var t = normalizeTemplate(tpl);
+    if (t.sizeId === 'a4sheet') return { widthMm: 210, heightMm: 297, labelWidthMm: t.widthMm, labelHeightMm: t.heightMm, a4Sheet: true };
+    var swapped = t.orientation === 'portrait' || t.orientation === 'rotate90';
+    return {
+      widthMm: swapped ? t.heightMm : t.widthMm,
+      heightMm: (swapped ? t.widthMm : t.heightMm) + t.gapMm,
+      labelWidthMm: swapped ? t.heightMm : t.widthMm,
+      labelHeightMm: swapped ? t.widthMm : t.heightMm,
+      contentWidthMm: t.orientation === 'portrait' ? t.heightMm : t.widthMm,
+      contentHeightMm: t.orientation === 'portrait' ? t.widthMm : t.heightMm,
+      a4Sheet: false
+    };
+  }
+  window.lcLabelNormalizeTemplate = normalizeTemplate;
+  window.lcLabelPageDimensions = pageDimensions;
 
   // ---------- TEMPLATE STORE ----------
  window.lcLabelGetTemplate = function () {
+  var facility = {};
+  try {
+    facility = (window.lcSettings && window.lcSettings.get &&
+      window.lcSettings.get('labelTemplate')) || {};
+  } catch (e) {}
   try {
     const raw = localStorage.getItem(TEMPLATE_KEY);
     if (raw) {
-      const saved = Object.assign({}, DEFAULT_TEMPLATE, JSON.parse(raw));
+      const saved = normalizeTemplate(Object.assign({}, DEFAULT_TEMPLATE, facility, JSON.parse(raw)));
       var liveShort = facilityShort();
       if (isSoftwareHeader(saved.headerText)) {
         saved.headerText = liveShort || 'DIAGNOSTIC CENTRE';
@@ -70,12 +119,26 @@
       return saved;
     }
   } catch (e) {}
-  return buildDefaultTemplate();
+  return normalizeTemplate(Object.assign({}, buildDefaultTemplate(), facility));
 };
 
   window.lcLabelSaveTemplate = function (tpl) {
-    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(tpl)); return true; }
+    var clean = normalizeTemplate(tpl);
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(clean)); return true; }
     catch (e) { return false; }
+  };
+  // Facility default (server settings) + harmless local printer preference.
+  window.lcLabelSaveFacilityTemplate = async function (tpl) {
+    var clean = normalizeTemplate(tpl);
+    window.lcLabelSaveTemplate(clean);
+    var user = (window.lcGetUser && window.lcGetUser()) || {};
+    var isAdmin = user.role === 'admin' || user.hasAdminPower;
+    if (!isAdmin || !window.lcApiFetch) return { local: true, facility: false };
+    await window.lcApiFetch('/settings', {
+      method: 'PUT', body: JSON.stringify({ labelTemplate: clean })
+    });
+    if (window.lcSettings && window.lcSettings.set) window.lcSettings.set('labelTemplate', clean);
+    return { local: true, facility: true };
   };
 
   window.lcLabelSizePresets = SIZE_PRESETS;

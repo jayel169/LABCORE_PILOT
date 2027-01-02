@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -89,11 +89,12 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div id="rows" class="req-list"><div class="hint">Loading…</div></div>
 
 </div>
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/labcore-api.js?v=8.9.47"></script><script src="shared/labcore-auth.js?v=8.9.47"></script><script src="shared/labcore-icons.js?v=8.9.47"></script><script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script>
-<script src="shared/labcore-cancel-refund.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script><script src="shared/labcore-auth.js?v=8.9.48"></script><script src="shared/labcore-icons.js?v=8.9.48"></script><script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script>
+<script src="shared/labcore-cancel-refund.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script><script src="shared/labcore-nav.js?v=8.9.48"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
@@ -235,7 +236,10 @@ function render(){
   var dotColors={delivered:'#0E6B61',final:'#2B7A4B',validation:'#2F6FA3',progress:'#C98A12',specimen:'#8A869C',requested:'#C9CFD4',rejected:'#B3261E'};
   var items = prog.active.map(function (x) {
     var sg=itemStage(x);
-    return '<span class="req-chip"><span class="dot" style="background:'+dotColors[sg]+'"></span>'+esc(x.item || x._type)+'</span>';
+    var noImg = isImaging(x) && !x._pending && x.imageCount === 0 &&
+      ['acquired','with radiologist','reported','verified','released'].indexOf(String(x.status||'').toLowerCase()) >= 0;
+    return '<span class="req-chip"><span class="dot" style="background:'+dotColors[sg]+'"></span>'+esc(x.item || x._type)+
+      (noImg ? ' <span data-no-image-badge="1" title="No image or DICOM attached" style="background:#FBF0DA;color:#8A5600;border:1px solid #EBD3A0;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:750">⚠ No image attached</span>' : '')+'</span>';
   }).join('') || '<span class="req-chip">Cancelled</span>';
   var bar = prog.active.map(function(x){return '<i class="'+itemStage(x)+'"></i>';}).join('');
   var progHtml = '<div class="req-prog"><div class="req-bar" role="progressbar" aria-valuenow="'+prog.done+'" aria-valuemax="'+prog.total+'" aria-label="'+prog.done+' of '+prog.total+' complete">'+bar+'</div>'
@@ -844,8 +848,8 @@ document.getElementById('doctorClear').addEventListener('click', function () {
     'Commission for this visit will be removed when it is recalculated.');
 });
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </body>
 </html>

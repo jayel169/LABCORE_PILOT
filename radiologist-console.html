@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radiologist Workbench | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
 <style>
   :root {
     --ink:#172033; --muted:#667085; --line:#e4e7ec; --surface:#fff; --bg:#f4f6fa;
@@ -429,8 +429,8 @@
     main{margin-left:0}
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
 </head>
 <body class="lc-imaging lc-radiologist">
 
@@ -587,17 +587,17 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/labcore-api.js?v=8.9.47"></script>
-<script src="shared/labcore-auth.js?v=8.9.47"></script>
-<script src="shared/labcore-audit.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script>
-<script src="shared/labcore-icons.js?v=8.9.47"></script>
-<script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script>
-<script src="shared/labcore-messaging.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.47"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script>
+<script src="shared/labcore-auth.js?v=8.9.48"></script>
+<script src="shared/labcore-audit.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script>
+<script src="shared/labcore-icons.js?v=8.9.48"></script>
+<script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-nav.js?v=8.9.48"></script>
+<script src="shared/labcore-messaging.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -1184,6 +1184,8 @@
       facts.map(function (f) { return '<div class="lc-fact"><div class="k">' + f[0] + '</div><div class="v">' + f[1] + '</div></div>'; }).join('') +
       '</div>' +
       (ind ? '<div class="lc-pb-indication"><b>Clinical indication:</b> ' + esc(ind) + '</div>' : '') +
+      (window.LcImagingSync ? window.LcImagingSync.noImageBanner(s, galleryItems(),
+        'No image attached — report with caution, or request images from the radiographer. A report attachment does not count as an image.') : '') +
       (report.criticalFlag ? '<div class="lc-pb-indication" style="background:var(--lc-img-danger-bg);border-color:#F2C4C0;color:var(--lc-img-danger)"><b>⚠ Critical finding:</b> ' + esc(report.criticalNote || '') + '</div>' : '') +
       '</section>';
     // the dark header bar duplicates the banner; hide it
@@ -1574,6 +1576,21 @@
     }
   }
 
+  async function confirmNoImageBeforeSign() {
+    var s = state.detail && state.detail.study;
+    if (!s || !window.LcImagingSync || !window.LcImagingSync.hasNoImage(s, galleryItems())) return {};
+    var ack = await window.LcImagingSync.confirmNoImage({
+      message: 'No image or DICOM is attached to this study. Report with caution. Request more images from the radiographer, or continue and sign without an image. This choice is recorded.',
+      uploadLabel: 'Request more images',
+      continueLabel: 'Continue without image',
+      onUpload: function () {
+        var b = $('btnRequestImages');
+        if (b) b.click();
+      }
+    });
+    return ack ? { noImageAcknowledged: true, noImageReason: ack.reason } : null;
+  }
+
   async function saveReport(submitForVerification) {
     var s = state.detail.study;
     var report = {};
@@ -1601,8 +1618,12 @@
       toast('An amendment is signed and re-released in one step — use Sign Amendment & Release. Draft save is blocked while amending so the signed original stays current.', 'error');
       return;
     }
-    if (submitForVerification && !confirm((state.amending ? 'Sign this amendment and re-release it?' : 'Sign and release this report?') +
+    var noImageAck = submitForVerification ? await confirmNoImageBeforeSign() : {};
+    if (submitForVerification && !noImageAck) return;
+    if (submitForVerification && !(noImageAck && noImageAck.noImageAcknowledged) &&
+        !confirm((state.amending ? 'Sign this amendment and re-release it?' : 'Sign and release this report?') +
       '\n\nAfter signing, the report is locked and ready for delivery.')) return;
+    if (noImageAck) Object.assign(report, noImageAck);
     try {
       if (submitForVerification) report.release = true;
       if (state.amending) report.amendedReason = state.amendReason;
@@ -1748,6 +1769,8 @@
       ((local.richHtml || '') !== (report.richHtml || '')));
 
     host.innerHTML =
+      (window.LcImagingSync ? window.LcImagingSync.noImageBanner(s, galleryItems(),
+        'No image attached — report with caution, or request images before signing.') : '') +
       (state.amending
         ? '<div class="lc-amend"><h4>Amending signed report</h4>' +
           '<p>You are creating a new version. The signed original stays on record. Reason: <strong>' +
@@ -1817,6 +1840,7 @@
       '    </div>' +
       '    <p style="font-size:11.5px;color:var(--lc-img-muted);margin:0;">Saving with the critical box ticked raises a critical alert for follow-up. Record who you told so the communication is traceable.</p>' +
       '  </div></div>' +
+      '</div></details>' +
       (locked
         ? ''
         : '<div class="lc-editor-actions">' +
@@ -2052,11 +2076,14 @@
       toast('An amendment is signed and re-released in one step — use Sign Amendment & Release. Draft save is blocked while amending so the signed original stays current.', 'error');
       return;
     }
-    if (submitForVerification && !confirm(
+    var noImageAck = submitForVerification ? await confirmNoImageBeforeSign() : {};
+    if (submitForVerification && !noImageAck) return;
+    if (submitForVerification && !(noImageAck && noImageAck.noImageAcknowledged) && !confirm(
       (state.amending ? 'Sign this amendment and release it?' : 'Sign and release this report?') +
       '\n\nPatient: ' + (s.patientName || s.patientId) + '\nExam: ' + (s.studyDescription || '') +
       '\n\nAfter signing, the report is locked and ready for delivery.' +
       (report.criticalFlag ? '\n\n⚠ Critical finding — a critical alert will be raised.' : ''))) return;
+    if (noImageAck) Object.assign(report, noImageAck);
 
     var btn = submitForVerification ? $('ed-verify') : $('ed-save');
     if (btn) { btn.disabled = true; btn.textContent = submitForVerification ? 'Signing…' : 'Saving…'; }
@@ -2382,14 +2409,14 @@
 
 })();
 </script>
-<script src="shared/labcore-print.js?v=8.9.47"></script>
-<script src="shared/labcore-rich-report.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.47">
-<script src="shared/labcore-lively.js?v=8.9.47"></script>
-<script src="shared/labcore-critical-poller.js?v=8.9.47"></script>
-<script src="shared/labcore-imaging-send.js?v=8.9.47"></script>
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<script src="shared/labcore-print.js?v=8.9.48"></script>
+<script src="shared/labcore-rich-report.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.48">
+<script src="shared/labcore-lively.js?v=8.9.48"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-send.js?v=8.9.48"></script>
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </body>
 </html>

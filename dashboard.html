@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,10 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.47</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.48</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li><strong>Labels and receipts print at the size you choose:</strong> specimen labels print one per thermal page at the selected size (default 50 × 30 mm; presets include 50 × 25, 40 × 25, 38 × 25, 30 × 20, 58 × 40 and 80 × 50 mm, plus custom mm, orientation, copies, gap/feed, safe inset and font/barcode scale) — not on an A4 sheet. Receipts offer A4, A5 (148 × 210 mm), A6, Thermal 58mm, Thermal 80mm and Custom at exact page size. Match the LabCore size to the paper loaded and printer/browser paper size: if receipts print on A4 paper, choose A4 — no A5 printer setup is needed. In the print dialog use Scale 100%, Margins None, Headers/footers off.</li>
+      <li><strong>No image attached warning:</strong> X-ray and ultrasound images stay optional, but LabCore now clearly warns when an acquired, submitted or signed study has no image/DICOM attached. Radiographers can upload or send without an image; radiologists can request more images or continue with caution; sonographers can upload or continue. Continuing is recorded in the audit trail. A Word/PDF report attachment does not count as an image, and the warning never appears on the patient print/PDF/Word report.</li>
       <li><strong>Breadcrumbs + Back button:</strong> every page now shows where you are at the top — for example <strong>Home &gt; Register Patients &gt; Bill Patient</strong> — with each earlier step clickable, plus a <strong>Back</strong> button beside it. On small phones the middle steps collapse so Back, Home and the current page stay reachable.</li>
       <li><strong>Staff Accounts actions fit:</strong> View, Edit, Reset PIN, Disable and Delete Account are visible at normal 100% zoom on laptop screens — no shrinking text or dragging sideways. Other wide tables keep their Actions column pinned on the right.</li>
       <li><strong>Performed By / Approved By:</strong> lab reports now sign off in two columns — left is who typed and submitted the result for validation, right is who approved it. The same person can appear on both sides when they did both.</li>
@@ -702,6 +704,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <a class="stat-card critical" href="radiographer.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting assignment</div><div class="number" id="radUnassigned">0</div><div class="sub">Acquired, no radiologist assigned</div></a>
       <a class="stat-card" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="radAwaitingReport">0</div><div class="sub">With the radiologist</div></a>
       <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="radSigned">0</div><div class="sub">Completed radiography reports</div></a>
+      <a class="stat-card critical" href="radiographer.html" style="text-decoration:none;color:inherit"><div class="label">No image attached</div><div class="number" id="radNoImage">0</div><div class="sub">Acquired/submitted/signed with no image</div></a>
     </div>
     <div class="card"><div class="card-head"><span>Radiography worklist</span><a href="radiographer.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open worklist →</a></div><div class="card-body" id="listRadiography"></div></div>
   </section>
@@ -715,6 +718,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <a class="stat-card critical" href="sonographer.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting assignment / report</div><div class="number" id="sonoUnassigned">0</div><div class="sub">Scanned, report not started</div></a>
       <a class="stat-card" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="sonoAwaitingReport">0</div><div class="sub">With the reporting clinician</div></a>
       <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="sonoSigned">0</div><div class="sub">Completed ultrasound reports</div></a>
+      <a class="stat-card critical" href="sonographer.html" style="text-decoration:none;color:inherit"><div class="label">No image attached</div><div class="number" id="sonoNoImage">0</div><div class="sub">Acquired/signed with no image</div></a>
     </div>
     <div class="card"><div class="card-head"><span>Sonography worklist</span><a href="sonographer.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open worklist →</a></div><div class="card-body" id="listSonography"></div></div>
   </section>
@@ -727,6 +731,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <a class="stat-card awaiting" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">Awaiting report</div><div class="number" id="repAwaiting">0</div><div class="sub">Submitted for reporting</div></a>
       <a class="stat-card pending" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">Reporting</div><div class="number" id="repReporting">0</div><div class="sub">Draft report in progress</div></a>
       <a class="stat-card done" href="diagnostic-reports.html" style="text-decoration:none;color:inherit"><div class="label">Signed reports</div><div class="number" id="repSigned">0</div><div class="sub">Completed reports</div></a>
+      <a class="stat-card critical" href="radiologist-console.html" style="text-decoration:none;color:inherit"><div class="label">No image attached</div><div class="number" id="repNoImage">0</div><div class="sub">Report with caution / request images</div></a>
     </div>
     <div class="card"><div class="card-head"><span>Studies awaiting your report</span><a href="radiologist-console.html" style="font-size:12px;color:var(--lc-blue);text-decoration:none">Open reporting console →</a></div><div class="card-body" id="listReporting"></div></div>
   </section>
@@ -734,20 +739,21 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/labcore-api.js?v=8.9.47"></script>
-<script src="shared/labcore-utils.js?v=8.9.47"></script>
-<script src="shared/labcore-ward.js?v=8.9.47"></script>
-<script src="shared/labcore-nursing.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script><script src="shared/labcore-nursing.js?v=8.9.47"></script>
-<script src="shared/labcore-audit.js?v=8.9.47"></script>
-<script src="shared/labcore-auth.js?v=8.9.47"></script>
-<script src="shared/labcore-staff.js?v=8.9.47"></script>
-<script src="shared/labcore-icons.js?v=8.9.47"></script>
-<script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script>
-<script src="shared/labcore-search.js?v=8.9.47"></script>
-<script src="shared/labcore-notifications.js?v=8.9.47"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script>
+<script src="shared/labcore-utils.js?v=8.9.48"></script>
+<script src="shared/labcore-ward.js?v=8.9.48"></script>
+<script src="shared/labcore-nursing.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script><script src="shared/labcore-nursing.js?v=8.9.48"></script>
+<script src="shared/labcore-audit.js?v=8.9.48"></script>
+<script src="shared/labcore-auth.js?v=8.9.48"></script>
+<script src="shared/labcore-staff.js?v=8.9.48"></script>
+<script src="shared/labcore-icons.js?v=8.9.48"></script>
+<script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script><script src="shared/labcore-nav.js?v=8.9.48"></script>
+<script src="shared/labcore-search.js?v=8.9.48"></script>
+<script src="shared/labcore-notifications.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -1286,11 +1292,12 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       return true; // reporting: every modality
     });
     var counts = { requested: 0, acquired: 0, unassigned: 0,
-      awaitingReport: 0, reporting: 0, signed: 0 };
+      awaitingReport: 0, reporting: 0, signed: 0, noImage: 0 };
     rows.forEach(function (st) {
       var b = imagingBucket(st);
       if (counts[b] != null) counts[b]++;
       if (imagingUnassigned(st)) counts.unassigned++;
+      if (window.LcImagingSync && window.LcImagingSync.hasNoImage(st)) counts.noImage++;
     });
     Object.keys(ids).forEach(function (key) {
       var el = document.getElementById(ids[key]);
@@ -1319,21 +1326,23 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       return '<div class="list-row"><div><strong>' + esc(who) + '</strong>' +
         '<div class="meta">' + esc(exam) + ' · ' + esc(st.status || 'Requested') +
         (imagingUnassigned(st) ? ' · not assigned' : assigned ? ' · ' + esc(assigned) : '') +
+        (window.LcImagingSync && window.LcImagingSync.hasNoImage(st)
+          ? ' · <span data-no-image-badge="1" style="color:#8A5600;font-weight:750">⚠ No image attached</span>' : '') +
         '</div></div><a href="' + href + '">Open</a></div>';
     }).join('');
   }
   function renderImaging() {
     if (scope.radiography) renderImagingSection('radiography', 'radiographer.html',
       { requested: 'radRequested', acquired: 'radAcquired', unassigned: 'radUnassigned',
-        awaitingReport: 'radAwaitingReport', signed: 'radSigned' },
+        awaitingReport: 'radAwaitingReport', signed: 'radSigned', noImage: 'radNoImage' },
       'listRadiography', 'No radiography studies waiting');
     if (scope.sonography) renderImagingSection('sonography', 'sonographer.html',
       { requested: 'sonoRequested', acquired: 'sonoAcquired', unassigned: 'sonoUnassigned',
-        awaitingReport: 'sonoAwaitingReport', signed: 'sonoSigned' },
+        awaitingReport: 'sonoAwaitingReport', signed: 'sonoSigned', noImage: 'sonoNoImage' },
       'listSonography', 'No ultrasound studies waiting');
     if (scope.reporting) renderImagingSection('reporting', 'radiologist-console.html',
       { unassigned: 'repUnassigned', awaitingReport: 'repAwaiting',
-        reporting: 'repReporting', signed: 'repSigned' },
+        reporting: 'repReporting', signed: 'repSigned', noImage: 'repNoImage' },
       'listReporting', 'Nothing awaiting your report');
   }
 
@@ -1489,7 +1498,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.47"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -1759,8 +1768,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.47"></script>
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.48"></script>
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
 
 <script>
 (function () {
@@ -1830,6 +1839,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </body>
 </html>

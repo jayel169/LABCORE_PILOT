@@ -71,6 +71,7 @@
     showQrOnReports: true,
     defaultPriority: 'Routine',
     receiptPaper: 'a4',
+    labelTemplate: null,
     receiptFooter: '',
     taxRate: 0,
     openingHours: '',

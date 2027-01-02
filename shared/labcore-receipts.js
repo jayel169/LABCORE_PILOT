@@ -122,11 +122,11 @@
   // v8.9.29 (Jacob): a normal receipt print is for ONE person.
   // Two-patient sheets remain available only as an explicit option.
   var PAPER_PRESETS = {
-    'a4':     { label: 'A4 — one person', widthMm: 210, heightMm: 297, layout: 'sheet' },
-    'a5':     { label: 'A5 — one person', widthMm: 148, heightMm: 210, layout: 'sheet' },
+    'a4':     { label: 'A4 (210 × 297mm) — one person', widthMm: 210, heightMm: 297, layout: 'sheet' },
+    'a5':     { label: 'A5 (148 × 210mm) — one person', widthMm: 148, heightMm: 210, layout: 'sheet' },
     'a4-2up': { label: 'Optional: A4 — two patients on one sheet', widthMm: 210, heightMm: 297, layout: 'a4-2up' },
     'a5-2up': { label: 'Optional: A5 — two patients on one A4 sheet', widthMm: 297, heightMm: 210, layout: 'a5-2up' },
-    'a6':     { label: 'A6', widthMm: 105, heightMm: 148, layout: 'sheet' },
+    'a6':     { label: 'A6 (105 × 148mm) — one person', widthMm: 105, heightMm: 148, layout: 'sheet' },
     '58mm':   { label: 'Thermal 58mm', widthMm: 58, heightMm: null, layout: 'thermal' },
     '80mm':   { label: 'Thermal 80mm', widthMm: 80, heightMm: null, layout: 'thermal' },
     'custom': { label: 'Custom size', widthMm: null, heightMm: null, layout: 'custom' }
@@ -384,9 +384,18 @@
       if (hint) {
         hint.classList.toggle('lc-paper-error', !spec.valid);
         hint.textContent = !spec.valid ? spec.error
-          : spec.heightMm == null
-            ? spec.label + ' · ' + spec.widthMm + 'mm wide roll — single column, cut at the dashed line.'
-            : spec.label + ' · ' + spec.widthMm + ' × ' + spec.heightMm + 'mm · ' + spec.orientation + '.';
+          : (spec.heightMm == null
+            ? spec.label + ' · ' + spec.widthMm + 'mm wide roll — single column, cut at the dashed line. '
+            : spec.label + ' · ' + spec.widthMm + ' × ' + spec.heightMm + 'mm · ' + spec.orientation + '. ') +
+            'Match this size to the paper loaded and the printer/browser paper size. ' +
+            (spec.id === 'a4'
+              ? 'Printing on A4 paper? Choose A4 — no A5 printer setup is needed. '
+              : spec.id === 'a5'
+                ? 'Only choose A5 when A5 paper is loaded; also choose A5 in the printer/browser and adjust the tray guides. '
+                : spec.thermal
+                  ? 'Choose the matching ' + spec.widthMm + 'mm thermal printer/roll. '
+                  : 'Load paper of this exact size, or change the LabCore size to the paper you have. ') +
+            'Print at Scale 100%, Margins None, Headers/footers off.';
       }
       if (!spec.valid) {
         if (toastIfInvalid && window.lcToast) window.lcToast(spec.error, 'warning');
@@ -467,8 +476,8 @@
           previewCss + '</style>' +
           window.lcBuildReceiptHTML(receipt, spec) +
         '</div></div>' +
-      '<div class="lc-paper-preview-caption">Preview · ' + spec.label +
-        (spec.heightMm == null ? ' · ' + spec.widthMm + 'mm roll'
+      '<div class="lc-paper-preview-caption">Actual-size page preview (scaled to fit screen) · ' + spec.label +
+        (spec.heightMm == null ? ' · ' + spec.widthMm + 'mm roll, length follows receipt'
           : ' · ' + spec.widthMm + ' × ' + spec.heightMm + 'mm · ' + spec.orientation) +
       '</div>';
     var viewport = container.querySelector('.lc-paper-preview-viewport');
@@ -1182,6 +1191,19 @@
     html +
     '</body></html>');
   doc.close();
+  if (spec.thermal) {
+    // Chromium ignores `@page { size: 58mm auto }` and falls back to
+    // Letter, so pin the roll page to the measured receipt length.
+    // The printer still cuts at the dashed line / its own cutter.
+    try {
+      var hPx = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
+      var hMm = Math.max(40, Math.ceil(hPx * 25.4 / 96) + 2);
+      var st = doc.createElement('style');
+      st.textContent = '@media print { @page { size: ' + spec.widthMm + 'mm ' +
+        hMm + 'mm; margin: 0; } }';
+      doc.head.appendChild(st);
+    } catch (e) {}
+  }
 
   setTimeout(function () {
     try { win.focus(); win.print(); } catch (e) { console.warn('print failed', e); }

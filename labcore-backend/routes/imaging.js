@@ -200,6 +200,31 @@ const LIFECYCLE_ALIASES = {
 
 router.use(requireAuth, requireRole(...IMAGING_ROLES));
 
+// v8.9.48 (Jacob): images are optional, but continuing with none is
+// warned in the UI and audited here from the server's own image count.
+// Report attachments (category='report') never count as images.
+async function imagingImageCount(studyId) {
+  const row = await db.prepare(
+    "SELECT (SELECT COUNT(*) FROM imaging_files WHERE study_id = ? AND category = 'image') + " +
+    '(SELECT COUNT(*) FROM dicom_instances WHERE study_id = ?) AS n'
+  ).get(studyId, studyId).catch(() => ({ n: null }));
+  return row && row.n != null ? Number(row.n) : null;
+}
+async function auditNoImageContinuation(req, study, action, reason) {
+  const count = await imagingImageCount(study.id);
+  if (count !== 0) return false;
+  await writeAudit(req, 'imaging.no_image_acknowledged', {
+    entity: 'imaging_study', entityId: study.id,
+    patientId: study.patient_id, visitId: study.visit_id,
+    after: { action, imageCount: 0, acknowledgedBy: req.user.name,
+      acknowledgedAt: new Date().toISOString(),
+      reason: String(reason || '').trim().slice(0, 300) || null },
+    note: 'Continued without an attached image: ' + action +
+      (String(reason || '').trim() ? ' — ' + String(reason).trim().slice(0, 300) : '')
+  });
+  return true;
+}
+
 // ---- multer: upload to a temp file, then hand off to storage -----
 // The temp dir sits on the imaging storage filesystem (disk backend) so
 // storage.put() can rename instead of failing with EXDEV when OS tmp is
@@ -795,6 +820,8 @@ router.post('/studies/:id/delivered', async (req, res) => {
     entity: 'imaging_study', entityId: study.id, patientId: study.patient_id,
     visitId: study.visit_id, after: { deliveredAt: at, deliveredBy: req.user.name, channel }
   });
+  await auditNoImageContinuation(req, study, 'delivered',
+    (req.body || {}).noImageReason);
   const row = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(study.id);
   const dto = studyDto(row);
   await attachSync([dto], [row], req.user);
@@ -1391,6 +1418,12 @@ router.patch('/studies/:id/status', async (req, res) => {
       ? 'Report signed and released by ' + req.user.name
       : (patch.cancelled_reason || '')
   });
+
+  if (['With Radiologist', 'Reported', 'Released', 'Verified'].includes(next)) {
+    await auditNoImageContinuation(req, study,
+      next === 'With Radiologist' ? 'sent_to_radiologist' : 'signed_or_released',
+      (req.body || {}).noImageReason);
+  }
 
   // Notifications: radiologists on submit, receptionists on sign.
   if (next === 'With Radiologist') {
@@ -2062,6 +2095,9 @@ router.post('/studies/:id/reports', requireReportRole, async (req, res) => {
     });
   }
   if (release) {
+    await auditNoImageContinuation(req, study,
+      amending ? 'amended_and_released' : 'signed_and_released',
+      p.noImageReason);
     // Same dedupe key as the status-sign path: one ping per signed
     // version; an amendment is a new version and pings again.
     await notifyReportReady(req, study, { amending, version });

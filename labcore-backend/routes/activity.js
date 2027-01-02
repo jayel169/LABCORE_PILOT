@@ -138,7 +138,9 @@ router.get('/overview', requireRole('admin', 'scientist', 'receptionist', 'nurse
     SELECT i.id AS study_id, i.visit_id, i.patient_id, p.full_name, COALESCE(r.signed_at, i.verified_at, i.updated_at) AS at,
            i.modality, i.study_description, i.accession_number, i.status,
            COALESCE(r.signed_by_name, i.verified_by_name, i.reported_by_name) AS by_name,
-           r.version AS report_version, r.amended_reason
+           r.version AS report_version, r.amended_reason,
+           (SELECT COUNT(*) FROM imaging_files f WHERE f.study_id = i.id AND f.category = 'image') +
+           (SELECT COUNT(*) FROM dicom_instances d WHERE d.study_id = i.id) AS image_count
     FROM imaging_studies i JOIN patients p ON p.id = i.patient_id
     JOIN imaging_reports r ON r.study_id = i.id AND r.is_current = 1 AND r.signed_at IS NOT NULL
     WHERE COALESCE(r.signed_at, i.verified_at, i.updated_at) >= ?
@@ -255,6 +257,7 @@ router.get('/results', requireRole('admin', 'scientist', 'receptionist', 'nurse'
     groups.set('scan|' + r.study_id, { kind: 'scan', visitId: r.visit_id, patientId: r.patient_id, patient: r.full_name,
       studyId: r.study_id, items: [studyName(r.modality, r.study_description)], at: r.at, by: r.by_name,
       accessionNumber: r.accession_number || null,
+      imageCount: Number(r.image_count || 0), status: r.status,
       lifecycleStatus: r.amended_reason && Number(r.report_version) > 1 ? 'amended' : 'signed',
       reportState: { state: r.amended_reason && Number(r.report_version) > 1 ? 'amended' : 'signed',
         version: Number(r.report_version), signedAt: r.at, signedByName: r.by_name } });

@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.47"></script>
-<script src="shared/labcore-messages.js?v=8.9.47"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
+<script src="shared/labcore-messages.js?v=8.9.48"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Label Designer | Diagnostic Centre</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.47">
-<script src="shared/labcore-storage-guard.js?v=8.9.47"></script>
-<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.47"></script>
-<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.47"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
+<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
+<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.48"></script>
+<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.48"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -47,7 +47,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   background:#fff;
   color:#000;
   font-family:'Courier New',monospace;
-  padding:2px 6px;
+  padding:var(--label-inset,1.5mm);
   display:flex;
   flex-direction:column;
   gap:0;
@@ -57,30 +57,34 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 .label .l-header{
   display:flex;justify-content:space-between;align-items:baseline;
   font-family: var(--lc-font);
-  font-weight:800;font-size:8pt;letter-spacing:1px;
+  font-weight:800;font-size:calc(8pt * var(--label-font-scale,1));letter-spacing:1px;
   border-bottom:1px solid #000;
   padding-bottom:1px;
   margin-bottom:2px;
 }
 .label .l-header .l-priority{font-size:7pt;font-weight:700;}
 .label .l-header .l-priority.urgent{color:#B3261E}
-.label .l-barcode{display:flex;justify-content:center;align-items:center;margin:1px 0}
-.label .l-barcode img{display:block;max-width:100%;height:auto}
-.label .l-id{font-weight:800;font-size:8.5pt;text-align:center;line-height:1}
-.label .l-name{font-size:7.5pt;font-weight:700;line-height:1.1}
-.label .l-meta{font-size:6.5pt;line-height:1.15;color:#333}
-.label .l-tests{font-size:6.5pt;line-height:1.15;font-weight:600;word-break:break-word}
-.label .l-foot{font-size:6pt;line-height:1.1;color:#555;display:flex;justify-content:space-between}
+.label .l-barcode{display:flex;justify-content:center;align-items:center;margin:0;padding:0 2mm;box-sizing:border-box;flex:0 1 auto;min-height:0;overflow:hidden}
+.label .l-barcode img,.label .l-barcode canvas{display:block;max-width:100%;max-height:7mm;height:auto}
+.label .l-id{font-weight:800;font-size:calc(8.5pt * var(--label-font-scale,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;line-height:1}
+.label .l-name{font-size:calc(7pt * var(--label-font-scale,1));font-weight:700;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.label .l-meta{font-size:calc(6.5pt * var(--label-font-scale,1));line-height:1.15;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label .l-tests{font-size:calc(6pt * var(--label-font-scale,1));line-height:1.1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto}
+.label .l-foot{font-size:5.5pt;line-height:1.1;color:#555;display:flex;justify-content:space-between;gap:4px;white-space:nowrap;overflow:hidden}
 
-/* Print sheet: A4 with N labels laid out */
+/* Thermal labels: exact selected mm page, one label per page.
+   Dynamic @page size is set by updateLabelPrintCss(). A4 only when
+   the explicit optional A4 label-sheet preset is chosen. */
 #printSheet{display:none}
 @media print{
-  body *{visibility:hidden}
-  #printSheet,#printSheet *{visibility:visible}
-  #printSheet{display:block !important;position:absolute;left:0;top:0;width:100%;background:#fff;padding:6mm}
-  .print-label{page-break-inside:avoid;margin:1mm;display:inline-block}
-  .sidebar,.lc-mobile-toggle,.lc-sidebar-overlay,.topbar,.layout>.left,.btn{display:none !important}
-  @page{size:A4;margin:5mm}
+  html,body{margin:0 !important;padding:0 !important;background:#fff !important}
+  body>*{display:none !important}
+  #printSheet{display:block !important;position:static;width:auto;background:#fff;padding:0;margin:0}
+  .print-label{page-break-inside:avoid;break-inside:avoid;overflow:hidden;box-sizing:border-box;background:#fff}
+  .print-label.thermal{page-break-after:always;break-after:page;margin:0}
+  .print-label.thermal:last-child{page-break-after:auto;break-after:auto}
+  .print-label.a4sheet{display:inline-block;margin:1mm;border:1px solid #ccc}
+  .lc-breadcrumb-bar{display:none !important}
 }
 
 .queue-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #eee;font-size:12px}
@@ -96,7 +100,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}}
 @media (max-width:900px){.main{margin-left:0;padding-top:70px}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.47">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -107,14 +111,14 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   <div class="topbar">
     <div>
       <h1>Label Designer</h1>
-      <p>WYSIWYG specimen labels · thermal roll + A4 sheet · browser print + ZPL</p>
+      <p>Thermal specimen labels at actual label size · optional A4 sheet only if chosen · browser print + ZPL</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-sm" onclick="syncFromSettings()">Load from Settings</button>
       <button class="btn btn-sm" onclick="resetTemplate()">↺ Reset template</button>
       <button class="btn btn-sm" onclick="saveTemplate()">Save template</button>
       <button class="btn btn-sm" onclick="downloadZPLSelected()">⬇ ZPL for selected</button>
-      <button class="btn btn-sm" onclick="exportPDFSelected()" title="Save the selected specimen labels as a PDF sheet">Print labels (PDF)</button>
+      <button class="btn btn-sm" onclick="exportPDFSelected()" title="Save selected labels as a PDF at the selected thermal label size">Labels PDF (actual size)</button>
       <button class="btn btn-primary" onclick="printSelected()">Print selected</button>
     </div>
   </div>
@@ -134,6 +138,17 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
             <div class="field"><label>Height (mm)</label><input type="number" id="tplH" min="15" max="200" step="0.5" oninput="onDimChange()"></div>
           </div>
           <div class="field"><label>Copies per specimen</label><input type="number" id="tplCopies" min="1" max="10" value="1" oninput="onCopiesChange()"></div>
+          <div class="field"><label>Orientation</label><select id="tplOrientation" onchange="onLabelOptionChange()">
+            <option value="landscape">Landscape (normal)</option>
+            <option value="portrait">Portrait</option>
+            <option value="rotate90">Rotate content 90°</option></select></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="field"><label>Gap / feed after label (mm)</label><input type="number" id="tplGap" min="0" max="10" step="0.5" oninput="onLabelOptionChange()"></div>
+            <div class="field"><label>Safe inset (mm)</label><input type="number" id="tplInset" min="0.5" max="5" step="0.5" oninput="onLabelOptionChange()"></div>
+            <div class="field"><label>Font scale</label><input type="number" id="tplFontScale" min="0.7" max="1.4" step="0.05" oninput="onLabelOptionChange()"></div>
+            <div class="field"><label>Barcode scale</label><input type="number" id="tplBarcodeScale" min="0.7" max="1.5" step="0.05" oninput="onLabelOptionChange()"></div>
+          </div>
+          <div id="labelPrintGuidance" style="background:#FFF8E6;border:1px solid #E8D9A8;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.55;color:#5C4A12"></div>
         </div>
       </div>
 
@@ -167,6 +182,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
       <div class="card">
         <div class="card-head">
           <span>Live preview <span style="font-size:11px;color:var(--lc-muted);font-weight:400" id="previewSizeLabel"></span></span>
+          <label style="font-size:12px;font-weight:600">Preview <select id="previewScaleMode" onchange="renderPreview()">
+            <option value="actual">Actual size (100%)</option><option value="fit">Enlarged to fit</option></select></label>
         </div>
         <div class="card-body">
           <div class="preview-stage">
@@ -195,7 +212,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
               <button class="btn btn-sm" onclick="markSelectedPrinted()">✓ Mark printed</button>
             </div>
             <div style="font-size:11px;color:var(--lc-muted)">
-              <span id="selectedCount">0</span> selected · Thermal roll prints 1 per label · A4 sheet packs multiple per page
+              <span id="selectedCount">0</span> selected · Thermal prints one label per page at the selected mm size · A4 sheet only if that optional preset is chosen
             </div>
           </div>
           <div id="queueScopeBanner" style="padding:10px 14px 0"></div>
@@ -209,21 +226,21 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 <!-- Hidden print sheet: labels are cloned here for printing -->
 <div id="printSheet"></div>
 
-<script src="shared/labcore-api.js?v=8.9.47"></script>
-<script src="shared/labcore-utils.js?v=8.9.47"></script>
-<script src="shared/labcore-ward.js?v=8.9.47"></script>
-<script src="shared/labcore-auth.js?v=8.9.47"></script>
-<script src="shared/labcore-staff.js?v=8.9.47"></script>
-<script src="shared/labcore-audit.js?v=8.9.47"></script>
-<script src="shared/labcore-settings.js?v=8.9.47"></script>  <!-- MUST come before labels -->
-<script src="shared/labcore-labels.js?v=8.9.47"></script>
-<script src="shared/labcore-icons.js?v=8.9.47"></script>
-<script src="shared/labcore-ui.js?v=8.9.47"></script>
-<script src="shared/labcore-nav.js?v=8.9.47"></script>
-<script src="shared/labcore-search.js?v=8.9.47"></script>
-<script src="shared/labcore-notifications.js?v=8.9.47"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.47"></script>
-<script src="shared/labcore-timeline.js?v=8.9.47"></script>
+<script src="shared/labcore-api.js?v=8.9.48"></script>
+<script src="shared/labcore-utils.js?v=8.9.48"></script>
+<script src="shared/labcore-ward.js?v=8.9.48"></script>
+<script src="shared/labcore-auth.js?v=8.9.48"></script>
+<script src="shared/labcore-staff.js?v=8.9.48"></script>
+<script src="shared/labcore-audit.js?v=8.9.48"></script>
+<script src="shared/labcore-settings.js?v=8.9.48"></script>  <!-- MUST come before labels -->
+<script src="shared/labcore-labels.js?v=8.9.48"></script>
+<script src="shared/labcore-icons.js?v=8.9.48"></script>
+<script src="shared/labcore-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-nav.js?v=8.9.48"></script>
+<script src="shared/labcore-search.js?v=8.9.48"></script>
+<script src="shared/labcore-notifications.js?v=8.9.48"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.48"></script>
+<script src="shared/labcore-timeline.js?v=8.9.48"></script>
 <script>
 (function () {
   'use strict';
@@ -318,7 +335,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     sel.innerHTML = Object.keys(presets).map(function (k) {
       return '<option value="' + k + '">' + presets[k].label + '</option>';
     }).join('');
-    sel.value = tpl.sizeId || '50x30';
+    sel.value = window.lcLabelSizePresets[tpl.sizeId] ? tpl.sizeId : 'custom';
   }
 
     function applyTemplateToInputs() {
@@ -337,6 +354,11 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     document.getElementById('tplW').value = tpl.widthMm;
     document.getElementById('tplH').value = tpl.heightMm;
     document.getElementById('tplCopies').value = tpl.copiesPerSpecimen;
+    document.getElementById('tplOrientation').value = tpl.orientation || 'landscape';
+    document.getElementById('tplGap').value = tpl.gapMm || 0;
+    document.getElementById('tplInset').value = tpl.insetMm || 1.5;
+    document.getElementById('tplFontScale').value = tpl.fontScale || 1;
+    document.getElementById('tplBarcodeScale').value = tpl.barcodeScale || 1;
     document.getElementById('tplLogo').checked = tpl.showLogo;
     document.getElementById('tplHeader').checked = !!effectiveHeaderText;
     document.getElementById('tplName').checked = tpl.showPatientName;
@@ -377,6 +399,37 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   }
   function onCopiesChange() {
     tpl.copiesPerSpecimen = Math.max(1, Number(document.getElementById('tplCopies').value) || 1);
+    renderPreview();
+  }
+  function onLabelOptionChange() {
+    tpl.orientation = document.getElementById('tplOrientation').value;
+    tpl.gapMm = Number(document.getElementById('tplGap').value) || 0;
+    tpl.insetMm = Number(document.getElementById('tplInset').value) || 1.5;
+    tpl.fontScale = Number(document.getElementById('tplFontScale').value) || 1;
+    tpl.barcodeScale = Number(document.getElementById('tplBarcodeScale').value) || 1;
+    tpl = window.lcLabelNormalizeTemplate ? window.lcLabelNormalizeTemplate(tpl) : tpl;
+    renderPreview();
+  }
+  function labelDims() {
+    return window.lcLabelPageDimensions ? window.lcLabelPageDimensions(tpl)
+      : { widthMm: tpl.widthMm, heightMm: tpl.heightMm, labelWidthMm: tpl.widthMm,
+          labelHeightMm: tpl.heightMm, contentWidthMm: tpl.widthMm, contentHeightMm: tpl.heightMm };
+  }
+  function updateLabelPrintCss() {
+    var d = labelDims();
+    var el = document.getElementById('lcLabelPageCss');
+    if (!el) { el = document.createElement('style'); el.id = 'lcLabelPageCss'; document.head.appendChild(el); }
+    el.textContent = d.a4Sheet
+      ? '@page { size: A4 portrait; margin: 5mm; }'
+      : '@page { size: ' + d.widthMm + 'mm ' + d.heightMm + 'mm; margin: 0; }';
+    var g = document.getElementById('labelPrintGuidance');
+    if (g) g.innerHTML = d.a4Sheet
+      ? '<strong>Optional A4 label sheet selected.</strong> Labels will pack on A4. Choose a thermal preset for one label per thermal page.'
+      : '<strong>Thermal label: ' + d.widthMm + ' × ' + d.heightMm + ' mm, one label per page.</strong><br>' +
+        'In the print dialog choose your thermal printer, paper size ' + d.widthMm + ' × ' + d.heightMm +
+        ' mm, <strong>Scale 100%</strong>, <strong>Margins: None</strong>, and turn <strong>Headers and footers off</strong>. ' +
+        'LabCore sets the page size; the printer driver must have matching label stock loaded.';
+    return d;
   }
   function onFieldChange() {
     tpl.showLogo = document.getElementById('tplLogo').checked;
@@ -403,9 +456,19 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     renderPreview();
   }
 
-  function saveTemplate() {
-    window.lcLabelSaveTemplate(tpl);
-    if (window.lcToast) window.lcToast('Label template saved', 'success');
+  async function saveTemplate() {
+    tpl = window.lcLabelNormalizeTemplate ? window.lcLabelNormalizeTemplate(tpl) : tpl;
+    try {
+      var r = window.lcLabelSaveFacilityTemplate
+        ? await window.lcLabelSaveFacilityTemplate(tpl)
+        : (window.lcLabelSaveTemplate(tpl), { facility: false });
+      if (window.lcToast) window.lcToast(r.facility
+        ? 'Facility label default saved for everyone'
+        : 'Label preference saved on this device', 'success');
+    } catch (e) {
+      window.lcLabelSaveTemplate(tpl);
+      if (window.lcToast) window.lcToast('Saved on this device; facility default could not be saved: ' + e.message, 'warning');
+    }
   }
   function resetTemplate() {
     if (!confirm('Reset to default template?')) return;
@@ -480,23 +543,34 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     SAMPLE = currentPreviewSpecimen();
 
     var stage = document.getElementById('previewWrap');
-    var previewScale = 3.5;
-    stage.style.width = tpl.widthMm + 'mm';
-    stage.style.height = tpl.heightMm + 'mm';
+    var dims = updateLabelPrintCss();
+    var mode = (document.getElementById('previewScaleMode') || {}).value || 'actual';
+    var previewScale = mode === 'fit' ? 3.5 : 1;
+    stage.style.width = dims.labelWidthMm + 'mm';
+    stage.style.height = dims.labelHeightMm + 'mm';
     stage.style.transform = 'scale(' + previewScale + ')';
     stage.style.transformOrigin = 'center center';
     // Transforms do not affect layout: reserve the scaled size with
     // margins and stage height, otherwise the enlarged label is clipped
     // by / overlaps the stage (bottom of the label was cut off).
     var mmPx = 96 / 25.4;
-    var scaledW = tpl.widthMm * mmPx * previewScale;
-    var scaledH = tpl.heightMm * mmPx * previewScale;
-    stage.style.margin = ((scaledH - tpl.heightMm * mmPx) / 2) + 'px ' +
-      Math.max(0, (scaledW - tpl.widthMm * mmPx) / 2) + 'px';
+    var scaledW = dims.labelWidthMm * mmPx * previewScale;
+    var scaledH = dims.labelHeightMm * mmPx * previewScale;
+    stage.style.margin = ((scaledH - dims.labelHeightMm * mmPx) / 2) + 'px ' +
+      Math.max(0, (scaledW - dims.labelWidthMm * mmPx) / 2) + 'px';
     var stageBox = stage.parentElement;
     if (stageBox) stageBox.style.minHeight = (scaledH + 60) + 'px';
-    document.getElementById('previewSizeLabel').textContent = '· ' + tpl.widthMm + ' × ' + tpl.heightMm + ' mm';
-    document.getElementById('previewLabel').innerHTML = buildLabelInnerHtml(SAMPLE);
+    document.getElementById('previewSizeLabel').textContent = '· ' + dims.widthMm + ' × ' + dims.heightMm +
+      ' mm page' + (mode === 'actual' ? ' · actual size' : ' · enlarged preview');
+    var previewLabel = document.getElementById('previewLabel');
+    previewLabel.style.setProperty('--label-inset', (tpl.insetMm || 1.5) + 'mm');
+    previewLabel.style.setProperty('--label-font-scale', tpl.fontScale || 1);
+    previewLabel.style.width = dims.contentWidthMm + 'mm';
+    previewLabel.style.height = dims.contentHeightMm + 'mm';
+    previewLabel.style.transform = tpl.orientation === 'rotate90' && !dims.a4Sheet
+      ? 'rotate(90deg) translateY(-100%)' : '';
+    previewLabel.style.transformOrigin = 'top left';
+    previewLabel.innerHTML = buildLabelInnerHtml(SAMPLE);
     setTimeout(function () {
       var bc = document.getElementById('previewBarcode');
       if (bc) {
@@ -504,7 +578,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
           tpl.encodeTestsInBarcode
             ? (SAMPLE.specimenId + ' ' + SAMPLE.tests.join(','))
             : SAMPLE.specimenId,
-          { width: 1.6, height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * 96 / 25.4)), displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 }
+          { width: 1.6 * (tpl.barcodeScale || 1), height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * (tpl.barcodeScale || 1) * 96 / 25.4)), displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 }
         );
         if (canvas) {
           bc.innerHTML = '';
@@ -797,7 +871,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     }
     if (!confirm(confirmMsg)) return;
 
-    // Build print sheet
+    // Build print sheet at exact thermal label size (not A4).
+    var dims = updateLabelPrintCss();
     var sheet = document.getElementById('printSheet');
     sheet.innerHTML = '';
     var copies = tpl.copiesPerSpecimen || 1;
@@ -805,15 +880,20 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     items.forEach(function (spec) {
       for (var c = 0; c < copies; c++) {
         var wrap = document.createElement('div');
-        wrap.className = 'print-label';
-        wrap.style.width = tpl.widthMm + 'mm';
-        wrap.style.height = tpl.heightMm + 'mm';
-        wrap.style.border = '1px solid #ccc';
+        wrap.className = 'print-label ' + (dims.a4Sheet ? 'a4sheet' : 'thermal');
+        wrap.style.width = dims.labelWidthMm + 'mm';
+        wrap.style.height = (dims.a4Sheet ? dims.labelHeightMm : dims.heightMm) + 'mm';
         wrap.style.overflow = 'hidden';
         var lbl = document.createElement('div');
         lbl.className = 'label';
-        lbl.style.width = '100%';
-        lbl.style.height = '100%';
+        lbl.style.width = dims.contentWidthMm + 'mm';
+        lbl.style.height = dims.contentHeightMm + 'mm';
+        lbl.style.setProperty('--label-inset', (tpl.insetMm || 1.5) + 'mm');
+        lbl.style.setProperty('--label-font-scale', tpl.fontScale || 1);
+        if (tpl.orientation === 'rotate90' && !dims.a4Sheet) {
+          lbl.style.transform = 'rotate(90deg) translateY(-100%)';
+          lbl.style.transformOrigin = 'top left';
+        }
         lbl.innerHTML = buildLabelInnerHtml(spec);
         wrap.appendChild(lbl);
         sheet.appendChild(wrap);
@@ -821,7 +901,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
         setTimeout(function () {
           var canvas = window.lcRenderBarcodeCanvas(
             tpl.encodeTestsInBarcode ? (spec.specimenId + ' ' + (spec.tests || []).join(',')) : spec.specimenId,
-            { width: 1.6, height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * 96 / 25.4)), displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 }
+            { width: 1.6 * (tpl.barcodeScale || 1), height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * (tpl.barcodeScale || 1) * 96 / 25.4)), displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 }
           );
           if (canvas) {
             var bc = lbl.querySelector('.l-barcode');
@@ -839,7 +919,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     if (window.lcAudit) {
       window.lcAudit('label.printed', {
         entity: 'specimen-batch',
-        note: items.length + ' label(s) · ' + tpl.widthMm + '×' + tpl.heightMm + ' mm' +
+        note: items.length + ' label(s) · ' + dims.widthMm + '×' + dims.heightMm + ' mm' +
           (patientFilter ? ' · scoped to ' + patientFilter : '')
       });
     }
@@ -865,51 +945,59 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     if (window.lcToast) window.lcToast('ZPL downloaded (' + items.length + ' label(s))', 'success');
   }
 
-  function exportPDFSelected() {
+  async function exportPDFSelected() {
     if (!selected.size) { if (window.lcToast) window.lcToast('Select at least one specimen', 'warning'); return; }
     var items = queueCache.filter(s => selected.has(s.specimenId));
-    var stage = document.createElement('div');
-    stage.style.cssText = 'padding:8mm;background:#fff;display:flex;flex-wrap:wrap;gap:2mm;';
-
-    items.forEach(spec => {
-      var wrap = document.createElement('div');
-      wrap.style.width = tpl.widthMm + 'mm';
-      wrap.style.height = tpl.heightMm + 'mm';
-      wrap.style.border = '1px solid #ccc';
-      wrap.style.overflow = 'hidden';
-      var lbl = document.createElement('div');
-      lbl.className = 'label';
-      lbl.style.width = '100%';
-      lbl.style.height = '100%';
-      lbl.innerHTML = buildLabelInnerHtml(spec);
-      wrap.appendChild(lbl);
-      stage.appendChild(wrap);
-
-      setTimeout(function () {
+    var dims = updateLabelPrintCss();
+    var copies = tpl.copiesPerSpecimen || 1;
+    var labels = [];
+    items.forEach(spec => { for (var c = 0; c < copies; c++) labels.push(spec); });
+    try {
+      var JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+      if (!JsPDF || !window.html2canvas) throw new Error('PDF engine not loaded');
+      var pdf = null;
+      for (var i = 0; i < labels.length; i++) {
+        var spec = labels[i];
+        var stage = document.createElement('div');
+        stage.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff;overflow:hidden;width:' +
+          dims.labelWidthMm + 'mm;height:' + dims.labelHeightMm + 'mm;';
+        var lbl = document.createElement('div');
+        lbl.className = 'label';
+        lbl.style.width = dims.contentWidthMm + 'mm';
+        lbl.style.height = dims.contentHeightMm + 'mm';
+        lbl.style.setProperty('--label-inset', (tpl.insetMm || 1.5) + 'mm');
+        lbl.style.setProperty('--label-font-scale', tpl.fontScale || 1);
+        if (tpl.orientation === 'rotate90' && !dims.a4Sheet) {
+          lbl.style.transform = 'rotate(90deg) translateY(-100%)';
+          lbl.style.transformOrigin = 'top left';
+        }
+        lbl.innerHTML = buildLabelInnerHtml(spec);
+        stage.appendChild(lbl);
+        document.body.appendChild(stage);
+        var bc = lbl.querySelector('.l-barcode');
         var canvas = window.lcRenderBarcodeCanvas(
           tpl.encodeTestsInBarcode ? (spec.specimenId + ' ' + (spec.tests || []).join(',')) : spec.specimenId,
-          { width: 1.6, height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * 96 / 25.4)), displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 }
-        );
-        if (canvas) {
-          var bc = lbl.querySelector('.l-barcode');
-          if (bc) { bc.innerHTML = ''; bc.appendChild(canvas); canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; }
-        }
-      }, 0);
-    });
-
-    setTimeout(function () {
-      html2pdf().set({
-        margin: 5,
-        filename: (window.lcFacilitySlug?window.lcFacilitySlug():'diagnostic-centre')+'_labels_' + new Date().toISOString().slice(0, 10) + '.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 3, useCORS: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }).from(stage).save().then(function () {
-        if (window.lcToast) window.lcToast('PDF exported', 'success');
-      }).catch(function (e) {
-        if (window.lcToast) window.lcToast('PDF export failed', 'error');
-      });
-    }, 400);
+          { width: 1.6 * (tpl.barcodeScale || 1),
+            height: Math.max(18, Math.round((tpl.barcodeHeightMm || 8) * (tpl.barcodeScale || 1) * 96 / 25.4)),
+            displayValue: tpl.showTests ? false : true, fontSize: 11, margin: 2 });
+        if (canvas && bc) { bc.innerHTML = ''; bc.appendChild(canvas); canvas.style.maxWidth = '100%'; canvas.style.height = 'auto'; }
+        await new Promise(r => setTimeout(r, 60));
+        var shot = await window.html2canvas(stage, { scale: 4, useCORS: true, backgroundColor: '#ffffff' });
+        stage.remove();
+        var format = dims.a4Sheet ? 'a4' : [dims.widthMm, dims.heightMm];
+        var orientation = dims.widthMm >= dims.heightMm ? 'landscape' : 'portrait';
+        if (!pdf) pdf = new JsPDF({ unit: 'mm', format: format, orientation: orientation, compress: true });
+        else pdf.addPage(format, orientation);
+        pdf.addImage(shot.toDataURL('image/jpeg', 0.98), 'JPEG', 0, 0,
+          dims.a4Sheet ? 210 : dims.widthMm, dims.a4Sheet ? 297 : dims.heightMm);
+      }
+      pdf.save((window.lcFacilitySlug ? window.lcFacilitySlug() : 'diagnostic-centre') +
+        '_labels_' + dims.widthMm + 'x' + dims.heightMm + 'mm_' +
+        new Date().toISOString().slice(0, 10) + '.pdf');
+      if (window.lcToast) window.lcToast('Labels PDF saved at ' + dims.widthMm + ' × ' + dims.heightMm + ' mm', 'success');
+    } catch (e) {
+      if (window.lcToast) window.lcToast('PDF export failed: ' + e.message, 'error');
+    }
   }
 
   // ---------- UTIL ----------
@@ -923,6 +1011,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   window.onSizeChange = onSizeChange;
   window.onDimChange = onDimChange;
   window.onCopiesChange = onCopiesChange;
+  window.onLabelOptionChange = onLabelOptionChange;
+  window.updateLabelPrintCss = updateLabelPrintCss;
   window.onFieldChange = onFieldChange;
   window.onHeaderChange = onHeaderChange;
   window.onBcHeightChange = onBcHeightChange;
@@ -999,8 +1089,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   console.log('🏷️ Label Designer ready');
 })();
 </script>
-<script src="shared/labcore-scan.js?v=8.9.47"></script>
-<script src="shared/labcore-animations.js?v=8.9.47"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.47">
+<script src="shared/labcore-scan.js?v=8.9.48"></script>
+<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
 </body>
 </html>

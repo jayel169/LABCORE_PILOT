@@ -127,7 +127,7 @@ test('v8.9.44 two owners + builder + delete account API', async (t) => {
     if (Date.now() > deadline) throw new Error('server did not start: ' + log);
     await new Promise(r => setTimeout(r, 200));
   }
-  assert.equal((await req('GET', '/api/health')).json.version, '8.9.47');
+  assert.equal((await req('GET', '/api/health')).json.version, '8.9.48');
 
   const ownerLogin = await setupAndLogin(OWNER);
   assert.equal(ownerLogin.user.isOwner, true);
@@ -523,7 +523,7 @@ test('v8.9.44 two-owner builder delete UI wiring', () => {
   assert.match(db, /is_builder_admin/);
   assert.match(db, /idx_staff_single_builder/);
   assert.match(db, /DROP INDEX IF EXISTS idx_staff_single_owner/);
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.47');
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.47'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.47"));
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.48');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.48"));
 });

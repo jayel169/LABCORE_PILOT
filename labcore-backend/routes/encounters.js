@@ -1910,6 +1910,10 @@ router.get('/diagnostic-imaging', async (req, res) => {
     `SELECT s.id, s.order_id, s.visit_id, s.patient_id, s.modality,
             s.study_description, s.status, s.priority, s.created_at,
             s.accession_number, p.full_name AS patient_name,
+            (SELECT COUNT(*) FROM imaging_files f
+              WHERE f.study_id = s.id AND f.category = 'image') +
+            (SELECT COUNT(*) FROM dicom_instances d
+              WHERE d.study_id = s.id) AS image_count,
             e.consultant, e.data_json AS encounter_data
      FROM imaging_studies s
      LEFT JOIN patients p ON p.id = s.patient_id
@@ -1928,6 +1932,7 @@ router.get('/diagnostic-imaging', async (req, res) => {
       item: s.study_description || 'Imaging study',
       status: s.status || 'Requested', priority: s.priority || 'Routine',
       orderedAt: s.created_at, accessionNumber: s.accession_number || null,
+      imageCount: Number(s.image_count || 0),
       requestingDoctor: requestingDoctorName({
         consultant: s.consultant, data_json: s.encounter_data }) || ''
     });

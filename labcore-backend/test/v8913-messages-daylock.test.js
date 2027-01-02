@@ -87,7 +87,7 @@ test('message layer: global top layer, versioned assets, no stale CSS', () => {
   assert.ok(!polish.includes('body.lc-nav-open .lc-toast-container'),
     'messages no longer hidden when sidebar open');
   const sw = read('service-worker.js');
-  assert.ok(sw.includes('labcore-v8.9.47'), 'SW cache bumped');
+  assert.ok(sw.includes('labcore-v8.9.48'), 'SW cache bumped');
   assert.ok(sw.includes("cache: 'no-store'"), 'SW bypasses HTTP cache for code');
   const server = read('labcore-backend/server.js');
   assert.ok(server.includes('immutable'), 'versioned assets immutable');
@@ -96,11 +96,11 @@ test('message layer: global top layer, versioned assets, no stale CSS', () => {
   assert.ok(pages.length >= 60);
   for (const page of pages) {
     const html = read(page);
-    assert.ok(html.includes('shared/labcore-messages.js?v=8.9.47'),
+    assert.ok(html.includes('shared/labcore-messages.js?v=8.9.48'),
       page + ' loads versioned message layer');
     const refs = html.match(/(?:src|href)="shared\/[^"]+"/g) || [];
     for (const ref of refs) {
-      assert.ok(ref.includes('?v=8.9.47'), page + ' unversioned asset ' + ref);
+      assert.ok(ref.includes('?v=8.9.48'), page + ' unversioned asset ' + ref);
     }
   }
   const billing = read('billing.html');
