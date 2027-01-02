@@ -97,7 +97,23 @@ async function upsertPanelPrice(req, panel) {
     note: (before ? 'Updated ' : 'Created ') + panel.name +
       ' (Laboratory) at GHS ' + price.toFixed(2) + ' via lab panel'
   });
+  if (price > 0) await resolvePriceNeeded(panel.name).catch(() => {});
   return price;
 }
 
-module.exports = { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice };
+/* v8.9.49: once priced, the 'Price needed' tag/notification turns OFF
+   immediately everywhere — remove those notifications for all users. */
+async function resolvePriceNeeded(name) {
+  const item = String(name || '').trim();
+  if (!item) return 0;
+  const rows = await db.prepare(
+    "SELECT id FROM notifications WHERE kind='price_needed' AND LOWER(title)=LOWER(?)")
+    .all('Price needed: ' + item);
+  for (const r of rows) {
+    await db.prepare('DELETE FROM notification_user_state WHERE notification_id=?').run(r.id);
+    await db.prepare('DELETE FROM notifications WHERE id=?').run(r.id);
+  }
+  return rows.length;
+}
+
+module.exports = { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, resolvePriceNeeded };

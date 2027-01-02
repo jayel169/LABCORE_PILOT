@@ -270,14 +270,12 @@
   var chosenPaper = null;
   var chosenPaperOpts = null;
 
-  // Receipt paper sizes: normal printing is one person (A4 by
-  // default). Two-patient A4 is an explicit Billing action in the
-  // receipt engine; this template downgrades any stored/settings
-  // two-up choice to its one-person equivalent. The spec comes from
-  // the receipt engine when it is loaded; the fallback below
-  // keeps this template correct on pages without it. The last
-  // chosen size persists as a harmless preference (paper id,
-  // orientation, custom millimetres only — no patient data).
+  // Receipt paper sizes: normal printing is one person at the
+  // facility default (A5 in v8.9.49 unless an admin later changes
+  // Settings). Two-patient A4 is an explicit Billing action in the
+  // receipt engine; this template downgrades any settings two-up
+  // choice to A5. A stale device preference never overrides the
+  // facility default when no explicit size was chosen for this print.
   function receiptPaperSpec(input) {
     if (window.lcReceiptPaperSpec) return window.lcReceiptPaperSpec(input);
     var opts = typeof input === 'string' ? { paper: input } : (input || {});
@@ -287,8 +285,8 @@
       'a6': [105, 148, 'sheet'], '58mm': [58, null, 'thermal'],
       '80mm': [80, null, 'thermal'], 'custom': [null, null, 'custom']
     };
-    var id = String(opts.paper || opts.size || opts.id || 'a4').toLowerCase();
-    if (!presets[id]) id = 'a4';
+    var id = String(opts.paper || opts.size || opts.id || 'a5').toLowerCase();
+    if (!presets[id]) id = 'a5';
     var spec = {
       id: id, widthMm: presets[id][0], heightMm: presets[id][1],
       layout: presets[id][2], orientation: opts.orientation === 'landscape' ? 'landscape' : 'portrait',
@@ -317,15 +315,12 @@
 
   function currentReceiptSpec() {
     var input = chosenPaper;
-    if (!input) {
-      try {
-        var saved = localStorage.getItem('printPaperPreference');
-        if (saved) input = JSON.parse(saved);
-      } catch (e) {}
+    if (!input && window.lcReceiptPaperPref) {
+      input = window.lcReceiptPaperPref();
     }
     if (!input) {
       input = {
-        paper: setting('receiptPaper', 'a4'),
+        paper: setting('receiptPaper', 'a5'),
         customWidthMm: parseFloat(setting('receiptWidth', '148mm')) || 148,
         customHeightMm: parseFloat(setting('receiptHeight', '210mm')) || 210
       };
@@ -336,8 +331,9 @@
       input = Object.assign({}, input, chosenPaperOpts);
     }
     var spec = receiptPaperSpec(input);
-    if (spec.layout === 'a4-2up') return receiptPaperSpec('a4');
-    if (spec.layout === 'a5-2up') return receiptPaperSpec('a5');
+    if (!spec.valid || spec.layout === 'a4-2up' || spec.layout === 'a5-2up') {
+      return receiptPaperSpec('a5');
+    }
     return spec;
   }
 
@@ -1719,7 +1715,7 @@
           }
         }
       } catch (e) {}
-      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.48';
+      s.src = (here || 'shared/') + 'labcore-report-save.js?v=8.9.49';
       s.onload = function () {
         if (window.lcReportSave) resolve(window.lcReportSave);
         else reject(new Error('Report saver did not load.'));
@@ -1759,7 +1755,7 @@
       '</div>' +
       '<script>window.__lcReport=' + payload + ';' +
       'function lcToolbarSave(kind){var s=document.createElement("script");' +
-      's.src="' + 'shared/labcore-report-save.js?v=8.9.48' + '";' +
+      's.src="' + 'shared/labcore-report-save.js?v=8.9.49' + '";' +
       's.onload=function(){if(kind==="word")window.lcReportSave.saveWord(window.__lcReport.html,window.__lcReport.filename);else window.lcReportSave.savePdf(window.__lcReport.html,window.__lcReport.filename);};' +
       's.onerror=function(){alert("Report saver could not be loaded. Check your connection and try again.");};' +
       'document.head.appendChild(s);}<\/script>';
@@ -1776,8 +1772,8 @@
         try { window.lcToast && window.lcToast(spec.error, 'warning'); } catch (e) {}
         return false;
       }
-      // Remember an explicitly chosen size as the harmless
-      // paper preference for the next receipt.
+      // Record an explicitly chosen size as a harmless device
+      // preference; the next receipt still opens at facility default.
       if (ctx.paper && !ctx.keepPaperPref) {
         if (window.lcSaveReceiptPaperPref) window.lcSaveReceiptPaperPref(spec);
         else {

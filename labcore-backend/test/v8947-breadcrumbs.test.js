@@ -67,15 +67,15 @@ test('responsive collapse + print exclusion + hamburger clearance', () => {
   assert.ok(css.includes('.lc-crumb-ellipsis'));
   assert.ok(/@media print \{\s*\.lc-breadcrumb-bar \{ display: none !important; \}/.test(css),
     'no breadcrumbs in print/PDF');
-  assert.ok(css.includes('margin-left: 52px'), 'clears fixed hamburger/reopen button');
+  assert.ok(!css.includes('margin-left: 52px'), 'v8.9.49: no phantom breadcrumb offset');
   assert.ok(css.includes(':focus-visible'), 'keyboard focus visible');
 });
 
 test('version bumped everywhere', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.48"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.49'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.49"));
   assert.ok(read('dashboard.html').includes('Breadcrumbs + Back button'));
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.48');
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.49');
 });
 
 // ---- v8.9.47 addition: two-column Performed By / Approved By sign-off

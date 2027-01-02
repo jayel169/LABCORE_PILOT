@@ -131,5 +131,5 @@ test('two different patients receipts print on one A4 sheet', () => {
   assert.match(receipts, /height: 141mm/);
   assert.match(read('billing.html'), /printSelectedReceipts/);
   assert.match(read('billing.html'), /two patients on one A4/);
-  assert.match(read('shared/labcore-settings.js'), /receiptPaper: 'a4'/);
+  assert.match(read('shared/labcore-settings.js'), /receiptPaper: 'a5'/);
 });

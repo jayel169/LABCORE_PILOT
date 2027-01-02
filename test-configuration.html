@@ -2,22 +2,22 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
-<script src="shared/labcore-messages.js?v=8.9.48"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
+<script src="shared/labcore-messages.js?v=8.9.49"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LabCore — Test Panel Configuration</title>
-    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
+    <link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
 
     <!-- Export Libraries -->
-    <script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.48"></script>
-    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.48"></script>
+    <script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.49"></script>
+    <script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.49"></script>
 
     <!-- Fuzzy Search -->
-    <script src="shared/vendor/fuse.min.js?v=8.9.48"></script>
+    <script src="shared/vendor/fuse.min.js?v=8.9.49"></script>
 
-    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.48">
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+    <link rel="stylesheet" href="shared/pages/test-configuration.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
 </head>
 
 <body>
@@ -67,6 +67,7 @@
                     <button class="tab" data-tab="flags">Flags</button>
                     <button class="tab" data-tab="units">Units</button>
                     <button class="tab" data-tab="pricing">Pricing</button>
+                    <button class="tab" data-tab="specimens">Sample Types &amp; Containers</button>
                 </div>
 
                 <!-- TAB 1: CATEGORIES -->
@@ -225,6 +226,15 @@
                 </div>
 
                 <!-- TAB 6: PRICING -->
+                <div class="tab-content" id="tab-specimens">
+                    <div class="toolbar"><div class="toolbar-left">
+                        <span style="font-size:12px;color:var(--lc-muted);">Facility sample types and specimen containers used when creating panels. Built-in defaults plus your own custom entries; deactivating hides an entry from new panels without breaking old ones.</span>
+                    </div>
+                    <button class="btn btn-primary btn-sm" onclick="addSpecimenCatalogueEntry('sample')">+ Add sample type</button>
+                    <button class="btn btn-primary btn-sm" onclick="addSpecimenCatalogueEntry('container')">+ Add container</button></div>
+                    <div id="specimenCatalogueList"></div>
+                </div>
+
                 <div class="tab-content" id="tab-pricing">
                     <div class="toolbar">
                         <div class="toolbar-left">
@@ -370,28 +380,16 @@
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Specimen Type <span class="required">*</span></label>
-                        <select id="panelSpecimen">
-                            <option value="Whole Blood">Whole Blood</option>
-                            <option value="Serum">Serum</option>
-                            <option value="Plasma">Plasma</option>
-                            <option value="Citrated Blood">Citrated Blood</option>
-                            <option value="Urine">Urine</option>
-                            <option value="Stool">Stool</option>
-                            <option value="Sputum">Sputum</option>
-                            <option value="Swab">Swab</option>
-                        </select>
+                        <label>Sample Type <span class="required">*</span></label>
+                        <input id="panelSpecimen" list="sampleTypeList" placeholder="Search sample types…" autocomplete="off">
+                        <datalist id="sampleTypeList"></datalist>
+                        <button type="button" class="btn btn-sm" onclick="addSpecimenCatalogueEntry('sample')" style="margin-top:6px">+ Add new sample type</button>
                     </div>
                     <div class="form-group">
-                        <label>Container</label>
-                        <select id="panelContainer">
-                            <option value="EDTA Tube">EDTA Tube</option>
-                            <option value="Plain Tube">Plain Tube</option>
-                            <option value="Fluoride Oxalate Tube">Fluoride Oxalate Tube</option>
-                            <option value="Citrate Tube">Citrate Tube</option>
-                            <option value="Sterile Universal Container">Sterile Universal Container</option>
-                            <option value="Swab Transport Medium">Swab Transport Medium</option>
-                        </select>
+                        <label>Specimen Container</label>
+                        <input id="panelContainer" list="containerList" placeholder="Search containers (EDTA, SST…)…" autocomplete="off">
+                        <datalist id="containerList"></datalist>
+                        <button type="button" class="btn btn-sm" onclick="addSpecimenCatalogueEntry('container')" style="margin-top:6px">+ Add new specimen container</button>
                     </div>
                 </div>
                 <div class="form-group">
@@ -791,30 +789,30 @@
 
     <!-- TOAST -->
     <div class="toast-container" id="toastContainer"></div>
-<script src="shared/labcore-api.js?v=8.9.48"></script>
-<script src="shared/labcore-utils.js?v=8.9.48"></script>
-<script src="shared/labcore-ward.js?v=8.9.48"></script>
-<script src="shared/labcore-audit.js?v=8.9.48"></script>
-<script src="shared/labcore-auth.js?v=8.9.48"></script>
-<script src="shared/labcore-staff.js?v=8.9.48"></script>
-<script src="shared/labcore-settings.js?v=8.9.48"></script>
-<script src="shared/labcore-icons.js?v=8.9.48"></script>
-<script src="shared/labcore-ui.js?v=8.9.48"></script>
-<script src="shared/labcore-export.js?v=8.9.48"></script><script src="shared/labcore-nav.js?v=8.9.48"></script>
-<script src="shared/labcore-search.js?v=8.9.48"></script>
-<script src="shared/labcore-notifications.js?v=8.9.48"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.48"></script>
-<script src="shared/labcore-timeline.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.49"></script>
+<script src="shared/labcore-utils.js?v=8.9.49"></script>
+<script src="shared/labcore-ward.js?v=8.9.49"></script>
+<script src="shared/labcore-audit.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.49"></script>
+<script src="shared/labcore-staff.js?v=8.9.49"></script>
+<script src="shared/labcore-settings.js?v=8.9.49"></script>
+<script src="shared/labcore-icons.js?v=8.9.49"></script>
+<script src="shared/labcore-ui.js?v=8.9.49"></script>
+<script src="shared/labcore-export.js?v=8.9.49"></script><script src="shared/labcore-nav.js?v=8.9.49"></script>
+<script src="shared/labcore-search.js?v=8.9.49"></script>
+<script src="shared/labcore-notifications.js?v=8.9.49"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.49"></script>
+<script src="shared/labcore-timeline.js?v=8.9.49"></script>
 
 <!-- Dual-mode engine — used by the panel/range editor and by result-entry -->
-<script src="shared/labcore-result-values.js?v=8.9.48"></script>
-<script src="shared/labcore-dual-mode.js?v=8.9.48"></script>
+<script src="shared/labcore-result-values.js?v=8.9.49"></script>
+<script src="shared/labcore-dual-mode.js?v=8.9.49"></script>
 
-    <script src="shared/labcore-pricing.js?v=8.9.48"></script>
-    <script src="shared/labcore-unsaved.js?v=8.9.48"></script>
-<script src="shared/pages/test-configuration.js?v=8.9.48"></script>
-<script src="shared/labcore-connectivity.js?v=8.9.48"></script>
-<script src="shared/labcore-animations.js?v=8.9.48"></script>
+    <script src="shared/labcore-pricing.js?v=8.9.49"></script>
+    <script src="shared/labcore-unsaved.js?v=8.9.49"></script>
+<script src="shared/pages/test-configuration.js?v=8.9.49"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.49"></script>
+<script src="shared/labcore-animations.js?v=8.9.49"></script>
 <script>
 window.clearAllPanels = async function(){
   var typed = prompt('Clear ALL test panels so you can enter your own?\n\nPanels used by existing orders/results are archived (hidden, history kept); unused panels are removed. Starter panels will NOT come back on restart.\n\nType CLEAR PANELS to confirm:');
@@ -826,7 +824,7 @@ window.clearAllPanels = async function(){
   } catch(e){ if (window.lcToast) window.lcToast(e.message, 'error'); else alert(e.message); }
 };
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
 </body>
 
 </html>

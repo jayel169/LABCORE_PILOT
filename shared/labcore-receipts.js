@@ -150,10 +150,10 @@
     var opts = {};
     if (typeof input === 'string') opts = { paper: input };
     else if (input && typeof input === 'object') opts = input;
-    var id = String(opts.paper || opts.size || opts.id || 'a4').toLowerCase();
+    var id = String(opts.paper || opts.size || opts.id || 'a5').toLowerCase();
     if (id === 'thermal-58' || id === 'thermal58') id = '58mm';
     if (id === 'thermal-80' || id === 'thermal80') id = '80mm';
-    if (!PAPER_PRESETS[id]) id = 'a4';
+    if (!PAPER_PRESETS[id]) id = 'a5';
     var preset = PAPER_PRESETS[id];
     var orientation = String(opts.orientation || 'portrait').toLowerCase() === 'landscape'
       ? 'landscape' : 'portrait';
@@ -210,20 +210,16 @@
     };
   }
 
-  // Last chosen ONE-PERSON size (harmless preference), else the
-  // facility setting, else A4 one person. A saved/settings two-up
-  // size is deliberately not restored as the normal default: Jacob
-  // asked that normal printing be one person, with two patients on
-  // one A4 only when explicitly chosen for that print.
+  // Facility ONE-PERSON default wins when a receipt surface opens.
+  // v8.9.49: Jacob chose A5. A stale device/browser A4 preference must
+  // not silently defeat that facility default. Staff can explicitly
+  // choose A4/A6/thermal/custom in the open controls for that print;
+  // the next receipt surface opens at the facility default again. An
+  // admin changing Settings later changes this opening size for all.
+  // Two-up is never restored as the normal default.
   window.lcReceiptPaperPref = function () {
-    try {
-      var raw = localStorage.getItem(PAPER_PREF_KEY);
-      if (raw) {
-        var saved = JSON.parse(raw);
-        var spec = normalizePaper(saved);
-        if (spec.valid && !spec.twoUp) return paperOptsFromSpec(spec);
-      }
-    } catch (e) {}
+    var facilityOpts = { paper: 'a5', orientation: 'portrait',
+      customWidthMm: 148, customHeightMm: 210 };
     try {
       var s = (window.lcSettings && window.lcSettings.get) ? window.lcSettings.get() : {};
       if (s && s.receiptPaper) {
@@ -232,11 +228,17 @@
           customWidthMm: parseMm(s.receiptWidth),
           customHeightMm: parseMm(s.receiptHeight)
         });
-        if (fromSettings.valid && !fromSettings.twoUp) return paperOptsFromSpec(fromSettings);
+        if (fromSettings.valid && !fromSettings.twoUp) {
+          facilityOpts = paperOptsFromSpec(fromSettings);
+        }
       }
     } catch (e) {}
-    return { paper: 'a4', orientation: 'portrait',
-      customWidthMm: 148, customHeightMm: 210 };
+    try {
+      // Replace any stale device choice with the facility default so
+      // sibling print fallbacks agree with the controls.
+      localStorage.setItem(PAPER_PREF_KEY, JSON.stringify(facilityOpts));
+    } catch (e) {}
+    return facilityOpts;
   };
 
   window.lcSaveReceiptPaperPref = function (input) {
@@ -252,8 +254,8 @@
     } catch (e) { return false; }
   };
 
-  // Resolve a caller-supplied size; no size means the last chosen
-  // one-person size (A4 one person by default).
+  // Resolve a caller-supplied size; no size means the facility
+  // one-person default (A5 unless an admin changed Settings).
   function resolvePaper(input) {
     if (input == null || input === '') input = window.lcReceiptPaperPref();
     return normalizePaper(input);
@@ -402,9 +404,8 @@
         if (notify && onChange) onChange(null, spec.error);
         return null;
       }
-      // Only an explicit user change (or printing) saves the
-      // preference — merely opening a page must not freeze the
-      // Settings default into a personal preference.
+      // An explicit user change works for this open print surface.
+      // It does not replace the facility default for the next receipt.
       if (savePref) window.lcSaveReceiptPaperPref(opts);
       if (notify && onChange) onChange(opts, '');
       return opts;
@@ -1220,7 +1221,7 @@
     }
     var copy = Object.assign({}, r, { isReprint: true });
     window.lcRecordReceiptReprint(receiptNumber);
-    // No size given: last chosen one-person size (A4 by default).
+    // No size given: facility one-person default (A5 unless admin changed it).
     return window.lcPrintReceipt(copy, size);
   };
 

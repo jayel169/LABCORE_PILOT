@@ -1543,10 +1543,17 @@ function openPanelEntry(panelName) {
     }
 
     const paramAtt = (order.paramAttachments && order.paramAttachments[p.name]) || [];
-    const attBtn = locked ? "" :
-      '<div class="row-attach"><button type="button" class="btn btn-sm" onclick="attachToParam(\'' +
-      String(p.name).replace(/\\/g,"\\\\").replace(/'/g,"\\'") + '\')">📎 Attach</button> ' +
-      (paramAtt.length ? '<span style="color:#3A3577">' + paramAtt.length + ' file(s)</span>' : "") + "</div>";
+    const attBtn =
+      '<div class="row-attach">' + (locked ? "" :
+      '<button type="button" class="btn btn-sm" onclick="attachToParam(\'' +
+      String(p.name).replace(/\\/g,"\\\\").replace(/'/g,"\\'") + '\')">📎 Attach</button> ') +
+      paramAtt.map((a, ai) =>
+        '<span style="display:inline-flex;gap:4px;align-items:center;margin:2px 4px 2px 0">' +
+        '<span style="font-size:11px">' + esc(a.name) + '</span>' +
+        '<button type="button" class="btn btn-sm" onclick="printParamAttachment(\'' +
+        String(p.name).replace(/\\/g,"\\\\").replace(/'/g,"\\'") + '\',' + ai + ')">' +
+        esc(window.lcAttachmentPrintLabel ? window.lcAttachmentPrintLabel(a.name, a.type) : 'Print') +
+        '</button></span>').join("") + "</div>";
 
     const displayFlag = (isQual && flaggingOff) ? { code: '', cls: 'flag-none' } : flag;
     var manualCriticalBadge = saved.manualCritical
@@ -3374,8 +3381,12 @@ function renderPanelAttachments(locked) {
   list.innerHTML = currentPanelAttachments.map((a, i) => {
     const safeUrl = /^data:(image\/(png|jpeg|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/.test(a.dataUrl || '') ? a.dataUrl : '#';
     const thumb = a.type && a.type.startsWith("image/") && safeUrl !== '#' ? '<img src="' + esc(safeUrl) + '" alt="">' : '<span>📄</span>';
-    const rm = locked ? "" : '<button type="button" onclick="removePanelAttachment(' + i + ')">×</button>';
-    return '<div class="attach-item">' + thumb + '<a href="' + esc(safeUrl) + '" download="' + esc(a.name) + '">' + esc(a.name) + '</a>' + rm + '</div>';
+    const rm = locked ? "" : '<button type="button" aria-label="Remove attachment" onclick="removePanelAttachment(' + i + ')">×</button>';
+    const label = window.lcAttachmentPrintLabel ? window.lcAttachmentPrintLabel(a.name, a.type) : 'Print';
+    const size = a.size ? ' <span style="color:#8A869C;font-size:11px">(' + Math.max(1, Math.round(a.size / 1024)) + ' KB)</span>' : '';
+    return '<div class="attach-item">' + thumb + '<span>' + esc(a.name) + size + '</span>' +
+      '<button type="button" class="btn btn-sm" onclick="printPanelAttachment(' + i + ')">' + esc(label) + '</button>' +
+      '<button type="button" class="btn btn-sm" onclick="downloadPanelAttachment(' + i + ')">Download</button>' + rm + '</div>';
   }).join("");
 }
 function onPanelFilesSelected(ev) {
@@ -3391,6 +3402,21 @@ function onPanelFilesSelected(ev) {
   ev.target.value = "";
 }
 function removePanelAttachment(i) { currentPanelAttachments.splice(i, 1); renderPanelAttachments(false); }
+function printPanelAttachment(i) {
+  const a = currentPanelAttachments[i]; if (!a) return;
+  if (window.lcPrintAttachment) window.lcPrintAttachment({ name: a.name, type: a.type, dataUrl: a.dataUrl });
+}
+function downloadPanelAttachment(i) {
+  const a = currentPanelAttachments[i]; if (!a || !a.dataUrl) return;
+  const link = document.createElement('a');
+  link.href = a.dataUrl; link.download = a.name || 'attachment';
+  document.body.appendChild(link); link.click(); link.remove();
+}
+function printParamAttachment(paramName, i) {
+  const list = (currentParamAttachments && currentParamAttachments[paramName]) || [];
+  const a = list[i]; if (!a) return;
+  if (window.lcPrintAttachment) window.lcPrintAttachment({ name: a.name, type: a.type, dataUrl: a.dataUrl });
+}
 function attachToParam(paramName) {
   const input = document.createElement("input");
   input.type = "file";

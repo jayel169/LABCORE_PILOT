@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
-<script src="shared/labcore-messages.js?v=8.9.48"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
+<script src="shared/labcore-messages.js?v=8.9.49"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,9 +423,17 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.48</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.49</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
-      <li><strong>Labels and receipts print at the size you choose:</strong> specimen labels print one per thermal page at the selected size (default 50 × 30 mm; presets include 50 × 25, 40 × 25, 38 × 25, 30 × 20, 58 × 40 and 80 × 50 mm, plus custom mm, orientation, copies, gap/feed, safe inset and font/barcode scale) — not on an A4 sheet. Receipts offer A4, A5 (148 × 210 mm), A6, Thermal 58mm, Thermal 80mm and Custom at exact page size. Match the LabCore size to the paper loaded and printer/browser paper size: if receipts print on A4 paper, choose A4 — no A5 printer setup is needed. In the print dialog use Scale 100%, Margins None, Headers/footers off.</li>
+      <li><strong>Notifications can be cleared:</strong> tap the bell → <strong>Mark all as read</strong>, <strong>Clear read</strong> or <strong>Clear all</strong>. Filter All / Unread / Action required, search, or dismiss one by one. Clearing only removes your copies — the underlying work stays.</li>
+      <li><strong>Sample types &amp; containers expanded:</strong> Test Panel Configuration → <strong>Sample Types &amp; Containers</strong> tab, or in New Panel search the Sample Type / Container boxes and tap <strong>+ Add new…</strong> to create your own (EDTA, SST and many more included).</li>
+      <li><strong>Price tag turns off immediately:</strong> once a price is set for a test, scan or X-ray, its <strong>Needs pricing</strong> tag and price-needed notifications clear straight away everywhere.</li>
+      <li><strong>Clear data also clears stock:</strong> the owner clear now removes stock items, quantities, movements and stock requests too (preview shows the counts; staff, panels, prices and settings stay).</li>
+      <li><strong>Mini login on timeout:</strong> when the screen locks after 15 minutes or the session expires, a small login card appears over the page you are on — facility name, your name/role and your email already typed. Enter your password (Show/Hide), sign in again, and you continue exactly where you left off. Use another account, Forgot password help and Sign out are on the card.</li>
+      <li><strong>Uploaded documents can be printed:</strong> result attachments and imaging report files now have a <strong>Print</strong> button beside Download. PDF, images, text, CSV and Word (.docx) open a print preview; legacy Word (.doc) and spreadsheets open/download first, then print from Word/Excel. Attachments print separately — they are never silently added to the patient report.</li>
+      <li><strong>Phone and PC layout fixed:</strong> Radiographer, Sonographer and Test Panel Configuration now use the full available width on phones and computers — no squeezed breadcrumb/header, no blank column on the left, and no huge blank space on the right at 70%–125% browser zoom or with the sidebar collapsed. Search boxes, filters, tabs and cards fill the row and wrap cleanly.</li>
+      <li><strong>Receipts now open at A5 by default:</strong> Billing payment/reprint, Receipts archive and Income payment preview start at <strong>A5 (148 × 210 mm)</strong>, one person. A4, A6, Thermal 58mm, Thermal 80mm and Custom remain selectable for that print; two patients on one A4 is still only the explicit optional Billing button. Load A5 paper and choose A5 in the printer/browser, Scale 100%, Margins None, Headers/footers off. An administrator can change the facility default later in Settings → Default receipt paper, and that later choice is kept.</li>
+      <li><strong>Labels and receipts print at the size you choose:</strong> specimen labels print one per thermal page at the selected size (default 50 × 30 mm; presets include 50 × 25, 40 × 25, 38 × 25, 30 × 20, 58 × 40 and 80 × 50 mm, plus custom mm, orientation, copies, gap/feed, safe inset and font/barcode scale) — not on an A4 sheet. Receipts open at the facility default — A5 (148 × 210 mm) — and offer A4, A6, Thermal 58mm, Thermal 80mm and Custom at exact page size. Match the LabCore size to the paper loaded and printer/browser paper size: if receipts print on A4 paper, choose A4 — no A5 printer setup is needed. In the print dialog use Scale 100%, Margins None, Headers/footers off.</li>
       <li><strong>No image attached warning:</strong> X-ray and ultrasound images stay optional, but LabCore now clearly warns when an acquired, submitted or signed study has no image/DICOM attached. Radiographers can upload or send without an image; radiologists can request more images or continue with caution; sonographers can upload or continue. Continuing is recorded in the audit trail. A Word/PDF report attachment does not count as an image, and the warning never appears on the patient print/PDF/Word report.</li>
       <li><strong>Breadcrumbs + Back button:</strong> every page now shows where you are at the top — for example <strong>Home &gt; Register Patients &gt; Bill Patient</strong> — with each earlier step clickable, plus a <strong>Back</strong> button beside it. On small phones the middle steps collapse so Back, Home and the current page stay reachable.</li>
       <li><strong>Staff Accounts actions fit:</strong> View, Edit, Reset PIN, Disable and Delete Account are visible at normal 100% zoom on laptop screens — no shrinking text or dragging sideways. Other wide tables keep their Actions column pinned on the right.</li>
@@ -456,7 +464,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
       <li>Requesting doctor can now be added, changed or cleared on already-saved lab tests, X-rays and sonography from Diagnostic Requests (receptionist/admin), with audit history.</li>
       <li>Income &amp; Payments → Payments: tap any payment for a full preview — patient, requests and prices, billed/paid/balance, method, refunds and one-person receipt reprint.</li>
       <li>End-of-Day / Shift Close: choose your exact start and end date/time (Africa/Accra) — night shifts crossing midnight work, preview shows payments/refunds/receipts by method, department and user, and overlapping a closed period is blocked unless an admin overrides with a reason.</li>
-      <li>Receipts: normal Print/Reprint is one person only (A4 by default). Two different patients on one A4 sheet is now only the explicit optional button in Billing.</li>
+      <li>Receipts: normal Print/Reprint is one person only (A5 facility default). Two different patients on one A4 sheet is now only the explicit optional button in Billing.</li>
       <li>Result printing: long results stay inside the A4 sheet and continue onto the next page instead of spilling outside.</li>
       <li>Safety fixes: empty results can no longer be validated, delivered reports stay locked, unsigned imaging reports are not marked delivered, and critical results cannot be acknowledged before they exist.</li>
       <li>Money fixes: Visit Income paid amounts are correct, deleting an order voids its charge, and receipts cannot exceed the amount actually paid.</li>
@@ -739,21 +747,21 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
-<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
-<script src="shared/labcore-api.js?v=8.9.48"></script>
-<script src="shared/labcore-utils.js?v=8.9.48"></script>
-<script src="shared/labcore-ward.js?v=8.9.48"></script>
-<script src="shared/labcore-nursing.js?v=8.9.48"></script>
-<script src="shared/labcore-settings.js?v=8.9.48"></script><script src="shared/labcore-nursing.js?v=8.9.48"></script>
-<script src="shared/labcore-audit.js?v=8.9.48"></script>
-<script src="shared/labcore-auth.js?v=8.9.48"></script>
-<script src="shared/labcore-staff.js?v=8.9.48"></script>
-<script src="shared/labcore-icons.js?v=8.9.48"></script>
-<script src="shared/labcore-ui.js?v=8.9.48"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script><script src="shared/labcore-nav.js?v=8.9.48"></script>
-<script src="shared/labcore-search.js?v=8.9.48"></script>
-<script src="shared/labcore-notifications.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.49">
+<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
+<script src="shared/labcore-api.js?v=8.9.49"></script>
+<script src="shared/labcore-utils.js?v=8.9.49"></script>
+<script src="shared/labcore-ward.js?v=8.9.49"></script>
+<script src="shared/labcore-nursing.js?v=8.9.49"></script>
+<script src="shared/labcore-settings.js?v=8.9.49"></script><script src="shared/labcore-nursing.js?v=8.9.49"></script>
+<script src="shared/labcore-audit.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.49"></script>
+<script src="shared/labcore-staff.js?v=8.9.49"></script>
+<script src="shared/labcore-icons.js?v=8.9.49"></script>
+<script src="shared/labcore-ui.js?v=8.9.49"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.49"></script><script src="shared/labcore-nav.js?v=8.9.49"></script>
+<script src="shared/labcore-search.js?v=8.9.49"></script>
+<script src="shared/labcore-notifications.js?v=8.9.49"></script>
 
 <script>
 (function () {
@@ -1498,7 +1506,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.48"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.49"></script>
 
 <script>
 (function () {
@@ -1768,8 +1776,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.48"></script>
-<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.49"></script>
+<script src="shared/labcore-animations.js?v=8.9.49"></script>
 
 <script>
 (function () {
@@ -1839,6 +1847,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
 </body>
 </html>

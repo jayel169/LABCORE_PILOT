@@ -9,14 +9,15 @@ const CLEAR_TABLES = [
   'referral_tests','analyser_unmatched','analyser_imports','refund_requests','billing_payments',
   'receipts','insurance_claims','commission_payouts','day_closes','deliveries','report_collections',
   'email_outbox','email_optins','whatsapp_outbox','whatsapp_optins','notifications',
-  'appointments','admissions','encounters','patients','idempotency_keys'
+  'appointments','admissions','encounters','patients','idempotency_keys',
+  'stock_movements','stock_requests','stock_items','notification_user_state'
 ];
 const PRESERVE_TABLES = [
   'staff','custom_roles','password_history','panels','reference_ranges','units','prices',
   'imaging_exams','tat_targets','commission_rates','referring_doctors','analysers',
   'analyser_mappings','qc_controls','qc_runs','reserved_ids','id_sequences','audit_log',
-  'security_events','auth_throttle','backup_runs','labcore_schema_migrations','stock_items',
-  'stock_movements','stock_requests','pharmacy_drugs','pharmacy_batches','pharmacy_movements'
+  'security_events','auth_throttle','backup_runs','labcore_schema_migrations',
+  'pharmacy_drugs','pharmacy_batches','pharmacy_movements','specimen_catalogue'
 ];
 const SELECTIVE_TABLES = ['settings','sessions','sensitive_approvals'];
 const KNOWN_TABLES = new Set([...CLEAR_TABLES, ...PRESERVE_TABLES, ...SELECTIVE_TABLES]);
@@ -26,7 +27,8 @@ const PRESERVED_LABELS = [
   'Prices, imaging exam catalogue and TAT targets',
   'Facility settings, themes, templates and messaging/backup configuration',
   'Referring doctors and commission rates/settings',
-  'Stock and pharmacy catalogues, batches, quantities and ledgers',
+  'Pharmacy catalogue, batches, quantities and ledgers (stock items, quantities, movements and stock requests ARE cleared)',
+  'Sample-type and specimen-container catalogue',
   'Analyser configuration/mappings and QC controls/runs',
   'Audit log, security events, backup history, reserved IDs and ID sequences (IDs are never reused)'
 ];

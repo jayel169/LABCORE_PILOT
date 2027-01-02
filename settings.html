@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
-<script src="shared/labcore-messages.js?v=8.9.48"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
+<script src="shared/labcore-messages.js?v=8.9.49"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Settings | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
 <style>
 .st-wrap { max-width: 1100px; }
 .st-card {
@@ -184,7 +184,7 @@
   .st-grid { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
 </head>
 <body>
 
@@ -554,7 +554,7 @@
                   <option value="80mm">80 mm thermal — one person</option>
                   <option value="custom">Custom size — one person</option>
                 </select>
-                <div class="st-hint">This is the facility receipt default. Match it to the paper actually loaded and the printer/browser paper size. If you print receipts on A4 paper, choose A4 — no A5 printer setup is needed. Only choose A5 when A5 paper is loaded, then choose A5 in the printer/browser too and adjust the tray guides. Thermal choices need the matching 58mm or 80mm roll/printer. Print at Scale 100%, Margins None, Headers/footers off. Two patients on one A4 remains an explicit optional print in Billing; it is never the normal default.</div>
+                <div class="st-hint">This is the facility receipt default (A5 unless an administrator changes it here; a later change is kept). Every receipt opens at this size; staff can still choose another size for that print. Match it to the paper actually loaded and the printer/browser paper size. If you print receipts on A4 paper, choose A4 — no A5 printer setup is needed. Only choose A5 when A5 paper is loaded, then choose A5 in the printer/browser too and adjust the tray guides. Thermal choices need the matching 58mm or 80mm roll/printer. Print at Scale 100%, Margins None, Headers/footers off. Two patients on one A4 remains an explicit optional print in Billing; it is never the normal default.</div>
               </div>
               <div class="st-field">
                 <label>Custom width</label>
@@ -819,22 +819,22 @@
   </div>
 </div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
-<script src="shared/labcore-api.js?v=8.9.48"></script>
-<script src="shared/labcore-utils.js?v=8.9.48"></script>
-<script src="shared/labcore-ward.js?v=8.9.48"></script>
-<script src="shared/labcore-auth.js?v=8.9.48"></script>
-<script src="shared/labcore-staff.js?v=8.9.48"></script>
-<script src="shared/labcore-audit.js?v=8.9.48"></script>
-<script src="shared/labcore-ids.js?v=8.9.48"></script>
-<script src="shared/labcore-settings.js?v=8.9.48"></script>
-<script src="shared/labcore-icons.js?v=8.9.48"></script>
-<script src="shared/labcore-ui.js?v=8.9.48"></script>
-<script src="shared/labcore-nav.js?v=8.9.48"></script><script src="shared/labcore-admin-tabs.js?v=8.9.48"></script>
-<script src="shared/labcore-search.js?v=8.9.48"></script>
-<script src="shared/labcore-notifications.js?v=8.9.48"></script>
-<script src="shared/labcore-print.js?v=8.9.48"></script>
-<script src="shared/labcore-report-save.js?v=8.9.48"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
+<script src="shared/labcore-api.js?v=8.9.49"></script>
+<script src="shared/labcore-utils.js?v=8.9.49"></script>
+<script src="shared/labcore-ward.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.49"></script>
+<script src="shared/labcore-staff.js?v=8.9.49"></script>
+<script src="shared/labcore-audit.js?v=8.9.49"></script>
+<script src="shared/labcore-ids.js?v=8.9.49"></script>
+<script src="shared/labcore-settings.js?v=8.9.49"></script>
+<script src="shared/labcore-icons.js?v=8.9.49"></script>
+<script src="shared/labcore-ui.js?v=8.9.49"></script>
+<script src="shared/labcore-nav.js?v=8.9.49"></script><script src="shared/labcore-admin-tabs.js?v=8.9.49"></script>
+<script src="shared/labcore-search.js?v=8.9.49"></script>
+<script src="shared/labcore-notifications.js?v=8.9.49"></script>
+<script src="shared/labcore-print.js?v=8.9.49"></script>
+<script src="shared/labcore-report-save.js?v=8.9.49"></script>
 
 <script>
 (function () {
@@ -947,7 +947,7 @@
     if ($('f_sessionTimeout')) $('f_sessionTimeout').value = s.sessionTimeoutMin || 30;
     if ($('f_taxRate')) $('f_taxRate').value = s.taxRate || 0;
     if ($('f_autoPrintReceipt')) $('f_autoPrintReceipt').value = s.autoPrintReceipt === false ? 'off' : 'on';
-    if ($('f_receiptPaper')) $('f_receiptPaper').value = ['a4-2up','a5-2up'].includes(s.receiptPaper) ? 'a4' : (s.receiptPaper || 'a4');
+    if ($('f_receiptPaper')) $('f_receiptPaper').value = ['a4-2up','a5-2up'].includes(s.receiptPaper) ? 'a5' : (s.receiptPaper || 'a5');
     if ($('f_receiptWidth')) $('f_receiptWidth').value = s.receiptWidth || '148mm';
     if ($('f_receiptHeight')) $('f_receiptHeight').value = s.receiptHeight || '210mm';
     if ($('f_receiptFooter')) $('f_receiptFooter').value = s.receiptFooter || '';
@@ -1219,7 +1219,7 @@
       sessionTimeoutMin: Number($('f_sessionTimeout') && $('f_sessionTimeout').value) || 30,
       taxRate: Number($('f_taxRate') && $('f_taxRate').value) || 0,
       autoPrintReceipt: !($('f_autoPrintReceipt') && $('f_autoPrintReceipt').value === 'off'),
-      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a4',
+      receiptPaper: ($('f_receiptPaper') && $('f_receiptPaper').value) || 'a5',
       receiptWidth: ($('f_receiptWidth') && $('f_receiptWidth').value.trim()) || '148mm',
       receiptHeight: ($('f_receiptHeight') && $('f_receiptHeight').value.trim()) || '210mm',
       receiptFooter: ($('f_receiptFooter') && $('f_receiptFooter').value.trim()) || '',
@@ -1898,7 +1898,7 @@ if (facilityShortInput) {
 
 
 </script>
-<script src="shared/labcore-animations.js?v=8.9.48"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
+<script src="shared/labcore-animations.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
 </body>
 </html>

@@ -33,7 +33,7 @@
   async function fetchNotifications() {
     if (!hasToken() || !window.fetch) return null;
     try {
-      var res = await fetch(apiBase() + '/notifications', {
+      var res = await fetch(apiBase() + '/notifications?limit=500', {
         headers: {}
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -113,7 +113,7 @@
     if (!n.read) { n.read = true; updateBadge(unreadCount - 1); }
     return fetch(apiBase() + '/notifications/' + encodeURIComponent(n.id) + '/read', {
       method: 'POST',
-      headers: {},
+      headers: { 'x-csrf-token': window.lcCsrfToken ? window.lcCsrfToken() : '' },
       keepalive: true   // survive the page change that usually follows
     }).catch(function () {});
   }
@@ -210,6 +210,16 @@
     }
   }
 
+  var panelFilter = 'all';
+  var panelSearch = '';
+  async function notifAction(path, method, body) {
+    var res = await fetch(apiBase() + path, { method: method || 'POST',
+      headers: { 'Content-Type': 'application/json',
+        'x-csrf-token': window.lcCsrfToken ? window.lcCsrfToken() : '' },
+      body: body ? JSON.stringify(body) : undefined });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json().catch(function () { return {}; });
+  }
   async function renderPanel() {
     var bell = ensureBellDom();
     if (!bell) return;
@@ -219,72 +229,136 @@
     var panel = document.createElement('div');
     panel.id = 'lc-notif-panel';
     var br = bell.getBoundingClientRect();
-    var pw = Math.min(360, window.innerWidth - 24);
+    var pw = Math.min(400, window.innerWidth - 24);
     var px = Math.max(12, Math.min(br.right - pw, window.innerWidth - pw - 12));
     var below = br.bottom + 8;
     var topCss = (below + 320 < window.innerHeight)
       ? 'top:' + below + 'px;'
       : 'bottom:' + Math.max(12, window.innerHeight - br.top + 8) + 'px;';
     panel.style.cssText =
-      'position:fixed;' + topCss + 'left:' + px + 'px;width:' + pw + 'px;max-height:min(480px,calc(100dvh - 96px));overflow-y:auto;' +
+      'position:fixed;' + topCss + 'left:' + px + 'px;width:' + pw + 'px;max-height:min(560px,calc(100dvh - 96px));overflow-y:auto;' +
       'background:#fff;border:1px solid var(--lc-border,#D3DCDC);border-radius:14px;' +
-      'box-shadow:0 12px 32px rgba(0,0,0,0.18);z-index:10002;font-family:inherit;font-size:13px;';
+      'box-shadow:0 12px 32px rgba(0,0,0,0.18);z-index:100030;font-family:inherit;font-size:13px;';
+    var btn = 'border:1px solid var(--lc-border,#D3DCDC);background:#fff;border-radius:8px;' +
+      'padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;';
     panel.innerHTML =
-      '<div style="padding:12px 14px;border-bottom:1px solid var(--lc-border,#D3DCDC);' +
-      'display:flex;justify-content:space-between;align-items:center;font-weight:700;">' +
-        '<span>Notifications</span>' +
-        '<button type="button" class="lc-notif-close" style="border:0;background:none;font-size:16px;cursor:pointer;color:#777;">×</button>' +
+      '<div style="padding:12px 14px;border-bottom:1px solid var(--lc-border,#D3DCDC);">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;">' +
+          '<span>Notifications <span id="lc-notif-count" style="color:#8A869C;font-weight:600;"></span></span>' +
+          '<button type="button" class="lc-notif-close" aria-label="Close notifications" style="border:0;background:none;font-size:16px;cursor:pointer;color:#777;">×</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">' +
+          '<button type="button" id="lc-notif-mark-all" style="' + btn + '">Mark all as read</button>' +
+          '<button type="button" id="lc-notif-clear-read" style="' + btn + '">Clear read</button>' +
+          '<button type="button" id="lc-notif-clear-all" style="' + btn + 'color:#B3261E;">Clear all</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;" role="tablist" aria-label="Notification filter">' +
+          ['all', 'unread', 'action'].map(function (f) {
+            return '<button type="button" data-notif-filter="' + f + '" style="' + btn +
+              (panelFilter === f ? 'background:#0E6B61;color:#fff;border-color:#0E6B61;' : '') + '">' +
+              (f === 'all' ? 'All' : f === 'unread' ? 'Unread' : 'Action required') + '</button>';
+          }).join('') +
+        '</div>' +
+        '<input id="lc-notif-search" type="search" placeholder="Search notifications…" value="' +
+          escapeAttr(panelSearch) + '" style="width:100%;box-sizing:border-box;margin-top:8px;' +
+          'padding:8px 10px;border:1px solid var(--lc-border,#D3DCDC);border-radius:8px;font-size:13px;">' +
+        '<div style="font-size:11px;color:#8A869C;margin-top:6px;">Clearing removes only your notification copies — it never approves or completes the underlying task.</div>' +
       '</div>' +
       '<div id="lc-notif-list" style="padding:6px 0;">' +
         '<div style="padding:16px;text-align:center;color:#8A869C;">Loading…</div>' +
       '</div>';
-
+    var toastHost = document.getElementById('lc-notif-toasts');
+    if (toastHost) toastHost.remove();
     document.body.appendChild(panel);
     panel.querySelector('.lc-notif-close').addEventListener('click', function () { panel.remove(); });
 
-    var list = await fetchNotifications();
-    if (Array.isArray(list)) {
+    async function reload() {
+      var list = await fetchNotifications();
+      var listEl = document.getElementById('lc-notif-list');
+      if (!listEl) return;
+      if (list === null) {
+        listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#B3261E;">' +
+          'Could not load notifications. Check that the backend is running.</div>';
+        return;
+      }
       cache = list;
       list.forEach(function (n) { seenIds.add(notifKey(n)); });
-      primed = true;   // shown in the panel — no toast for these later
-      updateBadge(list.filter(function (n) { return !n.read; }).length);
-    }
-    var listEl = document.getElementById('lc-notif-list');
-    if (!listEl) return;
-    if (list === null) {
-      listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#B3261E;">' +
-        'Could not load notifications. Check that the backend is running.</div>';
-      return;
-    }
-    if (!list.length) {
-      listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#8A869C;">No notifications yet.</div>';
-      return;
-    }
-    listEl.innerHTML = list.map(function (n) {
-      var icon = notifIcon(n);
-      var unread = !n.read;
-      var bg = unread ? '#F1F5F5' : '#fff';
-      return '<div class="lc-notif-item" data-id="' + escapeAttr(n.id) + '" style="' +
-        'padding:10px 14px;border-bottom:1px solid #eee;background:' + bg + ';cursor:pointer;">' +
-        '<div style="display:flex;gap:8px;align-items:flex-start;">' +
-          '<span style="font-size:16px;flex-shrink:0;">' + escapeHtml(icon) + '</span>' +
-          '<div style="flex:1;min-width:0;">' +
-            '<div style="font-weight:600;font-size:12px;color:#11201F;">' + escapeHtml(n.title || 'Notification') + '</div>' +
-            (n.body ? '<div style="font-size:11px;color:#526767;margin-top:2px;">' + escapeHtml(n.body) + '</div>' : '') +
-            '<div style="font-size:10px;color:#8A869C;margin-top:4px;">' + formatAgo(n.at) + '</div>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-
-    listEl.querySelectorAll('.lc-notif-item').forEach(function (item) {
-      item.addEventListener('click', function () {
+      primed = true;
+      var unread = list.filter(function (n) { return !n.read; }).length;
+      updateBadge(unread);
+      var countEl = document.getElementById('lc-notif-count');
+      if (countEl) countEl.textContent = '· ' + unread + ' unread of ' + list.length;
+      var shown = list.filter(function (n) {
+        if (panelFilter === 'unread' && n.read) return false;
+        if (panelFilter === 'action' && !n.actionRequired) return false;
+        if (panelSearch && ((n.title || '') + ' ' + (n.body || '')).toLowerCase()
+            .indexOf(panelSearch.toLowerCase()) < 0) return false;
+        return true;
+      });
+      if (!shown.length) {
+        listEl.innerHTML = '<div style="padding:22px 16px;text-align:center;color:#8A869C;">' +
+          (list.length ? 'No notifications match this filter.' : 'All clear — no notifications.') + '</div>';
+        return;
+      }
+      listEl.innerHTML = shown.map(function (n) {
+        var bg = n.read ? '#fff' : '#F1F5F5';
+        return '<div class="lc-notif-item" data-id="' + escapeAttr(n.id) + '" style="' +
+          'padding:10px 14px;border-bottom:1px solid #eee;background:' + bg + ';">' +
+          '<div style="display:flex;gap:8px;align-items:flex-start;">' +
+            '<span style="font-size:16px;flex-shrink:0;">' + escapeHtml(notifIcon(n)) + '</span>' +
+            '<div style="flex:1;min-width:0;cursor:pointer;" data-notif-open>' +
+              '<div style="font-weight:600;font-size:12px;color:#11201F;">' + escapeHtml(n.title || 'Notification') +
+              (n.actionRequired ? ' <span style="background:#FFF3DF;color:#9A6200;font-size:10px;font-weight:700;border-radius:8px;padding:1px 6px;">Action required</span>' : '') +
+              '</div>' +
+              (n.body ? '<div style="font-size:11px;color:#526767;margin-top:2px;">' + escapeHtml(n.body) + '</div>' : '') +
+              '<div style="font-size:10px;color:#8A869C;margin-top:4px;">' + formatAgo(n.at) + (n.read ? ' · read' : ' · unread') + '</div>' +
+            '</div>' +
+            '<span style="display:flex;flex-direction:column;gap:4px;">' +
+              '<button type="button" data-notif-toggle style="border:0;background:none;font-size:11px;font-weight:700;color:#0E6B61;cursor:pointer;padding:2px;">' +
+                (n.read ? 'Mark unread' : 'Mark read') + '</button>' +
+              '<button type="button" data-notif-dismiss aria-label="Dismiss notification" style="border:0;background:none;font-size:14px;color:#999;cursor:pointer;padding:2px;">×</button>' +
+            '</span>' +
+          '</div></div>';
+      }).join('');
+      listEl.querySelectorAll('.lc-notif-item').forEach(function (item) {
         var id = item.getAttribute('data-id');
         var found = list.find(function (x) { return String(x.id) === String(id); });
-        if (found) openNotification(found, panel);
-        else panel.remove();
+        item.querySelector('[data-notif-open]').addEventListener('click', function () {
+          if (found) openNotification(found, panel);
+        });
+        item.querySelector('[data-notif-toggle]').addEventListener('click', async function () {
+          try {
+            await notifAction('/notifications/' + encodeURIComponent(id) +
+              (found && found.read ? '/unread' : '/read'));
+            reload(); refresh();
+          } catch (e) {}
+        });
+        item.querySelector('[data-notif-dismiss]').addEventListener('click', async function () {
+          try { await notifAction('/notifications/' + encodeURIComponent(id), 'DELETE'); reload(); refresh(); }
+          catch (e) {}
+        });
+      });
+    }
+    panel.querySelector('#lc-notif-mark-all').addEventListener('click', async function () {
+      try { await notifAction('/notifications/mark-all-read'); reload(); refresh(); } catch (e) {}
+    });
+    panel.querySelector('#lc-notif-clear-read').addEventListener('click', async function () {
+      try { await notifAction('/notifications/clear', 'POST', { scope: 'read' }); reload(); refresh(); } catch (e) {}
+    });
+    panel.querySelector('#lc-notif-clear-all').addEventListener('click', async function () {
+      if (!window.confirm('Clear all your notifications? This only removes your copies — ' +
+          'patient, result, stock and amendment tasks stay exactly as they are.')) return;
+      try { await notifAction('/notifications/clear', 'POST', { scope: 'all' }); reload(); refresh(); } catch (e) {}
+    });
+    panel.querySelectorAll('[data-notif-filter]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        panelFilter = b.getAttribute('data-notif-filter');
+        panel.remove(); renderPanel();
       });
     });
+    var search = panel.querySelector('#lc-notif-search');
+    search.addEventListener('input', function () { panelSearch = search.value; reload(); });
+    reload();
   }
 
   function escapeHtml(s) {

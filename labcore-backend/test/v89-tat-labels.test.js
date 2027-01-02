@@ -245,7 +245,7 @@ test('v8.9 panel TAT minutes/hours + label branding', async (t) => {
       receivedAt: '2026-12-26T09:00:00.000Z'
     };
     const tpl = Object.assign(sandbox.window.lcLabelBuildDefaultTemplate(),
-      { headerText: 'LABCORE' });
+      { headerText: 'LABCORE', showVisitId: true });
     const zpl = sandbox.window.lcBuildZPL([specimen], tpl);
     assert.ok(zpl.includes('DIAGNOSTIC CENTRE'), 'neutral header fallback');
     assert.ok(!/LABCORE/i.test(zpl), 'no software name on label');

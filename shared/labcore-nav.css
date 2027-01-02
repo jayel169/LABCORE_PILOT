@@ -1011,7 +1011,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
 /* ============================================================
    RESPONSIVE
    ============================================================ */
-@media (max-width: 960px) {
+@media (max-width: 1024px) {
   .sidebar {
     transform: translateX(-100%);
     width: 260px;
@@ -1232,7 +1232,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
   color: var(--lc-sidebar-text-hi);
 }
 .lc-notif-bell--nav:hover { background: rgba(255, 255, 255, 0.13); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
-@media (min-width: 961px) {
+@media (min-width: 1025px) {
   .lc-notif-panel { top: auto; bottom: 16px; right: auto; left: calc(var(--lc-sidebar-w) + 12px); }
 }
 
@@ -1253,7 +1253,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1024px) {
   .app {
     grid-template-columns: minmax(0, 1fr) !important;
   }
@@ -1487,7 +1487,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
 .lc-reopen-btn:hover { filter: brightness(1.12); }
 
 /* Phones and tablets keep the slide-over menu; the collapse feature is desktop only */
-@media (min-width: 961px) {
+@media (min-width: 1025px) {
   .sidebar { width: 244px; }
   html.lc-nav-collapsed { --lc-sidebar-w: 0px; }
   html.lc-nav-collapsed .sidebar { transform: translateX(-100%); box-shadow: none; visibility: hidden; }
@@ -1510,7 +1510,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
   /* keep page titles clear of the reopen button */
   html.lc-nav-collapsed .main, html.lc-nav-collapsed main.content { padding-top: 64px !important; }
 }
-@media (max-width: 960px) { .lc-reopen-btn, .lc-collapse-btn { display: none !important; } }
+@media (max-width: 1024px) { .lc-reopen-btn, .lc-collapse-btn { display: none !important; } }
 @media print { .lc-reopen-btn, .lc-collapse-btn { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {
   html.lc-nav-ready .sidebar, html.lc-nav-ready .main, html.lc-nav-ready main.content, html.lc-nav-ready body, .lc-reopen-btn { transition: none !important; }
@@ -1527,7 +1527,7 @@ body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252
 /* Tablet / "Desktop site" widths (961px and up): the sidebar is a fixed column here, so page content
    must always sit to its right. Several pages had their own 900-1100px breakpoints that removed this
    margin, which left the content hidden under the sidebar. */
-@media (min-width: 961px) {
+@media (min-width: 1025px) {
   html body .main, html body main.content, html body .app > main, html body > main { margin-left: var(--lc-sidebar-w) !important; }
   html.lc-nav-collapsed body .main,
   html.lc-nav-collapsed body main.content,
@@ -1582,12 +1582,10 @@ body.lc-dark input, body.lc-dark select, body.lc-dark textarea { background:#252
    desktop reopen button (collapsed sidebar) so neither overlaps
    the breadcrumb bar or the page title below it — Jacob's
    2027-01-02 screenshot showed the button clipping the title. */
-@media (max-width: 960px) {
-  .lc-breadcrumb-bar { margin-left: 52px; min-height: 40px; }
-}
-@media (min-width: 961px) {
-  html.lc-nav-collapsed .lc-breadcrumb-bar { margin-left: 52px; min-height: 40px; }
-}
+/* v8.9.49: the shell already pads below the hamburger/reopen
+   button, so the bar itself spans the full content width —
+   the old 52px left margin squeezed it to the right on phones. */
+.lc-breadcrumb-bar { margin-left: 0; width: 100%; }
 /* Small phones: collapse middle crumbs, keep Back + Home + current. */
 @media (max-width: 560px) {
   .lc-breadcrumb-bar { gap: 8px; margin-bottom: 10px; }

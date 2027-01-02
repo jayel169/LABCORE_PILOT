@@ -376,6 +376,7 @@ app.use((err, req, res, next) => {
 });
 
 db.ready
+  .then(() => require('./utils/receipt-default').migrateReceiptDefaultToA5())
   .then(() => require('./utils/auto-bootstrap').bootstrapFirstAdmin())
   .then(() => require('./utils/admin-recovery').recoverAdminFromEnv())
   .then(() => require('./utils/seed-catalogue').seedDefaultCatalogue())

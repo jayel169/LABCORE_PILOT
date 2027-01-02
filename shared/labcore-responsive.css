@@ -254,3 +254,94 @@ select{max-width:100%}
     .modal-footer,.modal-foot{padding:12px}
   }
 }
+
+/* ============================================================
+   v8.9.49 — fluid shell (Jacob phone + PC screenshots,
+   2027-01-02). Root causes fixed here:
+   - nested .content inside .main got a second sidebar margin,
+     shifting Test Panels / Sample Registration / Register right;
+   - .app shells (Radiographer) kept the sidebar margin in the
+     961–1024px overlay zone, leaving a phantom left column;
+   - a 1560px content cap + fixed calc() widths left a huge
+     blank right side at 70% zoom / collapsed sidebar;
+   - body default margin offset shells that never reset it.
+   Content now fills the width beside the sidebar at every
+   zoom; only intentional form columns keep their own caps.
+   ============================================================ */
+@media screen {
+html,body{margin:0;padding:0}
+:root{--lc-content-max:none}
+body .main,body main.content,body .content,body .app,body .wrap,body>main{
+  box-sizing:border-box;min-width:0;max-width:100%;
+}
+body .main>*,body main.content>*,body .content>*{max-width:none;margin-left:0;margin-right:0}
+/* Nested content never gets a second sidebar offset. */
+body .main .content,body main .content,body .app .content{
+  margin-left:0!important;width:auto!important;max-width:100%;
+}
+.lc-breadcrumb-bar{margin-left:0!important;width:100%;max-width:100%;box-sizing:border-box}
+.lc-live-bar{width:100%;max-width:100%;box-sizing:border-box;margin-left:0;margin-right:0}
+body:has(>.main>.lc-breadcrumb-bar) .top-header .breadcrumb,
+body:has(>main>.lc-breadcrumb-bar) .top-header .breadcrumb,
+.main:has(>.lc-breadcrumb-bar) .top-header .breadcrumb{display:none!important}
+
+@media(min-width:1025px){
+  body .main,body main.content,body>main,body>.app,body>.wrap{
+    margin-left:var(--lc-sidebar-w,244px)!important;width:auto!important;max-width:none;
+  }
+  /* .app that only wraps sidebar+main (Sonographer/Pharmacy/Test
+     Panels): the inner main carries the offset, not the wrapper. */
+  body>.app:has(>main.content),body>.app:has(>main.main){margin-left:0!important}
+  html.lc-nav-collapsed body .main,html.lc-nav-collapsed body main.content,
+  html.lc-nav-collapsed body>main,html.lc-nav-collapsed body>.app,
+  html.lc-nav-collapsed body>.wrap{margin-left:0!important;width:auto!important}
+  body .main,body main.content{padding:20px clamp(16px,2vw,32px) 96px}
+}
+@media(max-width:1024px){
+  body .main,body main.content,body .content,body .app,body .wrap,body>main{
+    margin-left:0!important;width:100%!important;max-width:100%!important;
+  }
+  body .main,body main.content,body>main{
+    padding:64px 12px calc(84px + env(safe-area-inset-bottom,0px))!important;
+  }
+  body>.app{padding:64px 12px calc(84px + env(safe-area-inset-bottom,0px))}
+  body>.app:has(>main.content),body>.app:has(>main.main){padding:0}
+  body .main .content,body main .content{padding:14px 2px 24px!important}
+  .lc-mobile-toggle{top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px))}
+  .top-header,.lc-top-header{height:auto!important;min-height:0;padding:10px 2px!important;flex-wrap:wrap!important;gap:8px}
+  .header-actions{flex-wrap:wrap!important}
+  .header-actions .btn{flex:1 1 auto}
+}
+/* Toolbars/search/filters fill the row at every width. */
+.toolbar,.filters,.filter-row,.tools{width:100%;box-sizing:border-box}
+.toolbar-left{flex:1 1 320px;min-width:0}
+.toolbar-left input[type="search"],.toolbar-left input[type="text"],.toolbar-left .search-input,
+.tools input,.filters input{flex:2 1 260px;min-width:0!important;width:auto}
+.toolbar-left select,.filters select{flex:1 1 170px;min-width:0!important}
+@media(max-width:640px){
+  .toolbar-left,.toolbar-left>*{flex:1 1 100%!important;width:100%!important;max-width:100%}
+  .toolbar>.btn,.toolbar>button{flex:1 1 42%}
+}
+}
+@media screen{
+.lc-live-bar{margin:0 0 14px!important}
+.app>.lc-live-bar,body>.lc-live-bar{margin:0 0 4px!important}
+.lc-search-wrap{display:block;flex:2 1 260px;min-width:0;max-width:100%}
+.lc-search-wrap input{width:100%!important;max-width:100%;box-sizing:border-box}
+.panel-autocomplete .lc-search-wrap{width:100%}
+@media(max-width:640px){.lc-search-wrap{flex:1 1 100%;width:100%}}
+}
+@media screen{
+.card,.panel,.lc-card{overflow-x:auto;overscroll-behavior-x:contain}
+.billing-panel table{min-width:0!important;width:100%}
+.page-head,.pg-head,.topbar,.head{flex-wrap:wrap!important;max-width:100%}
+.page-head>*,.pg-head>*,.topbar>*{min-width:0;max-width:100%}
+}
+
+/* v8.9.49 audit outliers at 1093px (125% zoom equivalent) */
+@media (max-width: 1250px) {
+  .billing-panels { grid-template-columns: 1fr !important; }
+  .billing-panel table { min-width: 0 !important; width: 100%; }
+  [role="tablist"], .tabs, .tab-bar { flex-wrap: wrap !important; max-width: 100%; }
+  [role="tab"] { flex: 0 1 auto; }
+}

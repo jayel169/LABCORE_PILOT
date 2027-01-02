@@ -184,7 +184,8 @@ test('v8.9.35 patient clear + age units', async (t) => {
     assert.equal(await hashRows('prices'), pricesBefore);
     assert.equal((await db.prepare("SELECT COUNT(*) AS c FROM notifications WHERE title LIKE '%Demo Baby%'").get()).c, 0,
       'patient notifications cleared (only completion alerts remain)');
-    assert.equal(await count('stock_items'), 1);
+    assert.equal(await count('stock_items'), 0, 'v8.9.49: stock cleared too');
+    assert.equal(prev.body.clear.stock_items, 1, 'preview shows stock count');
     assert.ok(await count('reserved_ids') >= 1, 'reserved IDs preserved — never reused');
     assert.ok(await db.prepare("SELECT 1 AS x FROM reserved_ids WHERE entity_id='P-0001'").get());
     const facility = await db.prepare("SELECT value FROM settings WHERE key='facility'").get();
@@ -200,15 +201,15 @@ test('v8.9.35 patient clear + age units', async (t) => {
 
   await t.test('UI + version', () => {
     const backup = read('backup.html');
-    assert.ok(backup.includes('Clear patient / test clinical data only'));
+    assert.ok(backup.includes('Clear patient / test clinical data + stock'));
     assert.ok(backup.includes('All staff accounts intact'));
     assert.ok(backup.includes('CLEAR PATIENT DATA'));
     const reg = read('patient-registration.html');
     assert.ok(reg.includes('np_ageUnit') && reg.includes('ep_ageUnit'));
     assert.ok(reg.includes('>Days<') && reg.includes('>Weeks<') &&
       reg.includes('>Months<') && reg.includes('>Years<'));
-    assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
-    assert.ok(read('dashboard.html').includes("What's new in v8.9.48"));
+    assert.ok(read('service-worker.js').includes('labcore-v8.9.49'));
+    assert.ok(read('dashboard.html').includes("What's new in v8.9.49"));
     assert.ok(read('shared/labcore-utils.js').includes('lcAgeDays'));
   });
 });

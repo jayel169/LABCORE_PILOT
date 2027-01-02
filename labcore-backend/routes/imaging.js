@@ -200,7 +200,7 @@ const LIFECYCLE_ALIASES = {
 
 router.use(requireAuth, requireRole(...IMAGING_ROLES));
 
-// v8.9.48 (Jacob): images are optional, but continuing with none is
+// v8.9.49 (Jacob): images are optional, but continuing with none is
 // warned in the UI and audited here from the server's own image count.
 // Report attachments (category='report') never count as images.
 async function imagingImageCount(studyId) {
@@ -1665,7 +1665,7 @@ router.get('/studies/:id/files/:fileId', async (req, res) => {
       res.setHeader('Content-Length', String(result.total));
     }
 
-    await writeAudit(req, 'imaging.file.downloaded', {
+    await writeAudit(req, req.query.print ? 'imaging.file.print_preview' : 'imaging.file.downloaded', {
       entity: 'imaging_file', entityId: file.id,
       patientId: study.patient_id, visitId: study.visit_id,
       note: file.filename + ' · sha256 ' + file.sha256.slice(0, 12)

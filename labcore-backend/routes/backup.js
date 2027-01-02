@@ -117,7 +117,8 @@ router.get('/download', requireStepUp, async (req, res) => {
 /* v8.9.35: owner-only clear of patient/test clinical data only.
    Staff accounts (roles, permissions/sidebar ticks, professional
    titles/MLS, password/PIN state, owner/delegated status), panels,
-   reference ranges, prices, settings, stock and audit/IDs are preserved. */
+   reference ranges, prices, settings and audit/IDs are preserved;
+   stock items/movements/requests ARE cleared (Jacob v8.9.49). */
 async function requireOwner(req, res, next) {
   if (!await securityFeatures.isOwnerActor(req)) {
     return res.status(403).json({ error: 'owner_only',
@@ -149,16 +150,16 @@ router.post('/clear-patients', requireOwner, requireStepUp, async (req, res) => 
       after: { deleted: result.deleted, deletedTotal: result.deletedTotal,
         sessionsRevoked: result.sessionsRevoked, files: result.files,
         snapshot: result.snapshot.filename },
-      note: 'Patient/test clinical data cleared; staff accounts, panels, reference ranges, prices, settings, stock, audit log and reserved IDs preserved. Counts only — no patient identifiers.'
+      note: 'Patient/test clinical data and stock cleared; staff accounts, panels, reference ranges, prices, settings, audit log and reserved IDs preserved. Counts only — no patient identifiers.'
     });
     await securityFeatures.alertAdmins(req, { kind: 'patient_clear', includeActor: true,
       title: 'Patient data cleared by owner',
-      body: 'Patient/test clinical data was cleared for go-live. Staff accounts, test panels, reference ranges, prices and settings were kept. Other devices were signed out.',
+      body: 'Patient/test clinical data and stock were cleared for go-live. Staff accounts, test panels, reference ranges, prices and settings were kept. Other devices were signed out.',
       dedupeKey: 'security:patient-clear:' + Date.now() }).catch(() => {});
     res.json({ ok: true, ...result,
       message: result.partial
         ? 'Patient data cleared, but some imaging files could not be deleted. Check storage and retry file cleanup.'
-        : 'Patient data cleared. Staff accounts, panels, reference ranges, prices and settings were kept.' });
+        : 'Patient data and stock cleared. Staff accounts, panels, reference ranges, prices and settings were kept.' });
   } catch (e) {
     await writeAudit(req, 'system.patient_clear_failed', { entity: 'database',
       note: 'Patient-data clear refused/failed: ' + (e.code || e.message) }).catch(() => {});

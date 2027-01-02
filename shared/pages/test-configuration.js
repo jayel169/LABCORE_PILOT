@@ -406,8 +406,16 @@ function saveCategory() {
         }
         var PRICE_LOCK_MSG = 'View only — admin/receptionist edit every price; Lab Scientist/Lab Manager add/update Laboratory prices';
         function panelPriceValue(p) {
-            return window.lcGetLabTestPrice ? (Number(window.lcGetLabTestPrice(p.name, 0)) || 0) : 0;
+            var catalogue = window.lcGetLabTestPrice ? (Number(window.lcGetLabTestPrice(p.name, 0)) || 0) : 0;
+            return Math.max(catalogue, Number(p.price) || 0);
         }
+        /* v8.9.49: priced = tag OFF immediately, everywhere. */
+        window.addEventListener('labcore:prices-changed', function () {
+            panelPricesLoaded = true; renderPanels();
+        });
+        window.addEventListener('labcore:prices-loaded', function () {
+            panelPricesLoaded = true; renderPanels();
+        });
         function panelNeedsPricing(p) {
             return panelPricesLoaded && !(panelPriceValue(p) > 0);
         }
@@ -528,6 +536,78 @@ function saveCategory() {
                 </div>`;
             }).join('');
         }
+
+        var specimenCatalogue = { sample: [], container: [] };
+        async function loadSpecimenCatalogue() {
+            try {
+                specimenCatalogue = await window.lcApiFetch('/config/specimen-catalogue');
+            } catch (e) { /* keep defaults below */ }
+            fillSpecimenLists();
+        }
+        function fillSpecimenLists() {
+            var fill = function (id, entries) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.innerHTML = (entries || []).filter(function (x) { return x.active !== false; })
+                    .map(function (x) { return '<option value="' + escapeHtml(x.name) + '">'; }).join('');
+            };
+            fill('sampleTypeList', specimenCatalogue.sample);
+            fill('containerList', specimenCatalogue.container);
+            renderSpecimenCatalogue();
+        }
+        window.addSpecimenCatalogueEntry = function (kind) {
+            var label = kind === 'sample' ? 'sample type' : 'specimen container';
+            var ask = window.lcPrompt || function (m, cb) { cb(prompt(m)); };
+            ask('New ' + label + ' name (e.g. ' +
+                (kind === 'sample' ? 'Pleural Fluid' : 'SST Tube') + '):', async function (name) {
+                if (!name || !String(name).trim()) return;
+                ask('Optional code / colour / additive (leave blank if none):', async function (extra) {
+                    try {
+                        var r = await window.lcApiFetch('/config/specimen-catalogue', {
+                            method: 'POST',
+                            body: JSON.stringify({ kind: kind, name: String(name).trim(),
+                                additive: kind === 'container' ? String(extra || '') : '',
+                                description: kind === 'sample' ? String(extra || '') : '' })
+                        });
+                        specimenCatalogue = r.catalogue; fillSpecimenLists();
+                        document.getElementById(kind === 'sample' ? 'panelSpecimen' : 'panelContainer')
+                            .value = r.entry.name;
+                        showToast('Added ' + r.entry.name + ' — it will appear for every new panel.', 'success');
+                    } catch (e) { showToast(e.message || 'Could not add entry.', 'error'); }
+                });
+            });
+        };
+        window.toggleSpecimenCatalogueEntry = async function (id, active) {
+            try {
+                var r = await window.lcApiFetch('/config/specimen-catalogue/' + encodeURIComponent(id), {
+                    method: 'PUT', body: JSON.stringify({ active: active }) });
+                specimenCatalogue = r.catalogue; fillSpecimenLists();
+                showToast(active ? 'Entry reactivated.' : 'Entry deactivated — old panels keep their value.', 'success');
+            } catch (e) { showToast(e.message || 'Could not update entry.', 'error'); }
+        };
+        function renderSpecimenCatalogue() {
+            var host = document.getElementById('specimenCatalogueList');
+            if (!host) return;
+            var section = function (title, entries) {
+                return '<h3 style="margin:16px 0 8px">' + title + ' (' + entries.length + ')</h3>' +
+                  '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px">' +
+                  entries.map(function (x) {
+                    return '<div style="border:1px solid var(--lc-border);border-radius:10px;padding:10px;' +
+                      (x.active === false ? 'opacity:.55' : '') + '"><strong>' + escapeHtml(x.name) + '</strong>' +
+                      (x.custom ? ' <span style="font-size:10px;background:#E6F2F0;border-radius:8px;padding:1px 6px">custom</span>' : '') +
+                      (x.active === false ? ' <span style="font-size:10px;background:#FDECEA;border-radius:8px;padding:1px 6px">inactive</span>' : '') +
+                      ((x.additive || x.description || x.colour) ? '<div style="font-size:11px;color:var(--lc-muted)">' +
+                        escapeHtml([x.colour, x.additive, x.description].filter(Boolean).join(' · ')) + '</div>' : '') +
+                      (x.id ? '<div style="margin-top:6px"><button type="button" class="btn btn-sm" onclick="toggleSpecimenCatalogueEntry(\'' +
+                        x.id + '\',' + (x.active === false ? 'true' : 'false') + ')">' +
+                        (x.active === false ? 'Reactivate' : 'Deactivate') + '</button></div>' : '') +
+                      '</div>';
+                  }).join('') + '</div>';
+            };
+            host.innerHTML = section('Sample Types', specimenCatalogue.sample || []) +
+                             section('Specimen Containers', specimenCatalogue.container || []);
+        }
+        loadSpecimenCatalogue();
 
         function showCreatePanel() {
             panelTests = [];
@@ -1514,11 +1594,11 @@ function saveCategory() {
             if (!list) return;
             const sorted = [...units].sort((a, b) => a.category.localeCompare(b.category) || a.symbol.localeCompare(b.symbol));
             list.innerHTML = `
-                <div style="display:grid;grid-template-columns:120px 1fr 140px 70px;background:#f6f7f5;padding:10px 12px;font-size:11px;font-weight:600;color:#4A4660;gap:10px;">
+                <div class="unit-row">
                     <span>Symbol</span><span>Name</span><span>Category</span><span></span>
                 </div>
                 ${sorted.map(u => `
-                    <div style="display:grid;grid-template-columns:120px 1fr 140px 70px;padding:10px 12px;border-top:1px solid #eceeeb;font-size:12px;align-items:center;gap:10px;">
+                    <div class="unit-row">
                         <strong>${escapeHtml(u.symbol)}</strong>
                         <span>${escapeHtml(u.name)}</span>
                         <span style="color:#5F5B75;">${escapeHtml(u.category)}</span>

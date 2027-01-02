@@ -34,9 +34,10 @@
       showLogo: false,
       showPatientName: true,
       showPatientId: true,
-      showVisitId: true,
+      showVisitId: false,
       showTests: true,
       showContainer: true,
+      showSpecimenType: true,
       showDate: true,
       showPriority: true,
       encodeTestsInBarcode: false,
@@ -53,10 +54,10 @@
   const DEFAULT_TEMPLATE = buildDefaultTemplate();
 
   const SIZE_PRESETS = {
-    '50x25': { widthMm: 50, heightMm: 25, label: '50 × 25 mm (thermal)' },
-    '50x30': { widthMm: 50, heightMm: 30, label: '50 × 30 mm (standard thermal)' },
-    '40x25': { widthMm: 40, heightMm: 25, label: '40 × 25 mm (small thermal)' },
-    '38x25': { widthMm: 38, heightMm: 25, label: '38 × 25 mm (thermal)' },
+    '50x25': { widthMm: 50, heightMm: 25, label: '50 × 25 mm — blood tube (thermal)' },
+    '50x30': { widthMm: 50, heightMm: 30, label: '50 × 30 mm — blood tube, default (thermal)' },
+    '40x25': { widthMm: 40, heightMm: 25, label: '40 × 25 mm — blood tube (thermal)' },
+    '38x25': { widthMm: 38, heightMm: 25, label: '38 × 25 mm — blood tube (thermal)' },
     '30x20': { widthMm: 30, heightMm: 20, label: '30 × 20 mm (small thermal)' },
     '58x40': { widthMm: 58, heightMm: 40, label: '58 × 40 mm (58 mm roll)' },
     '80x50': { widthMm: 80, heightMm: 50, label: '80 × 50 mm (80 mm roll)' },
@@ -383,11 +384,12 @@
         zpl += '^FO10,' + y + '^A0N,13,13^FD' + zplText(txt) + '^FS\n';
         y += 14;
       }
-      if (tpl.showContainer || tpl.showDate) {
+      if (tpl.showContainer || tpl.showSpecimenType || tpl.showDate) {
         const parts = [];
         if (tpl.showContainer && s.container) parts.push(s.container);
-        if (tpl.showDate && s.receivedAt) parts.push(new Date(s.receivedAt).toISOString().slice(0, 10));
-        zpl += '^FO10,' + y + '^A0N,11,11^FD' + zplText(parts.join(' · ')) + '^FS\n';
+        if (tpl.showSpecimenType && s.specimenType) parts.push(s.specimenType);
+        if (tpl.showDate && s.receivedAt) parts.push(new Date(s.receivedAt).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
+        zpl += '^FO10,' + y + '^A0N,11,11^FD' + zplText(truncate(parts.join(' · '), 48)) + '^FS\n';
       }
 
       zpl += '^XZ\n';

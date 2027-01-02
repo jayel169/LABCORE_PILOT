@@ -469,7 +469,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
       // The bell renderer escapes icon/title (stored-XSS sink closed).
       const bell = fs.readFileSync(
         path.join(BACKEND, '..', 'shared', 'labcore-notifications.js'), 'utf8');
-      assert.match(bell, /escapeHtml\(icon\)/);
+      assert.match(bell, /escapeHtml\(notifIcon\(n\)\)/);
       assert.doesNotMatch(bell, /\+ n\.icon \+/);
     });
 

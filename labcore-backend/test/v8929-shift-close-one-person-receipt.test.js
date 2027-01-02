@@ -53,8 +53,8 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const dayOffset = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 test('version bumped to 8.9.36 and shift-close UI is explicit', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
-  assert.ok(read('day-close.html').includes('?v=8.9.48'));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.49'));
+  assert.ok(read('day-close.html').includes('?v=8.9.49'));
   const page = read('day-close.html');
   assert.ok(page.includes('does <strong>not</strong> use your login time'));
   assert.ok(page.includes('id="periodStart"'));
@@ -274,9 +274,9 @@ const DEMO = {
 };
 
 test('normal receipt is one person; explicit two-patient A4 still works', () => {
-  // No preference/settings: A4 one person.
+  // No preference/settings: A5 one person (v8.9.49 facility default).
   let sandbox = loadReceiptEngine({});
-  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a4');
+  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a5');
   let html = sandbox.lcBuildReceiptHTML(DEMO);
   assert.ok(html.includes('One Person (Demo)'));
   assert.ok(!html.includes('COPY'));
@@ -288,9 +288,9 @@ test('normal receipt is one person; explicit two-patient A4 still works', () => 
   sandbox = loadReceiptEngine(
     { printPaperPreference: JSON.stringify({ paper: 'a4-2up' }) },
     { receiptPaper: 'a5-2up' });
-  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a4');
+  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a5');
   sandbox = loadReceiptEngine({}, { receiptPaper: 'a5-2up' });
-  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a4');
+  assert.equal(sandbox.lcReceiptPaperPref().paper, 'a5');
 
   // Normal controls offer one-person sizes only.
   const controls = sandbox.lcReceiptPaperControlsHTML('x');
@@ -317,7 +317,7 @@ test('normal receipt is one person; explicit two-patient A4 still works', () => 
 
   // Print engine downgrades stored two-up and never duplicates COPY.
   const print = read('shared/labcore-print.js');
-  assert.ok(print.includes("if (spec.layout === 'a4-2up') return receiptPaperSpec('a4')"));
+  assert.ok(print.includes("spec.layout === 'a4-2up'")); assert.ok(print.includes("return receiptPaperSpec('a5')"));
   assert.ok(!print.includes('r-copy">COPY'));
   const preview = read('shared/labcore-print-preview.js');
   assert.ok(preview.includes("querySelector('#lcPpCopiesOpt').checked = false"));

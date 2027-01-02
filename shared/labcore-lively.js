@@ -16,7 +16,13 @@
   document.head.appendChild(style);
 
   function inject() {
-    var main = document.querySelector('.main') || document.querySelector('.app') || document.querySelector('main') || document.body;
+    /* v8.9.49: prefer the real main shell so the greeting sits
+       inside it (below the breadcrumb), not as a stray .app child
+       pushing Sonographer/Pharmacy content down. */
+    var main = document.querySelector('main.main, .main') ||
+      document.querySelector('main.content') ||
+      document.querySelector('main:not(.workspace):not([hidden])') ||
+      document.querySelector('.app') || document.body;
     if (!main || document.getElementById('lcLiveBar')) return;
     var bar = document.createElement('div');
     bar.id = 'lcLiveBar';

@@ -76,6 +76,7 @@
       adminPermissions: Array.isArray(apiUser.adminPermissions)
         ? apiUser.adminPermissions.slice() : [],
       name: apiUser.name,
+      email: apiUser.email || null,
       id: apiUser.id,
       staffId: apiUser.id,
       employeeId: apiUser.employeeId,
@@ -274,7 +275,23 @@
     } catch (err) {
       var needsStepUp = err && err.status === 403 && err.data &&
         err.data.error === 'step_up_required' && path !== '/auth/step-up';
-      if (!needsStepUp) throw err;
+      if (!needsStepUp) {
+        /* v8.9.49: server session expired mid-work — mini login over
+           the current page (email prefilled), form preserved. The
+           original request still fails honestly; retry after signing
+           in again. Never for the login/MFA/step-up calls themselves. */
+        if (err && err.status === 401 &&
+            !/^\/auth\/(login|mfa|step-up|logout)/.test(path) &&
+            window.lcShowSessionLogin &&
+            !(window.lcSessionLocked && window.lcSessionLocked())) {
+          try {
+            if (localStorage.getItem('labcore_current_user')) {
+              window.lcShowSessionLogin('expired');
+            }
+          } catch (e) {}
+        }
+        throw err;
+      }
       await window.lcStepUp(err.data.message);
       return lcApiFetchOnce(path, opts);
     }

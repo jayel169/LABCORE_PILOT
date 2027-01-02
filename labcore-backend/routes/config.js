@@ -422,3 +422,119 @@ router.delete('/units/:id', requireRole('admin'), async (req, res) => {
 });
 
 module.exports = router;
+/* v8.9.49 specimen catalogue: sample types + containers are a
+   server-persisted facility catalogue (Jacob: fixed lists too limited).
+   Comprehensive Ghana diagnostic defaults + custom entries; duplicates
+   blocked by (kind, name_key); deactivating never breaks old panels. */
+const SPECIMEN_DEFAULTS = {
+  sample: ['Whole Blood','Serum','Plasma','Citrated Blood','EDTA Blood','Fluoride Blood',
+    'Urine','Random Urine','Early Morning Urine','24-Hour Urine','Stool','Sputum','Swab',
+    'Throat Swab','Nasal Swab','Nasopharyngeal Swab','Wound Swab','High Vaginal Swab',
+    'Endocervical Swab','Urethral Swab','CSF','Pleural Fluid','Ascitic Fluid','Synovial Fluid',
+    'Pericardial Fluid','Semen','Blood Culture','Bone Marrow','Tissue','Skin Scraping',
+    'Nail Clipping','Hair','Saliva','Breast Milk','Amniotic Fluid','Cord Blood','Capillary Blood'],
+  container: ['EDTA Tube','SST Tube','Plain Tube','Serum Separator Tube','Fluoride Oxalate Tube',
+    'Citrate Tube','Heparin Tube','Lithium Heparin Tube','ESR Tube','Blood Culture Bottle',
+    'Aerobic Blood Culture Bottle','Anaerobic Blood Culture Bottle','Paediatric Blood Culture Bottle',
+    'Sterile Universal Container','Urine Container','Stool Container','Sputum Container',
+    'Swab Transport Medium','Amies Transport Medium','Viral Transport Medium','CSF Tube',
+    'Plain Sterile Bottle','Formalin Pot','Histology Pot','Semen Container','Capillary Tube',
+    'Microtainer EDTA','Microtainer SST','Slide','Dry Swab','Charcoal Swab']
+};
+function specimenNameKey(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+async function specimenCatalogue() {
+  const rows = await db.prepare('SELECT * FROM specimen_catalogue ORDER BY kind, name').all()
+    .catch(() => []);
+  const byKey = new Map(rows.map(r => [r.kind + ':' + r.name_key, r]));
+  const out = { sample: [], container: [] };
+  for (const kind of ['sample', 'container']) {
+    for (const name of SPECIMEN_DEFAULTS[kind]) {
+      const saved = byKey.get(kind + ':' + specimenNameKey(name));
+      out[kind].push(saved ? catalogueRow(saved)
+        : { id: null, kind, name, code: '', description: '', colour: '', additive: '',
+            active: true, custom: false });
+      if (saved) byKey.delete(kind + ':' + specimenNameKey(name));
+    }
+  }
+  for (const r of byKey.values()) if (out[r.kind]) out[r.kind].push(catalogueRow(r));
+  // Existing panel values are preserved/imported into the list.
+  try {
+    const panels = await db.prepare('SELECT data_json FROM panels').all();
+    const seen = { sample: new Set(out.sample.map(x => specimenNameKey(x.name))),
+                   container: new Set(out.container.map(x => specimenNameKey(x.name))) };
+    for (const row of panels) {
+      let p; try { p = JSON.parse(row.data_json); } catch (e) { continue; }
+      for (const [kind, value] of [['sample', p.specimenType], ['container', p.container]]) {
+        const name = String(value || '').trim();
+        if (name && !seen[kind].has(specimenNameKey(name))) {
+          seen[kind].add(specimenNameKey(name));
+          out[kind].push({ id: null, kind, name, code: '', description: 'From existing panel',
+            colour: '', additive: '', active: true, custom: false });
+        }
+      }
+    }
+  } catch (e) {}
+  return out;
+}
+function catalogueRow(r) {
+  return { id: r.id, kind: r.kind, name: r.name, code: r.code || '',
+    description: r.description || '', colour: r.colour || '', additive: r.additive || '',
+    active: r.active !== 0 && r.active !== false, custom: true };
+}
+router.get('/specimen-catalogue', async (req, res) => {
+  res.json(await specimenCatalogue());
+});
+router.post('/specimen-catalogue', requireRole('admin', 'scientist', 'lab_manager'), async (req, res) => {
+  const b = req.body || {};
+  const kind = b.kind === 'container' ? 'container' : b.kind === 'sample' ? 'sample' : null;
+  const name = String(b.name || '').trim().slice(0, 120);
+  if (!kind || !name) return res.status(400).json({ error: 'invalid_entry',
+    message: 'Choose sample type or container and enter a name.' });
+  const key = specimenNameKey(name);
+  const catalogue = await specimenCatalogue();
+  if (catalogue[kind].some(x => specimenNameKey(x.name) === key)) {
+    return res.status(409).json({ error: 'duplicate_entry',
+      message: '"' + name + '" already exists in the ' +
+        (kind === 'sample' ? 'sample types' : 'containers') + ' list.' });
+  }
+  const id = 'SPEC-' + crypto.randomUUID().slice(0, 12);
+  const now = new Date().toISOString();
+  await db.prepare(`INSERT INTO specimen_catalogue
+    (id,kind,name,name_key,code,description,colour,additive,active,created_by,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,1,?,?,?)`).run(id, kind, name, key,
+    String(b.code || '').slice(0, 40), String(b.description || '').slice(0, 300),
+    String(b.colour || '').slice(0, 40), String(b.additive || '').slice(0, 80),
+    req.user.name || '', now, now);
+  await writeAudit(req, 'specimen_catalogue.created', { entity: 'specimen-catalogue',
+    entityId: id, note: kind + ': ' + name });
+  res.json({ ok: true, entry: { id, kind, name, active: true, custom: true },
+    catalogue: await specimenCatalogue() });
+});
+router.put('/specimen-catalogue/:id', requireRole('admin', 'scientist', 'lab_manager'), async (req, res) => {
+  const b = req.body || {};
+  const row = await db.prepare('SELECT * FROM specimen_catalogue WHERE id=?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found',
+    message: 'That catalogue entry was not found. Built-in defaults cannot be edited, but custom entries can.' });
+  const name = b.name != null ? String(b.name).trim().slice(0, 120) : row.name;
+  if (!name) return res.status(400).json({ error: 'invalid_entry', message: 'Name cannot be empty.' });
+  const key = specimenNameKey(name);
+  const clash = await db.prepare(
+    'SELECT id FROM specimen_catalogue WHERE kind=? AND name_key=? AND id<>?')
+    .get(row.kind, key, row.id);
+  if (clash) return res.status(409).json({ error: 'duplicate_entry',
+    message: '"' + name + '" already exists.' });
+  await db.prepare(`UPDATE specimen_catalogue SET name=?, name_key=?, code=?, description=?,
+    colour=?, additive=?, active=?, updated_at=? WHERE id=?`).run(name, key,
+    b.code != null ? String(b.code).slice(0, 40) : row.code,
+    b.description != null ? String(b.description).slice(0, 300) : row.description,
+    b.colour != null ? String(b.colour).slice(0, 40) : row.colour,
+    b.additive != null ? String(b.additive).slice(0, 80) : row.additive,
+    b.active == null ? row.active : (b.active ? 1 : 0),
+    new Date().toISOString(), row.id);
+  await writeAudit(req, 'specimen_catalogue.updated', { entity: 'specimen-catalogue',
+    entityId: row.id, note: row.kind + ': ' + name +
+      (b.active === false ? ' (deactivated)' : b.active === true ? ' (reactivated)' : '') });
+  res.json({ ok: true, catalogue: await specimenCatalogue() });
+});

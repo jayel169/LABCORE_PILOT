@@ -1,4 +1,4 @@
-// LabCore Pilot v8.9.48 — encrypted off-site backup + monitoring.
+// LabCore Pilot v8.9.49 — encrypted off-site backup + monitoring.
 // Fictional demo data + fake in-memory S3 only. No live patient data.
 'use strict';
 const test = require('node:test');
@@ -63,7 +63,7 @@ function cfg(over = {}) {
 }
 const actor = { id: 'builder-demo', name: 'Builder Demo', role: 'admin' };
 
-test('v8.9.48 encrypted off-site backup engine (fake S3)', async (t) => {
+test('v8.9.49 encrypted off-site backup engine (fake S3)', async (t) => {
   await t.test('plaintext / unencrypted off-site backup is refused', async () => {
     await assert.rejects(
       offsite.runDatabaseBackup(actor, { config: cfg({ encryptionConfigured: false }), client: new FakeS3(), quiet: true }),
@@ -200,7 +200,7 @@ async function stepUp(token, password) {
   assert.equal(r.status, 200, r.text);
 }
 
-test('v8.9.48 monitoring API access (Builder only)', async (t) => {
+test('v8.9.49 monitoring API access (Builder only)', async (t) => {
   const env = Object.assign({}, process.env, {
     NODE_ENV: 'development', PORT: String(PORT),
     DB_PATH: path.join(tempDir, 'api.sqlite'),
@@ -235,7 +235,7 @@ test('v8.9.48 monitoring API access (Builder only)', async (t) => {
     if (Date.now() > deadline) throw new Error('server did not start: ' + log);
     await new Promise(r => setTimeout(r, 200));
   }
-  assert.equal((await req('GET', '/api/health')).json.version, '8.9.48');
+  assert.equal((await req('GET', '/api/health')).json.version, '8.9.49');
   assert.equal((await req('GET', '/api/backup/monitoring')).status, 401, 'unauthenticated blocked');
 
   const owner = await setupAndLogin(OWNER);

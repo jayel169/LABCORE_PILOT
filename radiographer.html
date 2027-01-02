@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
-<script src="shared/labcore-messages.js?v=8.9.48"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
+<script src="shared/labcore-messages.js?v=8.9.49"></script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Radiographer Workbench · LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
 <style>
   :root {
     --bg:#f5f7fa; --panel:#ffffff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb;
@@ -381,8 +381,8 @@
     .queue-list{overflow:visible}
   }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.49">
 </head>
 <body class="lc-imaging lc-radiographer">
 
@@ -516,18 +516,19 @@
 
 <div class="toast-container" id="toastContainer"></div>
 
-<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
-<script src="shared/labcore-api.js?v=8.9.48"></script>
-<script src="shared/labcore-utils.js?v=8.9.48"></script>
-<script src="shared/labcore-auth.js?v=8.9.48"></script>
-<script src="shared/labcore-audit.js?v=8.9.48"></script>
-<script src="shared/labcore-settings.js?v=8.9.48"></script>
-<script src="shared/labcore-icons.js?v=8.9.48"></script>
-<script src="shared/labcore-ui.js?v=8.9.48"></script>
-<script src="shared/labcore-nav.js?v=8.9.48"></script>
-<script src="shared/labcore-pricing.js?v=8.9.48"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.48"></script>
-<script src="shared/labcore-imaging-ui.js?v=8.9.48"></script>
+<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
+<script src="shared/labcore-api.js?v=8.9.49"></script>
+<script src="shared/labcore-utils.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.49"></script>
+<script src="shared/labcore-audit.js?v=8.9.49"></script>
+<script src="shared/labcore-settings.js?v=8.9.49"></script>
+<script src="shared/labcore-icons.js?v=8.9.49"></script>
+<script src="shared/labcore-ui.js?v=8.9.49"></script>
+<script src="shared/labcore-attachment-print.js?v=8.9.49"></script>
+<script src="shared/labcore-nav.js?v=8.9.49"></script>
+<script src="shared/labcore-pricing.js?v=8.9.49"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.49"></script>
+<script src="shared/labcore-imaging-ui.js?v=8.9.49"></script>
 
 <script>
 (function () {
@@ -1564,6 +1565,7 @@
       '    <button type="button" class="lc-tool" id="vRotR" aria-label="Rotate right">↷</button>' +
       '    <span style="flex:1"></span>' +
       '    <button type="button" class="lc-tool" id="vFull">Full screen</button>' +
+      '    <button type="button" class="lc-tool" id="vPrint">Print image</button>' +
       '    <button type="button" class="lc-tool" id="vDownload">Download</button>' +
       '  </div>' +
       '</div>';
@@ -1595,6 +1597,10 @@
       if (wrap && wrap.requestFullscreen) wrap.requestFullscreen();
     });
     $('vDownload').addEventListener('click', function () { downloadBlob(state.activeStudy.id, f.fileId || f.id); });
+    var vp = $('vPrint');
+    if (vp) vp.addEventListener('click', function () {
+      if (window.lcPrintImagingFile) window.lcPrintImagingFile(state.activeStudy.id, f);
+    });
 
     // pan (mouse + touch) and wheel zoom
     var stage = $('stageView'), dragging = false, sx = 0, sy = 0, px = 0, py = 0;
@@ -1783,6 +1789,23 @@
       '</div></div>';
     var printBtn = $('btnPrintReport');
     if (printBtn) printBtn.addEventListener('click', function () { printImagingReport(s); });
+    /* Attached report documents (PDF/DOC/DOCX) print separately —
+       never silently added to the patient report pages. */
+    var docs = (state.files || []).filter(function (f) { return f.category === 'report'; });
+    if (docs.length) {
+      var host = document.createElement('div');
+      host.className = 'lc-panel';
+      host.style.marginTop = '14px';
+      host.innerHTML = '<div class="lc-panel-head"><div><h3>Attached documents</h3>' +
+        '<p class="lc-panel-sub">Uploaded report files. Print or download each one separately.</p></div></div>' +
+        docs.map(function (f, i) {
+          return '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--lc-img-line)">' +
+            '<span>' + esc(f.filename || 'Report') + '</span>' +
+            (window.lcAttachmentButtonsHtml ? window.lcAttachmentButtonsHtml(f, i) : '') + '</div>';
+        }).join('');
+      body.appendChild(host);
+      if (window.lcBindAttachmentButtons) window.lcBindAttachmentButtons(host, s.id, docs);
+    }
   }
 
   function printImagingReport(study) {
@@ -2381,12 +2404,12 @@
   </div>
 </div>
 
-<script src="shared/labcore-print.js?v=8.9.48"></script>
-<script src="shared/labcore-rich-report.js?v=8.9.48"></script>
-<script src="shared/labcore-imaging-print.js?v=8.9.48"></script>
-<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.48">
-<script src="shared/labcore-lively.js?v=8.9.48"></script>
-<script src="shared/labcore-animations.js?v=8.9.48"></script>
+<script src="shared/labcore-print.js?v=8.9.49"></script>
+<script src="shared/labcore-rich-report.js?v=8.9.49"></script>
+<script src="shared/labcore-imaging-print.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-report.css?v=8.9.49">
+<script src="shared/labcore-lively.js?v=8.9.49"></script>
+<script src="shared/labcore-animations.js?v=8.9.49"></script>
 </body>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
 </html>

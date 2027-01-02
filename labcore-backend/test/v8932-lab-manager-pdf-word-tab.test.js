@@ -82,8 +82,8 @@ async function seedValidatedOrder(id, validatedAt, value) {
 }
 
 test('v8.9.35 static wiring: version, save PDF/Word, Lab Manager, Tab, responsive', () => {
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.48'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.48"));
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.49'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.49"));
   const save = read('shared/labcore-report-save.js');
   assert.match(save, /savePdf/); assert.match(save, /saveWord/);
   assert.doesNotMatch(save, /localStorage\.setItem|sessionStorage\.setItem/);

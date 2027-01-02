@@ -7,7 +7,7 @@
      page; the server is the source of truth and re-fetches on load.
    - Both localStorage AND sessionStorage are intercepted (v8.9.43).
    - The only exception is a minimal signed-in profile in
-     sessionStorage (role/name/sidebar ticks/timestamps + staff id for
+     sessionStorage (role/name/own email for the mini re-login/sidebar ticks/timestamps + staff id for
      offline-queue binding; never a token, PIN, employee id, department
      or ward list). It dies with the tab and is cleared on logout.
      The full profile is refreshed from GET /api/auth/me into memory.
@@ -44,7 +44,7 @@
     return SENSITIVE_PREFIX.test(key);
   }
   function sessionKey(key) { return key === 'labcore_current_user' || key === 'labcore_current_session'; }
-  var PROFILE_FIELDS = ['role', 'roleLabel', 'customRoleName', 'name', 'id', 'staffId',
+  var PROFILE_FIELDS = ['role', 'roleLabel', 'customRoleName', 'name', 'email', 'id', 'staffId',
     'sidebarPages', 'isOwner', 'isBuilderAdmin', 'delegatedAdmin', 'adminPermissions',
     'permissions', 'effectiveRoles', 'loggedInAt', 'lastActivityAt'];
   function sanitizeProfile(value) {

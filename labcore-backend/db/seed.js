@@ -53,7 +53,11 @@ if (!settingsRow) {
       dateFormat: 'DD/MM/YYYY',
       timeFormat: '24h',
       brandPrimary: '#2A2656',
-      brandAccent: '#C23B6A'
+      brandAccent: '#C23B6A',
+      receiptPaper: 'a5',
+      receiptWidth: '148mm',
+      receiptHeight: '210mm',
+      receiptPaperDefaultVersion: '8.9.49-a5'
     }));
   console.log('✅ Default settings seeded');
 }

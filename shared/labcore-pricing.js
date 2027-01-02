@@ -161,6 +161,7 @@
         ensureLoaded();
         if (!priceData[category]) priceData[category] = {};
         priceData[category][key] = entry;
+        dispatchPricesChanged({ category: category, key: key, price: price });
         if (!savePrices()) {
             return { ok: true, cached: false };
         }
@@ -173,6 +174,7 @@
         ensureLoaded();
         if (priceData[category]) delete priceData[category][key];
         savePrices();
+        dispatchPricesChanged({ category: category, key: key, price: 0, removed: true });
         return { ok: true };
     };
 
@@ -286,6 +288,10 @@
         return service ? service.price : 30.00;
     };
 
+    function dispatchPricesChanged(detail) {
+        try { window.dispatchEvent(new CustomEvent('labcore:prices-changed', { detail: detail || {} })); } catch (e) {}
+    }
+    window.lcDispatchPricesChanged = dispatchPricesChanged;
     window.lcUpdatePrice = function(category, key, newPrice) {
         ensureLoaded();
         if (priceData[category] && priceData[category][key]) {
@@ -293,6 +299,7 @@
             const saved = savePrices();
             if (saved) {
                 syncPriceToServer(category, key, 'PUT', priceData[category][key]);
+                dispatchPricesChanged({ category: category, key: key, price: Number(newPrice) || 0 });
                 console.log('💰 Price updated:', category, key, '→', newPrice);
                 return true;
             }
@@ -315,6 +322,7 @@
         };
         savePrices();
         syncPriceToServer(category, key, 'PUT', priceData[category][key]);
+        dispatchPricesChanged({ category: category, key: key, price: priceData[category][key].price });
         console.log('💰 Price added:', category, key, '→', priceData[category][key].price);
         return true;
     };
@@ -325,6 +333,7 @@
             delete priceData[category][key];
             savePrices();
             syncPriceToServer(category, key, 'DELETE');
+            dispatchPricesChanged({ category: category, key: key, price: 0, removed: true });
             console.log('💰 Price removed:', category, key);
             return true;
         }
@@ -356,6 +365,7 @@
                     }));
                 });
             }
+            dispatchPricesChanged({ imported: true });
             console.log('💰 Prices imported successfully');
             return true;
         } catch (e) {
@@ -425,6 +435,10 @@
   // lcEnsurePricesLoaded() before rendering prices; concurrent calls
   // share one request.
   var pricesLoadPromise = null;
+  window.lcRefreshPrices = function () {
+    pricesLoadPromise = null;
+    return window.lcEnsurePricesLoaded();
+  };
   window.lcEnsurePricesLoaded = function () {
     if (pricesLoadPromise) return pricesLoadPromise;
     pricesLoadPromise = (async function () {
@@ -457,6 +471,20 @@
   }
   // Some pages load this module before labcore-api.js; by DOMContentLoaded
   // both have run, so the API helper exists either way.
+  /* v8.9.49: a price set on another page/tab must turn the
+     'Needs pricing' tag OFF here immediately — refresh on return. */
+  var lastPriceRefresh = 0;
+  function refreshPricesOnReturn() {
+    if (document.hidden) return;
+    var now = Date.now();
+    if (now - lastPriceRefresh < 3000) return;
+    lastPriceRefresh = now;
+    window.lcRefreshPrices();
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', refreshPricesOnReturn);
+    if (window.addEventListener) window.addEventListener('focus', refreshPricesOnReturn);
+  }
   if (typeof document !== 'undefined' && document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', autoLoadPrices);
   } else {

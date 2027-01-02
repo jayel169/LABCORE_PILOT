@@ -70,7 +70,10 @@
     autoPrintReceipt: true,
     showQrOnReports: true,
     defaultPriority: 'Routine',
-    receiptPaper: 'a4',
+    receiptPaper: 'a5',
+    receiptWidth: '148mm',
+    receiptHeight: '210mm',
+    receiptPaperDefaultVersion: '8.9.49-a5',
     labelTemplate: null,
     receiptFooter: '',
     taxRate: 0,
@@ -195,6 +198,18 @@
       if (merged.sidebarStyle) localStorage.setItem('lc_sidebar_style', merged.sidebarStyle);
       if (merged.facilityName) localStorage.setItem('lc_facility_name', merged.facilityName);
       if (merged.facilityShort) localStorage.setItem('lc_facility_short', merged.facilityShort);
+      // v8.9.49: facility receipt default wins over a stale device paper
+      // preference. Explicit choices still work in the open receipt modal,
+      // but the next receipt opens at the facility default (A5 unless an
+      // admin later changes it in Settings).
+      var receiptPaper = ['a4','a5','a6','58mm','80mm','custom'].includes(merged.receiptPaper)
+        ? merged.receiptPaper : 'a5';
+      localStorage.setItem('printPaperPreference', JSON.stringify({
+        paper: receiptPaper,
+        orientation: 'portrait',
+        customWidthMm: parseFloat(merged.receiptWidth) || 148,
+        customHeightMm: parseFloat(merged.receiptHeight) || 210
+      }));
     } catch (e) {}
     applyTheme();
     try {

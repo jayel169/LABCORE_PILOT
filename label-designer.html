@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.48"></script>
-<script src="shared/labcore-messages.js?v=8.9.48"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
+<script src="shared/labcore-messages.js?v=8.9.49"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Label Designer | Diagnostic Centre</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.48">
-<script src="shared/labcore-storage-guard.js?v=8.9.48"></script>
-<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.48"></script>
-<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.48"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
+<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
+<script src="shared/vendor/JsBarcode.all.min.js?v=8.9.49"></script>
+<script src="shared/vendor/html2pdf.bundle.min.js?v=8.9.49"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -100,7 +100,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}}
 @media (max-width:900px){.main{margin-left:0;padding-top:70px}}
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.48">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -111,7 +111,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   <div class="topbar">
     <div>
       <h1>Label Designer</h1>
-      <p>Thermal specimen labels at actual label size · optional A4 sheet only if chosen · browser print + ZPL</p>
+      <p>Adhesive blood-tube labels (EDTA, SST…) at actual thermal size — one label per specimen/container · optional A4 sheet only if chosen · browser print + ZPL</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-sm" onclick="syncFromSettings()">Load from Settings</button>
@@ -161,8 +161,9 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
           <div class="field check"><input type="checkbox" id="tplPid" onchange="onFieldChange()"><label for="tplPid">Patient ID</label></div>
           <div class="field check"><input type="checkbox" id="tplVid" onchange="onFieldChange()"><label for="tplVid">Visit ID</label></div>
           <div class="field check"><input type="checkbox" id="tplTests" onchange="onFieldChange()"><label for="tplTests">Tests on this specimen</label></div>
-          <div class="field check"><input type="checkbox" id="tplContainer" onchange="onFieldChange()"><label for="tplContainer">Container type</label></div>
-          <div class="field check"><input type="checkbox" id="tplDate" onchange="onFieldChange()"><label for="tplDate">Received date</label></div>
+          <div class="field check"><input type="checkbox" id="tplContainer" onchange="onFieldChange()"><label for="tplContainer">Container (EDTA / SST / etc.)</label></div>
+          <div class="field check"><input type="checkbox" id="tplSpecimenType" onchange="onFieldChange()"><label for="tplSpecimenType">Sample type</label></div>
+          <div class="field check"><input type="checkbox" id="tplDate" onchange="onFieldChange()"><label for="tplDate">Received date &amp; time</label></div>
           <div class="field check"><input type="checkbox" id="tplPriority" onchange="onFieldChange()"><label for="tplPriority">Priority badge</label></div>
         </div>
       </div>
@@ -226,21 +227,21 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 <!-- Hidden print sheet: labels are cloned here for printing -->
 <div id="printSheet"></div>
 
-<script src="shared/labcore-api.js?v=8.9.48"></script>
-<script src="shared/labcore-utils.js?v=8.9.48"></script>
-<script src="shared/labcore-ward.js?v=8.9.48"></script>
-<script src="shared/labcore-auth.js?v=8.9.48"></script>
-<script src="shared/labcore-staff.js?v=8.9.48"></script>
-<script src="shared/labcore-audit.js?v=8.9.48"></script>
-<script src="shared/labcore-settings.js?v=8.9.48"></script>  <!-- MUST come before labels -->
-<script src="shared/labcore-labels.js?v=8.9.48"></script>
-<script src="shared/labcore-icons.js?v=8.9.48"></script>
-<script src="shared/labcore-ui.js?v=8.9.48"></script>
-<script src="shared/labcore-nav.js?v=8.9.48"></script>
-<script src="shared/labcore-search.js?v=8.9.48"></script>
-<script src="shared/labcore-notifications.js?v=8.9.48"></script>
-<script src="shared/labcore-print-preview.js?v=8.9.48"></script>
-<script src="shared/labcore-timeline.js?v=8.9.48"></script>
+<script src="shared/labcore-api.js?v=8.9.49"></script>
+<script src="shared/labcore-utils.js?v=8.9.49"></script>
+<script src="shared/labcore-ward.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.49"></script>
+<script src="shared/labcore-staff.js?v=8.9.49"></script>
+<script src="shared/labcore-audit.js?v=8.9.49"></script>
+<script src="shared/labcore-settings.js?v=8.9.49"></script>  <!-- MUST come before labels -->
+<script src="shared/labcore-labels.js?v=8.9.49"></script>
+<script src="shared/labcore-icons.js?v=8.9.49"></script>
+<script src="shared/labcore-ui.js?v=8.9.49"></script>
+<script src="shared/labcore-nav.js?v=8.9.49"></script>
+<script src="shared/labcore-search.js?v=8.9.49"></script>
+<script src="shared/labcore-notifications.js?v=8.9.49"></script>
+<script src="shared/labcore-print-preview.js?v=8.9.49"></script>
+<script src="shared/labcore-timeline.js?v=8.9.49"></script>
 <script>
 (function () {
   'use strict';
@@ -366,6 +367,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     document.getElementById('tplVid').checked = tpl.showVisitId;
     document.getElementById('tplTests').checked = tpl.showTests;
     document.getElementById('tplContainer').checked = tpl.showContainer;
+    document.getElementById('tplSpecimenType').checked = tpl.showSpecimenType !== false;
     document.getElementById('tplDate').checked = tpl.showDate;
     document.getElementById('tplPriority').checked = tpl.showPriority;
     document.getElementById('tplEncodeTests').checked = tpl.encodeTestsInBarcode;
@@ -441,6 +443,7 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
     tpl.showVisitId = document.getElementById('tplVid').checked;
     tpl.showTests = document.getElementById('tplTests').checked;
     tpl.showContainer = document.getElementById('tplContainer').checked;
+    tpl.showSpecimenType = document.getElementById('tplSpecimenType').checked;
     tpl.showDate = document.getElementById('tplDate').checked;
     tpl.showPriority = document.getElementById('tplPriority').checked;
     tpl.encodeTestsInBarcode = document.getElementById('tplEncodeTests').checked;
@@ -648,7 +651,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
 
     var foot = [];
     if (tpl.showContainer && spec.container) foot.push(esc(spec.container));
-    if (tpl.showDate && spec.receivedAt) foot.push(new Date(spec.receivedAt).toISOString().slice(0, 10));
+    if (tpl.showSpecimenType !== false && spec.specimenType) foot.push(esc(spec.specimenType));
+    if (tpl.showDate && spec.receivedAt) foot.push(new Date(spec.receivedAt).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
     if (foot.length) parts.push('<div class="l-foot"><span>' + foot.join(' · ') + '</span></div>');
 
     return parts.join('');
@@ -1089,8 +1093,8 @@ body{font-family: var(--lc-font);background:var(--lc-bg);color:var(--lc-text)}
   console.log('🏷️ Label Designer ready');
 })();
 </script>
-<script src="shared/labcore-scan.js?v=8.9.48"></script>
-<script src="shared/labcore-animations.js?v=8.9.48"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.48">
+<script src="shared/labcore-scan.js?v=8.9.49"></script>
+<script src="shared/labcore-animations.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
 </body>
 </html>

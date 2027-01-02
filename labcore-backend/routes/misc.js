@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
-const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice } = require('../utils/needs-pricing');
+const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, resolvePriceNeeded } = require('../utils/needs-pricing');
 const { getConfiguredPrice } = require('../utils/pricing');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
@@ -187,8 +187,10 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     }
     }
   }
+  if (price > 0) await resolvePriceNeeded(key).catch(() => {});
   res.json({ ok: true, category, key, department,
-    needsSorting: category === 'imaging' && !department, price });
+    needsSorting: category === 'imaging' && !department, price,
+    needsPricing: !(price > 0) });
 });
 
 router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
@@ -499,16 +501,84 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
 });
 
 /* ---------- NOTIFICATIONS ---------- */
-router.get('/notifications', requireAuth, async (req, res) => {
+/* v8.9.49 notification centre (Jacob: 91 unread, must be clearable).
+   Broadcast rows (staff_name NULL) are shared, so per-user read/dismiss
+   state lives in notification_user_state — clearing mine never touches
+   another user's copy or the underlying task. */
+async function visibleNotifications(user, limit) {
   const rows = await db.prepare(`
-    SELECT * FROM notifications
-    WHERE staff_name IS NULL OR staff_name = ?
-    ORDER BY at DESC, id DESC LIMIT 100
-  `).all(req.user.name);
-  res.json(rows.map(r => ({
+    SELECT n.*, s.read_at AS user_read_at, s.dismissed_at AS user_dismissed_at
+    FROM notifications n
+    LEFT JOIN notification_user_state s
+      ON s.notification_id = n.id AND s.user_id = ?
+    WHERE (n.staff_name IS NULL OR n.staff_name = ?)
+      AND s.dismissed_at IS NULL
+    ORDER BY n.at DESC, n.id DESC LIMIT ?
+  `).all(user.id, user.name, limit);
+  return rows.map(r => ({
     id: r.id, kind: r.kind, type: r.type, title: r.title, body: r.body,
-    link: r.link, icon: r.icon, read: !!r.read, at: r.at
-  })));
+    link: r.link, icon: r.icon,
+    read: !!(r.read || r.user_read_at), at: r.at,
+    actionRequired: /critical|warning|danger/.test(String(r.type || '')) ||
+      /amendment|deletion|refund|price_needed|stock|critical|approval/.test(String(r.kind || ''))
+  }));
+}
+async function notificationCounts(user) {
+  const all = await visibleNotifications(user, 100000);
+  return { total: all.length, unread: all.filter(n => !n.read).length,
+    actionRequired: all.filter(n => n.actionRequired && !n.read).length };
+}
+router.get('/notifications', requireAuth, async (req, res) => {
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 200));
+  res.json(await visibleNotifications(req.user, limit));
+});
+router.get('/notifications/count', requireAuth, async (req, res) => {
+  res.json(await notificationCounts(req.user));
+});
+async function setNotificationState(userId, ids, field) {
+  if (!ids.length) return;
+  const now = new Date().toISOString();
+  const values = ids.map(() => '(?,?,?)').join(',');
+  const params = [];
+  ids.forEach(id => params.push(userId, id, now));
+  await db.prepare(`INSERT INTO notification_user_state (user_id, notification_id, ${field})
+    VALUES ${values} ON CONFLICT(user_id, notification_id)
+    DO UPDATE SET ${field} = excluded.${field}`).run(...params);
+}
+router.post('/notifications/mark-all-read', requireAuth, async (req, res) => {
+  const all = await visibleNotifications(req.user, 100000);
+  const unread = all.filter(n => !n.read);
+  await db.prepare('UPDATE notifications SET read=1 WHERE staff_name = ?').run(req.user.name);
+  await setNotificationState(req.user.id, unread.map(n => n.id), 'read_at');
+  await writeAudit(req, 'notifications.mark_all_read', { entity: 'notifications',
+    note: unread.length + ' notifications marked read' });
+  res.json({ ok: true, marked: unread.length, ...(await notificationCounts(req.user)) });
+});
+router.post('/notifications/clear', requireAuth, async (req, res) => {
+  const scope = (req.body || {}).scope === 'read' ? 'read' : 'all';
+  const all = await visibleNotifications(req.user, 100000);
+  const targets = scope === 'read' ? all.filter(n => n.read) : all;
+  // Own rows are deleted; broadcast rows are only dismissed for me.
+  await db.prepare('DELETE FROM notifications WHERE staff_name = ?' +
+    (scope === 'read' ? ' AND (read=1 OR id IN (SELECT notification_id FROM notification_user_state WHERE user_id=? AND read_at IS NOT NULL))' : ''))
+    .run(...(scope === 'read' ? [req.user.name, req.user.id] : [req.user.name]));
+  await setNotificationState(req.user.id, targets.map(n => n.id), 'dismissed_at');
+  await writeAudit(req, 'notifications.cleared', { entity: 'notifications',
+    note: targets.length + ' notifications cleared (' + scope + '); underlying tasks untouched' });
+  res.json({ ok: true, cleared: targets.length, scope, ...(await notificationCounts(req.user)) });
+});
+router.delete('/notifications/:id', requireAuth, async (req, res) => {
+  await db.prepare('DELETE FROM notifications WHERE id = ? AND staff_name = ?')
+    .run(req.params.id, req.user.name);
+  await setNotificationState(req.user.id, [req.params.id], 'dismissed_at');
+  res.json({ ok: true, ...(await notificationCounts(req.user)) });
+});
+router.post('/notifications/:id/unread', requireAuth, async (req, res) => {
+  await db.prepare('UPDATE notifications SET read=0 WHERE id = ? AND staff_name = ?')
+    .run(req.params.id, req.user.name);
+  await db.prepare('UPDATE notification_user_state SET read_at=NULL WHERE user_id=? AND notification_id=?')
+    .run(req.user.id, req.params.id);
+  res.json({ ok: true, ...(await notificationCounts(req.user)) });
 });
 
 router.post('/notifications', requireAuth, async (req, res) => {
@@ -534,8 +604,9 @@ router.post('/notifications', requireAuth, async (req, res) => {
 });
 
 router.post('/notifications/:id/read', requireAuth, async (req, res) => {
-  await db.prepare('UPDATE notifications SET read=1 WHERE id = ? AND (staff_name IS NULL OR staff_name = ?)')
+  await db.prepare('UPDATE notifications SET read=1 WHERE id = ? AND staff_name = ?')
     .run(req.params.id, req.user.name);
+  await setNotificationState(req.user.id, [req.params.id], 'read_at');
   res.json({ ok: true });
 });
 

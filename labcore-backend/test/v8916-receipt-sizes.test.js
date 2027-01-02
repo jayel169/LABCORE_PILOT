@@ -139,8 +139,8 @@ test('print engine receipt template: same sizes, alias, clear totals', () => {
   assert.ok(print.includes("'58mm'"), 'thermal 58mm in print template');
   assert.ok(print.includes("'80mm'"), 'thermal 80mm in print template');
   assert.ok(print.includes('currentReceiptSpec'), 'spec-driven receipt paper');
-  assert.ok(print.includes("localStorage.getItem('printPaperPreference')"),
-    'print template honours the saved size preference');
+  assert.ok(print.includes('window.lcReceiptPaperPref'),
+    'print template honours the facility receipt default');
   assert.ok(print.includes('@page { size: \' + spec.pageSizeCss'),
     '@page set from the chosen size');
   assert.ok(print.includes('window.lcPrint              = lcPrintOpen'),
@@ -268,14 +268,14 @@ test('custom size validation and preference persistence', () => {
   assert.deepEqual(Object.keys(saved).sort(),
     ['customHeightMm', 'customWidthMm', 'orientation', 'paper'],
     'preference stores paper fields only — no patient/receipt data');
+  assert.equal(saved.paper, 'custom', 'explicit choice stores paper only');
+  assert.equal(saved.customWidthMm, 120, 'explicit choice stores width');
+  assert.equal(saved.customHeightMm, 180, 'explicit choice stores height');
+  // v8.9.49: next receipt opens at facility default A5, not stale device custom.
   const pref = sandbox.lcReceiptPaperPref();
-  assert.equal(pref.paper, 'custom', 'preference round-trips (paper)');
-  assert.equal(pref.orientation, 'portrait', 'preference round-trips (orientation)');
-  assert.equal(pref.customWidthMm, 120, 'preference round-trips (width)');
-  assert.equal(pref.customHeightMm, 180, 'preference round-trips (height)');
-  // No size argument means the last chosen size.
-  assert.ok(sandbox.lcBuildReceiptHTML(DEMO_RECEIPT).includes('lc-receipt-custom'),
-    'default print size follows the saved preference');
+  assert.equal(pref.paper, 'a5', 'facility A5 wins on next open');
+  assert.ok(sandbox.lcBuildReceiptHTML(DEMO_RECEIPT).includes('lc-receipt-compact'),
+    'default print size follows facility A5');
 });
 
 test('two different patients on one A4 sheet still works', () => {

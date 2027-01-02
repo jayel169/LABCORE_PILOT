@@ -151,6 +151,19 @@ router.put('/', async (req, res, next) => {
   // looking keys are never stored in facility settings.
   if (current.largeExportThresholdRows == null) delete merged.largeExportThresholdRows;
   else merged.largeExportThresholdRows = current.largeExportThresholdRows;
+  // v8.9.49: the one-time A5 receipt-default migration marker is server
+  // state. Preserve it through every settings save so an admin's later
+  // A4/A6/thermal/custom choice is never reset on restart/deploy, and a
+  // client cannot forge/remove the marker to retrigger the migration.
+  if (current.receiptPaperDefaultVersion == null) delete merged.receiptPaperDefaultVersion;
+  else merged.receiptPaperDefaultVersion = current.receiptPaperDefaultVersion;
+  if (merged.receiptPaper != null &&
+      !['a4', 'a5', 'a6', '58mm', '80mm', 'custom'].includes(merged.receiptPaper)) {
+    return res.status(400).json({
+      error: 'invalid_receipt_paper',
+      message: 'Choose A4, A5, A6, Thermal 58mm, Thermal 80mm or Custom for the default receipt paper.'
+    });
+  }
   for (const key of Object.keys(merged)) {
     if (/secret|token|password|api[_-]?key/i.test(key)) delete merged[key];
   }

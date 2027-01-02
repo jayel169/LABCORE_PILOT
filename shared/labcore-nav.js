@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.48';
+      s.src = 'shared/labcore-auth.js?v=8.9.49';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1033,22 +1033,22 @@
     });
   }
   var sentryScript = document.createElement('script');
-  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.48';
+  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.49';
   document.head.appendChild(sentryScript);
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.48';
+  s.src = 'shared/labcore-offline.js?v=8.9.49';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.48';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.49';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.48';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.49';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1062,7 +1062,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.48';
+  s.src = 'shared/labcore-export.js?v=8.9.49';
   s.defer = true;
   document.head.appendChild(s);
 })();
@@ -1343,7 +1343,16 @@
 
   function mount() {
     if (!document.querySelector('aside.sidebar')) return;
-    var main = document.querySelector('main, .main, .content, .page-content, .app > div');
+    /* v8.9.49: mount in the real page shell, in priority order.
+       The old single selector matched whichever came first in the
+       document — the greeting bar on imaging/pharmacy pages and the
+       sidebar overlay on Test Panels / Sample Registration — which
+       squeezed or hid the breadcrumb and shifted the page. */
+    var main = document.querySelector('main.main, .main') ||
+      document.querySelector('main.content') ||
+      document.querySelector('body > main:not(.workspace):not([hidden]), .app > main:not(.workspace):not([hidden])') ||
+      document.querySelector('.page-content, body > .wrap, .wrap') ||
+      document.querySelector('body > .app, .app');
     if (!main) return;
     render();
     if (bar.parentNode !== main) main.insertBefore(bar, main.firstChild);

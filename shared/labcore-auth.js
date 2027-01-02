@@ -303,19 +303,10 @@
       const u = JSON.parse(raw);
       if (!u || !u.role || (!ROLES[u.role] && !isCustomRoleId(u.role))) return null;
 
-      // Idle timeout check
-      const lastActivity = u.lastActivityAt ? new Date(u.lastActivityAt).getTime() : 0;
-      if (lastActivity && (Date.now() - lastActivity) > IDLE_TIMEOUT_MS) {
-        localStorage.removeItem(STORAGE_KEY);
-        try { localStorage.removeItem('labcore_token'); } catch (e) {}
-        // Revoke the server session too (fire-and-forget).
-        try {
-          fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin',
-            headers: { 'x-csrf-token': (document.cookie.match(/(?:^|; )labcore_csrf=([^;]*)/) || [])[1] || '' } })
-            .catch(function () {});
-        } catch (e) {}
-        return null;
-      }
+      /* v8.9.49: idle timeout no longer deletes the profile or
+         bounces to the full login page. The mini login card
+         (labcore-ui.js) locks the current page with the email
+         already typed; re-signing in returns to the same place. */
 
       if (isCustomRoleId(u.role)) {
         var eff = Array.isArray(u.effectiveRoles) ? u.effectiveRoles : [];
@@ -335,6 +326,7 @@
           short: 'CR',
           pages: ['dashboard.html', 'my-account.html'],
           name: u.name || u.roleLabel || 'Staff',
+          email: u.email || null,
           staffId: u.staffId || u.id,
           employeeId: u.employeeId,
           department: u.department,
@@ -348,6 +340,7 @@
         permissions: Array.isArray(u.permissions) ? u.permissions : [],
         effectiveRoles: Array.isArray(u.effectiveRoles) ? u.effectiveRoles : [],
         name: u.name || ROLES[u.role].label,
+        email: u.email || null,
         sidebarPages: normalizeSidebarPages(u.sidebarPages),
         isOwner: u.isOwner === true,
           isBuilderAdmin: u.isBuilderAdmin === true,
@@ -381,6 +374,7 @@
       delegatedAdmin: staff.delegatedAdmin === true,
       adminPermissions: Array.isArray(staff.adminPermissions) ? staff.adminPermissions : [],
       name: staff.name,
+      email: staff.email || null,
       staffId: staff.id,
       employeeId: staff.employeeId,
       department: staff.department,
@@ -485,19 +479,20 @@
       document.addEventListener(evt, touch, { passive: true });
     });
 
-    _idleTimer = setInterval(function () {
-      const u = lcGetUser();
-      if (!u) {
-        // Session expired → redirect
-        const page = (location.pathname.split('/').pop() || '').toLowerCase();
-        if (page && page !== 'login.html' && page !== 'report-viewer.html') {
-          if (window.lcToast) window.lcToast('Session expired — please log in again', 'warning');
-          setTimeout(function () {
-            window.location.href = 'login.html';
-          }, 1500);
-        }
+    function checkIdle() {
+      const page = (location.pathname.split('/').pop() || '').toLowerCase();
+      if (!page || page === 'login.html' || page === 'report-viewer.html') return;
+      let raw = null;
+      try { raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) {}
+      if (!raw) return;
+      const lastActivity = raw.lastActivityAt ? new Date(raw.lastActivityAt).getTime() : 0;
+      if (lastActivity && (Date.now() - lastActivity) > IDLE_TIMEOUT_MS &&
+          window.lcShowSessionLogin && !(window.lcSessionLocked && window.lcSessionLocked())) {
+        window.lcShowSessionLogin('idle');
       }
-    }, 30 * 1000);
+    }
+    setTimeout(checkIdle, 800);
+    _idleTimer = setInterval(checkIdle, 15 * 1000);
   }
 
   /* v8.9.43: refresh the minimal tab profile from the server.
@@ -511,9 +506,11 @@
     if (!existing) return Promise.resolve(null);
     return fetch('/api/auth/me', { credentials: 'same-origin' }).then(function (r) {
       if (r.status === 401) {
-        localStorage.removeItem(STORAGE_KEY);
-        if (window.lcPurgeSensitiveStorage) window.lcPurgeSensitiveStorage();
-        window.location.href = 'login.html';
+        /* Server session fully expired: keep the minimal profile
+           (name/email/role) so the mini login can prefill the email
+           over the current page instead of losing the user's place. */
+        if (window.lcShowSessionLogin) window.lcShowSessionLogin('expired');
+        else window.location.href = 'login.html';
         return null;
       }
       if (!r.ok) return existing;

@@ -1,4 +1,4 @@
-// Nice confirm/alert modals + 15-minute inactivity lock
+// Nice confirm/alert modals + 15-minute inactivity mini login (v8.9.49)
 (function () {
   if (window.__lcUiLoaded) return;
   window.__lcUiLoaded = true;
@@ -80,45 +80,159 @@
   function currentUser() {
     try { return JSON.parse(localStorage.getItem('labcore_current_user') || 'null'); } catch (e) { return null; }
   }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function facilityName() {
+    try { return localStorage.getItem('lc_facility_name') || 'LabCore'; } catch (e) { return 'LabCore'; }
+  }
 
-  function showLock() {
+  /* v8.9.49 mini login (Jacob): session timeout shows a small login
+     card over the current page — facility branding, avatar/name/role,
+     email already typed (read-only), password with show/hide, MFA code
+     when required, Use another account / Forgot password / Sign out.
+     The page and any unsaved form stay underneath; signing in again
+     returns to exactly where you were. Password is never stored. */
+  function showLock(reason) {
     if (locked) return;
     var user = currentUser();
     if (!user) return;
     locked = true;
     ensureModal();
-    var email = user.email || user.name || '';
-    openModal('Session locked', 'You were inactive for 15 minutes. Enter your password to continue.', []);
+    var email = user.email || '';
+    var name = user.name || 'Staff member';
+    var role = user.roleLabel || user.customRoleName || user.role || '';
+    var initials = name.split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'LC';
+    var title = reason === 'expired' ? 'Session expired' : 'Session locked';
+    var sub = reason === 'expired'
+      ? 'Your session expired. Sign in again to continue where you left off — this page stays open underneath.'
+      : 'You were inactive for 15 minutes. Sign in again to continue where you left off — this page stays open underneath.';
+    openModal(title, '', []);
     var body = document.getElementById('lcUiBody');
     body.innerHTML =
-      '<div style="margin-bottom:8px;font-size:13px;color:#666">' + email + '</div>' +
-      '<input id="lcLockPass" type="password" placeholder="Password" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:8px">';
+      '<div style="text-align:center;margin-bottom:14px">' +
+        '<div style="font-weight:800;font-size:15px;color:#0E6B61">' + esc(facilityName()) + '</div>' +
+        '<div style="width:56px;height:56px;border-radius:50%;background:#0E6B61;color:#fff;' +
+          'display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;margin:12px auto 8px">' +
+          esc(initials) + '</div>' +
+        '<div style="font-weight:700;font-size:15px;color:#1c2b28">' + esc(name) + '</div>' +
+        (role ? '<div style="font-size:12px;color:#667085;text-transform:capitalize">' + esc(String(role).replace(/_/g, ' ')) + '</div>' : '') +
+        '<p style="font-size:13px;color:#555;margin:10px 0 0;line-height:1.5">' + esc(sub) + '</p>' +
+      '</div>' +
+      '<label for="lcLockEmail" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Email</label>' +
+      '<input id="lcLockEmail" type="email" autocomplete="username" readonly value="' + esc(email) + '" ' +
+        'style="width:100%;box-sizing:border-box;height:44px;padding:0 12px;border:1px solid #cfd8d3;border-radius:9px;background:#f4f7f5;font:inherit;margin-bottom:12px">' +
+      '<label for="lcLockPass" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Password</label>' +
+      '<div style="display:flex;gap:8px">' +
+        '<input id="lcLockPass" type="password" autocomplete="current-password" placeholder="Enter your password" ' +
+          'style="flex:1;min-width:0;box-sizing:border-box;height:44px;padding:0 12px;border:1px solid #bdbacb;border-radius:9px;font:inherit">' +
+        '<button type="button" id="lcLockShow" aria-label="Show password" ' +
+          'style="height:44px;padding:0 14px;border:1px solid #cfd8d3;background:#fff;border-radius:9px;cursor:pointer;font:600 13px inherit">Show</button>' +
+      '</div>' +
+      '<div id="lcLockMfa" style="display:none;margin-top:12px">' +
+        '<label for="lcLockCode" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Authenticator code</label>' +
+        '<input id="lcLockCode" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" ' +
+          'style="width:100%;box-sizing:border-box;height:44px;padding:0 12px;border:1px solid #bdbacb;border-radius:9px;font:inherit">' +
+      '</div>' +
+      '<div id="lcLockError" role="alert" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;' +
+        'background:#fbe9e7;color:#8f1d17;font-size:13px;line-height:1.45"></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:13px">' +
+        '<button type="button" id="lcLockSwitch" style="border:0;background:none;color:#0E6B61;font-weight:700;cursor:pointer;padding:4px 0">Use another account</button>' +
+        '<button type="button" id="lcLockForgot" style="border:0;background:none;color:#0E6B61;font-weight:700;cursor:pointer;padding:4px 0">Forgot password?</button>' +
+        '<button type="button" id="lcLockOut" style="border:0;background:none;color:#8f1d17;font-weight:700;cursor:pointer;padding:4px 0">Sign out</button>' +
+      '</div>';
     var actions = document.getElementById('lcUiActions');
     actions.innerHTML = '';
-    var out = document.createElement('button');
-    out.textContent = 'Sign out';
-    out.style.cssText = 'padding:8px 14px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer';
-    out.onclick = function () { locked = false; closeModal(); if (window.lcLogout) window.lcLogout(); else location.href = 'login.html'; };
     var go = document.createElement('button');
-    go.textContent = 'Unlock';
-    go.style.cssText = 'padding:8px 14px;border-radius:8px;border:none;background:#0f6e56;color:#fff;cursor:pointer';
-    go.onclick = function () {
-      var pass = document.getElementById('lcLockPass').value;
-      if (!pass) return;
-      if (window.lcApiLogin && email) {
-        window.lcApiLogin(email, pass).then(function () {
-          locked = false; last = Date.now(); closeModal();
-        }).catch(function () {
-          document.getElementById('lcLockPass').style.borderColor = '#b3261e';
-        });
-      } else {
-        locked = false; last = Date.now(); closeModal();
-      }
-    };
-    actions.appendChild(out);
+    go.id = 'lcLockGo';
+    go.textContent = 'Sign in again';
+    go.style.cssText = 'flex:1;height:46px;border:none;border-radius:9px;background:#0E6B61;color:#fff;font:700 15px inherit;cursor:pointer';
     actions.appendChild(go);
-    setTimeout(function () { var i = document.getElementById('lcLockPass'); if (i) i.focus(); }, 50);
+    var passEl = document.getElementById('lcLockPass');
+    var emailEl = document.getElementById('lcLockEmail');
+    var errEl = document.getElementById('lcLockError');
+    var mfaWrap = document.getElementById('lcLockMfa');
+    var codeEl = document.getElementById('lcLockCode');
+    var mfaPending = false;
+    function showError(text) { errEl.textContent = text; errEl.style.display = 'block'; }
+    function finish() {
+      locked = false; last = Date.now(); passEl.value = ''; if (codeEl) codeEl.value = '';
+      closeModal();
+      if (window.lcToast) window.lcToast('Welcome back, ' + name + ' — you are back where you left off.', 'success');
+    }
+    function goLoginPage() {
+      locked = false; closeModal();
+      if (window.lcLogout) window.lcLogout('session-lock-switch');
+      else location.href = 'login.html';
+    }
+    document.getElementById('lcLockShow').onclick = function () {
+      var show = passEl.type === 'password';
+      passEl.type = show ? 'text' : 'password';
+      this.textContent = show ? 'Hide' : 'Show';
+      this.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      passEl.focus();
+    };
+    document.getElementById('lcLockSwitch').onclick = goLoginPage;
+    document.getElementById('lcLockOut').onclick = goLoginPage;
+    document.getElementById('lcLockForgot').onclick = function () {
+      showError('Ask an administrator to reset your password, or use “Use another account” to open the full login page with recovery help. Nothing on this page has been lost yet.');
+    };
+    async function submit() {
+      if (go.disabled) return;
+      errEl.style.display = 'none';
+      try {
+        go.disabled = true; go.textContent = 'Signing in…';
+        if (mfaPending) {
+          var code = (codeEl.value || '').trim();
+          if (!code) { showError('Enter your authenticator code.'); go.disabled = false; go.textContent = 'Verify code'; codeEl.focus(); return; }
+          var verified = await window.lcApiFetch('/auth/mfa/verify', {
+            method: 'POST', body: JSON.stringify({ code: code })
+          });
+          if (verified && verified.user && window.lcStoreUserFromLogin) {
+            window.lcStoreUserFromLogin(verified.user);
+          }
+          finish(); return;
+        }
+        var pass = passEl.value;
+        if (!emailEl.value.trim()) { showError('Your email is missing — use “Use another account” for the full login page.'); go.disabled = false; go.textContent = 'Sign in again'; return; }
+        if (!pass) { showError('Enter your password to continue.'); go.disabled = false; go.textContent = 'Sign in again'; passEl.focus(); return; }
+        var result = await window.lcApiLogin(emailEl.value.trim(), pass);
+        passEl.value = '';
+        if (result && result.mfaRequired) {
+          mfaPending = true;
+          mfaWrap.style.display = 'block';
+          go.disabled = false; go.textContent = 'Verify code';
+          showError('Password accepted. Enter your authenticator code to finish signing in.');
+          codeEl.focus(); return;
+        }
+        if (result && result.setupRequired) {
+          locked = false; closeModal(); location.href = 'security-setup.html'; return;
+        }
+        finish();
+      } catch (err) {
+        passEl.value = '';
+        var code2 = err && err.data && err.data.error;
+        showError(code2 === 'invalid_credentials' ? 'That password is incorrect. Check it and try again — this page is still here.'
+          : code2 === 'disabled' ? 'This account has been disabled. Contact an administrator.'
+          : code2 === 'too_many_requests' ? 'Too many attempts. Wait a few minutes, then try again.'
+          : code2 === 'network' ? 'Cannot reach the server. Check the connection and try again.'
+          : ((err && err.message) || 'Sign-in failed. Try again.'));
+        go.disabled = false; go.textContent = mfaPending ? 'Verify code' : 'Sign in again';
+        (mfaPending ? codeEl : passEl).focus();
+      }
+    }
+    go.onclick = submit;
+    [passEl, codeEl].forEach(function (el) {
+      if (el) el.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); submit(); }
+      });
+    });
+    setTimeout(function () { passEl.focus(); }, 50);
   }
+  window.lcShowSessionLogin = showLock;
+  window.lcSessionLocked = function () { return locked; };
 
   ['click','keydown','mousemove','scroll','touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function () { if (!locked) last = Date.now(); }, true);
