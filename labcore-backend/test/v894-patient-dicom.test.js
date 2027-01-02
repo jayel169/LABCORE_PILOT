@@ -83,7 +83,11 @@ test.before(async () => {
     .run(PATIENT, 'Ama Serwaa (Demo)', '1992-03-04', 'Female', JSON.stringify({ id: PATIENT, encounters: [] }), now, now);
   await db.prepare(`INSERT INTO encounters (visit_id, patient_id, date, service, status, created_at, data_json)
     VALUES (?,?,?,?,?,?,?)`)
-    .run('VIS-V894-1', PATIENT, now.slice(0, 10), 'Radiology', 'Waiting', now, '{}');
+    // v8.9.50: DICOM upload starts work, so the visit is paid like a
+    // real registration (unpaid upload is covered in v8950-area2b).
+    .run('VIS-V894-1', PATIENT, now.slice(0, 10), 'Radiology', 'Waiting', now,
+      JSON.stringify({ billing: [{ item: 'Chest X-Ray (Demo)', amount: 100 }],
+        amountPaid: 100, paymentStatus: 'paid' }));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   baseUrl = 'http://127.0.0.1:' + server.address().port + '/api';
@@ -175,5 +179,5 @@ test('viewer page is patient-first: banner, drop zone, IDs collapsed', () => {
   // viewer stays reachable via sidebar/radiographer/radiologist.
   assert.doesNotMatch(list, /dicom-viewer\.html\?patientId=/);
   const sw = fs.readFileSync(path.join(__dirname, '..', '..', 'service-worker.js'), 'utf8');
-  assert.ok(sw.includes('labcore-v8.9.49'));
+  assert.ok(sw.includes('labcore-v8.9.50'));
 });

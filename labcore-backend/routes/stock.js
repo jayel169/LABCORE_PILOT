@@ -21,6 +21,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const stock = require('../utils/stock');
+const stockNotify = require('../utils/stock-notifications');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -123,6 +124,9 @@ router.get('/', requireRole(...stock.VIEW_ROLES), async (req, res) => {
     ' ORDER BY department, name_key, expiry_date IS NULL, expiry_date, created_at LIMIT 5000'
   ).all(...args);
   const today = stock.todayIso();
+  // v8.9.50: opening Stock also surfaces low/expiry bells for items
+  // that crossed the threshold with time (deduped per item per day).
+  await stockNotify.notifyStockWarnings(req, rows);
   let items = rows.map(r => shape(r, today));
   const status = String(req.query.status || '');
   if (status === 'low') items = items.filter(i => i.lowStock);
@@ -156,6 +160,9 @@ router.get('/summary', requireRole(...stock.VIEW_ROLES), async (req, res) => {
     : await db.prepare('SELECT * FROM stock_items WHERE active = 1').all();
   const today = stock.todayIso();
   const items = rows.map(r => shape(r, today));
+  // v8.9.50: low-stock/expiry bells (department-scoped, deduped to
+  // one per item per day per person, so this sweep cannot spam).
+  await stockNotify.notifyStockWarnings(req, rows);
   res.json(Object.assign(summarise(items), {
     scopeDepartment: scope,
     expiryWarningDays: stock.expiryWarningDays(),
@@ -252,7 +259,9 @@ router.post('/', requireRole(...stock.MANAGE_ROLES), async (req, res) => {
     note: quantity + ' ' + fields.unit + ' x ' + fields.name +
       (fields.expiryDate ? ' (expires ' + fields.expiryDate + ')' : '')
   });
-  res.status(201).json(shape(await db.prepare('SELECT * FROM stock_items WHERE id = ?').get(itemId)));
+  const createdItem = await db.prepare('SELECT * FROM stock_items WHERE id = ?').get(itemId);
+  await stockNotify.notifyStockWarnings(req, [createdItem]);
+  res.status(201).json(shape(createdItem));
 });
 
 // -------------------------------------------------------------- update ----
@@ -320,6 +329,7 @@ router.patch('/:id', requireRole(...stock.MANAGE_ROLES), async (req, res) => {
     before: shape(before), after: shape(after),
     note: after.name + ': ' + before.quantity + ' -> ' + after.quantity + ' ' + after.unit
   });
+  await stockNotify.notifyStockWarnings(req, [after]);
   res.json(shape(after));
 });
 
@@ -399,6 +409,7 @@ router.post('/:id/movements', requireRole(...stock.MANAGE_ROLES), async (req, re
     note: item.name + ' ' + (delta >= 0 ? '+' : '') + delta + ' ' + item.unit +
       ' -> ' + item.quantity + (reason ? ' (' + reason + ')' : '')
   });
+  await stockNotify.notifyStockWarnings(req, [item]);
   res.status(201).json(shape(item));
 });
 

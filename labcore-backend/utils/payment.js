@@ -9,6 +9,9 @@
 //   3. It is paid: paymentStatus === 'paid', or amountPaid >= billed (billed > 0).
 //      A visit with NO bill raised (nothing billed, or only unpriced lines) is
 //      NOT paid, unless "nothing billed counts as paid" is switched on.
+//      v8.9.50: ANY unpriced (needsPricing) line blocks the gate even
+//      when the priced part is fully paid — a mixed bill must not let
+//      work start on a test nobody has priced yet.
 //   4. An exception in Settings applies: STAT priority, Emergency
 //      location, or an Insurance / Corporate / Package patient.
 //
@@ -66,14 +69,19 @@ function evaluate(encounterData, opts) {
   const d = encounterData || {};
   const zeroOk = !!(opts && opts.zeroBilledIsPaid === true);
   const billing = Array.isArray(d.billing) ? d.billing : [];
-  const billed = billing.filter(b => b && !b.voided).reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const live = billing.filter(b => b && !b.voided);
+  const billed = live.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const needsPricing = Array.from(new Set(live
+    .filter(b => b.needsPricing || !Number.isFinite(Number(b.amount)) || Number(b.amount) < 0)
+    .map(b => b.item || 'Unnamed service')));
   const paid = Number(d.amountPaid) || 0;
   // paymentStatus 'paid' only counts when something was actually billed (or zero-billed is allowed)
   // v8: ledger-managed encounters (created from v8 on) are paid only by
   // money actually recorded; a bare paymentStatus flag never suffices.
   const statusCounts = !d.ledgerManaged && d.paymentStatus === 'paid';
-  const ok = (billed > 0 && (statusCounts || paid + 0.001 >= billed)) || (billed === 0 && zeroOk);
-  return { ok, billed, paid, balance: Math.max(0, billed - paid) };
+  const ok = !needsPricing.length &&
+    ((billed > 0 && (statusCounts || paid + 0.001 >= billed)) || (billed === 0 && zeroOk));
+  return { ok, billed, paid, balance: Math.max(0, billed - paid), needsPricing };
 }
 
 async function getOverride(visitId) {
@@ -129,6 +137,9 @@ async function getVisitPayment(visitId, patientId, action) {
   const ov = await getOverride(visitId);
   if (ov) return Object.assign(out, { ok: true, reason: 'override', override: ov });
   if (money.ok) return Object.assign(out, { ok: true, reason: 'paid' });
+  // Unpriced lines: exceptions below (STAT/emergency/insured) and an
+  // admin override above may still let work start, but the visit is
+  // never reported as paid while a line has no price.
 
   const priority = String(row.priority || data.priority || '').toLowerCase();
   if (policy.allowStat && priority === 'stat') return Object.assign(out, { ok: true, reason: 'stat' });
@@ -143,7 +154,10 @@ async function getVisitPayment(visitId, patientId, action) {
       return Object.assign(out, { ok: true, reason: 'insured' });
     }
   }
-  return Object.assign(out, { ok: false, reason: 'unpaid' });
+  return Object.assign(out, {
+    ok: false,
+    reason: money.needsPricing && money.needsPricing.length ? 'needs_pricing' : 'unpaid'
+  });
 }
 
 // Sends HTTP 402 and returns true when work may NOT start. Usage:
@@ -151,12 +165,17 @@ async function getVisitPayment(visitId, patientId, action) {
 async function rejectIfUnpaid(res, visitId, patientId, action) {
   const pay = await getVisitPayment(visitId, patientId, action);
   if (pay.ok) return false;
+  const unpriced = pay.needsPricing && pay.needsPricing.length
+    ? ' These tests have no price yet: ' + pay.needsPricing.join(', ') +
+      '. Set their prices in Price Management first.'
+    : '';
   res.status(402).json({
-    error: 'payment_required',
+    error: pay.reason === 'needs_pricing' ? 'needs_pricing' : 'payment_required',
     message: 'Reception has not collected the money for this visit (balance ' +
       pay.balance.toFixed(2) + '). Work cannot start until the bill is paid, ' +
-      'or an administrator records an override.',
-    billed: pay.billed, paid: pay.paid, balance: pay.balance
+      'or an administrator records an override.' + unpriced,
+    billed: pay.billed, paid: pay.paid, balance: pay.balance,
+    needsPricing: pay.needsPricing || []
   });
   return true;
 }

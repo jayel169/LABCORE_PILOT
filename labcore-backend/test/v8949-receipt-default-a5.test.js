@@ -186,9 +186,9 @@ test('all receipt entry points and Settings open from facility A5 default', () =
 });
 
 test('v8.9.49 preserves labels, no-image warning, breadcrumbs and version', () => {
-  assert.equal(JSON.parse(read('package.json')).version, '8.9.49');
-  assert.ok(read('service-worker.js').includes('labcore-v8.9.49'));
-  assert.ok(read('dashboard.html').includes("What's new in v8.9.49"));
+  assert.equal(JSON.parse(read('package.json')).version, '8.9.50');
+  assert.ok(read('service-worker.js').includes('labcore-v8.9.50'));
+  assert.ok(read('dashboard.html').includes("What's new in v8.9.50"));
   assert.ok(read('dashboard.html').includes('Receipts now open at A5 by default'));
   assert.ok(read('settings.html').includes('50 × 30 mm (standard)'));
   assert.ok(read('shared/labcore-imaging-sync.js').includes('No image attached'));

@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
-<script src="shared/labcore-messages.js?v=8.9.49"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.50"></script>
+<script src="shared/labcore-messages.js?v=8.9.50"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Accounts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
-<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.50">
+<script src="shared/labcore-storage-guard.js?v=8.9.50"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.50"></script>
 <style>
 /* ============================================================
    STAFF ACCOUNTS — LabCore 3.0 clinical theme
@@ -337,12 +337,25 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 .sa-owner-panel-name { font-weight: 700; }
 .sa-owner-panel-state { font-size: 12px; color: var(--lc-text-muted); margin-top: 2px; line-height: 1.45; }
 .sa-owner-panel-row .btn { min-height: 42px; }
+/* v8.9.50 Renumber Employee IDs preview */
+.sa-renumber-list { margin: 0 0 14px; padding: 0; list-style: none; }
+.sa-renumber-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding: 10px 0;
+  border-top: 1px solid var(--lc-border); font-size: 14px;
+}
+.sa-renumber-row:first-child { border-top: 0; }
+.sa-renumber-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.sa-renumber-meta { font-size: 12px; color: var(--lc-text-muted); margin-top: 2px; }
+.sa-renumber-ids { font-family: 'SF Mono', Consolas, monospace; white-space: nowrap; }
+.sa-renumber-ids strong { font-size: 16px; }
 @media (max-width: 560px) {
   .sa-owner-panel-row { align-items: stretch; }
   .sa-owner-panel-row .btn { width: 100%; }
   .sa-owner-transfer .btn { width: 100%; }
-  #makeOwnerModal .lc-modal-foot, #deleteAccountModal .lc-modal-foot, #stepDownModal .lc-modal-foot { flex-direction: column-reverse; }
-  #makeOwnerModal .lc-modal-foot .btn, #deleteAccountModal .lc-modal-foot .btn, #stepDownModal .lc-modal-foot .btn { width: 100%; min-height: 44px; }
+  #makeOwnerModal .lc-modal-foot, #deleteAccountModal .lc-modal-foot, #stepDownModal .lc-modal-foot, #renumberEmployeeIdsModal .lc-modal-foot { flex-direction: column-reverse; }
+  #makeOwnerModal .lc-modal-foot .btn, #deleteAccountModal .lc-modal-foot .btn, #stepDownModal .lc-modal-foot .btn, #renumberEmployeeIdsModal .lc-modal-foot .btn { width: 100%; min-height: 44px; }
+  .sa-renumber-row { align-items: flex-start; }
 }
 
 /* Productivity tiles */
@@ -581,7 +594,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   .sa-drawer { width: 100%; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.50">
 </head>
 <body>
 
@@ -672,6 +685,9 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
       </div>
     </div>
 
+    <!-- v8.9.50: owner-only plain employee IDs panel. -->
+    <div id="employeeIdPanel" class="sa-owner-transfer sa-owner-panel" style="display:none"></div>
+
     <!-- v8.9.44: owner-only handover panel, visible without
          scrolling the wide staff table sideways. -->
     <div id="ownerMakePanel" class="sa-owner-transfer sa-owner-panel" style="display:none"></div>
@@ -746,8 +762,9 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
         </div>
         <div class="sa-form-group">
           <label>Employee ID</label>
-          <input type="text" id="f_employeeId" placeholder="Auto-generated if left blank">
-          <div class="sa-form-hint">Leave blank to auto-assign (EMP-#####)</div>
+          <input type="text" id="f_employeeId" readonly
+                 placeholder="Assigned automatically — next plain number">
+          <div class="sa-form-hint">Plain numbers (1, 2, 3…) assigned automatically by LabCore. This cannot be typed or edited.</div>
         </div>
         <div class="sa-form-group">
           <label>Role <span class="req">*</span></label>
@@ -1021,19 +1038,49 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   </div>
 </div>
 
+<!-- RENUMBER EMPLOYEE IDS MODAL (v8.9.50, Owner Admins only) -->
+<div class="lc-modal-bg" id="renumberEmployeeIdsModal">
+  <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="renumberEmployeeIdsTitle" style="width:min(560px,100%)">
+    <div class="lc-modal-head">
+      <div>
+        <h2 id="renumberEmployeeIdsTitle">Renumber Employee IDs</h2>
+        <div class="sub" id="renumberEmployeeIdsSub">Check every name before you continue.</div>
+      </div>
+      <button class="lc-modal-close" onclick="closeRenumberEmployeeIdsModal()" aria-label="Close renumber employee IDs">×</button>
+    </div>
+    <div class="lc-modal-body">
+      <ul class="sa-renumber-list" id="renumberEmployeeIdsList"></ul>
+      <ul class="sa-make-owner-list" id="renumberEmployeeIdsFacts"></ul>
+      <div class="sa-form-group">
+        <label for="renumberEmployeeIdsConfirm">Type <strong>RENUMBER EMPLOYEE IDS</strong> to confirm</label>
+        <input type="text" id="renumberEmployeeIdsConfirm" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="RENUMBER EMPLOYEE IDS" style="width:100%">
+        <div class="sa-form-hint">You will then be asked for your password. Cancelling or entering the wrong password changes nothing.</div>
+        <div class="sa-make-owner-error" id="renumberEmployeeIdsError" role="alert"></div>
+      </div>
+    </div>
+    <div class="lc-modal-foot">
+      <button class="btn lc-btn-outline" id="renumberEmployeeIdsCancelBtn" onclick="closeRenumberEmployeeIdsModal()">Cancel</button>
+      <button class="btn lc-btn-danger" id="renumberEmployeeIdsSubmitBtn" onclick="submitRenumberEmployeeIds()" disabled>
+        Renumber Employee IDs
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast container is injected by labcore-utils.js -->
-<script src="shared/labcore-api.js?v=8.9.49"></script>
-<script src="shared/labcore-utils.js?v=8.9.49"></script>
-<script src="shared/labcore-ward.js?v=8.9.49"></script>
-<script src="shared/labcore-auth.js?v=8.9.49"></script>
-<script src="shared/labcore-staff.js?v=8.9.49"></script>
-<script src="shared/labcore-audit.js?v=8.9.49"></script>
-<script src="shared/labcore-icons.js?v=8.9.49"></script>
-<script src="shared/labcore-ui.js?v=8.9.49"></script>
-<script src="shared/labcore-settings.js?v=8.9.49"></script>
-<script src="shared/labcore-export.js?v=8.9.49"></script><script src="shared/labcore-nav.js?v=8.9.49"></script><script src="shared/labcore-admin-tabs.js?v=8.9.49"></script>
-<script src="shared/labcore-search.js?v=8.9.49"></script>
-<script src="shared/labcore-notifications.js?v=8.9.49"></script>
+<script src="shared/labcore-api.js?v=8.9.50"></script>
+<script src="shared/labcore-utils.js?v=8.9.50"></script>
+<script src="shared/labcore-ward.js?v=8.9.50"></script>
+<script src="shared/labcore-auth.js?v=8.9.50"></script>
+<script src="shared/labcore-staff.js?v=8.9.50"></script>
+<script src="shared/labcore-audit.js?v=8.9.50"></script>
+<script src="shared/labcore-icons.js?v=8.9.50"></script>
+<script src="shared/labcore-ui.js?v=8.9.50"></script>
+<script src="shared/labcore-settings.js?v=8.9.50"></script>
+<script src="shared/labcore-export.js?v=8.9.50"></script><script src="shared/labcore-nav.js?v=8.9.50"></script><script src="shared/labcore-admin-tabs.js?v=8.9.50"></script>
+<script src="shared/labcore-search.js?v=8.9.50"></script>
+<script src="shared/labcore-notifications.js?v=8.9.50"></script>
 <script>
 /* ============================================================
    STAFF ACCOUNTS — page controller
@@ -1568,7 +1615,146 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
       stepDownError((err && err.message) || 'You were not stepped down. Nothing was changed.');
     }
   }
+
+  /* ============================================================
+     RENUMBER EMPLOYEE IDS (v8.9.50, Jacob: plain 1, 2, 3...)
+     Owner Admins only. Nothing renumbers automatically: the owner
+     deletes unwanted accounts first, then previews the remaining
+     accounts in creation order (current -> new), types the
+     confirmation and confirms their password. Cancel/wrong
+     password changes nothing. Once plain, IDs are never renumbered
+     again and deleted numbers are never reused.
+     ============================================================ */
+  var currentRenumberPreview = null;
+  var renumberSubmitting = false;
+  function renderEmployeeIdPanel() {
+    var panel = $('employeeIdPanel');
+    if (!panel) return;
+    var me = currentMe();
+    if (!me || !me.isOwner) { panel.style.display = 'none'; panel.innerHTML = ''; return; }
+    panel.innerHTML =
+      '<h3>Employee IDs</h3>' +
+      '<p>Employee IDs are plain numbers — <strong>1, 2, 3…</strong> — assigned ' +
+      'automatically to new staff accounts. If old EMP- numbers are still showing, ' +
+      'first delete every account you no longer want, then renumber the remaining ' +
+      'accounts. They become 1, 2, 3… in the order their accounts were created, ' +
+      'and the next new account takes the next number. A deleted number is never reused.</p>' +
+      '<button type="button" class="btn lc-btn-danger" id="renumberEmployeeIdsBtn" ' +
+      'onclick="openRenumberEmployeeIdsModal()">Renumber Employee IDs</button>';
+    panel.style.display = '';
+  }
+  function renumberEmployeeIdsError(message) {
+    var box = $('renumberEmployeeIdsError');
+    box.textContent = message; box.classList.add('show');
+    if (window.lcToast) window.lcToast(message, 'error');
+  }
+  async function openRenumberEmployeeIdsModal() {
+    var me = currentMe();
+    if (!me || !me.isOwner) {
+      window.lcToast('Only an Owner Admin can renumber employee IDs.', 'warning');
+      return;
+    }
+    currentRenumberPreview = null; renumberSubmitting = false;
+    $('renumberEmployeeIdsSub').textContent = 'Check every name before you continue.';
+    $('renumberEmployeeIdsList').innerHTML =
+      '<li class="sa-renumber-row"><span>Loading the remaining accounts…</span></li>';
+    $('renumberEmployeeIdsFacts').innerHTML = '';
+    $('renumberEmployeeIdsConfirm').value = '';
+    $('renumberEmployeeIdsConfirm').disabled = true;
+    $('renumberEmployeeIdsError').textContent = '';
+    $('renumberEmployeeIdsError').classList.remove('show');
+    $('renumberEmployeeIdsSubmitBtn').disabled = true;
+    $('renumberEmployeeIdsSubmitBtn').textContent = 'Renumber Employee IDs';
+    $('renumberEmployeeIdsCancelBtn').disabled = false;
+    $('renumberEmployeeIdsModal').classList.add('show');
+    try {
+      var preview = await window.lcApiFetch('/staff/employee-ids/renumber-preview');
+      currentRenumberPreview = preview;
+      var rows = (preview.staff || []).map(function (s) {
+        return '<li class="sa-renumber-row">' +
+          '<div><div class="sa-renumber-name">' + esc(s.name) + '</div>' +
+          '<div class="sa-renumber-meta">' + esc(roleLabel(s.role, s)) +
+          (s.isBuilderAdmin ? ' · Owner · Builder' : s.isOwner ? ' · Owner' : '') +
+          (s.status !== 'active' ? ' · ' + esc(s.status) : '') + '</div></div>' +
+          '<div class="sa-renumber-ids">' + esc(s.currentEmployeeId || '—') +
+          ' &rarr; <strong>' + esc(s.newEmployeeId) + '</strong></div></li>';
+      }).join('');
+      $('renumberEmployeeIdsList').innerHTML = rows ||
+        '<li class="sa-renumber-row"><span>No staff accounts remain.</span></li>';
+      var facts =
+        '<li>' + esc(preview.message || '') + '</li>' +
+        '<li>Logins, emails, passwords, roles and permissions <strong>do not change</strong>.</li>' +
+        '<li>Old records keep the name and ID they were created with. Old IDs stay reserved forever and are never given to anyone else.</li>' +
+        '<li>This is recorded in the audit log.</li>';
+      (preview.conflicts || []).forEach(function (c) {
+        facts += '<li><strong>Blocked:</strong> ' + esc(c.reason) + '</li>';
+      });
+      $('renumberEmployeeIdsFacts').innerHTML = facts;
+      var can = preview.canRenumber === true;
+      $('renumberEmployeeIdsConfirm').disabled = !can;
+      $('renumberEmployeeIdsSubmitBtn').disabled = true;
+      if (can) setTimeout(function () { $('renumberEmployeeIdsConfirm').focus(); }, 60);
+    } catch (err) {
+      $('renumberEmployeeIdsList').innerHTML = '';
+      renumberEmployeeIdsError((err && err.message) ||
+        'Could not load the renumber preview. Nothing was changed.');
+    }
+  }
+  function closeRenumberEmployeeIdsModal() {
+    if (renumberSubmitting) return;
+    $('renumberEmployeeIdsModal').classList.remove('show');
+    $('renumberEmployeeIdsConfirm').value = '';
+    $('renumberEmployeeIdsError').textContent = '';
+    $('renumberEmployeeIdsError').classList.remove('show');
+    currentRenumberPreview = null;
+  }
+  async function submitRenumberEmployeeIds() {
+    if (renumberSubmitting || !currentRenumberPreview ||
+        currentRenumberPreview.canRenumber !== true) return;
+    var typed = $('renumberEmployeeIdsConfirm').value;
+    if (typed !== 'RENUMBER EMPLOYEE IDS') {
+      renumberEmployeeIdsError('Type RENUMBER EMPLOYEE IDS exactly. Nothing was changed.');
+      $('renumberEmployeeIdsConfirm').focus();
+      return;
+    }
+    renumberSubmitting = true;
+    $('renumberEmployeeIdsSubmitBtn').disabled = true;
+    $('renumberEmployeeIdsSubmitBtn').textContent = 'Renumbering…';
+    $('renumberEmployeeIdsCancelBtn').disabled = true;
+    $('renumberEmployeeIdsError').textContent = '';
+    $('renumberEmployeeIdsError').classList.remove('show');
+    try {
+      var result = await window.lcApiFetch('/staff/employee-ids/renumber', {
+        method: 'POST', body: JSON.stringify({ confirm: typed })
+      });
+      if (!result || result.ok !== true || result.waitingToSync) {
+        throw new Error('Employee IDs were not renumbered. Nothing was changed — reconnect and try again.');
+      }
+      renumberSubmitting = false;
+      closeRenumberEmployeeIdsModal();
+      await refreshStaffCache();
+      if (window.lcRefreshUserFromServer) {
+        try { await window.lcRefreshUserFromServer(); } catch (e) {}
+      }
+      renderKPIs(); populateFilterOptions(); renderTable();
+      window.lcToast(result.message || 'Employee IDs are now plain numbers.', 'success');
+    } catch (err) {
+      renumberSubmitting = false;
+      $('renumberEmployeeIdsSubmitBtn').disabled =
+        $('renumberEmployeeIdsConfirm').value !== 'RENUMBER EMPLOYEE IDS';
+      $('renumberEmployeeIdsSubmitBtn').textContent = 'Renumber Employee IDs';
+      $('renumberEmployeeIdsCancelBtn').disabled = false;
+      renumberEmployeeIdsError((err && err.message) ||
+        'Employee IDs were not renumbered. Nothing was changed.');
+    }
+  }
+
   document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'renumberEmployeeIdsConfirm') {
+      $('renumberEmployeeIdsSubmitBtn').disabled = renumberSubmitting ||
+        !currentRenumberPreview || currentRenumberPreview.canRenumber !== true ||
+        e.target.value !== 'RENUMBER EMPLOYEE IDS';
+    }
     if (e.target && e.target.id === 'deleteAccountConfirm' && currentDeletePreview) {
       $('deleteAccountSubmitBtn').disabled =
         deleteSubmitting || e.target.value.trim() !== currentDeletePreview.confirmValue;
@@ -1667,6 +1853,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
      TABLE RENDER
      ============================================================ */
   function renderTable() {
+    renderEmployeeIdPanel();
     renderOwnerMakePanel();
     var filter = {
       search:     $('searchInput').value,
@@ -1939,7 +2126,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 
     $('f_name').value = '';
     $('f_employeeId').value = '';
-    $('f_employeeId').placeholder = 'Auto-generated if left blank';
+    $('f_employeeId').placeholder = 'Assigned automatically — next plain number';
     $('f_role').value = '';
     setProfessionalTitleField(null, '');
     $('f_department').value = '';
@@ -2545,6 +2732,9 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   window.openDeleteAccountModal = openDeleteAccountModal;
   window.closeDeleteAccountModal = closeDeleteAccountModal;
   window.submitDeleteAccount = submitDeleteAccount;
+  window.openRenumberEmployeeIdsModal = openRenumberEmployeeIdsModal;
+  window.closeRenumberEmployeeIdsModal = closeRenumberEmployeeIdsModal;
+  window.submitRenumberEmployeeIds = submitRenumberEmployeeIds;
   window.openStepDownModal = openStepDownModal;
   window.closeStepDownModal = closeStepDownModal;
   window.submitStepDown = submitStepDown;
@@ -2721,7 +2911,8 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
       // Cancelling the password step-up must not also close the
       // confirmation modal underneath it.
       if (document.getElementById('lcStepUpOverlay')) return;
-      if ($('makeOwnerModal').classList.contains('show')) closeMakeOwnerModal();
+      if ($('renumberEmployeeIdsModal').classList.contains('show')) closeRenumberEmployeeIdsModal();
+      else if ($('makeOwnerModal').classList.contains('show')) closeMakeOwnerModal();
       else if ($('formModal').classList.contains('show')) closeFormModal();
       else if ($('resetPinModal').classList.contains('show')) closeResetPinModal();
       else if ($('credModal').classList.contains('show')) closeCredModal();
@@ -2741,6 +2932,9 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
   });
   $('makeOwnerModal').addEventListener('click', function (e) {
     if (e.target === this) closeMakeOwnerModal();
+  });
+  $('renumberEmployeeIdsModal').addEventListener('click', function (e) {
+    if (e.target === this) closeRenumberEmployeeIdsModal();
   });
 
   /* ============================================================
@@ -2772,7 +2966,7 @@ body:has(.sa-drawer-bg.show) .lc-mobile-toggle { display: none !important; }
 
 })();
 </script>
-<script src="shared/labcore-animations.js?v=8.9.49"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
+<script src="shared/labcore-animations.js?v=8.9.50"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.50">
 </body>
 </html>

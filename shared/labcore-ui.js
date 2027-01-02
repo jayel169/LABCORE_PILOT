@@ -13,7 +13,7 @@
     el.id = 'lcUiModal';
     el.innerHTML =
       '<div id="lcUiBackdrop" style="display:none;position:fixed;inset:0;background:rgba(20,18,40,.45);z-index:2147481000;align-items:center;justify-content:center">' +
-        '<div style="background:#fff;border-radius:14px;max-width:420px;width:92%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.2)">' +
+        '<div id="lcUiCard" role="dialog" aria-modal="true" aria-labelledby="lcUiTitle" style="background:#fff;border-radius:14px;max-width:420px;width:92%;max-height:calc(100dvh - 32px);overflow-y:auto;box-sizing:border-box;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.2)">' +
           '<div id="lcUiTitle" style="font-size:16px;font-weight:700;margin-bottom:8px"></div>' +
           '<div id="lcUiBody" style="font-size:14px;color:#444;margin-bottom:16px"></div>' +
           '<div id="lcUiActions" style="display:flex;gap:8px;justify-content:flex-end"></div>' +
@@ -38,8 +38,34 @@
   }
   function closeModal() {
     var b = document.getElementById('lcUiBackdrop');
-    if (b) b.style.display = 'none';
+    if (b) {
+      b.style.display = 'none';
+      b.style.background = 'rgba(20,18,40,.45)';
+      b.style.backdropFilter = ''; b.style.webkitBackdropFilter = '';
+      b.removeAttribute('data-lc-lock');
+    }
   }
+  /* Focus trap: while the mini-login (or any lcUi modal) is open,
+     Tab cycles inside it — patient data behind it is unreachable
+     by keyboard, and Escape never dismisses the session lock. */
+  document.addEventListener('keydown', function (ev) {
+    var b = document.getElementById('lcUiBackdrop');
+    if (!b || b.style.display === 'none') return;
+    if (ev.key === 'Escape' && b.getAttribute('data-lc-lock')) {
+      ev.preventDefault(); ev.stopPropagation(); return;
+    }
+    if (ev.key !== 'Tab') return;
+    var focusables = Array.prototype.slice.call(b.querySelectorAll(
+      'button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex]:not([tabindex="-1"])'
+    )).filter(function (el) { return el.offsetParent !== null || el === document.activeElement; });
+    if (!focusables.length) return;
+    var first = focusables[0], last = focusables[focusables.length - 1];
+    if (ev.shiftKey && (document.activeElement === first || !b.contains(document.activeElement))) {
+      ev.preventDefault(); last.focus();
+    } else if (!ev.shiftKey && (document.activeElement === last || !b.contains(document.activeElement))) {
+      ev.preventDefault(); first.focus();
+    }
+  }, true);
 
   window.lcConfirm = function (message, onYes, onNo) {
     openModal('Confirm', message, [
@@ -110,6 +136,16 @@
       ? 'Your session expired. Sign in again to continue where you left off — this page stays open underneath.'
       : 'You were inactive for 15 minutes. Sign in again to continue where you left off — this page stays open underneath.';
     openModal(title, '', []);
+    /* Opaque + blurred backdrop: no patient data readable behind
+       the lock, on any page. */
+    var backdrop = document.getElementById('lcUiBackdrop');
+    backdrop.setAttribute('data-lc-lock', '1');
+    backdrop.style.background = 'rgba(7,28,24,.94)';
+    backdrop.style.backdropFilter = 'blur(16px) saturate(.7)';
+    backdrop.style.webkitBackdropFilter = 'blur(16px) saturate(.7)';
+    backdrop.style.zIndex = '2147482000';
+    backdrop.style.padding = '16px';
+    backdrop.style.boxSizing = 'border-box';
     var body = document.getElementById('lcUiBody');
     body.innerHTML =
       '<div style="text-align:center;margin-bottom:14px">' +

@@ -417,14 +417,14 @@ async function runEscalationSweep(now) {
     const alreadyNotified = level === 0 && !!alert.escalation_notified_at;
     for (const staff of alreadyNotified ? [] : recipients) {
       await db.prepare(`
-        INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-        VALUES (?, ?, 'critical_alert_escalation', 'critical', ?, ?, '/critical-followup.html', '⚠', 0, ?, ?)
-      `).run('NOTIF-' + uuid(), staff.name,
+        INSERT INTO notifications (id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
+        VALUES (?, ?, ?, 'critical_alert_escalation', 'critical', ?, ?, '/critical-followup.html', '⚠', 0, ?, ?)
+      `).run('NOTIF-' + uuid(), staff.id, staff.name,
         'Critical result escalated (level ' + nextLevel + ')',
         alert.patient_name + ': ' + alert.test + ' ' + alert.result_value +
           (alert.result_unit ? ' ' + alert.result_unit : '') +
           ' still unacknowledged after ' + Math.floor(ageMinutes) + ' min. Escalated to ' + escalatedTo + '.',
-        atIso, JSON.stringify({ alertId: alert.id, visitId: alert.visit_id, escalationLevel: nextLevel }));
+        atIso, JSON.stringify({ alertId: alert.id, visitId: alert.visit_id, escalationLevel: nextLevel, staffId: staff.id }));
     }
     const phone = (contact && contact.phone) ||
       (recipients.find(r => r.phone) || {}).phone || null;
@@ -528,12 +528,29 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
     }
   }
 
-  if (orders.some(o => ['Validated', 'Delivered'].includes(o.result_status))) {
+  // v8.9.50: a Cancelled (removed / cancel+refund) or refunded order
+  // must never be resurrected as a free recollection. Only live
+  // orders are rejected/recollected; cancelled ones are left exactly
+  // as they are (no rejection stamp, no new order).
+  const isCancelledOrder = o => {
+    const st = String(o.status || '').toLowerCase();
+    const rs = String(o.result_status || '').toLowerCase();
+    if (['cancelled', 'canceled', 'deleted'].includes(st) ||
+        ['cancelled', 'canceled', 'deleted'].includes(rs)) return true;
+    const d = parseJson(o.data_json, {});
+    return Boolean(d.cancelledAt || d.cancelled ||
+      d.refundedAt || d.refunded === true ||
+      String(d.status || '').toLowerCase() === 'cancelled' ||
+      String(d.resultStatus || '').toLowerCase() === 'cancelled');
+  };
+  const activeOrders = orders.filter(o => !isCancelledOrder(o));
+  if (activeOrders.some(o => ['Validated', 'Delivered'].includes(o.result_status) ||
+      ['Validated', 'Delivered', 'Completed'].includes(o.status))) {
     throw Object.assign(new Error('specimen_has_validated_result'), { status: 409 });
   }
   let recollectionSpecimenId = null;
   let recollectionOrderId = null;
-  const createRecollection = opts.createRecollection !== false && orders.length > 0;
+  const createRecollection = opts.createRecollection !== false && activeOrders.length > 0;
   if (createRecollection) {
     // v8.9.6: recollection specimen/order IDs are permanently
     // reserved; the timestamp suffix is bumped until unissued so two
@@ -547,7 +564,8 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
       recollectionSpecimenId = specimenId + '-R' +
         Math.floor(Date.now() / 1000).toString(36).toUpperCase() + '-' + suffix;
     }
-    const tests = parseJson(specimen.tests, []);
+    // Recollection covers only the live orders' tests.
+    const tests = Array.from(new Set(activeOrders.map(o => o.item).filter(Boolean)));
     // v8.9.29 (A1): the recollection specimen does not exist yet — the
     // patient must be recalled and a fresh sample taken. It starts
     // AWAITING COLLECTION (no received_at/by, custody event
@@ -567,7 +585,7 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
         ' (' + reason + ') — awaiting collection',
       opts.location || null, null);
 
-    for (const order of orders) {
+    for (const order of activeOrders) {
       if (['Validated'].includes(order.result_status)) continue;
       const newOrderId = 'ORD-' + uuid();
       await reservedIds.reserveId('order', newOrderId, {
@@ -623,18 +641,18 @@ async function rejectSpecimen(req, specimenId, reason, detail, opts) {
 
   // Notify requesting doctor(s) in-app + WhatsApp hook (simulated until WS2).
   let notified = 0;
-  const doctorIds = Array.from(new Set(orders.map(o => o.requested_by_staff_id).filter(Boolean)));
+  const doctorIds = Array.from(new Set(activeOrders.map(o => o.requested_by_staff_id).filter(Boolean)));
   for (const doctorId of doctorIds) {
     const doctor = await db.prepare('SELECT id, name, phone FROM staff WHERE id = ?').get(doctorId);
     if (!doctor) continue;
     await db.prepare(`
-      INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-      VALUES (?, ?, 'specimen_rejected', 'warning', ?, ?, '/specimen-tracking.html', '⚠', 0, ?, ?)
-    `).run('NOTIF-' + uuid(), doctor.name, 'Specimen rejected — recollection needed',
+      INSERT INTO notifications (id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
+      VALUES (?, ?, ?, 'specimen_rejected', 'warning', ?, ?, '/specimen-tracking.html', '⚠', 0, ?, ?)
+    `).run('NOTIF-' + uuid(), doctor.id, doctor.name, 'Specimen rejected — recollection needed',
       specimenId + ' for ' + (specimen.patient_name || specimen.patient_id) +
         ' rejected: ' + reason + '. ' +
         (recollectionSpecimenId ? 'Recollection specimen ' + recollectionSpecimenId + ' created.' : ''),
-      at, JSON.stringify({ rejectionId, specimenId, recollectionSpecimenId }));
+      at, JSON.stringify({ rejectionId, specimenId, recollectionSpecimenId, staffId: doctor.id }));
     if (doctor.phone) {
       await whatsappHook({
         template: 'specimen_rejection_staff', phone: doctor.phone,

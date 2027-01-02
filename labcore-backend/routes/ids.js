@@ -16,6 +16,7 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const lcIds = require('../utils/ids');
 const reservedIds = require('../utils/reserved-ids');
+const employeeIds = require('../utils/employee-ids');
 
 const router = express.Router();
 
@@ -46,8 +47,16 @@ router.post('/allocate', requireAuth, async (req, res) => {
   if (!roles.includes(req.user.role)) {
     return res.status(403).json({ error: 'forbidden' });
   }
+  if (type === 'employee') {
+    // v8.9.50: plain 1, 2, 3... once established (fresh install or
+    // after the owner's renumber); legacy EMP-##### before that.
+    // An allocated-but-unused employee ID is burned, never reused.
+    const allocated = await employeeIds.allocateNextEmployeeId(
+      null, 'ids-allocate:' + req.user.role);
+    return res.status(201).json({ id: allocated.id, type, seq: allocated.seq, period: '' });
+  }
   const allocated = await reservedIds.allocateId(type, {
-    floor: type === 'employee' ? 123 : 0,
+    floor: 0,
     source: 'ids-allocate:' + req.user.role
   });
   res.status(201).json({ id: allocated.id, type, seq: allocated.seq, period: allocated.period });
@@ -66,6 +75,12 @@ router.post('/preview', requireAuth, requireRole('admin'), async (req, res) => {
   const reset = String(body.reset || 'daily').trim();
 
   if (!type) return res.status(400).json({ error: 'type_required' });
+  if (type === 'employee') {
+    // Employee IDs are plain numbers now; there is no pattern to
+    // preview. Report the real next number without allocating it.
+    const peek = await employeeIds.peekNextEmployeeId();
+    return res.json({ nextId: peek.id, nextSeq: peek.seq, period: '' });
+  }
   const v = lcIds.validatePattern(pattern);
   if (!v.ok) return res.status(400).json({ error: 'invalid_pattern', message: v.error });
 

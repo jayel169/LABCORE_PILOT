@@ -68,7 +68,7 @@ const SECURITY_KINDS = [
   [/^session\.login_failed|^session\.login_locked/, 'login_failure', 'warning'],
   [/^session\.login$/, 'login', 'info'],
   [/mfa|security_enrolled|password_changed|pin_reset/, 'credential_change', 'warning'],
-  [/^staff\.(created|updated|disabled|enabled|deleted)/, 'privilege_change', 'warning'],
+  [/^staff\.(created|updated|disabled|enabled|deleted|employee_ids_renumbered)/, 'privilege_change', 'warning'],
   [/deletion|deleted/, 'deletion', 'warning'],
   [/refund|void/, 'refund', 'warning'],
   [/export/, 'export', 'info'],

@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const pricePolicy = require('../utils/prices');
-const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, resolvePriceNeeded } = require('../utils/needs-pricing');
+const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, resolvePriceNeeded, stripTombstonedPanelPrice } = require('../utils/needs-pricing');
 const { getConfiguredPrice } = require('../utils/pricing');
 const { validateDeepLink } = require('../utils/notify');
 const { v4: uuid } = require('uuid');
@@ -72,7 +72,24 @@ router.post('/prices/clear-all', requireAuth, requirePriceEditor, requireStepUp,
   if (String((req.body||{}).confirm||'') !== 'CLEAR PRICES') {
     return res.status(400).json({ error:'confirm_required', message:'Type CLEAR PRICES to confirm clearing every price.' });
   }
-  res.json(await require('../utils/clear-catalogue').clearAllPrices(req));
+  const result = await require('../utils/clear-catalogue').clearAllPrices(req);
+  // v8.9.50: the Price needed tag/notification returns for every
+  // panel/exam that just lost its price (deduped per item).
+  try {
+    const panels = await db.prepare(
+      "SELECT id, name FROM panels WHERE data_json NOT LIKE '%\"status\":\"archived\"%'").all();
+    for (const panel of panels) {
+      await notifyPriceNeeded(req, { kind: 'lab_panel', name: panel.name,
+        category: 'labTests', entityId: panel.id }).catch(() => {});
+    }
+    const exams = await db.prepare(
+      'SELECT id, name, modality FROM imaging_exams WHERE active = 1').all();
+    for (const exam of exams) {
+      await notifyPriceNeeded(req, { kind: 'imaging_exam', name: exam.name,
+        category: 'imaging', entityId: exam.id, detail: exam.modality }).catch(() => {});
+    }
+  } catch (e) { /* notifications never block the clear */ }
+  res.json(result);
 });
 router.get('/prices/history', requireAuth, async (req, res) => {
   const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
@@ -151,6 +168,9 @@ router.put('/prices/:category/:key', requireAuth, async (req, res) => {
     INSERT INTO prices (category, key, data_json) VALUES (?,?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json = excluded.data_json
   `).run(category, key, JSON.stringify(clean));
+  // Explicit re-pricing is the one way back from a deletion tombstone.
+  await require('../utils/clear-catalogue').clearPriceTombstone(category, key)
+    .catch(() => {});
   await writeAudit(req, 'price.changed', {
     entity: 'price', entityId: `${category}:${key}`, department,
     before, after: clean,
@@ -215,6 +235,25 @@ router.delete('/prices/:category/:key', requireAuth, async (req, res) => {
     })) return;
   }
   await db.prepare('DELETE FROM prices WHERE category = ? AND key = ?').run(category, key);
+  // v8.9.50 tombstone: seeding / stale sync / stale panel saves must
+  // not resurrect this price; the item is needs-pricing again.
+  const clearCat = require('../utils/clear-catalogue');
+  await clearCat.recordPriceTombstones(
+    [{ category, key, price: before && before.price }], req.user).catch(() => {});
+  if (category === 'labTests') await clearCat.stripPanelPrices(key).catch(() => {});
+  try {
+    if (category === 'labTests') {
+      const panel = await db.prepare(
+        'SELECT id, name FROM panels WHERE LOWER(name) = LOWER(?)').get(key);
+      if (panel) await notifyPriceNeeded(req, { kind: 'lab_panel',
+        name: panel.name, category, entityId: panel.id });
+    } else if (category === 'imaging') {
+      const exam = await db.prepare(
+        'SELECT id, name, modality FROM imaging_exams WHERE LOWER(name) = LOWER(?) AND active = 1').get(key);
+      if (exam) await notifyPriceNeeded(req, { kind: 'imaging_exam',
+        name: exam.name, category, entityId: exam.id, detail: exam.modality });
+    }
+  } catch (e) { /* notification best-effort */ }
   await securityFeatures.alertAdmins(req, {
     kind: 'price_change', includeActor: true,
     title: 'Price deleted: ' + key,
@@ -247,11 +286,18 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   // step-up + sensitive-approval path as PUT /prices, not a bypass.
   // The gate only fires when an editor actually has missing prices
   // to insert, so ordinary page loads stay quiet.
+  // v8.9.50: tombstoned (deleted/cleared) prices are never re-imported
+  // by a stale browser sync; explicit PUT /prices is the way back.
+  const priceTombstones = await require('../utils/clear-catalogue')
+    .loadPriceTombstones().catch(() => ({}));
+  const tombstoned = (category, key) => Boolean(priceTombstones[
+    require('../utils/clear-catalogue').priceTombstoneId(category, key)]);
   if (canEditPriceForUser(req.user) || pricePolicy.isLabPriceEditor(req.user)) {
     const missing = [];
     for (const category of pricePolicy.CATEGORIES) {
       if (!pricePolicy.canEditPriceCategory(req.user, category)) continue;
       for (const key of Object.keys(prices[category] || {})) {
+        if (tombstoned(category, key)) continue;
         const exists = await db.prepare(
           'SELECT category FROM prices WHERE category = ? AND key = ?'
         ).get(category, key);
@@ -274,7 +320,8 @@ router.post('/prices/sync', requireAuth, async (req, res) => {
   const inserted = [];
   for (const category of pricePolicy.CATEGORIES) {
     for (const [key, value] of Object.entries(prices[category] || {})) {
-      if (!pricePolicy.canEditPriceCategory(req.user, category)) { skippedCount++; continue; }
+      if (!pricePolicy.canEditPriceCategory(req.user, category) ||
+          tombstoned(category, key)) { skippedCount++; continue; }
       const stamped = Object.assign({}, value, {
         department: pricePolicy.priceDepartment(category, key, value),
         needsSorting: category === 'imaging' &&
@@ -319,6 +366,7 @@ router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async 
   // Panel price written by admin/receptionist or (v8.9.44) Lab
   // Scientist/Lab Manager; anyone else's price is dropped.
   const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
+  await stripTombstonedPanelPrice(p);
   await db.prepare(`
     INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, data_json=excluded.data_json
@@ -326,9 +374,9 @@ router.put('/panels/:id', requireAuth, requireRole('admin', 'scientist'), async 
   await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name || '' });
   await require('../utils/tat-target').syncPanelTat(req, p.name, tat, existingRow && existingRow.name);
   await upsertPanelPrice(req, p);
+  await require('../utils/clear-catalogue').clearPanelTombstone(id, p.name).catch(() => {});
   const configured = p.name ? await getConfiguredPrice('labTests', p.name) : null;
-  const panelPrice = p.price != null && p.price !== '' ? Number(p.price) : null;
-  const needsPricing = !(configured > 0) && !(panelPrice > 0);
+  const needsPricing = !(configured > 0);
   if (needsPricing && p.name) {
     await notifyPriceNeeded(req, {
       kind: 'lab_panel', name: p.name, category: 'labTests', entityId: id
@@ -502,19 +550,24 @@ router.post('/receipts', requireAuth, requireRole('admin', 'billing', 'reception
 
 /* ---------- NOTIFICATIONS ---------- */
 /* v8.9.49 notification centre (Jacob: 91 unread, must be clearable).
-   Broadcast rows (staff_name NULL) are shared, so per-user read/dismiss
-   state lives in notification_user_state — clearing mine never touches
-   another user's copy or the underlying task. */
+   Broadcast rows (staff_id AND staff_name NULL) are shared, so per-user
+   read/dismiss state lives in notification_user_state — clearing mine
+   never touches another user's copy or the underlying task.
+   v8.9.50: personal rows are keyed by staff_id, never by name, so a
+   rename to someone else's name cannot steal their inbox and two
+   staff sharing a name stay isolated. Legacy rows whose name matched
+   more than one staff account keep staff_id NULL with a name set and
+   are visible to nobody (not a broadcast). */
 async function visibleNotifications(user, limit) {
   const rows = await db.prepare(`
     SELECT n.*, s.read_at AS user_read_at, s.dismissed_at AS user_dismissed_at
     FROM notifications n
     LEFT JOIN notification_user_state s
       ON s.notification_id = n.id AND s.user_id = ?
-    WHERE (n.staff_name IS NULL OR n.staff_name = ?)
+    WHERE ((n.staff_id IS NULL AND n.staff_name IS NULL) OR n.staff_id = ?)
       AND s.dismissed_at IS NULL
     ORDER BY n.at DESC, n.id DESC LIMIT ?
-  `).all(user.id, user.name, limit);
+  `).all(user.id, user.id, limit);
   return rows.map(r => ({
     id: r.id, kind: r.kind, type: r.type, title: r.title, body: r.body,
     link: r.link, icon: r.icon,
@@ -548,7 +601,7 @@ async function setNotificationState(userId, ids, field) {
 router.post('/notifications/mark-all-read', requireAuth, async (req, res) => {
   const all = await visibleNotifications(req.user, 100000);
   const unread = all.filter(n => !n.read);
-  await db.prepare('UPDATE notifications SET read=1 WHERE staff_name = ?').run(req.user.name);
+  await db.prepare('UPDATE notifications SET read=1 WHERE staff_id = ?').run(req.user.id);
   await setNotificationState(req.user.id, unread.map(n => n.id), 'read_at');
   await writeAudit(req, 'notifications.mark_all_read', { entity: 'notifications',
     note: unread.length + ' notifications marked read' });
@@ -559,23 +612,23 @@ router.post('/notifications/clear', requireAuth, async (req, res) => {
   const all = await visibleNotifications(req.user, 100000);
   const targets = scope === 'read' ? all.filter(n => n.read) : all;
   // Own rows are deleted; broadcast rows are only dismissed for me.
-  await db.prepare('DELETE FROM notifications WHERE staff_name = ?' +
+  await db.prepare('DELETE FROM notifications WHERE staff_id = ?' +
     (scope === 'read' ? ' AND (read=1 OR id IN (SELECT notification_id FROM notification_user_state WHERE user_id=? AND read_at IS NOT NULL))' : ''))
-    .run(...(scope === 'read' ? [req.user.name, req.user.id] : [req.user.name]));
+    .run(...(scope === 'read' ? [req.user.id, req.user.id] : [req.user.id]));
   await setNotificationState(req.user.id, targets.map(n => n.id), 'dismissed_at');
   await writeAudit(req, 'notifications.cleared', { entity: 'notifications',
     note: targets.length + ' notifications cleared (' + scope + '); underlying tasks untouched' });
   res.json({ ok: true, cleared: targets.length, scope, ...(await notificationCounts(req.user)) });
 });
 router.delete('/notifications/:id', requireAuth, async (req, res) => {
-  await db.prepare('DELETE FROM notifications WHERE id = ? AND staff_name = ?')
-    .run(req.params.id, req.user.name);
+  await db.prepare('DELETE FROM notifications WHERE id = ? AND staff_id = ?')
+    .run(req.params.id, req.user.id);
   await setNotificationState(req.user.id, [req.params.id], 'dismissed_at');
   res.json({ ok: true, ...(await notificationCounts(req.user)) });
 });
 router.post('/notifications/:id/unread', requireAuth, async (req, res) => {
-  await db.prepare('UPDATE notifications SET read=0 WHERE id = ? AND staff_name = ?')
-    .run(req.params.id, req.user.name);
+  await db.prepare('UPDATE notifications SET read=0 WHERE id = ? AND staff_id = ?')
+    .run(req.params.id, req.user.id);
   await db.prepare('UPDATE notification_user_state SET read_at=NULL WHERE user_id=? AND notification_id=?')
     .run(req.user.id, req.params.id);
   res.json({ ok: true, ...(await notificationCounts(req.user)) });
@@ -583,29 +636,59 @@ router.post('/notifications/:id/unread', requireAuth, async (req, res) => {
 
 router.post('/notifications', requireAuth, async (req, res) => {
   const p = req.body || {};
-  // Only admin may broadcast or notify another staff member by name.
-  if (req.user.role !== 'admin' && p.staffName && p.staffName !== req.user.name) {
-    return res.status(403).json({ error: 'forbidden' });
+  // v8.9.50: the recipient is a staff ID, never a name. staffId is the
+  // preferred target; a legacy staffName is resolved only when it
+  // matches exactly one staff account. No target = admin broadcast
+  // (staff_id and staff_name both NULL); non-admins may only notify
+  // themselves.
+  const isAdmin = req.user.role === 'admin';
+  const wantedId = p.staffId != null ? String(p.staffId).trim()
+    : (p.staff_id != null ? String(p.staff_id).trim() : '');
+  const wantedName = p.staffName != null ? String(p.staffName).trim() : '';
+  let target = null; // { id, name } or null for broadcast
+  if (!isAdmin) {
+    if ((wantedId && wantedId !== String(req.user.id)) ||
+        (wantedName && wantedName !== req.user.name)) {
+      return res.status(403).json({ error: 'forbidden' });
+    }
+    target = { id: req.user.id, name: req.user.name };
+  } else if (wantedId) {
+    target = await db.prepare(
+      "SELECT id, name FROM staff WHERE id = ? AND deleted_at IS NULL").get(wantedId);
+    if (!target) return res.status(404).json({ error: 'staff_not_found' });
+  } else if (wantedName) {
+    const matches = await db.prepare(
+      'SELECT id, name FROM staff WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL')
+      .all(wantedName);
+    if (!matches.length) return res.status(404).json({ error: 'staff_not_found' });
+    if (matches.length > 1) {
+      return res.status(400).json({ error: 'ambiguous_staff_name',
+        message: 'More than one staff member has that name — send staffId instead.' });
+    }
+    target = matches[0];
   }
-  if (req.user.role !== 'admin' && !p.staffName) p.staffName = req.user.name;
-  p.title = String(p.title || 'Notification').slice(0, 200);
-  p.body = String(p.body || '').slice(0, 2000);
+  const title = String(p.title || 'Notification').slice(0, 200);
+  const body = String(p.body || '').slice(0, 2000);
   // v8.9.3: central deep-link validation (query + fragment allowed,
   // schemes / protocol-relative / traversal stripped).
-  p.link = validateDeepLink(p.link);
+  const link = validateDeepLink(p.link);
   const id = 'NOTIF-' + uuid().slice(0, 12);
   await db.prepare(`
-    INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-    VALUES (?,?,?,?,?,?,?,?,0,?,?)
-  `).run(id, p.staffName || null, p.kind || 'generic', p.type || 'info',
-         p.title, p.body, p.link,
-         p.icon || '🔔', new Date().toISOString(), JSON.stringify(p));
-  res.json({ ok: true, id });
+    INSERT INTO notifications (id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
+    VALUES (?,?,?,?,?,?,?,?,?,0,?,?)
+  `).run(id, target ? target.id : null, target ? target.name : null,
+         String(p.kind || 'generic').slice(0, 60),
+         String(p.type || 'info').slice(0, 60),
+         title, body, link,
+         String(p.icon || '🔔').slice(0, 16), new Date().toISOString(),
+         JSON.stringify({ staffId: target ? target.id : null,
+           broadcast: !target, sentById: req.user.id }));
+  res.json({ ok: true, id, staffId: target ? target.id : null, broadcast: !target });
 });
 
 router.post('/notifications/:id/read', requireAuth, async (req, res) => {
-  await db.prepare('UPDATE notifications SET read=1 WHERE id = ? AND staff_name = ?')
-    .run(req.params.id, req.user.name);
+  await db.prepare('UPDATE notifications SET read=1 WHERE id = ? AND staff_id = ?')
+    .run(req.params.id, req.user.id);
   await setNotificationState(req.user.id, [req.params.id], 'read_at');
   res.json({ ok: true });
 });

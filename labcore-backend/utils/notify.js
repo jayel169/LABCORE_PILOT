@@ -1,8 +1,9 @@
 // utils/notify.js — v8.9.3 central in-app notifications.
 //
 // One place that writes rows into the existing `notifications` table
-// (one row per person, keyed by staff_name — that is how
-// GET /api/notifications in routes/misc.js finds them), so every
+// (one row per person, keyed by staff_id since v8.9.50 — staff_name is
+// only a display snapshot, so renaming yourself to someone else's name
+// can never steal their inbox and same-name staff stay isolated), so every
 // workflow (new orders, imaging worklists, results ready, assignment)
 // notifies the same way:
 //
@@ -106,10 +107,10 @@ function hashKey(parts) {
 
 function likeEscape(v) { return String(v).replace(/[\\%_]/g, c => '\\' + c); }
 
-async function alreadyNotified(staffName, dedupeKey) {
+async function alreadyNotified(staffId, dedupeKey) {
   const rows = await db.prepare(
-    "SELECT meta_json FROM notifications WHERE staff_name = ? AND meta_json LIKE ? ESCAPE '\\'"
-  ).all(staffName, '%"dedupeKey":"' + likeEscape(dedupeKey) + '"%');
+    "SELECT meta_json FROM notifications WHERE staff_id = ? AND meta_json LIKE ? ESCAPE '\\'"
+  ).all(staffId, '%"dedupeKey":"' + likeEscape(dedupeKey) + '"%');
   return rows.some(row => {
     try { return JSON.parse(row.meta_json || '{}').dedupeKey === dedupeKey; }
     catch (e) { return false; }
@@ -142,14 +143,14 @@ async function send(req, recipients, note) {
 
     const at = nowIso();
     for (const person of targets) {
-      if (dedupeKey && await alreadyNotified(person.name, dedupeKey)) {
+      if (dedupeKey && await alreadyNotified(person.id, dedupeKey)) {
         result.skippedDuplicates++;
         continue;
       }
       await db.prepare(`
-        INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-      `).run('NOTIF-' + crypto.randomUUID().slice(0, 12), person.name,
+        INSERT INTO notifications (id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      `).run('NOTIF-' + crypto.randomUUID().slice(0, 12), person.id, person.name,
         n.kind || 'generic', n.type || 'info',
         String(n.title || 'Notification').slice(0, 200),
         String(n.body || '').slice(0, 2000),

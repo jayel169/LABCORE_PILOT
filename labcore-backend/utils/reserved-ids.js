@@ -417,7 +417,11 @@ async function backfillReservedIds(q) {
       }
     } catch (e) { /* no counter */ }
   }
-  // Employee allocation historically starts after EMP-00123.
+  // Legacy employee allocation historically starts after EMP-00123.
+  // v8.9.50: this only seeds the LEGACY series used before the
+  // owner's explicit plain-ID renumber. It never renumbers existing
+  // staff and never establishes the plain sequence
+  // ('alloc:employee-plain', utils/employee-ids.js).
   await bumpSequenceFor('alloc:employee', '', 123, q);
   return { reserved };
 }

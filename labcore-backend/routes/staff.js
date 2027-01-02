@@ -8,6 +8,7 @@ const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
 const sidebarPagesUtil = require('../utils/sidebar-pages');
 const reservedIds = require('../utils/reserved-ids');
+const employeeIds = require('../utils/employee-ids');
 const securityFeatures = require('../utils/security-features');
 const adminPerms = require('../utils/admin-permissions');
 const professionalTitle = require('../utils/professional-title');
@@ -65,15 +66,16 @@ function rowToStaff(r, customRoleName, customRoleSidebarPages) {
   };
 }
 
-// v8.9.6: employee IDs are server-allocated from the monotonic
-// id_sequences series (utils/reserved-ids.js) and permanently reserved.
-// The old max(existing)+1 reused the number of a hard-deleted staff
-// member; now a deleted employee's ID is a tombstone forever. The
-// historical floor (first auto ID after EMP-00123) is preserved.
+// v8.9.50 plain employee IDs (Jacob): 1, 2, 3... A fresh install
+// starts at 1; an existing EMP-##### installation is never auto-
+// renumbered — the owner deletes unwanted accounts, then uses the
+// explicit preview + typed-confirm renumber below. Until that
+// renumber, new accounts keep taking the next legacy EMP-#####
+// number so they cannot collide/reuse while deletions are pending.
+// Once plain, the sequence only moves forward (delete 3 -> next 4).
+// See utils/employee-ids.js for the full rules.
 async function nextEmployeeId(ownerRef) {
-  const allocated = await reservedIds.allocateId('employee', {
-    floor: 123, ownerRef: ownerRef || null, source: 'staff-creation'
-  });
+  const allocated = await employeeIds.allocateNextEmployeeId(ownerRef, 'staff-creation');
   return allocated.id;
 }
 
@@ -251,6 +253,88 @@ router.get('/', requireAuth, requireRole('admin'), async (req, res) => {
   res.json(rows.map(r => rowToStaff(r, info.names.get(r.role), info.sidebarByRole.get(r.role))));
 });
 
+// v8.9.50 Renumber Employee IDs (Jacob): Owner Admins only (the
+// Builder is an owner). Explicit preview + typed confirmation +
+// step-up password; never automatic. Remaining accounts become
+// 1..N in account-creation order, the next new account is N+1, and
+// deleted numbers are never reused afterwards. Login, roles,
+// permissions and historical snapshots are untouched.
+router.get('/employee-ids/renumber-preview', requireAuth, requireRole('admin'), async (req, res) => {
+  if (!await actorIsOwner(req)) {
+    return res.status(403).json({ error: 'owner_only',
+      message: 'Only an Owner Admin can renumber employee IDs.' });
+  }
+  const preview = await employeeIds.renumberPreview();
+  res.json(Object.assign({ ok: true }, preview));
+});
+
+router.post('/employee-ids/renumber', requireAuth, requireRole('admin'), requireStepUp, async (req, res) => {
+  if (String((req.body || {}).confirm || '') !== employeeIds.RENUMBER_CONFIRM) {
+    return res.status(400).json({ error: 'confirm_required',
+      message: 'Type ' + employeeIds.RENUMBER_CONFIRM + ' exactly to renumber employee IDs. Nothing was changed.' });
+  }
+  let preview = null;
+  let actor = null;
+  try {
+    await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
+    const lock = db.postgres ? ' FOR UPDATE' : '';
+    actor = await db.prepare('SELECT * FROM staff WHERE id = ?' + lock).get(req.user.id);
+    if (!actor || actor.role !== 'admin' || actor.status !== 'active' ||
+        actor.deleted_at || !adminPerms.isOwner(actor)) {
+      await db.exec('ROLLBACK');
+      return res.status(403).json({ error: 'owner_only',
+        message: 'Only an Owner Admin can renumber employee IDs. Nothing was changed.' });
+    }
+    // Lock the remaining staff rows so a concurrent create/delete
+    // cannot slip between the re-read preview and the updates.
+    await db.prepare(
+      'SELECT id FROM staff WHERE deleted_at IS NULL' + lock).all();
+    preview = await employeeIds.applyRenumber();
+    await db.exec('COMMIT');
+  } catch (error) {
+    try { await db.exec('ROLLBACK'); } catch (e) {}
+    if (error && error.status) {
+      return res.status(error.status).json({ error: error.error || 'renumber_failed',
+        message: error.message, conflicts: error.conflicts || undefined });
+    }
+    console.error('[staff] employee-ID renumber failed:', error.message);
+    return res.status(500).json({ error: 'renumber_failed',
+      message: 'Employee IDs were not renumbered. Nothing was changed — please try again.' });
+  }
+  const mapping = preview.staff.map(s => ({
+    id: s.id, name: s.name,
+    from: s.currentEmployeeId || null, to: s.newEmployeeId
+  }));
+  await writeAudit(req, 'staff.employee_ids_renumbered', {
+    entity: 'staff', entityId: actor.id,
+    before: { employeeIds: mapping.map(m => ({ name: m.name, employeeId: m.from })) },
+    after: { employeeIds: mapping.map(m => ({ name: m.name, employeeId: m.to })),
+      nextEmployeeId: preview.nextEmployeeId },
+    note: 'Renumbered employee IDs to plain numbers in account-creation order: ' +
+      mapping.map(m => m.name + ' ' + (m.from || '(none)') + ' -> ' + m.to).join('; ') +
+      '. Next new staff account will be ' + preview.nextEmployeeId +
+      '. Old IDs stay reserved forever; logins, roles, permissions and ' +
+      'historical records were not changed.'
+  });
+  await securityFeatures.alertAdmins(req, {
+    kind: 'privilege_change', includeActor: true,
+    title: 'Employee IDs renumbered',
+    body: (req.user.name || 'An Owner Admin') + ' renumbered employee IDs to plain numbers: ' +
+      mapping.map(m => m.name + ' is now ' + m.to).join('; ') +
+      '. The next new staff account will be ' + preview.nextEmployeeId + '.',
+    dedupeKey: 'security:employee-ids-renumbered:' + new Date().toISOString().slice(0, 16)
+  });
+  res.json({
+    ok: true,
+    staff: mapping,
+    nextEmployeeId: preview.nextEmployeeId,
+    message: 'Employee IDs are now plain numbers: ' +
+      mapping.map(m => m.name + ' is ' + m.to).join('; ') +
+      '. The next new staff account will be ' + preview.nextEmployeeId +
+      '. Logins and passwords did not change.'
+  });
+});
+
 // v8.9.11 sidebar tick-box catalogue (admin editor): every sidebar page
 // grouped, mirroring shared/labcore-nav.js NAV_LINKS.
 router.get('/sidebar-catalogue', requireAuth, requireRole('admin'), async (req, res) => {
@@ -398,24 +482,34 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res) => {
   if (pinProblem) return res.status(400).json(pinProblem);
   const email = String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
-  const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=?').get(email);
+  const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=? AND deleted_at IS NULL').get(email);
   if (existing) return res.status(409).json({ error: 'email_taken' });
   const id = uuid();
   let employeeId = String(p.employeeId || '').trim();
   if (employeeId) {
+    // v8.9.50: employee IDs are auto-assigned plain numbers (legacy
+    // EMP-##### only until the owner's explicit renumber). A typed ID
+    // is refused so the sequence cannot be bypassed — except claiming
+    // an ID previously issued by POST /api/ids/allocate, and an ID
+    // that was already issued to someone else is always a 409.
     if (await db.prepare('SELECT id FROM staff WHERE employee_id = ?').get(employeeId)) {
-      return res.status(409).json({ error: 'employee_id_taken' });
+      return res.status(409).json({ error: 'employee_id_taken',
+        message: 'Employee ID ' + employeeId + ' is already in use. Leave the Employee ID blank and LabCore will assign the next number.' });
     }
-    // A supplied ID that was issued before (e.g. to a deleted staff
-    // member) can never be reused.
-    try {
-      await reservedIds.reserveOrConflict('employee', employeeId, {
-        ownerRef: id, source: 'staff-creation' });
-    } catch (e) {
-      if (e.status === 409) return res.status(409).json({ error: 'employee_id_taken',
-        message: e.message, entityType: 'employee', entityId: employeeId });
-      throw e;
+    const reservation = await reservedIds.getReservation('employee', employeeId);
+    const claimable = reservation && !reservation.owner_ref &&
+      String(reservation.source || '').indexOf('ids-allocate') === 0;
+    if (reservation && !claimable) {
+      return res.status(409).json({ error: 'employee_id_taken',
+        message: 'Employee ID ' + employeeId + ' was already issued and can never be reused. Leave the Employee ID blank and LabCore will assign the next number.',
+        entityType: 'employee', entityId: employeeId });
     }
+    if (!claimable) {
+      return res.status(400).json({ error: 'employee_id_auto_assigned',
+        message: 'Employee IDs are assigned automatically as plain numbers (1, 2, 3…). Leave the Employee ID blank.' });
+    }
+    await reservedIds.reserveId('employee', employeeId, {
+      ownerRef: id, source: 'staff-creation' });
   } else {
     employeeId = await nextEmployeeId(id);
   }
@@ -509,26 +603,20 @@ router.put('/:id', requireAuth, requireRole('admin'), async (req, res) => {
   const privilegeChanged = (p.role && p.role !== row.role) || (p.status && p.status !== row.status);
   const email = p.email == null ? row.email : String(p.email).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid_email' });
-  const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=? AND id!=?').get(email, id);
+  const existing = await db.prepare('SELECT id FROM staff WHERE LOWER(email)=? AND id!=? AND deleted_at IS NULL').get(email, id);
   if (existing) return res.status(409).json({ error: 'email_taken' });
   if (p.employeeId != null) {
+    // v8.9.50: an employee ID cannot be typed over. The only way IDs
+    // change is the owner's explicit Renumber Employee IDs action,
+    // which keeps the reserved-ID registry and history intact.
     const employeeId = String(p.employeeId).trim();
-    const existingEmployee = await db.prepare(
-      'SELECT id FROM staff WHERE employee_id=? AND id!=?'
-    ).get(employeeId, id);
-    if (!employeeId || existingEmployee) return res.status(409).json({ error: 'employee_id_taken' });
-    if (employeeId !== row.employee_id) {
-      try {
-        await reservedIds.reserveOrConflict('employee', employeeId, {
-          ownerRef: id, source: 'staff-update' });
-      } catch (e) {
-        if (e.status === 409) return res.status(409).json({ error: 'employee_id_taken',
-          message: e.message, entityType: 'employee', entityId: employeeId });
-        throw e;
-      }
-    } else {
+    if (employeeId !== String(row.employee_id || '')) {
+      return res.status(400).json({ error: 'employee_id_renumber_only',
+        message: 'Employee IDs cannot be edited by hand. They are plain numbers (1, 2, 3…) assigned automatically; an Owner Admin can use Renumber Employee IDs in Staff Accounts. Nothing was changed.' });
+    }
+    if (employeeId) {
       await reservedIds.reserveId('employee', employeeId, {
-        ownerRef: id, source: 'staff-update' });
+        ownerRef: id, source: 'staff-update', trackSequence: false });
     }
   }
 
@@ -775,7 +863,18 @@ router.delete('/:id', requireAuth, requireRole('admin'), requireStepUp, async (r
     ownerRef: row.id, source: 'staff-deletion' });
   await db.prepare('UPDATE sessions SET revoked = 1 WHERE staff_id = ?').run(row.id);
   if (mode === 'permanent') {
-    await db.prepare('DELETE FROM notifications WHERE staff_name = ?').run(row.name)
+    // Inbox rows are keyed by staff_id (v8.9.50): deleting this account
+    // must never touch a same-name colleague's notifications. Legacy
+    // pre-migration rows (staff_id NULL) are only swept when the name
+    // is unique to this account, so they cannot be someone else's.
+    await db.prepare(
+      'DELETE FROM notification_user_state WHERE user_id = ?').run(row.id)
+      .catch(() => {});
+    await db.prepare(
+      'DELETE FROM notifications WHERE staff_id = ? OR ' +
+      '(staff_id IS NULL AND staff_name = ? AND ' +
+      '(SELECT COUNT(*) FROM staff WHERE LOWER(name) = LOWER(?)) = 1)')
+      .run(row.id, row.name, row.name)
       .catch(() => {});
     await db.prepare('DELETE FROM staff WHERE id = ?').run(row.id);
   } else {

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
-<script src="shared/labcore-messages.js?v=8.9.49"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.50"></script>
+<script src="shared/labcore-messages.js?v=8.9.50"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.50">
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -378,7 +378,7 @@ body.hospital-role .hospital-only { display: block !important; }
 body.hospital-role .ward-stats.hospital-only { display: flex !important; }
 
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.50">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -423,8 +423,11 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <!-- NEEDS ATTENTION (v8.9.15): aging queue, role-filtered server-side -->
   <section id="needsAttention" aria-label="Needs attention" hidden style="margin:0 0 18px"></section>
   <details id="whatsNew" style="margin:0 0 18px;background:#fff;border:1px solid var(--lc-border);border-radius:14px;padding:12px 16px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.49</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">What's new in v8.9.50</summary>
     <ul style="margin:10px 0 4px;padding-left:18px;font-size:13px;color:var(--lc-muted);line-height:1.6">
+      <li><strong>Employee IDs are now plain 1, 2, 3…:</strong> after deleting the accounts you no longer want, an Owner Admin opens <strong>Staff Accounts → Employee IDs → Renumber Employee IDs</strong>, checks the preview (remaining staff become 1, 2 in creation order), types the confirmation and enters their password. The next new account is 3; a deleted number is never reused.</li>
+      <li><strong>Nicer pop-up messages:</strong> success, warning, error and critical messages now appear as clear animated cards above modal windows. Result auto-save shows a quiet “Saved” status instead of repeated pop-ups, and critical results stay until acknowledged.</li>
+      <li><strong>Audit fixes:</strong> registration, critical alerts, offline saving, prices, notifications, stock alerts, delegated/custom-role access, DICOM payment/lock rules, MFA replacement and factory reset were checked and tightened so LabCore does not show fake success or let cleared prices return.</li>
       <li><strong>Notifications can be cleared:</strong> tap the bell → <strong>Mark all as read</strong>, <strong>Clear read</strong> or <strong>Clear all</strong>. Filter All / Unread / Action required, search, or dismiss one by one. Clearing only removes your copies — the underlying work stays.</li>
       <li><strong>Sample types &amp; containers expanded:</strong> Test Panel Configuration → <strong>Sample Types &amp; Containers</strong> tab, or in New Panel search the Sample Type / Container boxes and tap <strong>+ Add new…</strong> to create your own (EDTA, SST and many more included).</li>
       <li><strong>Price tag turns off immediately:</strong> once a price is set for a test, scan or X-ray, its <strong>Needs pricing</strong> tag and price-needed notifications clear straight away everywhere.</li>
@@ -747,21 +750,21 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   <div class="quick-links" id="quickLinks"></div>
 </div>
 
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.49">
-<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
-<script src="shared/labcore-api.js?v=8.9.49"></script>
-<script src="shared/labcore-utils.js?v=8.9.49"></script>
-<script src="shared/labcore-ward.js?v=8.9.49"></script>
-<script src="shared/labcore-nursing.js?v=8.9.49"></script>
-<script src="shared/labcore-settings.js?v=8.9.49"></script><script src="shared/labcore-nursing.js?v=8.9.49"></script>
-<script src="shared/labcore-audit.js?v=8.9.49"></script>
-<script src="shared/labcore-auth.js?v=8.9.49"></script>
-<script src="shared/labcore-staff.js?v=8.9.49"></script>
-<script src="shared/labcore-icons.js?v=8.9.49"></script>
-<script src="shared/labcore-ui.js?v=8.9.49"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.49"></script><script src="shared/labcore-nav.js?v=8.9.49"></script>
-<script src="shared/labcore-search.js?v=8.9.49"></script>
-<script src="shared/labcore-notifications.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.50">
+<script src="shared/labcore-storage-guard.js?v=8.9.50"></script>
+<script src="shared/labcore-api.js?v=8.9.50"></script>
+<script src="shared/labcore-utils.js?v=8.9.50"></script>
+<script src="shared/labcore-ward.js?v=8.9.50"></script>
+<script src="shared/labcore-nursing.js?v=8.9.50"></script>
+<script src="shared/labcore-settings.js?v=8.9.50"></script><script src="shared/labcore-nursing.js?v=8.9.50"></script>
+<script src="shared/labcore-audit.js?v=8.9.50"></script>
+<script src="shared/labcore-auth.js?v=8.9.50"></script>
+<script src="shared/labcore-staff.js?v=8.9.50"></script>
+<script src="shared/labcore-icons.js?v=8.9.50"></script>
+<script src="shared/labcore-ui.js?v=8.9.50"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.50"></script><script src="shared/labcore-nav.js?v=8.9.50"></script>
+<script src="shared/labcore-search.js?v=8.9.50"></script>
+<script src="shared/labcore-notifications.js?v=8.9.50"></script>
 
 <script>
 (function () {
@@ -996,24 +999,32 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
           // fell into NO card (Awaiting specimen showed 0 while a
           // result waited to be typed).
           var st = String(o.resultStatus || o.status || '').toLowerCase();
+          var ost = String(o.status || '').toLowerCase();
           var specSt = String(o.specimenStatus || '').toLowerCase();
-          if (st === 'deleted' || st === 'cancelled' || st === 'canceled' ||
-              o.deletedAt || enc.deletedAt) return;
+          // v8.9.50: check BOTH status fields — a Cancelled/Delivered/
+          // rejected order whose other field still says Pending (or
+          // which has a specimen) was counted as ready to enter.
+          var dead = ['deleted', 'cancelled', 'canceled', 'rejected',
+            'specimen rejected'];
+          if (dead.indexOf(st) >= 0 || dead.indexOf(ost) >= 0 ||
+              specSt === 'rejected' || o.deletedAt || enc.deletedAt) return;
           var row = { patient: p.fullName, patientId: p.id, visitId: enc.visitId,
                       panel: o.item, status: o.resultStatus || o.status || '' };
           var specimenIn = Boolean(o.specimenId || o.specimenReceivedDate ||
             /received|in progress|processing|registered|partial/.test(st) ||
             /received|in progress|processing|registered|partial/.test(specSt));
-          if (st === 'validated' || st === 'completed' || st === 'verified') {
-            // counted below as validated today
+          if (st === 'validated' || st === 'completed' || st === 'verified' ||
+              st === 'delivered' || ost === 'delivered' || ost === 'completed') {
+            // final: counted below as validated today, never "ready"
           } else if (st.indexOf('prelim') >= 0 || st.indexOf('validation') >= 0) {
             pending.push(row);
-          } else if (st === 'draft' || st === 'rejected' || specimenIn) {
+          } else if (st === 'draft' || specimenIn) {
             ready.push(row);
           } else {
             awaiting.push(row);
           }
-          if ((st === 'validated' || st === 'completed') && isToday(o.validatedAt)) {
+          if ((st === 'validated' || st === 'completed' || st === 'delivered' ||
+               ost === 'delivered') && isToday(o.validatedAt)) {
             validatedToday++;
             var start = o.orderedAt || o.specimenReceivedDate || enc.createdAt || enc.date;
             if (start && o.validatedAt) {
@@ -1506,7 +1517,7 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   setInterval(refreshCriticalStats, 30000);
 })();
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.49"></script>
+<script src="shared/labcore-connectivity.js?v=8.9.50"></script>
 
 <script>
 (function () {
@@ -1776,8 +1787,8 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   load();
 })();
 </script>
-<script src="shared/labcore-critical-poller.js?v=8.9.49"></script>
-<script src="shared/labcore-animations.js?v=8.9.49"></script>
+<script src="shared/labcore-critical-poller.js?v=8.9.50"></script>
+<script src="shared/labcore-animations.js?v=8.9.50"></script>
 
 <script>
 (function () {
@@ -1847,6 +1858,6 @@ body.hospital-role .ward-stats.hospital-only { display: flex !important; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 })();
 </script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.50">
 </body>
 </html>

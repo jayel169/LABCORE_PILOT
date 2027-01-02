@@ -17,7 +17,7 @@
 // It also owns DICOM instance storage (shared by POST /api/dicom/upload
 // and DICOM files sent to POST /api/imaging/studies/:id/files), the
 // auto-acquire on upload, and role notifications via the existing
-// in-app notifications table (staff_name-keyed, read by GET
+// in-app notifications table (staff_id-keyed, read by GET
 // /api/notifications in routes/misc.js).
 'use strict';
 

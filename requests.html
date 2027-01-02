@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
-<script src="shared/labcore-messages.js?v=8.9.49"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.50"></script>
+<script src="shared/labcore-messages.js?v=8.9.50"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnostic Requests | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.50">
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--lc-bg);color:var(--lc-text);font-family:var(--lc-font)}
 .main{margin-left:var(--lc-sidebar-w);padding:28px 32px 60px}
@@ -89,31 +89,39 @@ table{width:100%;font-size:13.5px}th,td{padding:10px 14px;text-align:left}
 <div id="rows" class="req-list"><div class="hint">Loading…</div></div>
 
 </div>
-<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.49">
-<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
-<script src="shared/labcore-api.js?v=8.9.49"></script><script src="shared/labcore-auth.js?v=8.9.49"></script><script src="shared/labcore-icons.js?v=8.9.49"></script><script src="shared/labcore-ui.js?v=8.9.49"></script>
-<script src="shared/labcore-attachment-print.js?v=8.9.49"></script>
-<script src="shared/labcore-settings.js?v=8.9.49"></script>
-<script src="shared/labcore-cancel-refund.js?v=8.9.49"></script>
-<script src="shared/labcore-imaging-sync.js?v=8.9.49"></script><script src="shared/labcore-nav.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-imaging.css?v=8.9.50">
+<script src="shared/labcore-storage-guard.js?v=8.9.50"></script>
+<script src="shared/labcore-api.js?v=8.9.50"></script><script src="shared/labcore-auth.js?v=8.9.50"></script><script src="shared/labcore-icons.js?v=8.9.50"></script><script src="shared/labcore-ui.js?v=8.9.50"></script>
+<script src="shared/labcore-attachment-print.js?v=8.9.50"></script>
+<script src="shared/labcore-settings.js?v=8.9.50"></script>
+<script src="shared/labcore-cancel-refund.js?v=8.9.50"></script>
+<script src="shared/labcore-imaging-sync.js?v=8.9.50"></script><script src="shared/labcore-nav.js?v=8.9.50"></script>
 <script>
 
 var ALL=[],FILTER='all',SERVICE_FILTER='all';
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function isImaging(o){return o._kind==='imaging'||o._type==='Scan'||o._type==='X-ray'||o._type==='Imaging';}
 function stateOf(o){
+  // v8.9.50: Cancelled/Delivered/rejected must never fall through to
+  // waiting/entry ("ready") buckets — check both status fields.
+  var ost=String(o.status||'').toLowerCase();
+  var rst=String(o.resultStatus||'').toLowerCase();
+  if(ost==='cancelled'||ost==='canceled'||rst==='cancelled'||rst==='canceled'||ost==='deleted')
+    return['cancelled','Cancelled','bad'];
   // Imaging (X-ray / scan) — own status machine
   if(isImaging(o)){
-    var st=String(o.status||'').toLowerCase();
-    if(st==='verified'||st==='released'||st==='reported')return['done','Reported','ok'];
-    if(st==='cancelled')return['rejected','Cancelled','bad'];
-    if(st==='with radiologist'||st==='acquired'||st==='in progress')return['review','In progress','wait'];
+    var st=ost;
+    if(st==='verified'||st==='released'||st==='reported'||st==='delivered'||st==='signed')
+      return['done',st==='delivered'?'Delivered':'Reported','ok'];
+    if(st==='rejected')return['rejected','Rejected','bad'];
+    if(st==='with radiologist'||st==='acquired'||st==='in progress'||st==='reporting')
+      return['review','In progress','wait'];
     return['waiting','Requested','wait'];
   }
   // Laboratory
   var r=o.resultStatus;
   if(r==='Delivered'||o.status==='Delivered')return['done','Delivered','ok'];
-  if(r==='Validated'||o.status==='Completed')return['done','Validated','ok'];
+  if(r==='Validated'||o.status==='Completed'||o.status==='Validated')return['done','Validated','ok'];
   if(r==='Awaiting Validation')return['review','To validate','wait'];
   if(r==='Preliminary')return['review','In review','wait'];
   if(r==='Rejected')return['rejected','Rejected','bad'];
@@ -190,9 +198,9 @@ function render(){
   if(SERVICE_FILTER==='scan'&&(!isImaging(o)||o._modality!=='US'))return false;
   return !q||[o.patientName,o.patientId,o.visitId,o.item,o.specimenId,o.consultant,o.requestingDoctor,o.accessionNumber,o._type].join(' ').toLowerCase().indexOf(q)>=0;});
  rows.sort(function(a,b){return String(b.orderedAt||'').localeCompare(String(a.orderedAt||''));});
- var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,done:0,lab:0,imaging:0};
+ var cnt={all:ALL.length,waiting:0,entry:0,review:0,rejected:0,cancelled:0,done:0,lab:0,imaging:0};
  ALL.forEach(function(o){cnt[stateOf(o)[0]]++; if(isImaging(o))cnt.imaging++; else cnt.lab++;});
- var names={all:'All',waiting:'Awaiting / Requested',entry:'Ready to enter',review:'In progress / review',rejected:'Rejected',done:'Done'};
+ var names={all:'All',waiting:'Awaiting / Requested',entry:'Ready to enter',review:'In progress / review',rejected:'Rejected',cancelled:'Cancelled',done:'Done'};
  document.getElementById('seg').innerHTML=Object.keys(names).map(function(k){return'<button class="'+(FILTER===k?'on':'')+'" data-k="'+k+'">'+names[k]+' '+cnt[k]+'</button>'}).join('');
  document.getElementById('tiles').innerHTML=[
    ['All diagnostic requests',cnt.all,'Lab + X-ray + Scan'],
@@ -849,8 +857,8 @@ document.getElementById('doctorClear').addEventListener('click', function () {
     'Commission for this visit will be removed when it is recalculated.');
 });
 </script>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
-<script src="shared/labcore-animations.js?v=8.9.49"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.50">
+<script src="shared/labcore-animations.js?v=8.9.50"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.50">
 </body>
 </html>

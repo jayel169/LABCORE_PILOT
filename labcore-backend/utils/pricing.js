@@ -1,16 +1,10 @@
 const db = require('../db');
 
-const DEFAULT_SERVICES = {
-  OPD: 30,
-  ER: 50,
-  Consultation: 80,
-  Review: 40,
-  Nursing: 25,
-  Pharmacy: 15,
-  Radiology: 20,
-  Laboratory: 10,
-  Other: 0
-};
+// v8.9.50: NO built-in default service prices. The generic services
+// were removed from Price Management in v8.9.13; falling back to
+// hardcoded amounts here silently resurrected a cleared/deleted
+// service price at billing time. No configured price = null =
+// needs-pricing, and the payment gate blocks work until priced.
 
 async function getConfiguredPrice(category, key) {
   if (!key) return null;
@@ -25,9 +19,6 @@ async function getConfiguredPrice(category, key) {
     if (data.archived) return null;
     const price = Number(data.price);
     return Number.isFinite(price) && price >= 0 ? price : null;
-  }
-  if (category === 'services' && Object.prototype.hasOwnProperty.call(DEFAULT_SERVICES, key)) {
-    return DEFAULT_SERVICES[key];
   }
   return null;
 }

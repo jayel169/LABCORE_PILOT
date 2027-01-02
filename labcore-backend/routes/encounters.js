@@ -12,6 +12,7 @@ const { requestingDoctorName, syncEncounterStatus } = require('../utils/encounte
 const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
 const reservedIds = require('../utils/reserved-ids');
 const professionalTitle = require('../utils/professional-title');
+const { customClinicalReadGate } = require('../utils/custom-roles');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -1851,7 +1852,7 @@ router.post('/:visitId/orders/:orderId/critical-ack', requireRole('admin', 'scie
   res.json({ ok: true, criticalAcks: data.criticalAcks, alertsAcknowledged });
 });
 
-router.get('/patient/:patientId', async (req, res) => {
+router.get('/patient/:patientId', customClinicalReadGate, async (req, res) => {
   const rows = await db.prepare(
     'SELECT * FROM encounters WHERE patient_id = ? ORDER BY created_at DESC, visit_id DESC LIMIT 500'
   ).all(req.params.patientId);
@@ -1889,7 +1890,7 @@ router.get('/patient/:patientId', async (req, res) => {
    paymentState (paid/partial/unpaid) only. Work-start payment
    gates are unchanged; this only makes the request visible.
    ========================================================= */
-router.get('/diagnostic-imaging', async (req, res) => {
+router.get('/diagnostic-imaging', customClinicalReadGate, async (req, res) => {
   const from = req.query.from ? String(req.query.from) : '';
   const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 500, 2000));
   const inferModality = (name, fallback) => {
@@ -2035,7 +2036,7 @@ router.get('/diagnostic-imaging', async (req, res) => {
    GET /api/encounters/:visitId
    One encounter with all its orders.
    ========================================================= */
-router.get('/:visitId', async (req, res) => {
+router.get('/:visitId', customClinicalReadGate, async (req, res) => {
   const row = await db.prepare('SELECT * FROM encounters WHERE visit_id = ?').get(req.params.visitId);
   if (!row) return res.status(404).json({ error: 'not_found' });
   const enc = rowToEncounter(row);
@@ -2051,7 +2052,7 @@ router.get('/:visitId', async (req, res) => {
 /* =========================================================
    GET /api/encounters
    ========================================================= */
-router.get('/', async (req, res) => {
+router.get('/', customClinicalReadGate, async (req, res) => {
   const type         = req.query.type;
   const resultStatus = req.query.resultStatus;
   const status       = req.query.status;

@@ -342,24 +342,31 @@ async function impactPatient(row, parts, meta) {
 // ---------------------------------------------------------------------------
 // NOTIFICATIONS
 // ---------------------------------------------------------------------------
-async function notifyStaff(staffName, payload) {
-  if (!staffName) return;
+// v8.9.50: notifications are keyed by staff_id, never by name — two
+// staff sharing a name (or a rename to an admin's name) must not move
+// or steal an inbox. staff_name is kept only as a display snapshot.
+async function notifyStaffById(staffId, payload) {
+  if (!staffId) return;
   try {
+    const person = await db.prepare(
+      'SELECT id, name FROM staff WHERE id = ?').get(staffId);
+    if (!person) return;
     const id = 'NOTIF-' + uuid().slice(0, 12);
     await db.prepare(`
-      INSERT INTO notifications (id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      INSERT INTO notifications (id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `).run(
       id,
-      staffName,
+      person.id,
+      person.name,
       payload.kind || 'deletion_request',
       payload.type || 'info',
-      payload.title || 'Deletion request',
-      payload.body || '',
-      payload.link || null,
+      String(payload.title || 'Deletion request').slice(0, 200),
+      String(payload.body || '').slice(0, 2000),
+      payload.link ? '/' + String(payload.link).replace(/^\/+/, '') : null,
       payload.icon || '🔔',
       new Date().toISOString(),
-      JSON.stringify(payload)
+      JSON.stringify(Object.assign({}, payload, { staffId: person.id }))
     );
   } catch (err) {
     console.warn('[deletion-requests] notify failed:', err.message);
@@ -369,9 +376,9 @@ async function notifyStaff(staffName, payload) {
 async function notifyAllAdmins(payload) {
   try {
     const admins = await db.prepare(
-      "SELECT name FROM staff WHERE role = 'admin' AND status = 'active'"
+      "SELECT id FROM staff WHERE role = 'admin' AND status = 'active'"
     ).all();
-    for (const a of admins) await notifyStaff(a.name, payload);
+    for (const a of admins) await notifyStaffById(a.id, payload);
   } catch (err) {
     console.warn('[deletion-requests] notifyAllAdmins failed:', err.message);
   }
@@ -1157,7 +1164,7 @@ router.post('/:id/approve', requireRole('admin'), async (req, res) => {
     const link = request.patient_id
       ? 'patient-registration.html?focus=' + encodeURIComponent(request.patient_id)
       : 'admin-orders.html?id=' + request.id;
-    await notifyStaff(request.requested_by_name, {
+    await notifyStaffById(request.requested_by_id, {
       kind: 'deletion_request',
       type: 'success',
       title: 'Deletion request approved',
@@ -1237,7 +1244,7 @@ router.post('/:id/reject', requireRole('admin'), async (req, res) => {
     ? 'patient-registration.html?focus=' + encodeURIComponent(request.patient_id)
     : 'admin-orders.html?id=' + request.id;
 
-  await notifyStaff(request.requested_by_name, {
+  await notifyStaffById(request.requested_by_id, {
     kind: 'deletion_request',
     type: 'warning',
     title: 'Deletion request rejected',

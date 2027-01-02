@@ -21,13 +21,22 @@ const adminPinHash = bcrypt.hashSync(demoPin, 12);
 const existing = await db.prepare("SELECT id FROM staff WHERE email = ?").get('admin@labcore.local');
 
 if (!existing) {
+  // v8.9.50: fresh install — first employee is plain 1. If other
+  // staff already exist (demo seed on a used database), keep the
+  // legacy series instead of establishing plain IDs out of order.
+  const employeeIds = require('../utils/employee-ids');
+  const staffCount = await db.prepare('SELECT COUNT(*) AS n FROM staff').get();
+  const seedStaffId = uuid();
+  const seedEmployee = Number(staffCount.n) === 0
+    ? await employeeIds.allocateFirstEmployeeId(seedStaffId)
+    : await employeeIds.allocateNextEmployeeId(seedStaffId, 'seed');
   await db.prepare(`
     INSERT INTO staff (id, employee_id, name, role, department, email, pin_hash,
                        pin_expires_at, status, created_at, created_by, is_owner, is_builder_admin)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 'seed', 1, 1)
   `).run(
-    uuid(),
-    'EMP-00001',
+    seedStaffId,
+    seedEmployee.id,
     'System Administrator',
     'admin',
     'Administration',

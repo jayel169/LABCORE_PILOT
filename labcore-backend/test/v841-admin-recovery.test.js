@@ -115,7 +115,7 @@ function totpCode(secret) {
   return String(binary % 1000000).padStart(6, '0');
 }
 async function enrollMfa(token) {
-  const start = await req('POST', '/api/auth/mfa/enroll/start', { token, body: {} });
+  const start = await req('POST', '/api/auth/mfa/enroll/start', { token, body: { password: PASSWORD } }); // v8.9.50 full session re-proves password
   assert.equal(start.status, 200, start.text);
   const confirm = await req('POST', '/api/auth/mfa/enroll/confirm', {
     token, body: { code: totpCode(start.json.secret) }

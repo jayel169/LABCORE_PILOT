@@ -87,10 +87,17 @@ async function upsertPanelPrice(req, panel) {
   const beforeRow = await db.prepare(
     "SELECT data_json FROM prices WHERE category='labTests' AND key=?").get(panel.name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
-  if (before && Number(before.price) === price) return price;
+  if (before && Number(before.price) === price && !before.archived) return price;
+  // v8.9.50: a deleted/cleared price must not ride back in on a stale
+  // panel save carrying the exact old amount. A different amount is
+  // an explicit re-price and clears the tombstone.
+  const clearCat = require('./clear-catalogue');
+  const tomb = await clearCat.priceTombstone('labTests', panel.name).catch(() => null);
+  if (tomb && tomb.price != null && Number(tomb.price) === price && !before) return null;
   await db.prepare(`INSERT INTO prices (category, key, data_json) VALUES ('labTests',?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json=excluded.data_json`)
     .run(panel.name, JSON.stringify(clean));
+  await clearCat.clearPriceTombstone('labTests', panel.name).catch(() => {});
   await writeAudit(req, 'price.changed', {
     entity: 'price', entityId: 'labTests:' + panel.name, department: 'Laboratory',
     before, after: clean,
@@ -106,14 +113,40 @@ async function upsertPanelPrice(req, panel) {
 async function resolvePriceNeeded(name) {
   const item = String(name || '').trim();
   if (!item) return 0;
+  // Every recipient's copy goes (rows are staff_id-keyed since
+  // v8.9.50; resolving is deliberately not scoped to one person).
+  // Match the stored meta item when present so a same-titled row for
+  // a different item is not swept; legacy rows without meta fall back
+  // to the exact title.
   const rows = await db.prepare(
-    "SELECT id FROM notifications WHERE kind='price_needed' AND LOWER(title)=LOWER(?)")
+    "SELECT id, meta_json FROM notifications WHERE kind='price_needed' AND LOWER(title)=LOWER(?)")
     .all('Price needed: ' + item);
+  let removed = 0;
   for (const r of rows) {
+    let meta = null;
+    try { meta = JSON.parse(r.meta_json || 'null'); } catch (e) { meta = null; }
+    if (meta && meta.item &&
+        String(meta.item).trim().toLowerCase() !== item.toLowerCase()) continue;
     await db.prepare('DELETE FROM notification_user_state WHERE notification_id=?').run(r.id);
     await db.prepare('DELETE FROM notifications WHERE id=?').run(r.id);
+    removed++;
   }
-  return rows.length;
+  return removed;
 }
 
-module.exports = { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, resolvePriceNeeded };
+/** v8.9.50: before a panel save is persisted, drop a submitted price
+ *  that is exactly a deleted/cleared (tombstoned) amount, so the
+ *  mirrored panel.price cannot resurrect it on any surface. */
+async function stripTombstonedPanelPrice(panel) {
+  if (!panel || !panel.name || panel.price == null || panel.price === '') return false;
+  const tomb = await require('./clear-catalogue')
+    .priceTombstone('labTests', panel.name).catch(() => null);
+  if (tomb && tomb.price != null && Number(tomb.price) === Number(panel.price)) {
+    delete panel.price;
+    return true;
+  }
+  return false;
+}
+
+module.exports = { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice,
+  resolvePriceNeeded, stripTombstonedPanelPrice };

@@ -187,26 +187,32 @@ var patients = window.lcMemPatientsOrNull() || [];
     var byId = {};
     serverPatients.forEach(function (p) { byId[p.id] = p; });
     // Never throw away work that has not reached the server yet.
-    var unsent = false;
+    var unsentPatients = [];
     var others = [];
     patients.forEach(function (p) {
       var server = byId[p.id];
-      if (!server) { byId[p.id] = p; unsent = true; return; }
+      if (!server) { byId[p.id] = p; unsentPatients.push(p); return; }
       if (p.createdAt && server.createdAt && p.createdAt !== server.createdAt &&
           String(p.fullName).toLowerCase() !== String(server.fullName).toLowerCase()) {
-        others.push(p); unsent = true; return; // different person, same number
+        others.push(p); unsentPatients.push(p); return; // different person, same number
       }
       server.encounters = server.encounters || [];
       (p.encounters || []).forEach(function (e) {
         var known = server.encounters.some(function (s) {
           return s.createdAt && e.createdAt ? s.createdAt === e.createdAt : s.visitId === e.visitId;
         });
-        if (!known) { server.encounters.push(e); unsent = true; }
+        if (!known) {
+          server.encounters.push(e);
+          if (unsentPatients.indexOf(server) < 0) unsentPatients.push(server);
+        }
       });
     });
 
     patients = Object.values(byId).concat(others);
-    if (unsent) saveToStorage();
+    // Push only the patients the server has not seen — never the
+    // whole loaded list (200 loaded vs the server's 100-per-save cap
+    // used to reject the save and lose the new patient).
+    if (unsentPatients.length) saveToStorage(unsentPatients).catch(function () {});
     patients.sort(function(a, b) {
       var da = new Date((a && (a.createdAt || a.created_at)) || 0).getTime();
       var db = new Date((b && (b.createdAt || b.created_at)) || 0).getTime();
@@ -424,23 +430,31 @@ function generateEncounterId() {
     String(Math.floor(Math.random() * 9000) + 1000);
 }
 
-function saveToStorage() {
-  // 1. Always save locally first — instant, offline-safe
+/* Save the changed patient(s) to the server. `changed` is one
+   patient or an array; when omitted the whole loaded list is sent
+   (chunked by lcApiSavePatients). Resolves only when the server
+   confirms (or there is no server API); REJECTS on failure so
+   callers never show a success toast for a save the server refused.
+   The local copy is kept either way for offline recovery. */
+function saveToStorage(changed) {
   window.lcMemSetPatients(patients);
-
-  // 2. Then push to the server in the background
-  if (window.lcApiSavePatients) {
-    return window.lcApiSavePatients(patients)
-      .then(function (res) {
-        console.log('[patients] synced to server:', res);
-      })
-      .catch(function (err) {
-        console.warn('[patients] server sync failed:', err.message);
-        if (window.lcToast) {
-          window.lcToast('Saved locally. Server sync failed: ' + err.message, 'warning');
-        }
-      });
-  }
+  if (!window.lcApiSavePatients) return Promise.resolve({ ok: true, localOnly: true });
+  var list = changed == null ? patients
+    : (Array.isArray(changed) ? changed : [changed]);
+  if (!list.length) return Promise.resolve({ ok: true, count: 0 });
+  return window.lcApiSavePatients(list)
+    .then(function (res) {
+      console.log('[patients] synced to server:', res);
+      return res;
+    })
+    .catch(function (err) {
+      console.warn('[patients] server sync failed:', err.message);
+      if (window.lcToast) {
+        window.lcToast('NOT saved on the server: ' + err.message +
+          ' The record is kept on this device only — fix the problem and save again.', 'error');
+      }
+      throw err;
+    });
 }
 
 /* ---------- WhatsApp / email notification opt-ins ----------
@@ -1368,7 +1382,7 @@ function showDuplicateWarning(matches, newName) {
   });
 }
 
-function saveNewPatientConfirmed() {
+async function saveNewPatientConfirmed() {
   var required = [
     ["np_fullName","Full Legal Name"],["np_sex","Sex"],
     ["np_mobile","Mobile Number"]
@@ -1523,9 +1537,15 @@ function saveNewPatientConfirmed() {
   if (selectedImagingExams.np && selectedImagingExams.np.length) applyImagingOrdersToEncounter(encounter, "np");
   if (encounter.imagingExam && !encounter.chiefComplaint) encounter.chiefComplaint = encounter.imagingExam;
   patients.unshift(patient);
+  var savedNew = saveToStorage(patient);
   syncOptInsAfterSave(patient,
-    { whatsapp: patient.whatsappOptIn, email: patient.emailOptIn },
-    saveToStorage());
+    { whatsapp: patient.whatsappOptIn, email: patient.emailOptIn }, savedNew);
+  try { await savedNew; } catch (e) {
+    closeModal("newPatientModal"); renderPatients();
+    showPageAlert("Patient " + patient.id + " was NOT saved on the server (" + e.message +
+      "). The record is on this device only — do not bill or send samples until it saves. Reload this page to retry.", 'danger');
+    return;
+  }
   closeModal("newPatientModal");
   renderPatients();
   showToast("Patient " + patient.id + " created and encounter " + encounter.visitId + " opened", "success");
@@ -1559,7 +1579,7 @@ function openEncounterModal(patientId) {
   resetRequestProgress('enc');
 }
 
-function createEncounter() {
+async function createEncounter() {
   if (!selectedProcedures.enc || !selectedProcedures.enc.length) {
     showModalAlert("enc", "Add at least one test or exam."); return;
   }
@@ -1603,7 +1623,12 @@ function createEncounter() {
   if (selectedLabTests.enc && selectedLabTests.enc.length) applyLabOrdersToEncounter(encounter, "enc");
   if (selectedImagingExams.enc && selectedImagingExams.enc.length) applyImagingOrdersToEncounter(encounter, "enc");
   if (encounter.imagingExam && !encounter.chiefComplaint) encounter.chiefComplaint = encounter.imagingExam;
-  saveToStorage();
+  try { await saveToStorage(currentPatientForEncounter); } catch (e) {
+    closeModal("encounterModal"); renderPatients();
+    showPageAlert("Encounter " + encounter.visitId + " was NOT saved on the server (" + e.message +
+      "). It is on this device only — reload this page to retry before billing.", 'danger');
+    return;
+  }
   closeModal("encounterModal");
   renderPatients();
   showToast("Encounter " + encounter.visitId + " opened for " + currentPatientForEncounter.fullName, "success");
@@ -2198,7 +2223,7 @@ function openEditPatient(patientId) {
   }, 200);
 }
 
-function savePatientEdits() {
+async function savePatientEdits() {
   var modal = document.getElementById("editPatientModal");
   var patientId = modal.dataset.patientId;
   var p = patients.find(function(x) { return x.id === patientId; });
@@ -2252,10 +2277,17 @@ function savePatientEdits() {
   p.insName       = document.getElementById("ep_insName").value.trim();
   p.insNumber     = document.getElementById("ep_insNumber").value.trim();
 
+  var savedEdit = saveToStorage(p);
   syncOptInsAfterSave(p, {
     whatsapp: true,
     email: !!(p.emailOptIn || before.emailOptIn || p.email)
-  }, saveToStorage());
+  }, savedEdit);
+  try { await savedEdit; } catch (e) {
+    renderPatients();
+    showPageAlert("Patient " + p.id + " changes were NOT saved on the server (" + e.message +
+      "). They are on this device only — reload this page to retry.", 'danger');
+    return;
+  }
 
   if (window.lcAudit) {
     window.lcAudit('patient.updated', {

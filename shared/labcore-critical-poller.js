@@ -52,14 +52,25 @@
           return;
         }
         if (seen[id]) return;
-        seen[id] = Date.now();
-        persistSeen();
-        var msg = 'CRITICAL: ' + (a.patientName || a.testName || 'Result') +
-                  (a.value ? ' = ' + a.value : '');
-        if (window.lcToast) window.lcToast(msg, 'error');
-        else console.warn(msg);
+        // v8.9.50: do NOT mark seen just for showing it. The critical
+        // toast is persistent; it is marked seen locally only when
+        // the user dismisses it or taps View. Dedupe by alert id in
+        // the toast stack stops the 30s poll stacking copies.
+        var msg = (a.patientName || a.testName || 'Result') +
+                  (a.testName && a.patientName ? ' · ' + a.testName : '') +
+                  (a.value ? ' = ' + a.value : '') +
+                  '. Open Critical Values to acknowledge and record follow-up.';
+        if (window.lcMessage) {
+          window.lcMessage(msg, 'critical', {
+            title: 'Critical result',
+            persistent: true,
+            dedupeKey: 'critical-alert|' + id,
+            action: { label: 'View', href: 'critical-followup.html' },
+            onDismiss: function () { window.lcMarkCriticalSeen(id); }
+          });
+        } else console.warn('CRITICAL: ' + msg);
         if (window.Notification && Notification.permission === 'granted') {
-          try { new Notification('Critical Result', { body: msg }); } catch (e) {}
+          try { new Notification('Critical Result', { body: msg, requireInteraction: true }); } catch (e) {}
         }
       });
     }).catch(function () {});

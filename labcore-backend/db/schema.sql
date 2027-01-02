@@ -346,7 +346,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
 -- ---------- NOTIFICATIONS ----------
 CREATE TABLE IF NOT EXISTS notifications (
   id         TEXT PRIMARY KEY,
-  staff_name TEXT,           -- NULL = broadcast
+  staff_id   TEXT,           -- recipient staff id; NULL + staff_name NULL = broadcast
+  staff_name TEXT,           -- display snapshot only, never the lookup key
   kind       TEXT,
   type       TEXT,
   title      TEXT,

@@ -591,10 +591,15 @@ test('pharmacy and imaging workflow regressions', async (t) => {
     const stored = await db.prepare('SELECT data_json FROM patients WHERE id = ?').get(patientId);
     const savedPatient = JSON.parse(stored.data_json);
     const savedEncounter = savedPatient.encounters[0];
+    // v8.9.50: no hardcoded default service price — the unconfigured
+    // Consultation service is a needs-pricing line at 0, never GH₵80
+    // resurrected from code.
     assert.deepEqual(
       savedEncounter.billing.map(line => line.amount).sort((a, b) => a - b),
-      [45, 45, 80]
+      [0, 45, 45]
     );
+    const serviceLine = savedEncounter.billing.find(line => line.item === 'Consultation');
+    assert.equal(serviceLine.needsPricing, true);
     assert.equal(savedEncounter.billing.some(line => line.amount === 999), false);
     assert.equal(new Set(savedEncounter.orders.map(order => order.id)).size, 2);
 

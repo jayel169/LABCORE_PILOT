@@ -46,7 +46,13 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function toast(msg, kind) { if (window.lcToast) window.lcToast(msg, kind || 'warning'); }
+  function toast(msg, kind) {
+    if (!window.lcMessage) return;
+    var waiting = /waiting to sync|connection dropped|server unavailable/i.test(msg);
+    window.lcMessage(msg, kind || 'warning', waiting
+      ? { title: 'Waiting to sync', dedupeKey: 'waiting-to-sync', duration: 10000 }
+      : undefined);
+  }
 
   var dbPromise = null;
   function openDb() {

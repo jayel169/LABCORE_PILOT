@@ -683,7 +683,7 @@ test('v8 attack harness: every audited attack fails safely', { timeout: 240000 }
     });
 
     await t.test('MFA enrolment, challenge, recovery-code single use', async () => {
-      const start = await req('POST', '/api/auth/mfa/enroll/start', { token: admin.token, body: {} });
+      const start = await req('POST', '/api/auth/mfa/enroll/start', { token: admin.token, body: { password: PASSWORDS.admin } }); // v8.9.50
       assert.equal(start.status, 200, start.text);
       const confirm = await req('POST', '/api/auth/mfa/enroll/confirm', {
         token: admin.token, body: { code: totpCode(start.json.secret) }

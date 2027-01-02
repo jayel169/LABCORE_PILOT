@@ -149,12 +149,26 @@ async function seedDefaultCatalogue() {
   const clearCat = require('./clear-catalogue');
   const panelsCleared = await clearCat.isCleared('catalogue_panels_cleared');
   const pricesCleared = await clearCat.isCleared('catalogue_prices_cleared');
+  // v8.9.50: individually deleted prices/panels carry tombstones, so
+  // emptying a category/table one row at a time cannot resurrect the
+  // starter catalogue on restart.
+  const priceTombstones = await clearCat.loadPriceTombstones();
+  const panelTombstones = await clearCat.loadPanelTombstones();
+  const panelTombstoned = panel => Boolean(
+    panelTombstones['id:' + panel.id] ||
+    panelTombstones['name:' + String(panel.name || '').trim().toLowerCase()]);
   const panelsEmpty = !panelsCleared && await countRows('SELECT COUNT(*) AS n FROM panels') === 0;
   const examsEmpty = await countRows('SELECT COUNT(*) AS n FROM imaging_exams') === 0;
   const unitsEmpty = await countRows('SELECT COUNT(*) AS n FROM units') === 0;
   const priceCategories = [];
+  // v8.9.50: placeholder prices seed only into a fresh install (no
+  // panels yet). A configured centre that deleted/cleared every price
+  // in a category — including before tombstones existed — must never
+  // get placeholder prices back on restart; needs-pricing is the
+  // honest state until real prices are entered.
+  const freshInstall = panelsEmpty;
   for (const category of Object.keys(catalogue.PRICES)) {
-    if (!pricesCleared && Object.keys(catalogue.PRICES[category]).length > 0 && await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
+    if (freshInstall && !pricesCleared && Object.keys(catalogue.PRICES[category]).length > 0 && await countRows('SELECT COUNT(*) AS n FROM prices WHERE category = ?', [category]) === 0) {
       priceCategories.push(category);
     }
   }
@@ -165,18 +179,21 @@ async function seedDefaultCatalogue() {
   await db.exec(db.postgres ? 'BEGIN' : 'BEGIN IMMEDIATE');
   try {
     if (panelsEmpty) {
-      for (const panel of catalogue.PANELS) {
+      const seedPanels = catalogue.PANELS.filter(panel => !panelTombstoned(panel));
+      for (const panel of seedPanels) {
         await db.prepare(
           'INSERT INTO panels (id, name, code, data_json) VALUES (?, ?, ?, ?)'
         ).run(panel.id, panel.name, panel.code, JSON.stringify(panel));
       }
       // Reference ranges only ever seeded alongside the panels they belong to.
+      const seedPanelIds = new Set(seedPanels.map(panel => panel.id));
       for (const [panelId, ranges] of Object.entries(catalogue.REFERENCE_RANGES)) {
+        if (!seedPanelIds.has(panelId)) continue;
         await db.prepare(
           'INSERT INTO reference_ranges (panel_id, data_json) VALUES (?, ?)'
         ).run(panelId, JSON.stringify(ranges));
       }
-      seeded.push('panels:' + catalogue.PANELS.length);
+      if (seedPanels.length) seeded.push('panels:' + seedPanels.length);
     }
     if (examsEmpty) {
       let sort = 0;
@@ -197,7 +214,8 @@ async function seedDefaultCatalogue() {
       seeded.push('units:' + catalogue.UNITS.length);
     }
     for (const category of priceCategories) {
-      const entries = Object.entries(catalogue.PRICES[category]);
+      const entries = Object.entries(catalogue.PRICES[category])
+        .filter(([key]) => !priceTombstones[clearCat.priceTombstoneId(category, key)]);
       for (const [key, value] of entries) {
         const dept = require('./departments').priceDepartment(category, key, value);
         const stamped = Object.assign({}, value, {
@@ -208,7 +226,7 @@ async function seedDefaultCatalogue() {
           'INSERT INTO prices (category, key, data_json) VALUES (?, ?, ?)'
         ).run(category, key, JSON.stringify(stamped));
       }
-      seeded.push('prices.' + category + ':' + entries.length);
+      if (entries.length) seeded.push('prices.' + category + ':' + entries.length);
     }
     await db.exec('COMMIT');
   } catch (error) {

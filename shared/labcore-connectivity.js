@@ -47,7 +47,12 @@
     pill.addEventListener('pointerdown', function (e) { downPos = { x: e.clientX, y: e.clientY }; });
     pill.addEventListener('click', function (e) {
       if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
-      if (currentState === 'session') { window.location.href = 'login.html'; return; }
+      if (currentState === 'session') {
+        // Mini-login over this page — never lose the page/form.
+        if (window.lcShowSessionLogin) window.lcShowSessionLogin('expired');
+        else window.location.href = 'login.html';
+        return;
+      }
       poll(true);
     });
     return pill;

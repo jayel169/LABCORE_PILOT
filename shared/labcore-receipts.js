@@ -1116,7 +1116,10 @@
       screen = '.lc-receipt-sheet { width: ' + spec.widthMm + 'mm; min-height: ' +
         Math.max(0, spec.heightMm - 1) + 'mm; margin: 0 auto; }';
     } else if (spec.layout === 'thermal') {
-      screen = '.lc-receipt-thermal { width: ' + spec.widthMm + 'mm; }';
+      // Custom narrow paper has a real chosen height — honour it in
+      // preview too, not only the width (H4).
+      screen = '.lc-receipt-thermal { width: ' + spec.widthMm + 'mm;' +
+        (spec.heightMm ? ' min-height: ' + Math.max(0, spec.heightMm - 1) + 'mm;' : '') + ' }';
     }
 
     var print = '';
@@ -1192,25 +1195,91 @@
     html +
     '</body></html>');
   doc.close();
-  if (spec.thermal) {
-    // Chromium ignores `@page { size: 58mm auto }` and falls back to
-    // Letter, so pin the roll page to the measured receipt length.
-    // The printer still cuts at the dashed line / its own cutter.
+
+  function contentHeightMm() {
+    var hPx = Math.max(doc.body ? doc.body.scrollHeight : 0,
+      doc.documentElement ? doc.documentElement.scrollHeight : 0);
+    return hPx * 25.4 / 96;
+  }
+  function warnClipping(detail) {
+    var msg = detail + ' Check the print preview carefully — choose a larger paper size if anything is cut off.';
+    if (window.lcMessage) {
+      window.lcMessage(msg, 'warning', { title: 'Receipt may be clipped', duration: 12000 });
+    }
     try {
-      var hPx = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight);
-      var hMm = Math.max(40, Math.ceil(hPx * 25.4 / 96) + 2);
-      var st = doc.createElement('style');
-      st.textContent = '@media print { @page { size: ' + spec.widthMm + 'mm ' +
-        hMm + 'mm; margin: 0; } }';
-      doc.head.appendChild(st);
+      var banner = doc.createElement('div');
+      banner.className = 'no-print';
+      banner.style.cssText = 'background:#FBF0DA;color:#7a4d00;border:1px solid #e0b566;' +
+        'padding:10px 12px;font:600 13px system-ui,sans-serif;margin:8px';
+      banner.textContent = '⚠ ' + msg;
+      doc.body.insertBefore(banner, doc.body.firstChild);
     } catch (e) {}
   }
-
-  setTimeout(function () {
+  function checkClipping() {
+    try {
+      if (spec.layout === 'a4-2up') {
+        var halves = doc.querySelectorAll('.lc-receipt-half:not(.lc-receipt-blank)');
+        for (var i = 0; i < halves.length; i++) {
+          if (halves[i].scrollHeight * 25.4 / 96 > 142) {
+            warnClipping('One receipt is taller than its half of the A4 sheet and may be clipped at the cut line.');
+            return;
+          }
+        }
+      } else if (spec.layout === 'a5-2up') {
+        if (contentHeightMm() > 211) {
+          warnClipping('A receipt is taller than the A5 two-on-A4 sheet and may be clipped.');
+        }
+      } else if (spec.id === 'custom' && spec.heightMm &&
+                 contentHeightMm() > spec.heightMm + 1) {
+        warnClipping('This receipt needs about ' + Math.ceil(contentHeightMm()) +
+          'mm but the custom paper height is ' + spec.heightMm + 'mm.');
+      }
+    } catch (e) {}
+  }
+  function recordReprintsNow() {
+    // Audit at print-dialog time, never before: a blocked popup or
+    // invalid size must not leave a false "reprinted" record. This
+    // records that the dialog opened — not that paper came out.
+    [receipt, receipt && receipt.secondReceipt].forEach(function (r) {
+      if (r && r.isReprint && r.receiptNumber) {
+        window.lcRecordReceiptReprint(r.receiptNumber);
+      }
+    });
+  }
+  function openPrintDialog() {
+    checkClipping();
+    if (spec.thermal) {
+      // Chromium ignores `@page { size: 58mm auto }`, so pin the roll
+      // page. A custom height is the user's chosen page height and
+      // is honoured exactly; preset rolls use the measured receipt length
+      // (measured AFTER the logo has loaded, below).
+      try {
+        var hMm = (spec.id === 'custom' && spec.heightMm)
+          ? spec.heightMm
+          : Math.max(40, Math.ceil(contentHeightMm()) + 2);
+        var st = doc.createElement('style');
+        st.textContent = '@media print { @page { size: ' + spec.widthMm + 'mm ' +
+          hMm + 'mm; margin: 0; } }';
+        doc.head.appendChild(st);
+      } catch (e) {}
+    }
+    recordReprintsNow();
     try { win.focus(); win.print(); } catch (e) { console.warn('print failed', e); }
-  }, 500);
+  }
+  // Wait for the logo (and any image) before measuring height —
+  // measuring first under-counted thermal length and clipped.
+  var imgs = Array.prototype.slice.call(doc.images || []);
+  var waits = imgs.filter(function (im) { return !im.complete; }).map(function (im) {
+    return new Promise(function (resolve) {
+      im.addEventListener('load', resolve, { once: true });
+      im.addEventListener('error', resolve, { once: true });
+      setTimeout(resolve, 2000);
+    });
+  });
+  if (waits.length) Promise.all(waits).then(function () { setTimeout(openPrintDialog, 60); });
+  else setTimeout(openPrintDialog, 350);
 
-  return true;
+  return true; // popup opened; printing itself is the user's dialog choice
 };
 
   window.lcReprintReceipt = function (receiptNumber, size) {
@@ -1220,7 +1289,7 @@
       return false;
     }
     var copy = Object.assign({}, r, { isReprint: true });
-    window.lcRecordReceiptReprint(receiptNumber);
+    // Reprint is audited by lcPrintReceipt when the dialog opens.
     // No size given: facility one-person default (A5 unless admin changed it).
     return window.lcPrintReceipt(copy, size);
   };
@@ -1242,9 +1311,7 @@
       if (window.lcToast) window.lcToast('Choose receipts for two different patients for the optional two-on-one-A4 print', 'warning');
       return false;
     }
-    [a, b].forEach(function (r) {
-      if (r.receiptNumber) window.lcRecordReceiptReprint(r.receiptNumber);
-    });
+    // Both reprints are audited when the print dialog opens.
     var top = Object.assign({}, a, { isReprint: true,
       secondReceipt: Object.assign({}, b, { isReprint: true }) });
     return window.lcPrintReceipt(top, { paper: 'a4-2up', keepPaperPref: true });

@@ -122,7 +122,7 @@ router.get('/download', requireStepUp, async (req, res) => {
 async function requireOwner(req, res, next) {
   if (!await securityFeatures.isOwnerActor(req)) {
     return res.status(403).json({ error: 'owner_only',
-      message: 'Only an Owner Admin can clear patient data. Delegated admins cannot run this.' });
+      message: 'Only an Owner Admin can do this. Delegated admins cannot run this.' });
   }
   next();
 }
@@ -189,7 +189,9 @@ router.post('/clear-patients', requireOwner, requireStepUp, async (req, res) => 
  * first real use; on a live system it would allow old numbers (on
  * printed receipts, labels and reports) to be issued again.
  */
-router.post('/factory-reset', requireStepUp, async (req, res) => {
+// v8.9.50: factory reset is OWNER-only (typed confirmation + step-up
+// below), never a delegated/custom admin power, whatever ticks say.
+router.post('/factory-reset', requireOwner, requireStepUp, async (req, res) => {
   const confirm = String((req.body && req.body.confirm) || '');
   if (confirm !== 'DELETE ALL DATA') {
     return res.status(400).json({
@@ -222,7 +224,13 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     'refund_requests', 'day_closes', 'backup_runs',
     'whatsapp_outbox', 'whatsapp_optins',
     'analyser_unmatched', 'analyser_imports', 'analyser_mappings', 'analysers',
-    'specimen_rejections', 'dicom_instances', 'security_events', 'auth_throttle', 'report_collections', 'idempotency_keys'
+    'specimen_rejections', 'dicom_instances', 'dicom_measurements', 'security_events',
+    'auth_throttle', 'report_collections', 'idempotency_keys',
+    // v8.9.50: queued messages, pending approvals, per-user notification
+    // state and the specimen catalogue must not survive a factory reset
+    // and resurrect/send/approve against the fresh install.
+    'email_outbox', 'email_optins', 'sensitive_approvals',
+    'notification_user_state', 'specimen_catalogue', 'lab_amendment_requests'
     // audit_log deliberately preserved; staff deliberately preserved.
     // reserved_ids + id_sequences deliberately preserved (see above);
     // they are only added when the explicit wipe option is confirmed.
@@ -258,6 +266,23 @@ router.post('/factory-reset', requireStepUp, async (req, res) => {
     for (const table of tables) {
       if (existing.has(table)) await db.prepare('DELETE FROM ' + table).run();
     }
+    // Staff accounts are kept so the owner can sign back in. Legacy
+    // deleted rows that still hold a real email are anonymised (like
+    // staff deletion does) so the email can be reused and can never
+    // shadow a fresh account at sign-in. Deleted staff stay deleted;
+    // nobody is resurrected, and owner/builder flags are untouched.
+    try {
+      const deleted = await db.prepare(
+        "SELECT id, email FROM staff WHERE deleted_at IS NOT NULL").all();
+      for (const row of deleted) {
+        if (row.email && !String(row.email).endsWith('@deleted.invalid')) {
+          await db.prepare(
+            "UPDATE staff SET email = ?, status = 'disabled', is_owner = 0, " +
+            'is_builder_admin = 0 WHERE id = ?')
+            .run('deleted-' + row.id + '@deleted.invalid', row.id);
+        }
+      }
+    } catch (e) { /* pre-migration staff table: nothing to anonymise */ }
     await db.exec('COMMIT');
   } catch (e) {
     try { await db.exec('ROLLBACK'); } catch (e2) {}

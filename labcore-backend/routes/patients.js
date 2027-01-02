@@ -13,6 +13,7 @@ const { notifyRoles, buildLink, hashKey } = require('../utils/notify');
 const duplicatePatients = require('../utils/duplicate-patients');
 const professionalTitle = require('../utils/professional-title');
 const patientAge = require('../utils/patient-age');
+const { customClinicalReadGate } = require('../utils/custom-roles');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -76,7 +77,7 @@ function rowToPatient(row) {
 }
 
 /** GET /api/patients  — list all (or search with ?q=) */
-router.get('/', async (req, res) => {
+router.get('/', customClinicalReadGate, async (req, res) => {
   const q = likeEscape((req.query.q || '').trim().toLowerCase().slice(0, 100));
   const limit = Math.min(5000, Math.max(1, parseInt(req.query.limit, 10) || 200));
   let rows;
@@ -100,7 +101,7 @@ router.get('/', async (req, res) => {
 });
 
 /** GET /api/patients/:id */
-router.get('/:id', async (req, res) => {
+router.get('/:id', customClinicalReadGate, async (req, res) => {
   const row = await db.prepare('SELECT * FROM patients WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
   // v8.9.23 per-patient access timeline: opening a patient record is

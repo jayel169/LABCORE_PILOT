@@ -133,70 +133,33 @@
     }
   }
 
-  function ensureToastHost() {
-    var host = document.getElementById('lc-notif-toasts');
-    if (host) return host;
-    host = document.createElement('div');
-    host.id = 'lc-notif-toasts';
-    host.setAttribute('aria-live', 'polite');
-    host.style.cssText =
-      'position:fixed;top:14px;right:14px;z-index:100020;display:flex;' +
-      'flex-direction:column;gap:10px;width:min(360px,calc(100vw - 28px));' +
-      'pointer-events:none;font-family:inherit;';
-    document.body.appendChild(host);
-    return host;
-  }
-
-  function notifIcon(n) {
-    return (n && n.icon) || (n && n.type === 'success' ? '✓'
-      : n && (n.type === 'warning' || n.type === 'critical') ? '⚠'
-      : n && n.type === 'danger' ? '⚠' : 'i');
-  }
-
+  /* v8.9.50: notification toasts use the ONE global toast stack
+     (labcore-messages.js) — same cards, queue, dedupe and z-scale.
+     Dismissing with × only hides the popup; it stays unread in the
+     bell. The View action marks it read and follows the deep link.
+     Critical notifications are persistent and never auto-dismiss. */
   function showToastCard(n, extraCount) {
-    var host = ensureToastHost();
-    var accent = n.type === 'success' ? '#2B7A4B'
-      : (n.type === 'warning' || n.type === 'critical') ? '#9A6200'
-      : n.type === 'danger' ? '#B3261E' : '#3A3577';
     var href = safeNotificationLink(n.link);
-    var card = document.createElement('div');
-    card.className = 'lc-notif-toast';
-    card.setAttribute('role', 'alert');
-    card.style.cssText =
-      'pointer-events:auto;background:#fff;color:#11201F;border:1px solid var(--lc-border,#D3DCDC);' +
-      'border-left:5px solid ' + accent + ';border-radius:12px;padding:12px 14px;cursor:pointer;' +
-      'box-shadow:0 12px 32px rgba(0,0,0,0.22);font-size:13px;';
-    card.innerHTML =
-      '<div style="display:flex;gap:9px;align-items:flex-start;">' +
-        '<span style="font-size:18px;flex-shrink:0;" aria-hidden="true">' + escapeHtml(notifIcon(n)) + '</span>' +
-        '<div style="flex:1;min-width:0;">' +
-          '<div style="font-weight:700;font-size:13px;">' + escapeHtml(n.title || 'Notification') + '</div>' +
-          (n.body ? '<div style="font-size:12px;color:#526767;margin-top:2px;">' + escapeHtml(n.body) + '</div>' : '') +
-          '<div style="font-size:11px;color:#8A869C;margin-top:5px;">' +
-            (extraCount ? 'Tap to open notifications' : href ? 'Tap to open' : 'Tap to mark read') +
-          '</div>' +
-        '</div>' +
-        '<button type="button" class="lc-notif-toast-close" aria-label="Dismiss" ' +
-          'style="border:0;background:none;font-size:16px;line-height:1;cursor:pointer;color:#777;padding:2px;">×</button>' +
-      '</div>';
-    host.appendChild(card);
-
-    var timer = setTimeout(dismiss, TOAST_MS);
-    function dismiss() {
-      clearTimeout(timer);
-      if (card.parentNode) card.parentNode.removeChild(card);
+    var type = n.type === 'critical' ? 'critical'
+      : n.type === 'danger' ? 'error'
+      : ['success', 'warning', 'info'].indexOf(n.type) >= 0 ? n.type : 'info';
+    var body = n.body || '';
+    if (!extraCount && href) body = body ? body : 'Tap View to open.';
+    if (window.lcMessage) {
+      window.lcMessage(body, type, {
+        title: n.title || 'Notification',
+        persistent: type === 'critical',
+        duration: type === 'critical' ? 0 : TOAST_MS,
+        dedupeKey: 'notif|' + notifKey(n) + '|' + (extraCount || 0),
+        action: {
+          label: extraCount ? 'View all' : 'View',
+          fn: function () {
+            if (extraCount) { markNotificationRead(n); renderPanel(); }
+            else openNotification(n, null);
+          }
+        }
+      });
     }
-    card.addEventListener('mouseenter', function () { clearTimeout(timer); });
-    card.addEventListener('mouseleave', function () { timer = setTimeout(dismiss, 4000); });
-    card.querySelector('.lc-notif-toast-close').addEventListener('click', function (e) {
-      e.stopPropagation();
-      dismiss();   // dismissing only hides the popup; it stays unread in the bell
-    });
-    card.addEventListener('click', function () {
-      dismiss();
-      if (extraCount) { markNotificationRead(n); renderPanel(); }
-      else openNotification(n, null);
-    });
   }
 
   function toastNewNotifications(fresh) {
@@ -267,8 +230,6 @@
       '<div id="lc-notif-list" style="padding:6px 0;">' +
         '<div style="padding:16px;text-align:center;color:#8A869C;">Loading…</div>' +
       '</div>';
-    var toastHost = document.getElementById('lc-notif-toasts');
-    if (toastHost) toastHost.remove();
     document.body.appendChild(panel);
     panel.querySelector('.lc-notif-close').addEventListener('click', function () { panel.remove(); });
 

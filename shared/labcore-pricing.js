@@ -285,7 +285,8 @@
     window.lcGetConsultationCharge = function(serviceType) {
         ensureLoaded();
         const service = priceData.services[serviceType] || priceData.services['OPD'];
-        return service ? service.price : 30.00;
+        // No hardcoded fallback: a cleared/deleted service price stays cleared (needs-pricing).
+        return service ? service.price : 0;
     };
 
     function dispatchPricesChanged(detail) {

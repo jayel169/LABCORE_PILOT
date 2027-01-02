@@ -13,6 +13,99 @@ async function setFlag(key, actor) {
   await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(key, value);
 }
+// v8.9.50 tombstones: a price/panel an authorised user deleted or
+// cleared must never resurrect via starter-catalogue seeding, stale
+// browser price sync, or a stale panel/procedure save carrying the old
+// amount. Tombstones live in settings (wiped by factory reset, which
+// is a deliberate fresh install). An explicit new price (PUT /prices,
+// or a panel/procedure save with a DIFFERENT amount) clears the
+// tombstone; re-submitting the exact deleted amount does not.
+const PRICE_TOMBSTONE_KEY = 'price_tombstones';
+const PANEL_TOMBSTONE_KEY = 'panel_tombstones';
+async function loadTombstones(settingKey) {
+  try {
+    const row = await db.prepare('SELECT value FROM settings WHERE key=?').get(settingKey);
+    const parsed = row && row.value ? JSON.parse(row.value) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) { return {}; }
+}
+async function saveTombstones(settingKey, map) {
+  await db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    .run(settingKey, JSON.stringify(map));
+}
+function priceTombstoneId(category, key) {
+  return String(category || '') + ':' + String(key || '').trim().toLowerCase();
+}
+async function loadPriceTombstones() { return loadTombstones(PRICE_TOMBSTONE_KEY); }
+async function priceTombstone(category, key) {
+  const map = await loadPriceTombstones();
+  return map[priceTombstoneId(category, key)] || null;
+}
+async function recordPriceTombstones(entries, actor) {
+  const list = (entries || []).filter(e => e && e.category && e.key);
+  if (!list.length) return 0;
+  const map = await loadPriceTombstones();
+  const at = new Date().toISOString();
+  for (const e of list) {
+    map[priceTombstoneId(e.category, e.key)] = {
+      category: e.category, key: String(e.key),
+      price: e.price != null && Number.isFinite(Number(e.price)) ? Number(e.price) : null,
+      at, by: (actor && actor.name) || ''
+    };
+  }
+  await saveTombstones(PRICE_TOMBSTONE_KEY, map);
+  return list.length;
+}
+async function clearPriceTombstone(category, key) {
+  const map = await loadPriceTombstones();
+  const id = priceTombstoneId(category, key);
+  if (!map[id]) return false;
+  delete map[id];
+  await saveTombstones(PRICE_TOMBSTONE_KEY, map);
+  return true;
+}
+async function loadPanelTombstones() { return loadTombstones(PANEL_TOMBSTONE_KEY); }
+async function recordPanelTombstones(entries, actor) {
+  const list = (entries || []).filter(e => e && (e.id || e.name));
+  if (!list.length) return 0;
+  const map = await loadPanelTombstones();
+  const at = new Date().toISOString();
+  for (const e of list) {
+    const rec = { id: e.id || null, name: e.name || null, at, by: (actor && actor.name) || '' };
+    if (e.id) map['id:' + String(e.id)] = rec;
+    if (e.name) map['name:' + String(e.name).trim().toLowerCase()] = rec;
+  }
+  await saveTombstones(PANEL_TOMBSTONE_KEY, map);
+  return list.length;
+}
+async function clearPanelTombstone(id, name) {
+  const map = await loadPanelTombstones();
+  let changed = false;
+  for (const k of ['id:' + String(id || ''), 'name:' + String(name || '').trim().toLowerCase()]) {
+    if (map[k]) { delete map[k]; changed = true; }
+  }
+  if (changed) await saveTombstones(PANEL_TOMBSTONE_KEY, map);
+  return changed;
+}
+// Strip the mirrored price from panel records so a cleared/deleted
+// lab price cannot ride back in on the next panel save or be read as
+// the panel's price. `onlyName` limits it to one panel.
+async function stripPanelPrices(onlyName) {
+  const rows = await db.prepare('SELECT id, name, data_json FROM panels').all();
+  let stripped = 0;
+  for (const row of rows) {
+    if (onlyName && String(row.name || '').trim().toLowerCase() !==
+        String(onlyName).trim().toLowerCase()) continue;
+    const panel = parseJson(row.data_json, null);
+    if (!panel || panel.price == null) continue;
+    delete panel.price;
+    await db.prepare('UPDATE panels SET data_json=? WHERE id=?')
+      .run(JSON.stringify(panel), row.id);
+    stripped++;
+  }
+  return stripped;
+}
+
 async function isCleared(key) {
   try {
     const row = await db.prepare('SELECT value FROM settings WHERE key=?').get(key);
@@ -70,6 +163,7 @@ async function clearAllPanels(req) {
     }
     await db.exec('COMMIT');
   } catch (e) { try { await db.exec('ROLLBACK'); } catch (_) {} throw e; }
+  await recordPanelTombstones(rows.map(r => ({ id: r.id, name: r.name })), req.user);
   await setFlag('catalogue_panels_cleared', req.user);
   await writeAudit(req, 'panels.cleared_all', {
     entity: 'panels', entityId: 'all',
@@ -103,6 +197,11 @@ async function clearAllPrices(req) {
     }
     await db.exec('COMMIT');
   } catch (e) { try { await db.exec('ROLLBACK'); } catch (_) {} throw e; }
+  await recordPriceTombstones(rows.map(r => {
+    const d = parseJson(r.data_json, {});
+    return { category: r.category, key: r.key, price: d.price };
+  }), req.user);
+  await stripPanelPrices(null).catch(() => 0);
   await setFlag('catalogue_prices_cleared', req.user);
   await writeAudit(req, 'prices.cleared_all', {
     entity: 'prices', entityId: 'all',
@@ -112,4 +211,7 @@ async function clearAllPrices(req) {
   return { ok: true, removed, archived, total: rows.length };
 }
 
-module.exports = { clearAllPanels, clearAllPrices, isCleared, referencedTokens };
+module.exports = { clearAllPanels, clearAllPrices, isCleared, referencedTokens,
+  loadPriceTombstones, priceTombstone, recordPriceTombstones, clearPriceTombstone,
+  priceTombstoneId, loadPanelTombstones, recordPanelTombstones, clearPanelTombstone,
+  stripPanelPrices };

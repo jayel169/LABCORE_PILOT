@@ -6,7 +6,7 @@ const db = require('../db');
 const { requireAuth, requireRole, requireStepUp } = require('../middleware/auth');
 const { writeAudit } = require('../utils/audit');
 const tatTarget = require('../utils/tat-target');
-const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice } = require('../utils/needs-pricing');
+const { notifyPriceNeeded, applyPanelPricePolicy, upsertPanelPrice, stripTombstonedPanelPrice } = require('../utils/needs-pricing');
 const { getConfiguredPrice } = require('../utils/pricing');
 const panelImport = require('../utils/panel-import');
 const resultValues = require('../utils/result-values');
@@ -103,6 +103,7 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
   // Panel price: admin/receptionist or (v8.9.44) Lab Scientist /
   // Lab Manager; anyone else's submitted price is dropped.
   const priceIgnored = applyPanelPricePolicy(req.user, p, existingPanel);
+  await stripTombstonedPanelPrice(p);
   try {
     await db.prepare(
       'INSERT INTO panels (id, name, code, data_json) VALUES (?,?,?,?) ' +
@@ -111,9 +112,9 @@ router.put('/panels/:id', requireRole('admin', 'scientist'), async (req, res) =>
     await writeAudit(req, 'panel.saved', { entity: 'panel', entityId: id, note: p.name });
     await tatTarget.syncPanelTat(req, p.name, tat, existingRow && existingRow.name);
     await upsertPanelPrice(req, p);
+    await require('../utils/clear-catalogue').clearPanelTombstone(id, p.name).catch(() => {});
     const configured = await getConfiguredPrice('labTests', p.name);
-    const panelPrice = p.price != null && p.price !== '' ? Number(p.price) : null;
-    const needsPricing = !(configured > 0) && !(panelPrice > 0);
+    const needsPricing = !(configured > 0);
     if (needsPricing) {
       await notifyPriceNeeded(req, {
         kind: 'lab_panel', name: p.name, category: 'labTests', entityId: id
@@ -131,6 +132,9 @@ router.delete('/panels/:id', requireRole('admin', 'scientist'), async (req, res)
   try {
     const existingPanel = await db.prepare('SELECT name FROM panels WHERE id = ?').get(req.params.id);
     await db.prepare('DELETE FROM panels WHERE id = ?').run(req.params.id);
+    // v8.9.50: deleted panels must not re-seed on restart.
+    await require('../utils/clear-catalogue').recordPanelTombstones(
+      [{ id: req.params.id, name: existingPanel && existingPanel.name }], req.user).catch(() => {});
     if (existingPanel) await tatTarget.removePanelTat(req, existingPanel.name);
     await writeAudit(req, 'panel.deleted', { entity: 'panel', entityId: req.params.id, note: 'Deleted' });
     res.json({ ok: true });

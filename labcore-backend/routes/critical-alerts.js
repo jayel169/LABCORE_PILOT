@@ -59,10 +59,11 @@ async function notifyOverdueAlerts() {
       for (const staff of targets.values()) {
         await db.prepare(`
           INSERT INTO notifications (
-            id, staff_name, kind, type, title, body, link, icon, read, at, meta_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+            id, staff_id, staff_name, kind, type, title, body, link, icon, read, at, meta_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
         `).run(
           'NOTIF-' + crypto.randomUUID(),
+          staff.id,
           staff.name,
           'critical_alert_escalation',
           'critical',
@@ -72,7 +73,7 @@ async function notifyOverdueAlerts() {
           '/critical-followup.html',
           '⚠',
           nowIso,
-          JSON.stringify({ alertId: alert.id, visitId: alert.visit_id })
+          JSON.stringify({ alertId: alert.id, visitId: alert.visit_id, staffId: staff.id })
         );
       }
       escalated.push(alert);

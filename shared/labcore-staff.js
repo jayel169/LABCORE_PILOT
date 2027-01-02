@@ -17,7 +17,7 @@
 // A staff record shape:
 //   {
 //     id: 'staff-xxxx',           // internal unique
-//     employeeId: 'EMP-00124',    // human-facing
+//     employeeId: '3',            // human-facing plain number (v8.9.50)
 //     name: 'Dr. Ama Owusu',      // display name
 //     role: 'doctor',             // one of labcore-auth ROLES keys
 //     department: 'Cardiology',   // free text, auto-adds to dept list
@@ -121,16 +121,22 @@
   }
 
   function nextEmployeeId() {
+    // v8.9.50 plain numbers. This local fallback only mirrors the
+    // server, which is authoritative and never reuses a number:
+    // next plain integer after the highest plain ID in the cache.
+    // Legacy EMP-##### IDs are ignored here — before the owner's
+    // explicit renumber the server still issues those, and the
+    // Staff Accounts page always creates accounts on the server.
     var list = loadStaff();
-    var maxNum = 123;
+    var maxNum = 0;
     list.forEach(function (s) {
-      var m = String(s.employeeId || '').match(/(\d+)$/);
-      if (m) {
-        var n = parseInt(m[1], 10);
+      var v = String(s.employeeId || '').trim();
+      if (/^[1-9]\d*$/.test(v)) {
+        var n = parseInt(v, 10);
         if (n > maxNum) maxNum = n;
       }
     });
-    return 'EMP-' + String(maxNum + 1).padStart(5, '0');
+    return String(maxNum + 1);
   }
   window.lcNextEmployeeId = nextEmployeeId;
 
@@ -659,7 +665,7 @@
 
     var seed = {
       id: 'staff-seed-admin',
-      employeeId: 'EMP-00001',
+      employeeId: '1',
       name: 'System Administrator',
       role: 'admin',
       department: 'Administration',

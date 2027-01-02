@@ -440,6 +440,29 @@ async function initializePostgres() {
     INSERT INTO labcore_schema_migrations (version, applied_at)
     VALUES (18, $1) ON CONFLICT (version) DO NOTHING
   `, [new Date().toISOString()]);
+  // v8.9.50 notifications keyed by staff ID, not name: renaming yourself
+  // to an admin's name must not steal their inbox, and two staff who
+  // share a name must stay isolated. staff_name stays as a display
+  // snapshot. Backfill only where the snapshot name matches exactly
+  // one staff account (case-insensitive); ambiguous legacy rows keep
+  // staff_id NULL with a non-NULL staff_name, which is NOT a broadcast
+  // (broadcast = both NULL) so they become invisible rather than
+  // landing in the wrong person's inbox. Runs every startup so rows
+  // written by older code are picked up; idempotent.
+  await pool.query('ALTER TABLE notifications ADD COLUMN IF NOT EXISTS staff_id TEXT');
+  await pool.query(`
+    UPDATE notifications SET staff_id = (
+      SELECT s.id FROM staff s
+      WHERE LOWER(s.name) = LOWER(notifications.staff_name)
+      LIMIT 1)
+    WHERE staff_id IS NULL AND staff_name IS NOT NULL AND staff_name <> ''
+      AND (SELECT COUNT(*) FROM staff s
+           WHERE LOWER(s.name) = LOWER(notifications.staff_name)) = 1`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_notifications_staff_at ON notifications(staff_id, at)');
+  await pool.query(`
+    INSERT INTO labcore_schema_migrations (version, applied_at)
+    VALUES (19, $1) ON CONFLICT (version) DO NOTHING
+  `, [new Date().toISOString()]);
   await pool.query('SELECT 1');
 }
 
@@ -847,6 +870,23 @@ if (!postgres) {
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_billing_payments_collector ON billing_payments(received_by_id, received_at)');
   sqlite.exec('CREATE INDEX IF NOT EXISTS idx_day_closes_collector ON day_closes(collector_id, period_start, period_end, status)');
   sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (17, ?)')
+    .run(new Date().toISOString());
+  // v8.9.50 notifications keyed by staff ID (see PostgreSQL note).
+  const notificationColumns = new Set(
+    sqlite.prepare('PRAGMA table_info(notifications)').all().map(c => c.name));
+  if (!notificationColumns.has('staff_id')) {
+    sqlite.exec('ALTER TABLE notifications ADD COLUMN staff_id TEXT');
+  }
+  sqlite.exec(`
+    UPDATE notifications SET staff_id = (
+      SELECT s.id FROM staff s
+      WHERE LOWER(s.name) = LOWER(notifications.staff_name)
+      LIMIT 1)
+    WHERE staff_id IS NULL AND staff_name IS NOT NULL AND staff_name <> ''
+      AND (SELECT COUNT(*) FROM staff s
+           WHERE LOWER(s.name) = LOWER(notifications.staff_name)) = 1`);
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_notifications_staff_at ON notifications(staff_id, at)');
+  sqlite.prepare('INSERT OR IGNORE INTO labcore_schema_migrations (version, applied_at) VALUES (19, ?)')
     .run(new Date().toISOString());
 
   // Older databases do not allow the 'With Radiologist' and 'Released' statuses,

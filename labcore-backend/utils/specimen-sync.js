@@ -1,7 +1,9 @@
 // utils/specimen-sync.js
 // Keeps Specimen Tracking in step with Result Entry so nobody has to update it by hand.
 //   first result typed/saved            -> processing
-//   every test on the specimen Validated -> completed
+//   every test Validated/Delivered/Cancelled -> completed
+//     (Delivered/Cancelled are FINAL: one delivered test beside a
+//      validated one must not drag tracking back to processing)
 //   a validated result is amended        -> back to processing
 //   report printed / secure link created -> dispatched   (only from completed)
 // Rejected and dispatched specimens are never moved by results.
@@ -13,6 +15,7 @@ const db = require('../db');
 const { writeAudit } = require('./audit');
 
 const STARTED = new Set(['Draft', 'Preliminary', 'Awaiting Validation', 'Rejected', 'Validated']);
+const FINAL = new Set(['Validated', 'Delivered', 'Completed', 'Cancelled', 'Canceled']);
 
 async function currentStatus(specimenId) {
   const e = await db.prepare(
@@ -40,18 +43,25 @@ async function syncSpecimenFromResults(req, specimenId) {
     const specimen = await db.prepare('SELECT * FROM specimens WHERE specimen_id=?').get(specimenId);
     if (!specimen) return;
     const status = await currentStatus(specimenId);
-    if (status === 'rejected' || status === 'dispatched') return;
+    if (['rejected', 'dispatched', 'cancelled', 'canceled'].includes(String(status).toLowerCase())) return;
 
     const orders = await db.prepare(
-      "SELECT result_status FROM orders WHERE specimen_id=? AND type='Laboratory'"
+      "SELECT status, result_status FROM orders WHERE specimen_id=? AND type='Laboratory' AND deleted_at IS NULL"
     ).all(specimenId);
     if (!orders.length) return;
+    const stageOf = o => FINAL.has(o.result_status) ? o.result_status
+      : FINAL.has(o.status) ? o.status : o.result_status;
     const started = orders.some(o => STARTED.has(o.result_status));
-    const allValidated = orders.every(o => o.result_status === 'Validated');
+    const allFinal = orders.every(o => FINAL.has(stageOf(o)));
+    // All-cancelled is handled by the cancel path (its own event);
+    // only complete when at least one test actually finished.
+    const anyDone = orders.some(o =>
+      ['Validated', 'Delivered', 'Completed'].includes(stageOf(o)));
+    const allValidated = allFinal && anyDone;
 
     if (allValidated) {
       if (status === 'received') await addEvent(req, specimen, 'processing', 'Auto: results entered in Result Entry');
-      if (status !== 'completed') await addEvent(req, specimen, 'completed', 'Auto: all results validated');
+      if (status !== 'completed') await addEvent(req, specimen, 'completed', 'Auto: all results validated/delivered (cancelled tests are final)');
     } else if (started) {
       if (status === 'received') await addEvent(req, specimen, 'processing', 'Auto: result entry started');
       else if (status === 'completed') await addEvent(req, specimen, 'processing', 'Auto: a validated result was amended');

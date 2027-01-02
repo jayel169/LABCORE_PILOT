@@ -13,18 +13,64 @@
   var inputEl = null;
   var listEl = null;
   var FULL_INDEX = [];
+  var serverPatients = [];
+  var serverSpecimens = [];
+  var searchTimer = null;
+  var searching = false;
+
+  /* Role-aware access (H7): a result/action is offered only when
+     this user can actually open its page — sidebar tick list AND
+     the nav role gate, same rules as the sidebar itself. */
+  function currentUser() {
+    try { return (window.lcGetUser && window.lcGetUser()) ||
+      JSON.parse(localStorage.getItem('labcore_current_user') || 'null'); }
+    catch (e) { return null; }
+  }
+  function canAccess(page) {
+    if (!page) return true;
+    if (page === 'dashboard.html' || page === 'my-account.html') return true;
+    var user = currentUser();
+    if (!user) return false;
+    if (Array.isArray(user.sidebarPages) &&
+        user.sidebarPages.map(function (x) { return String(x).toLowerCase(); }).indexOf(page) < 0) {
+      return false;
+    }
+    var roles = [user.role || user.id].concat(user.effectiveRoles || []);
+    if (user.hasAdminPower || roles.indexOf('admin') >= 0) return true;
+    var links = window.lcNavLinks || [];
+    for (var i = 0; i < links.length; i++) {
+      if (String(links[i][2]).toLowerCase() === page) {
+        var pageRoles = links[i][4];
+        if (!pageRoles) return true;
+        return roles.some(function (r) { return pageRoles.indexOf(r) >= 0; });
+      }
+    }
+    var def = window.lcRoles && window.lcRoles[user.role || user.id];
+    if (def && Array.isArray(def.pages)) return def.pages.indexOf(page) >= 0;
+    return false;
+  }
 
   /* =========================================================
      DATA SOURCES
   ========================================================= */
   function loadPatients() {
-    try { return window.lcMemPatients(); }
-    catch (e) { return []; }
+    var mem = [];
+    try { mem = window.lcMemPatients() || []; } catch (e) {}
+    // Memory is empty on pages that never loaded patients (H7
+    // "search is empty") — merge server search results by id.
+    var byId = {};
+    mem.concat(serverPatients).forEach(function (p) { if (p && p.id) byId[p.id] = p; });
+    return Object.keys(byId).map(function (k) { return byId[k]; });
   }
 
   function loadSpecimens() {
-    try { return JSON.parse(localStorage.getItem('labcore_specimens') || '[]'); }
-    catch (e) { return []; }
+    var local = [];
+    try { local = JSON.parse(localStorage.getItem('labcore_specimens') || '[]'); } catch (e) {}
+    var byId = {};
+    local.concat(serverSpecimens).forEach(function (x) {
+      if (x && x.specimenId) byId[x.specimenId] = x;
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; });
   }
 
   function buildIndex() {
@@ -32,7 +78,8 @@
     var patients = loadPatients();
 
     patients.forEach(function (p) {
-      items.push({
+      if (!p || !p.id) return;
+      if (canAccess('patient-registration.html')) items.push({
         type: 'patient',
         label: p.fullName,
         sub: p.id + ' · ' + (p.sex || '—') + ' · ' + (p.mobile || '—'),
@@ -43,7 +90,7 @@
       });
 
       (p.encounters || []).forEach(function (e) {
-        items.push({
+        if (canAccess('requests.html')) items.push({
           type: 'visit',
           label: e.visitId + ' · ' + p.fullName,
           sub: (e.service || '—') + ' · ' + (e.date || '—') + ' · ' + (e.consultant || '—'),
@@ -54,7 +101,7 @@
         });
 
         (e.orders || []).forEach(function (o) {
-          if (o.type !== 'Laboratory') return;
+          if (o.type !== 'Laboratory' || !canAccess('result-entry.html')) return;
           items.push({
             type: 'lab-order',
             label: o.item,
@@ -69,6 +116,7 @@
     });
 
     loadSpecimens().forEach(function (s) {
+      if (!canAccess('label-designer.html')) return;
       items.push({
         type: 'specimen',
         label: s.specimenId,
@@ -87,19 +135,27 @@
      STATIC PAGE ACTIONS
   ========================================================= */
   var PAGE_ACTIONS = [
-    { label: 'Go to Dashboard',        sub: 'dashboard.html',           action: function () { location.href = 'dashboard.html'; } },
-    { label: 'New Patient',            sub: 'patient-registration.html', action: function () { location.href = 'patient-registration.html'; } },
-    { label: 'Diagnostic Requests',  sub: 'requests.html',             action: function () { location.href = 'requests.html'; } },
-    { label: 'Sample Registration',    sub: 'lab-reception.html',         action: function () { location.href = 'lab-reception.html'; } },
-    { label: 'Result Entry',           sub: 'result-entry.html',          action: function () { location.href = 'result-entry.html'; } },
-    { label: 'Imaging Worklist',       sub: 'imaging-worklist.html',      action: function () { location.href = 'imaging-worklist.html'; } },
-    { label: 'Label Designer',         sub: 'label-designer.html',        action: function () { location.href = 'label-designer.html'; } },
-    { label: 'Test Configuration',     sub: 'test-configuration.html',    action: function () { location.href = 'test-configuration.html'; } },
-    { label: 'Price Management',       sub: 'price-management.html',      action: function () { location.href = 'price-management.html'; } },
-    { label: 'Billing Desk',           sub: 'billing.html',               action: function () { location.href = 'billing.html'; } },
-    { label: 'Reports & Analytics',    sub: 'reports.html',               action: function () { location.href = 'reports.html'; } },
-    { label: 'Logout',                 sub: 'End session',                action: function () { if (window.lcLogout) window.lcLogout('Command palette'); } }
-  ];
+    { label: 'Go to Dashboard',        page: 'dashboard.html' },
+    { label: 'New Patient',            page: 'patient-registration.html' },
+    { label: 'Diagnostic Requests',    page: 'requests.html' },
+    { label: 'Sample Registration',    page: 'lab-reception.html' },
+    { label: 'Result Entry',           page: 'result-entry.html' },
+    { label: 'Radiographer',           page: 'radiographer.html' },
+    { label: 'Sonographer',            page: 'sonographer.html' },
+    { label: 'Radiologist Console',    page: 'radiologist-console.html' },
+    { label: 'Label Designer',         page: 'label-designer.html' },
+    { label: 'Test Configuration',     page: 'test-configuration.html' },
+    { label: 'Price Management',       page: 'price-management.html' },
+    { label: 'Billing Desk',           page: 'billing.html' },
+    { label: 'Reports & Analytics',    page: 'reports.html' },
+    { label: 'Logout',                 page: null, sub: 'End session',
+      action: function () { if (window.lcLogout) window.lcLogout('Command palette'); } }
+  ].map(function (a) {
+    return {
+      label: a.label, page: a.page, sub: a.sub || a.page,
+      action: a.action || function () { location.href = a.page; }
+    };
+  });
 
   /* =========================================================
      FUZZY MATCH
@@ -120,13 +176,14 @@
   function search(query) {
     var q = (query || '').trim();
     if (!q) {
-      return PAGE_ACTIONS.map(function (a) {
+      return PAGE_ACTIONS.filter(function (a) { return canAccess(a.page); }).map(function (a) {
         return { type: 'action', label: a.label, sub: a.sub, action: a.action };
       });
     }
 
     var pool = [];
     PAGE_ACTIONS.forEach(function (a) {
+      if (!canAccess(a.page)) return;
       pool.push({ type: 'action', label: a.label, sub: a.sub, action: a.action, _kw: (a.label + ' ' + a.sub).toLowerCase() });
     });
     FULL_INDEX.forEach(function (it) {
@@ -157,6 +214,7 @@
         '<div class="lc-cmdk-inputwrap">' +
           '<span class="lc-cmdk-icon">⌕</span>' +
           '<input class="lc-cmdk-input" type="text" placeholder="Search patients, specimens, panels, or jump to a page…" autocomplete="off" spellcheck="false">' +
+          '<button type="button" class="lc-cmdk-clear" aria-label="Clear search" style="display:none;border:0;background:none;font-size:20px;cursor:pointer;min-width:44px;min-height:44px;color:inherit">×</button>' +
           '<kbd class="lc-cmdk-esc">ESC</kbd>' +
         '</div>' +
         '<div class="lc-cmdk-list" role="listbox"></div>' +
@@ -175,8 +233,30 @@
       if (e.target === overlayEl) close();
     });
 
+    var clearBtn = overlayEl.querySelector('.lc-cmdk-clear');
+    clearBtn.addEventListener('click', function () {
+      inputEl.value = ''; clearBtn.style.display = 'none';
+      render(''); inputEl.focus();
+    });
     inputEl.addEventListener('input', function () {
+      clearBtn.style.display = inputEl.value ? '' : 'none';
       render(inputEl.value);
+      // Server-backed patient search so results exist even when
+      // this page never loaded the patient list into memory.
+      var q = inputEl.value.trim();
+      if (searchTimer) clearTimeout(searchTimer);
+      if (q.length >= 2 && window.lcApiSearchPatients) {
+        searching = true;
+        searchTimer = setTimeout(function () {
+          window.lcApiSearchPatients(q).then(function (rows) {
+            searching = false;
+            if (!isOpen || inputEl.value.trim() !== q) return;
+            serverPatients = Array.isArray(rows) ? rows : [];
+            FULL_INDEX = buildIndex();
+            render(q);
+          }).catch(function () { searching = false; });
+        }, 250);
+      }
     });
 
     inputEl.addEventListener('keydown', function (e) {
@@ -191,7 +271,10 @@
     results = search(query);
     activeIndex = 0;
     if (!results.length) {
-      listEl.innerHTML = '<div class="lc-cmdk-empty">No matches for "' + escHtml(query) + '"</div>';
+      listEl.innerHTML = '<div class="lc-cmdk-empty">' +
+        (searching ? 'Searching the server…'
+          : 'No matches for "' + escHtml(query) + '" — try a patient name, patient ID, visit or specimen number.') +
+        '</div>';
       return;
     }
     listEl.innerHTML = results.map(function (r, i) {
@@ -253,6 +336,12 @@
   function open() {
     buildOverlay();
     FULL_INDEX = buildIndex();
+    if (window.lcApiGetSpecimens) {
+      window.lcApiGetSpecimens().then(function (rows) {
+        serverSpecimens = Array.isArray(rows) ? rows : [];
+        if (isOpen) { FULL_INDEX = buildIndex(); render(inputEl.value); }
+      }).catch(function () {});
+    }
     overlayEl.classList.add('show');
     inputEl.value = '';
     render('');

@@ -32,6 +32,14 @@ let ackedCriticals = {};
 let currentPanelAttachments = [];
 let currentParamAttachments = {};
 let pendingCriticalQueue = [];
+/* v8.9.50: critical values typed but not yet SAVED cannot be
+   acknowledged server-side (409 critical_value_not_current — only
+   the current saved value may be acked). The popup therefore offers
+   "Save result first": the ack is deferred, saving is allowed, and
+   the popup returns immediately after the save so the now-current
+   value can be acknowledged. The overlay must never trap typing. */
+let deferredCriticalAcks = [];
+let pendingAfterAckTransition = null;
 let autoSaveInterval = null;
 let autoSaveEnabled = true;
 let historyChart = null;
@@ -1152,28 +1160,48 @@ function openSecureDeliveryShortcut() {
   openDeliveryModal();
 }
 
+let autoSaveFailed = false;
+function setAutoSaveStatus(text, kind) {
+  const indicator = document.getElementById('autoSaveIndicator');
+  if (!indicator) return;
+  indicator.style.display = 'block';
+  indicator.textContent = text;
+  indicator.style.opacity = '1';
+  indicator.style.color = kind === 'error' ? '#8C1C16' : kind === 'waiting' ? '#9A6200' : '';
+  indicator.style.borderColor = kind === 'error' ? '#e5a49e' : kind === 'waiting' ? '#e0b566' : '';
+  indicator.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+}
 function startAutoSave() {
   stopAutoSave();
-  const indicator = document.getElementById('autoSaveIndicator');
-  if (indicator) { indicator.style.display = 'block'; indicator.style.opacity = '0.6'; }
+  autoSaveFailed = false;
+  setAutoSaveStatus('Auto-save on', 'info');
   autoSaveInterval = setInterval(function() {
     if (!autoSaveEnabled) return;
     const modal = document.getElementById('entryModal');
     if (modal && modal.classList.contains('active') && currentCase && currentPanelKey) {
       const order = currentCase.orders.find(o => o.item === currentPanelKey);
       if (order && order.resultStatus !== RESULT_STAGES.VALIDATED) {
-        const results = collectResultsFromForm();
+        const results = collectResultsFromForm({ quiet: true });
         if (results && Object.keys(results).some(k => results[k].value)) {
           persistOrderUpdate(o => {
             o.results = results;
             o.panelComment = (document.getElementById('panelComment')?.value || "").trim();
             o.autoSavedAt = new Date().toISOString();
             o.autoSavedBy = "Auto-Save";
-          }).then(function (saved) {
-            if (saved && indicator) {
-              indicator.textContent = '💾 Auto-saved ' + new Date().toLocaleTimeString();
-              indicator.style.opacity = '1';
-              setTimeout(() => indicator.style.opacity = '0.5', 2000);
+          }, null, null, { quiet: true }).then(function (saved) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            if (saved === true) {
+              autoSaveFailed = false;
+              // Quiet inline status only — no autosave toast spam.
+              setAutoSaveStatus('Saved · ' + time, 'ok');
+            } else if (saved === 'waiting') {
+              setAutoSaveStatus('Waiting to sync · ' + time + ' — not on the server yet', 'waiting');
+            } else if (!autoSaveFailed) {
+              // One notice; the inline warning then stays until a save works.
+              autoSaveFailed = true;
+              setAutoSaveStatus('Auto-save failed · ' + time + ' — keep this page open and check the connection', 'error');
+              window.lcToast('Your typed results are still on this screen but auto-save failed. Check the connection — do not close this page yet.',
+                'error', { title: 'Auto-save failed', dedupeKey: 'autosave-failed' });
             }
           });
         }
@@ -1916,7 +1944,7 @@ function flushLocalDraft() {
     if (!currentCase || !currentPanelKey) return;
     const results = collectResultsFromForm();
     if (!results) return;
-    localStorage.setItem(draftKey(currentCase.patientId, currentPanelKey), JSON.stringify({
+    localStorage.setItem(draftKey(currentCase.patientId, currentCase.visitId, currentPanelKey), JSON.stringify({
       patientId: currentCase.patientId, visitId: currentCase.visitId, panelName: currentPanelKey,
       results: results, panelComment: (document.getElementById('panelComment') || {}).value || '', savedAt: new Date().toISOString()
     }));
@@ -1977,8 +2005,12 @@ function askReason(title, label, okText) {
    ========================================================= */
 var _draftTimer = null;
 
-function draftKey(patientId, panelName) {
-  return 'labcore_draft:' + patientId + ':' + panelName;
+/* v8.9.50: the key includes the VISIT. Keyed by patient+panel only,
+   an unsaved draft from one visit was offered (and injected) into
+   the same panel on a later visit. Legacy patient+panel drafts are
+   simply never read again. */
+function draftKey(patientId, visitId, panelName) {
+  return 'labcore_draft:' + patientId + ':' + visitId + ':' + panelName;
 }
 
 function scheduleDraftSave() {
@@ -1996,33 +2028,40 @@ function scheduleDraftSave() {
       savedAt: new Date().toISOString()
     };
     try {
-      localStorage.setItem(draftKey(draft.patientId, draft.panelName), JSON.stringify(draft));
+      localStorage.setItem(draftKey(draft.patientId, draft.visitId, draft.panelName), JSON.stringify(draft));
     } catch (e) {
       console.warn('[draft] could not save:', e.message);
     }
   }, 4000);
 }
 
-function clearDraft(patientId, panelName) {
-  try { localStorage.removeItem(draftKey(patientId, panelName)); } catch (e) {}
+function clearDraft(patientId, visitId, panelName) {
+  try { localStorage.removeItem(draftKey(patientId, visitId, panelName)); } catch (e) {}
 }
 
 function restoreDraftIfAny() {
   if (!currentCase || !currentPanelKey) return;
   var raw = null;
   try {
-    raw = localStorage.getItem(draftKey(currentCase.patientId, currentPanelKey));
+    raw = localStorage.getItem(draftKey(currentCase.patientId, currentCase.visitId, currentPanelKey));
   } catch (e) { return; }
   if (!raw) return;
   var d;
   try { d = JSON.parse(raw); } catch (e) { return; }
+  // Belt and braces: never restore a draft belonging to another
+  // patient, visit or panel, whatever the key says.
+  if (!d || d.patientId !== currentCase.patientId ||
+      d.visitId !== currentCase.visitId || d.panelName !== currentPanelKey) {
+    clearDraft(currentCase.patientId, currentCase.visitId, currentPanelKey);
+    return;
+  }
   var age = Date.now() - new Date(d.savedAt).getTime();
-  if (age > 24 * 3600 * 1000) { clearDraft(currentCase.patientId, currentPanelKey); return; }
+  if (age > 24 * 3600 * 1000) { clearDraft(currentCase.patientId, currentCase.visitId, currentPanelKey); return; }
 
   setTimeout(function () {
     if (!confirm('Unsaved draft found from ' + new Date(d.savedAt).toLocaleString() +
                  '. Restore it into the form?')) {
-      clearDraft(currentCase.patientId, currentPanelKey);
+      clearDraft(currentCase.patientId, currentCase.visitId, currentPanelKey);
       return;
     }
     var params = getParametersForOrder(currentPanelKey);
@@ -2536,10 +2575,12 @@ async function saveBatchResults() {
   if (!saved) { window.lcToast('No results to save', 'warning'); return; }
   for (const [key, updatedOrder] of pendingOrders) {
     const sourceOrder = currentCase.orders.find(o => (o.id || o.item) === key);
-    if (!await persistOrderUpdate(() => {}, sourceOrder, updatedOrder)) return;
+    const res = await persistOrderUpdate(() => {}, sourceOrder, updatedOrder);
+    if (res === 'waiting') { waitingSyncToast('These batch results'); return; }
+    if (!res) return;
   }
   document.getElementById('batchEntryModal').classList.remove('active');
-  window.lcToast('Saved ' + saved + ' results', 'success');
+  window.lcToast(saved + ' result(s) saved on the server.', 'success', { title: 'Results saved' });
   renderWorklist();
 }
 
@@ -2904,7 +2945,7 @@ function toggleManualCritical(i) {
       note: 'Manual critical flag applied by ' + CURRENT_USER
     });
   }
-  window.lcToast(p.name + ' flagged as CRITICAL', 'success');
+  window.lcToast(p.name + ' = ' + el.value.trim() + ' is flagged critical. Save the result so the clinician follow-up alert is created.', 'critical', { title: 'Critical result flagged', persistent: false, duration: 9000 });
   openPanelEntry(currentPanelKey);
 }
 
@@ -3046,11 +3087,13 @@ function checkCriticalForRow(i) {
 }
 function showCriticalAlert(param, value, flag, range) {
   const entry = { param, value, flag, range };
-  if (document.getElementById("criticalOverlay").classList.contains("active")) {
-    pendingCriticalQueue.push(entry);
-    return;
+  // B2: never drop a second critical. Queue every distinct one and
+  // show them one at a time until each is acknowledged.
+  const dup = pendingCriticalQueue.some(e => e.param === param && String(e.value) === String(value));
+  if (!dup) pendingCriticalQueue.push(entry);
+  if (!document.getElementById("criticalOverlay").classList.contains("active")) {
+    displayCritical(pendingCriticalQueue[0]);
   }
-  displayCritical(entry);
 }
 
 function displayCritical(entry) {
@@ -3059,8 +3102,44 @@ function displayCritical(entry) {
   document.getElementById("critRange").textContent = entry.range.text || "—";
   document.getElementById("critFlag").innerHTML =
     '<span class="flag ' + entry.flag.cls + '">' + entry.flag.code + "</span>";
-  pendingCriticalQueue = [entry];
+  if (!pendingCriticalQueue.length) pendingCriticalQueue.push(entry);
+  const more = pendingCriticalQueue.length - 1;
+  if (more > 0) {
+    document.getElementById("critParam").textContent =
+      entry.param + '  (' + more + ' more critical result' + (more === 1 ? '' : 's') + ' waiting)';
+  }
   document.getElementById("criticalOverlay").classList.add("active");
+}
+function nextCriticalOrClose() {
+  if (pendingCriticalQueue.length) { displayCritical(pendingCriticalQueue[0]); // next critical, not dropped
+    return; }
+  document.getElementById("criticalOverlay").classList.remove("active");
+  if (pendingAfterAckTransition) {
+    var next = pendingAfterAckTransition;
+    pendingAfterAckTransition = null;
+    afterTransition(next);
+  }
+}
+/* "Save result first" — defer the acknowledgement until the typed
+   value is saved, then saveResults re-prompts. Also the escape hatch
+   for any acknowledgement failure: never trap the analyst. */
+function deferCriticalAck() {
+  const item = pendingCriticalQueue.shift();
+  if (item) {
+    deferredCriticalAcks = deferredCriticalAcks.filter(function (d) {
+      return !(d.param === item.param && d.visitId === (currentCase && currentCase.visitId) &&
+        d.panelKey === currentPanelKey);
+    });
+    deferredCriticalAcks.push(Object.assign({}, item, {
+      visitId: currentCase ? currentCase.visitId : null, panelKey: currentPanelKey
+    }));
+    // Lets the save proceed; filtered out of the order payload so it
+    // is never recorded as a real acknowledgement.
+    ackedCriticals[item.param] = { value: item.value, deferred: true };
+    window.lcToast('Save the result first (Save draft or Submit) — you will be asked to acknowledge the critical ' +
+      item.param + ' value straight after saving.', 'warning');
+  }
+  nextCriticalOrClose();
 }
 async function acknowledgeCritical() {
   const item = pendingCriticalQueue[0];
@@ -3076,9 +3155,22 @@ async function acknowledgeCritical() {
           '/encounters/' + encodeURIComponent(currentCase.visitId) +
           '/orders/' + encodeURIComponent(order.id) + '/critical-ack',
           { method: 'POST', body: JSON.stringify({ param: item.param, value: item.value }) });
+        if (saved && saved.waitingToSync) {
+          // Queued offline is not acknowledged on the server yet:
+          // keep the alert open and do not mark it seen.
+          window.lcToast('The acknowledgement is queued on this device and has not reached the server. Reconnect, then tap Seen again.',
+            'warning', { title: 'Waiting to sync', dedupeKey: 'waiting-to-sync' });
+          return;
+        }
         if (saved && saved.criticalAcks) order.criticalAcks = saved.criticalAcks;
       } catch (e) {
-        window.lcToast('Could not save the acknowledgement. Check the connection and try again.', 'error');
+        if (e && (e.status === 409 ||
+            (e.data && e.data.error === 'critical_value_not_current'))) {
+          // Freshly typed, not yet saved: defer instead of looping.
+          deferCriticalAck();
+          return;
+        }
+        window.lcToast('Could not save the acknowledgement. Check the connection and try again, or choose "Save result first".', 'error');
         return;
       }
     }
@@ -3100,10 +3192,10 @@ async function acknowledgeCritical() {
       });
     }
   }
-  document.getElementById("criticalOverlay").classList.remove("active");
   if (typeof refreshCritBanner === 'function') refreshCritBanner();
+  nextCriticalOrClose();
 }
-function collectResultsFromForm() {
+function collectResultsFromForm(opts) {
   const commentEl = document.getElementById("panelComment");
   let panelComment = commentEl ? String(commentEl.value || "").trim() : "";
   if (panelComment === "-") panelComment = "";
@@ -3147,9 +3239,11 @@ function collectResultsFromForm() {
     };
   });
   if (invalidInput) {
-    validateResultInput(invalidInput);
-    window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number like 30,000, or >=30,000 / <0.5 style)', 'error');
-    invalidInput.focus();
+    if (!(opts && opts.quiet)) {
+      validateResultInput(invalidInput);
+      window.lcToast('Enter a valid numeric result for ' + invalidInput.dataset.param + ' (a number like 30,000, or >=30,000 / <0.5 style)', 'error');
+      invalidInput.focus();
+    }
     return null;
   }
   return results;
@@ -3161,7 +3255,7 @@ async function showAmendmentBlockedModal(info) {
   openAmendmentRequest(currentPanelKey);
 }
 
-async function persistOrderUpdate(mutator, targetOrder, replacement) {
+async function persistOrderUpdate(mutator, targetOrder, replacement, opts) {
   if (!currentCase) { window.lcToast("No active case", "error"); return false; }
   const order = targetOrder || currentCase.orders.find(o => o.type === "Laboratory" && o.item === currentPanelKey);
   if (!order || !order.id) { window.lcToast("Order is missing its server ID", "error"); return false; }
@@ -3169,6 +3263,11 @@ async function persistOrderUpdate(mutator, targetOrder, replacement) {
   try {
     if (mutator) mutator(updated);
     const savedOrder = await window.lcApiUpdateOrder(currentCase.visitId, order.id, updated);
+    if (savedOrder && savedOrder.waitingToSync) {
+      // B1: queued offline ≠ saved. Do not merge the queue receipt
+      // into the order, do not clear drafts/locks, do not advance.
+      return 'waiting';
+    }
     Object.assign(order, savedOrder);
     try {
       const patients = window.lcMemPatients();
@@ -3189,11 +3288,20 @@ async function persistOrderUpdate(mutator, targetOrder, replacement) {
       return false;
     }
 
-    window.lcToast("Result was not saved: " + (error.message || "backend request failed") + (holdDetails ? " " + holdDetails : ""), "error");
+    if (!(opts && opts.quiet)) {
+      window.lcToast("Result was not saved: " + (error.message || "backend request failed") + (holdDetails ? " " + holdDetails : ""), "error", { title: 'Result not saved' });
+    }
     return false;
   }
 }
 
+function waitingSyncToast(what) {
+  window.lcToast(what + ' is queued on this device and has not reached the server. ' +
+    'Your draft and this screen stay as they are — it will sync when the connection returns. ' +
+    'Do not treat it as done until it syncs.',
+    'warning', { title: 'Waiting to sync', dedupeKey: 'waiting-to-sync', duration: 10000 });
+  setAutoSaveStatus('Waiting to sync — not on the server yet', 'waiting');
+}
 function pushAudit(order, event, note, before, after) {
   order.auditTrail = order.auditTrail || [];
   order.auditTrail.push({ event, by: CURRENT_USER, at: new Date().toISOString(), note: note || "", before: before || undefined, after: after || undefined });
@@ -3255,7 +3363,10 @@ async function saveResults(nextStatus) {
     order.enteredAt = order.enteredAt || new Date().toISOString();
     order.enteredBy = order.enteredBy || CURRENT_USER;
     order.updatedAt = new Date().toISOString();
-    order.criticalAcks = Object.assign({}, order.criticalAcks, ackedCriticals);
+    order.criticalAcks = Object.assign({}, order.criticalAcks,
+      Object.fromEntries(Object.entries(ackedCriticals).filter(function (kv) {
+        return !(kv[1] && kv[1].deferred);
+      })));
     const auditEvent = nextStatus === RESULT_STAGES.DRAFT
       ? "Result saved as Draft"
       : nextStatus === RESULT_STAGES.PRELIM
@@ -3263,15 +3374,42 @@ async function saveResults(nextStatus) {
         : "Submitted for Validation";
     pushAudit(order, auditEvent, panelComment ? ("Comment: " + panelComment.slice(0, 80)) : "");
   });
+  if (ok === 'waiting') { waitingSyncToast('This result'); return; }
   if (!ok) return;
   if (window.lcUnsaved) window.lcUnsaved.clear('result-entry');
   if (window.lcApiReleaseOrderLock && currentCase) {
     const _order = currentCase.orders.find(o => o.item === currentPanelKey);
     if (_order && _order.id) window.lcApiReleaseOrderLock(currentCase.visitId, _order.id).catch(() => {});
   }
-  clearDraft(currentCase.patientId, currentPanelKey);
+  clearDraft(currentCase.patientId, currentCase.visitId, currentPanelKey);
   if (window.auditLog) auditLog(nextStatus === RESULT_STAGES.DRAFT ? 'result.draft' : nextStatus === RESULT_STAGES.PRELIM ? 'result.prelim' : 'result.submitted', { entity: 'order', entityId: currentPanelKey + '@' + currentCase.visitId, patientId: currentCase.patientId, visitId: currentCase.visitId, after: { status: nextStatus }, note: panelComment ? panelComment.slice(0, 120) : '' });
-  window.lcToast(nextStatus === RESULT_STAGES.DRAFT ? "Draft saved" : nextStatus === RESULT_STAGES.PRELIM ? "Submitted for review" : "Submitted for validation", "success");
+  window.lcToast(
+    (currentPanelKey || 'Result') + (nextStatus === RESULT_STAGES.DRAFT
+      ? ' is saved as a draft on the server.'
+      : nextStatus === RESULT_STAGES.PRELIM
+        ? ' is submitted for review.'
+        : ' is submitted and waiting for validation.'),
+    "success",
+    { title: nextStatus === RESULT_STAGES.DRAFT ? 'Draft saved'
+      : nextStatus === RESULT_STAGES.PRELIM ? 'Submitted for review' : 'Submitted for validation' });
+  // Deferred critical acknowledgements are due now the value is the
+  // current saved value. Prompt before moving on; acknowledgeCritical
+  // runs the pending transition once the queue is clear. Stale
+  // deferrals (value changed since) are dropped, never re-acked.
+  var dueAcks = deferredCriticalAcks.filter(function (d) {
+    return d.visitId === currentCase.visitId && d.panelKey === currentPanelKey &&
+      results[d.param] && String(results[d.param].value) === String(d.value) &&
+      (results[d.param].flag === 'LL' || results[d.param].flag === 'HH');
+  });
+  deferredCriticalAcks = deferredCriticalAcks.filter(function (d) {
+    return !(d.visitId === currentCase.visitId && d.panelKey === currentPanelKey);
+  });
+  if (dueAcks.length) {
+    dueAcks.forEach(function (d) { delete ackedCriticals[d.param]; });
+    pendingAfterAckTransition = nextStatus;
+    dueAcks.forEach(function (d) { showCriticalAlert(d.param, d.value, d.flag, d.range); });
+    return;
+  }
   afterTransition(nextStatus);
 }
 async function approveValidation() {
@@ -3279,14 +3417,15 @@ async function approveValidation() {
     order.resultStatus = RESULT_STAGES.VALIDATED;
     order.status = "Validated";
   });
+  if (ok === 'waiting') { waitingSyncToast('This validation'); return; }
   if (!ok) return;
   if (window.lcApiReleaseOrderLock && currentCase) {
     const _order = currentCase.orders.find(o => o.item === currentPanelKey);
     if (_order && _order.id) window.lcApiReleaseOrderLock(currentCase.visitId, _order.id).catch(() => {});
   }
-  clearDraft(currentCase.patientId, currentPanelKey);
+  clearDraft(currentCase.patientId, currentCase.visitId, currentPanelKey);
   if (window.auditLog) auditLog('result.validated', { entity: 'order', entityId: currentPanelKey + '@' + currentCase.visitId, patientId: currentCase.patientId, visitId: currentCase.visitId, after: { status: 'Validated', validatedBy: CURRENT_USER }, note: 'Approved → Validated' });
-  window.lcToast("Validated · result is now locked", "success");
+  window.lcToast((currentPanelKey || 'Result') + ' is validated and now locked.', "success", { title: 'Validated' });
   afterTransition(RESULT_STAGES.VALIDATED);
 }
 async function rejectResults() {
@@ -3303,13 +3442,14 @@ async function rejectResults() {
     order.rejectedBy = order.rejectedSnapshot.rejectedBy;
     pushAudit(order, "Rejected", reason);
   });
+  if (ok === 'waiting') { waitingSyncToast('This rejection'); return; }
   if (!ok) return;
   if (window.lcApiReleaseOrderLock && currentCase) {
     const _order = currentCase.orders.find(o => o.item === currentPanelKey);
     if (_order && _order.id) window.lcApiReleaseOrderLock(currentCase.visitId, _order.id).catch(() => {});
   }
   if (window.auditLog) auditLog('result.rejected', { entity: 'order', entityId: currentPanelKey + '@' + currentCase.visitId, patientId: currentCase.patientId, visitId: currentCase.visitId, note: reason });
-  window.lcToast("Rejected · sent back to Enter with your reason", "info");
+  window.lcToast((currentPanelKey || 'Result') + ' was sent back to Enter with your reason.', "info", { title: 'Rejected for correction' });
   afterTransition(RESULT_STAGES.REJECTED);
 }
 
@@ -3443,6 +3583,19 @@ function renderAuditEntries(entries) {
     const when = e.at ? new Date(e.at).toLocaleString() : "—";
     return '<div class="audit-row"><div class="audit-time">' + esc(when) + '</div><div><div class="audit-event">' + esc(e.event) + " — " + esc(e.by || "—") + "</div>" + (e.note ? '<div class="audit-note">' + esc(e.note) + "</div>" : "") + "</div></div>";
   }).join("");
+}
+function showAuditTrailForCase() {
+  if (!currentCase) { window.lcToast('Open a case first', 'warning'); return; }
+  const entries = [];
+  (currentCase.orders || []).forEach(o => {
+    (o.auditTrail || []).forEach(e => entries.push(Object.assign({}, e, {
+      event: (o.item ? o.item + ': ' : '') + (e.event || 'Event')
+    })));
+  });
+  document.getElementById("auditModalSub").textContent =
+    (currentCase.patientName || 'Patient') + (currentCase.visitId ? ' · ' + currentCase.visitId : '');
+  document.getElementById("auditList").innerHTML = renderAuditEntries(entries);
+  document.getElementById("auditModal").classList.add("active");
 }
 function showAuditTrail(panelName) {
   const order = currentCase && currentCase.orders.find(o => o.item === panelName);
@@ -4001,7 +4154,7 @@ function openAmendmentRequest(panelName) {
     });
     btn.disabled = true;
     try {
-      await window.lcApiFetch('/lab-amendment-requests', {
+      const amendRes = await window.lcApiFetch('/lab-amendment-requests', {
         method: 'POST',
         body: JSON.stringify({
           orderId: order.id,
@@ -4013,8 +4166,14 @@ function openAmendmentRequest(panelName) {
           }
         })
       });
+      if (amendRes && amendRes.waitingToSync) {
+        btn.disabled = false;
+        errBox.textContent = 'Waiting to sync — the request is queued on this device and has not reached the server yet. Keep this open or retry when back online; the validated result is unchanged.';
+        waitingSyncToast('This amendment request');
+        return;
+      }
       close();
-      window.lcToast('Amendment request sent for another Lab Scientist, the Lab Manager or an administrator to decide. The validated result is unchanged until approved and revalidated.', 'success');
+      window.lcToast('Sent for another Lab Scientist, the Lab Manager or an administrator to decide. The validated result is unchanged until approved and revalidated.', 'success', { title: 'Amendment request sent' });
     } catch (err) {
       btn.disabled = false;
       errBox.textContent = (err.data && err.data.message) || err.message ||
@@ -4085,6 +4244,7 @@ async function startAmendment(panelName) {
     });
   }, order);
 
+  if (saved === 'waiting') { waitingSyncToast('This amendment'); return; }
   if (!saved) return;
 
   if (window.auditLog) {
@@ -4099,7 +4259,7 @@ async function startAmendment(panelName) {
     });
   }
 
-  window.lcToast('Amendment started', 'success');
+  window.lcToast(panelName + ' is open for amendment and must go through Review and Validate again.', 'success', { title: 'Amendment started' });
   openPanelEntry(panelName);
 }
 (function patchOpenPanelEntryForAmend() {
@@ -4389,7 +4549,7 @@ function closeAllModals() {
   if (window.lcUnsaved && !window.lcUnsaved.confirmDiscard('result-entry')) return;
   stopAutoSave();
   ["panelModal","entryModal","auditModal","reportModal","criticalOverlay","advancedSearchModal","batchEntryModal","shareModal","qrModal","statsModal","historyGraphModal","qcModal","analyserModal","patientFinderModal","patientProfileModal","deliveryModal","manageDeliveriesModal"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove("active"); });
-  currentCase = null; currentPanelKey = null; ackedCriticals = {};
+  currentCase = null; currentPanelKey = null; ackedCriticals = {}; deferredCriticalAcks = []; pendingCriticalQueue = []; pendingAfterAckTransition = null;
 }
 
 function exportResultsToExcel(event) {

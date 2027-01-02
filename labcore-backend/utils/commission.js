@@ -128,21 +128,24 @@ function effectiveLines(encounter, orderTypeById) {
   return out;
 }
 
-// v8.9.36: lines voided by a combined Cancel test + refund. They are
+// v8.9.36/v8.9.50: lines voided because their test was cancelled
+// with a refund, REMOVED, or REPLACED before validation. They are
 // not billed any more, but collections must still allocate over the
-// ORIGINAL lines and the refund negative must land on the cancelled
-// line — otherwise cancelling one of two paid tests wipes the
-// surviving test's collected/commission figures.
+// ORIGINAL lines and a refund negative must land on the voided line
+// first — otherwise removing one of two paid tests and refunding it
+// allocated the refund over the surviving line only and income for
+// the visit dropped to 0.
+const VOIDED_TEST_ADJUSTMENTS = ['test-cancelled-refund', 'test-removed', 'test-replaced'];
 function cancelledLines(encounter, orderTypeById) {
   const adjustments = Array.isArray(encounter && encounter.billingAdjustments)
     ? encounter.billingAdjustments : [];
   const cancelledOrderIds = new Set(adjustments
-    .filter(a => a && a.type === 'test-cancelled-refund' && a.orderId)
+    .filter(a => a && VOIDED_TEST_ADJUSTMENTS.includes(a.type) && a.orderId)
     .map(a => String(a.orderId)));
   const raw = (Array.isArray(encounter && encounter.billing) ? encounter.billing : [])
     .filter(l => l && l.voided && String(l.chargeKey || '').startsWith('order:') &&
       (cancelledOrderIds.has(String(l.chargeKey).slice(6)) ||
-       String(l.voidReason || '').startsWith('Test cancelled with refund')));
+       /^Test (cancelled with refund|removed|replaced)\b/.test(String(l.voidReason || ''))));
   return raw.map(line => {
     const key = String(line.chargeKey || '');
     const orderType = orderTypeById
@@ -369,6 +372,10 @@ async function computeIncome({ from, to }) {
     // A refund reverses at most what was counted, never more.
     let countedCumulative = 0;
     const countedCaseDays = new Set();
+    // Per-line counted collected, so a plain refund after Remove/
+    // Replace test lands on the voided line(s) first (up to what
+    // they were allocated) instead of eating the surviving lines.
+    const lineCounted = collectionLines.map(() => 0);
     for (const c of collections) {
       let amount;
       if (c.amount >= 0) {
@@ -384,13 +391,42 @@ async function computeIncome({ from, to }) {
       const day = period ? dayBucket(c.day) : null;
       if (period && !doc) walkIn.collected += amount;
       let doctorCollectedHere = 0;
-      for (const l of collectionLines) {
-        // Cancel+refund: the whole negative lands on the cancelled
-        // test's line; everything else allocates proportionally over
-        // the original (pre-cancellation) lines.
-        const allocated = c.cancelTest && c.cancelTest.orderId
-          ? (l.chargeKey === 'order:' + c.cancelTest.orderId ? amount : 0)
-          : amount * (l.amount / collectionBilledTotal);
+      const allocations = collectionLines.map(() => 0);
+      if (c.cancelTest && c.cancelTest.orderId) {
+        // Cancel+refund: the whole negative lands on the cancelled line.
+        collectionLines.forEach((l, i) => {
+          if (l.chargeKey === 'order:' + c.cancelTest.orderId) allocations[i] = amount;
+        });
+      } else if (amount < 0 && collectionLines.some(l => l.cancelledWithRefund)) {
+        let remaining = -amount;
+        const voidedIdx = collectionLines
+          .map((l, i) => (l.cancelledWithRefund ? i : -1)).filter(i => i >= 0);
+        const voidedCounted = voidedIdx.reduce((sum, i) => sum + Math.max(0, lineCounted[i]), 0);
+        const onVoided = Math.min(remaining, voidedCounted);
+        if (onVoided > 0 && voidedCounted > 0) {
+          voidedIdx.forEach(i => {
+            allocations[i] = -onVoided * (Math.max(0, lineCounted[i]) / voidedCounted);
+          });
+          remaining -= onVoided;
+        }
+        if (remaining > 0) {
+          const liveIdx = collectionLines
+            .map((l, i) => (l.cancelledWithRefund ? -1 : i)).filter(i => i >= 0);
+          const liveTotal = liveIdx.reduce((sum, i) => sum + collectionLines[i].amount, 0);
+          liveIdx.forEach(i => {
+            allocations[i] -= liveTotal > 0
+              ? remaining * (collectionLines[i].amount / liveTotal) : 0;
+          });
+        }
+      } else {
+        collectionLines.forEach((l, i) => {
+          allocations[i] = amount * (l.amount / collectionBilledTotal);
+        });
+      }
+      collectionLines.forEach((l, i) => { lineCounted[i] += allocations[i]; });
+      for (let li = 0; li < collectionLines.length; li++) {
+        const l = collectionLines[li];
+        const allocated = allocations[li];
         if (allocated === 0) continue;
         if (period) {
           totals[l.service].collected += allocated;

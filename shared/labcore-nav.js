@@ -32,7 +32,7 @@
     return ['glassy-dark','emerald','workspace','glassy-light','midnight','teal-glass','sunset','mono','royal','ocean','forest'].indexOf(st) >= 0;
   }
   function applyRail(on, remember) {
-    document.documentElement.classList.toggle('lc-nav-rail', !!on && window.innerWidth > 960);
+    document.documentElement.classList.toggle('lc-nav-rail', !!on && window.innerWidth >= 1025);
     if (remember) { try { localStorage.setItem(RAIL_KEY, on ? '1' : '0'); } catch (e) {} }
   }
   if (readRail()) applyRail(true, false);
@@ -983,7 +983,7 @@
   function loadDeps() {
     if (typeof window.lcGetUser === 'undefined') {
       var s = document.createElement('script');
-      s.src = 'shared/labcore-auth.js?v=8.9.49';
+      s.src = 'shared/labcore-auth.js?v=8.9.50';
       s.onload = function () {
         if (current !== 'login.html' && typeof window.lcRequireAuth === 'function') {
           window.lcRequireAuth();
@@ -1033,22 +1033,22 @@
     });
   }
   var sentryScript = document.createElement('script');
-  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.49';
+  sentryScript.src = 'shared/labcore-sentry.js?v=8.9.50';
   document.head.appendChild(sentryScript);
   var s = document.createElement('script');
-  s.src = 'shared/labcore-offline.js?v=8.9.49';
+  s.src = 'shared/labcore-offline.js?v=8.9.50';
   document.head.appendChild(s);
 
   if (!document.querySelector('script[src*="labcore-connectivity.js"]') &&
       !/login\.html|report-viewer\.html/.test(location.pathname)) {
     var connectivity = document.createElement('script');
-    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.49';
+    connectivity.src = 'shared/labcore-connectivity.js?v=8.9.50';
     connectivity.defer = true;
     document.body.appendChild(connectivity);
   }
   if (!document.querySelector('script[src*="labcore-notifications.js"]')) {
     var notifications = document.createElement('script');
-    notifications.src = 'shared/labcore-notifications.js?v=8.9.49';
+    notifications.src = 'shared/labcore-notifications.js?v=8.9.50';
     notifications.defer = true;
     document.body.appendChild(notifications);
   }
@@ -1062,7 +1062,7 @@
 (function () {
   if (window.lcExportMenu || document.querySelector('script[src*="labcore-export.js"]')) return;
   var s = document.createElement('script');
-  s.src = 'shared/labcore-export.js?v=8.9.49';
+  s.src = 'shared/labcore-export.js?v=8.9.50';
   s.defer = true;
   document.head.appendChild(s);
 })();

@@ -351,10 +351,28 @@ async function attachCustomRole(db, staff) {
   return staff;
 }
 
+/** v8.9.50: patient/encounter record reads are requireAuth-only at
+ *  several routes (shared plumbing), and page-access is a no-op when
+ *  a custom role has no sidebar tick list — so a custom role ticked
+ *  only e.g. prices.view/settings.view (no effective base role) could
+ *  read every patient record. Custom users need at least one
+ *  effective base role (or admin power) for clinical record reads.
+ *  Literal roles are unchanged. */
+function customClinicalReadGate(req, res, next) {
+  const user = req.user;
+  if (!user || !isCustomRole(user.role) || user.hasAdminPower) return next();
+  if (Array.isArray(user.effectiveRoles) && user.effectiveRoles.length) return next();
+  return res.status(403).json({
+    error: 'custom_permission_required',
+    message: 'Your role does not include viewing patient records. ' +
+      'Ask an administrator to tick a patient, laboratory, imaging or billing permission for your role.'
+  });
+}
+
 module.exports = {
   CUSTOM_PREFIX, PERMISSION_CATALOGUE, PERMISSION_BY_ID, BASE_ROLE_LABELS,
   isCustomRole, customSlug, slugify, validatePermissions, parsePermissions,
-  customWriteGate,
+  customWriteGate, customClinicalReadGate,
   effectiveRolesFor, hasPermission, hasAnyPermission, hasEffectiveRole,
   roleLabelFor, catalogueForClient, loadCustomRole, attachCustomRole,
   hasAdminPowerPermission, getAdminPowersEnabled, setAdminPowersEnabled

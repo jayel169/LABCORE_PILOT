@@ -79,7 +79,12 @@
   --lc-radius:       10px;
   --lc-radius-sm:    8px;
   --lc-radius-lg:    14px;
+  /* ONE sidebar width variable (H1): --lc-sidebar-w is the total
+     content offset; the sidebar itself is that minus the gutter.
+     260-16=244 desktop, 232-16=216 narrow laptop, 92-16=76 rail.
+     Change the offset only here / in the breakpoint overrides. */
   --lc-sidebar-w:    260px;
+  --lc-sidebar-gap:  16px;
   --lc-header-h:     60px;
 
   /* Motion */
@@ -161,7 +166,7 @@ td.lc-num,
    SIDEBAR
    ============================================================ */
 .sidebar {
-  width: var(--lc-sidebar-w);
+  width: calc(var(--lc-sidebar-w) - var(--lc-sidebar-gap, 16px));
   background: var(--lc-sidebar-bg) !important;
   color: var(--lc-sidebar-text) !important;
   height: 100vh;
@@ -1014,7 +1019,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
 @media (max-width: 1024px) {
   .sidebar {
     transform: translateX(-100%);
-    width: 260px;
+    width: min(300px, 86vw);
   }
   .sidebar.open { transform: translateX(0); }
   .main { margin-left: 0; padding-top: 60px; }
@@ -1488,7 +1493,7 @@ table td.num, .lc-table td.num { text-align: right; font-variant-numeric: tabula
 
 /* Phones and tablets keep the slide-over menu; the collapse feature is desktop only */
 @media (min-width: 1025px) {
-  .sidebar { width: 244px; }
+  .sidebar { width: calc(var(--lc-sidebar-w) - var(--lc-sidebar-gap, 16px)); }
   html.lc-nav-collapsed { --lc-sidebar-w: 0px; }
   html.lc-nav-collapsed .sidebar { transform: translateX(-100%); box-shadow: none; visibility: hidden; }
   html.lc-nav-ready .sidebar { transition: transform .32s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .32s; }

@@ -260,9 +260,9 @@ test('v8.9.25 owner never needs another admin approval', async (t) => {
   await t.test('version bumped to 8.9.36', () => {
     const root = path.join(BACKEND, '..');
     assert.ok(fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8')
-      .includes('labcore-v8.9.49'));
+      .includes('labcore-v8.9.50'));
     assert.ok(fs.readFileSync(path.join(root, 'staff-accounts.html'), 'utf8')
-      .includes('?v=8.9.49'));
+      .includes('?v=8.9.50'));
     assert.ok(fs.readFileSync(path.join(root, 'security-dashboard.html'), 'utf8')
       .includes('owner admin'));
   });

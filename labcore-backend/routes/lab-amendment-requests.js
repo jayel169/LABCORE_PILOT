@@ -33,6 +33,8 @@ const { writeAudit } = require('../utils/audit');
 const customRoles = require('../utils/custom-roles');
 const { notifyRoles, notifyStaff, buildLink } = require('../utils/notify');
 const professionalTitle = require('../utils/professional-title');
+const analyserUtil = require('../utils/analyser');
+const resultValues = require('../utils/result-values');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -138,11 +140,101 @@ function valueOf(v) {
   return raw == null ? '' : String(raw).trim();
 }
 
+
+/* v8.9.50: recompute flag + refText SERVER-side from the panel's
+   reference ranges (age/sex aware). A changed value used to keep
+   flag:'' unless the client happened to send one, so an amended
+   critical value raised no alert and printed unflagged. Client-sent
+   flags are never trusted here. When no range is configured the
+   current refText is kept and the flag is cleared for a changed
+   value (nothing to flag against); a manual critical on an
+   UNCHANGED value is preserved. */
+async function recomputeResultFlags(order, results, current) {
+  current = current || {};
+  let panel = null, panelId = null, blob = null, patient = null;
+  try {
+    const panelRow = await db.prepare(
+      'SELECT id, data_json FROM panels WHERE LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) LIMIT 1'
+    ).get(String(order.item || '').trim(), String(order.item || '').trim());
+    if (panelRow) { panelId = panelRow.id; panel = safeParse(panelRow.data_json) || {}; }
+    const rangeRow = panelId
+      ? await db.prepare('SELECT data_json FROM reference_ranges WHERE panel_id = ?').get(panelId)
+      : null;
+    if (rangeRow) blob = safeParse(rangeRow.data_json);
+    if (!blob && order.item) {
+      const byName = await db.prepare(
+        'SELECT data_json FROM reference_ranges WHERE panel_id = ?').get(order.item);
+      if (byName) blob = safeParse(byName.data_json);
+    }
+    patient = await db.prepare('SELECT dob, sex FROM patients WHERE id = ?')
+      .get(order.patient_id).catch(() => null);
+  } catch (e) { /* ranges unavailable: flags cleared below, never invented */ }
+  const tests = panel && Array.isArray(panel.tests) ? panel.tests : [];
+  const ageDays = patient && patient.dob
+    ? Math.floor((Date.now() - new Date(String(patient.dob).slice(0, 10) + 'T00:00:00').getTime()) / 86400000)
+    : null;
+  const fmt = v => Number(v).toLocaleString('en-GB', { maximumFractionDigits: 6 });
+  for (const [name, entry] of Object.entries(results || {})) {
+    if (!entry || typeof entry !== 'object') continue;
+    const cur = current[name] || {};
+    const value = valueOf(entry);
+    const testCfg = tests.find(t => t && typeof t === 'object' &&
+      (String(t.name || '').toLowerCase() === name.toLowerCase() ||
+       String(t.code || '').toLowerCase() === name.toLowerCase())) || null;
+    let range = null;
+    if (blob) {
+      const found = resultValues.findAnalyteRange(
+        blob.ageGroups || blob, name,
+        Number.isFinite(ageDays) && ageDays >= 0 ? ageDays : null,
+        patient ? patient.sex : null);
+      if (found) range = found.range;
+    }
+    const cfg = range || testCfg;
+    if (!cfg) {
+      entry.flag = value === valueOf(cur) ? (cur.flag || '') : '';
+      if (!entry.refText) entry.refText = cur.refText || '';
+    } else if (entry.mode === 'coded' || cur.mode === 'coded') {
+      const options = (Array.isArray(cfg.allowedValues) && cfg.allowedValues.length)
+        ? cfg.allowedValues
+        : (cfg.codedOptions || (cfg.possibleValues || []).map(v => ({
+            value: v,
+            role: (cfg.normalValues || []).some(n =>
+              String(n).toLowerCase() === String(v).toLowerCase())
+              ? 'normal' : /invalid|indeterminate/i.test(v) ? 'neutral' : 'abnormal'
+          })));
+      entry.flag = resultValues.flagCoded(value, options).code;
+      entry.refText = resultValues.codedRefText(options, cfg.interpretation || '');
+    } else {
+      entry.flag = analyserUtil.flagValue(value, cfg) || '';
+      const nr = cfg.numericRange || cfg;
+      const unit = entry.unit || cfg.unit || (testCfg && testCfg.unit) || '';
+      if (nr.min != null || nr.max != null) {
+        entry.refText = (nr.min != null && nr.max != null
+          ? fmt(nr.min) + ' \u2013 ' + fmt(nr.max)
+          : nr.min != null ? '\u2265 ' + fmt(nr.min) : '\u2264 ' + fmt(nr.max)) +
+          (unit ? ' ' + unit : '');
+      } else if (cfg.interpretation) {
+        entry.refText = String(cfg.interpretation);
+      } else if (!entry.refText) {
+        entry.refText = cur.refText || '';
+      }
+      if (!entry.unit && unit) entry.unit = unit;
+    }
+    if (cur.manualCritical && value === valueOf(cur)) {
+      entry.manualCritical = true;
+      entry.manualCriticalBy = cur.manualCriticalBy;
+      entry.manualCriticalAt = cur.manualCriticalAt;
+      entry.manualCriticalReason = cur.manualCriticalReason || '';
+      if (!entry.flag || entry.flag === 'N') entry.flag = cur.flag || 'HH';
+    }
+  }
+  return results;
+}
+
 /* Canonical proposed results: only analytes already on the result
-   (or defined by the panel), unit/refText preserved from current,
-   flag carried only when the client computed one for a changed
-   value — revalidation recomputes clinical flags in the UI and
-   the validator sees the proposed values before locking. */
+   (or defined by the panel). Flag/refText are recomputed
+   server-side from panel ranges (recomputeResultFlags) — a
+   client-sent flag is never trusted. */
 async function buildProposed(order, data, proposedInput) {
   const proposed = proposedInput && typeof proposedInput === 'object'
     ? proposedInput : {};
@@ -185,9 +277,8 @@ async function buildProposed(order, data, proposedInput) {
     const entry = {
       value,
       unit: cur.unit || (raw && typeof raw === 'object' ? raw.unit || '' : ''),
-      flag: raw && typeof raw === 'object' && raw.flag != null
-        ? String(raw.flag) : (value === valueOf(cur) ? (cur.flag || '') : ''),
-      refText: cur.refText || (raw && typeof raw === 'object' ? raw.refText || '' : '')
+      flag: '',
+      refText: cur.refText || ''
     };
     if (cur.mode) entry.mode = cur.mode;
     results[name] = entry;
@@ -207,6 +298,7 @@ async function buildProposed(order, data, proposedInput) {
     diff.push({ param: 'Panel comment',
       from: String(data.panelComment || ''), to: panelComment });
   }
+  await recomputeResultFlags(order, results, current);
   if (!diff.length) {
     return { error: 'no_change_proposed',
       message: 'The proposed values are the same as the validated result. Change at least one value or the comment.' };
@@ -587,7 +679,8 @@ router.post('/:id/approve', async (req, res) => {
     deliveredAt: data.deliveredAt || null,
     deliveryChannel: data.deliveryChannel || null
   }, await validatorFields(order, data));
-  const proposedResults = legacy ? clone(data.results || {}) : payload.proposed.results;
+  const proposedResults = legacy ? clone(data.results || {}) : clone(payload.proposed.results);
+  if (!legacy) await recomputeResultFlags(order, proposedResults, data.results || {});
   const proposedComment = legacy
     ? (data.panelComment || '')
     : (payload.proposed.panelComment || '');

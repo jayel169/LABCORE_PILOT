@@ -21,6 +21,7 @@ const customRoles = require('../utils/custom-roles');
 const { sniffBuffer } = require('../utils/security');
 const { allocateAccession } = require('../utils/accession');
 const reservedIds = require('../utils/reserved-ids');
+const { getVisitPayment } = require('../utils/payment');
 
 const router = express.Router();
 // v8.9.8 (Jacob): sonographers do NOT use the DICOM viewer — every
@@ -144,7 +145,45 @@ async function validateLink(req, link) {
   if (link.visitId && link.visitId !== study.visit_id) {
     throw Object.assign(new Error('Visit does not match the study.'), { status: 400 });
   }
+  await assertStudyUploadAllowed(study);
   return { studyId: study.id, patientId: study.patient_id, visitId: study.visit_id, study };
+}
+
+// v8.9.50 DICOM lock/payment rules, mirroring the imaging files route:
+//  - no uploads onto a signed/released/cancelled (locked) study;
+//  - uploading onto a Requested/In Progress study STARTS work, so the
+//    same payment gate as creating an imaging study applies (paid,
+//    override, or a Settings exception). Work already started
+//    (Acquired onwards) is never blocked half-way.
+async function assertStudyUploadAllowed(study) {
+  if (!study) return;
+  if (['Verified', 'Released', 'Cancelled'].includes(study.status)) {
+    throw Object.assign(new Error(
+      'This study is ' + String(study.status).toLowerCase() +
+      ', so images can no longer be added to it.'),
+      { status: 409, code: 'study_locked' });
+  }
+  const signed = await db.prepare(
+    'SELECT id FROM imaging_reports WHERE study_id = ? AND is_current = 1 AND signed_at IS NOT NULL'
+  ).get(study.id).catch(() => null);
+  if (signed) {
+    throw Object.assign(new Error(
+      'The report for this study is already signed, so images can no longer be added to it.'),
+      { status: 409, code: 'study_locked' });
+  }
+  if (['Requested', 'In Progress'].includes(study.status)) {
+    const pay = await getVisitPayment(study.visit_id, study.patient_id, 'imaging');
+    if (!pay.ok) {
+      const unpriced = pay.needsPricing && pay.needsPricing.length
+        ? ' These tests have no price yet: ' + pay.needsPricing.join(', ') +
+          '. Set their prices in Price Management first.' : '';
+      throw Object.assign(new Error(
+        'Reception has not collected the money for this visit (balance ' +
+        Number(pay.balance || 0).toFixed(2) + '). Work cannot start until the bill is paid, ' +
+        'or an administrator records an override.' + unpriced),
+        { status: 402, code: pay.reason === 'needs_pricing' ? 'needs_pricing' : 'payment_required' });
+    }
+  }
 }
 
 async function storeInstance(req, buffer, originalName, rawLink) {
@@ -263,14 +302,32 @@ router.post('/patient/:patientId/upload', requireRole(...UPLOADERS),
           throw Object.assign(new Error('That study does not belong to this patient.'),{status:400});
         if (!roleSeesModality(req.user.role,study.modality))
           throw Object.assign(new Error('Study not in your modality scope.'),{status:403});
+        if (['radiographer','sonographer'].includes(req.user.role) &&
+            study.performed_by_id && study.performed_by_id!==req.user.id)
+          throw Object.assign(new Error('Study belongs to another performer.'),{status:403});
       } else if (body.studyId==='__new') {
+        // v8.9.50: auto-creating a study here must not bypass the
+        // payment gate that POST /imaging/studies applies.
+        const enc=await db.prepare(
+          'SELECT visit_id FROM encounters WHERE patient_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(patient.id);
+        if (!enc) throw Object.assign(new Error('This patient has no visit/encounter yet. Register a visit first, then upload images.'),{status:400});
+        await assertStudyUploadAllowed({ id: null, status: 'Requested',
+          visit_id: enc.visit_id, patient_id: patient.id });
         study=await createStudyForPatient(req,patient,body); createdStudy=true;
       } else {
         const open=(await patientStudies(req,patient.id))
           .find(s=>!['Verified','Released','Cancelled'].includes(s.status));
         if (open) study=open;
-        else { study=await createStudyForPatient(req,patient,body); createdStudy=true; }
+        else {
+          const enc=await db.prepare(
+            'SELECT visit_id FROM encounters WHERE patient_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1').get(patient.id);
+          if (!enc) throw Object.assign(new Error('This patient has no visit/encounter yet. Register a visit first, then upload images.'),{status:400});
+          await assertStudyUploadAllowed({ id: null, status: 'Requested',
+            visit_id: enc.visit_id, patient_id: patient.id });
+          study=await createStudyForPatient(req,patient,body); createdStudy=true;
+        }
       }
+      if (!createdStudy) await assertStudyUploadAllowed(study);
       let result;
       if (sniffed && sniffed.mime==='application/dicom') {
         result=await storeInstance(req,buffer,req.file.originalname,{studyId:study.id,patientId:patient.id});
@@ -300,7 +357,7 @@ router.post('/patient/:patientId/upload', requireRole(...UPLOADERS),
         study:plainStudy(fresh), createdStudy }));
     } catch(e) {
       if (req.file) await fs.promises.unlink(req.file.path).catch(()=>{});
-      res.status(e.status||500).json({error:'patient_upload_failed',message:e.message});
+      res.status(e.status||500).json({error:e.code||'patient_upload_failed',message:e.message});
     }
   });
 });
@@ -356,7 +413,7 @@ router.post('/upload', requireRole(...UPLOADERS),
       });
       res.status(instance.duplicate ? 200 : 201).json(instance);
     } catch (e) {
-      res.status(e.status || 500).json({ error: 'dicom_import_failed', message: e.message });
+      res.status(e.status || 500).json({ error: e.code || 'dicom_import_failed', message: e.message });
     }
   });
 });
@@ -530,6 +587,30 @@ function cleanMeasurement(body) {
   };
 }
 const MEASUREMENT_WRITERS = ['radiographer', 'radiologist', 'admin']; // v8.9.8: no sonographer
+// v8.9.50: view-only custom roles (imaging.view alone) write nothing,
+// and a radiologist may not annotate a study assigned to / claimed by
+// another radiologist (same lock as report writing).
+async function measurementAssignmentBlock(req, row) {
+  if (!row.study_id || req.user.role === 'admin' || req.user.hasAdminPower) return null;
+  const isReporter = req.user.role === 'radiologist' ||
+    (customRoles.isCustomRole(req.user.role) &&
+     customRoles.hasPermission(req.user, 'imaging.report'));
+  if (!isReporter) return null;
+  const study = await db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(row.study_id);
+  if (!study) return null;
+  const claimedBy = imagingSync.claimedByIdOf(study);
+  if (claimedBy && claimedBy !== req.user.id) {
+    return { error: 'already_claimed',
+      message: 'This study has already been claimed by ' +
+        (imagingSync.claimedByNameOf(study) || 'another radiologist') + '.' };
+  }
+  if (!claimedBy && study.assigned_to_id && study.assigned_to_id !== req.user.id) {
+    return { error: 'assigned_to_other',
+      message: 'This study is assigned to ' +
+        (study.assigned_to_name || 'another radiologist') + '.' };
+  }
+  return null;
+}
 
 router.get('/instances/:id/measurements', async (req, res) => {
   const row = await loadInstanceForUser(req, req.params.id);
@@ -541,9 +622,13 @@ router.get('/instances/:id/measurements', async (req, res) => {
 });
 
 router.post('/instances/:id/measurements', requireRole(...MEASUREMENT_WRITERS),
+  requireCustomImaging(['imaging.report', 'imaging.upload'],
+    'Your custom role is view-only for imaging — measurements are not included.'),
   async (req, res) => {
     const row = await loadInstanceForUser(req, req.params.id);
     if (!row) return res.status(404).json({ error: 'instance_not_found' });
+    const block = await measurementAssignmentBlock(req, row);
+    if (block) return res.status(409).json(block);
     let m;
     try { m = cleanMeasurement(req.body); }
     catch (e) { return res.status(e.status || 400).json({ error: 'invalid_measurement', message: e.message }); }
@@ -566,7 +651,10 @@ router.post('/instances/:id/measurements', requireRole(...MEASUREMENT_WRITERS),
   });
 
 router.put('/instances/:id/measurements/:measurementId',
-  requireRole(...MEASUREMENT_WRITERS), async (req, res) => {
+  requireRole(...MEASUREMENT_WRITERS),
+  requireCustomImaging(['imaging.report', 'imaging.upload'],
+    'Your custom role is view-only for imaging — measurements are not included.'),
+  async (req, res) => {
     const row = await loadInstanceForUser(req, req.params.id);
     if (!row) return res.status(404).json({ error: 'instance_not_found' });
     const existing = await db.prepare(
@@ -577,6 +665,8 @@ router.put('/instances/:id/measurements/:measurementId',
       return res.status(403).json({ error: 'forbidden',
         message: 'Only the author (or an admin) can change this measurement.' });
     }
+    const block = await measurementAssignmentBlock(req, row);
+    if (block) return res.status(409).json(block);
     let m;
     try { m = cleanMeasurement(req.body); }
     catch (e) { return res.status(e.status || 400).json({ error: 'invalid_measurement', message: e.message }); }
@@ -595,7 +685,10 @@ router.put('/instances/:id/measurements/:measurementId',
   });
 
 router.delete('/instances/:id/measurements/:measurementId',
-  requireRole(...MEASUREMENT_WRITERS), async (req, res) => {
+  requireRole(...MEASUREMENT_WRITERS),
+  requireCustomImaging(['imaging.report', 'imaging.upload'],
+    'Your custom role is view-only for imaging — measurements are not included.'),
+  async (req, res) => {
     const row = await loadInstanceForUser(req, req.params.id);
     if (!row) return res.status(404).json({ error: 'instance_not_found' });
     const existing = await db.prepare(
@@ -606,6 +699,8 @@ router.delete('/instances/:id/measurements/:measurementId',
       return res.status(403).json({ error: 'forbidden',
         message: 'Only the author (or an admin) can delete this measurement.' });
     }
+    const block = await measurementAssignmentBlock(req, row);
+    if (block) return res.status(409).json(block);
     await db.prepare('DELETE FROM dicom_measurements WHERE id = ?').run(existing.id);
     await writeAudit(req, 'dicom.measurement.deleted', {
       entity: 'dicom_instance', entityId: row.id,

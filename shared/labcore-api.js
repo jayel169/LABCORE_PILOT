@@ -246,11 +246,12 @@
       // the calling screen's own message so it cannot read as success,
       // and do not throw (a manual retry would duplicate the change).
       window.__lcLastWaitingSyncAt = Date.now();
-      setTimeout(function () {
-        if (window.lcToast) window.lcToast(
-          'Waiting to sync — this is not saved on the server yet. ' +
-          'Do not issue a final receipt/report from it until it syncs.', 'warning');
-      }, 700);
+      // Titled + deduped with the offline layer's own toast, so one
+      // queued change never produces a stack of identical warnings.
+      if (window.lcMessage) window.lcMessage(
+        'This change is queued on this device and is not saved on the ' +
+        'server yet. Do not issue a final receipt/report from it until it syncs.',
+        'warning', { title: 'Waiting to sync', dedupeKey: 'waiting-to-sync', duration: 10000 });
     }
     if (!res.ok) {
       if (res.status === 403 && data && data.error === 'security_setup_required') {
@@ -515,15 +516,32 @@
     return res;
   };
 
+  // v8.9.50: the server accepts at most 100 patients per save
+  // (routes/patients.js). Registration loads up to 200, so sending the
+  // whole list in one request was rejected and the new patient never
+  // reached the server. Send sequentially in chunks the server
+  // accepts; a failed chunk rejects the whole call (earlier chunks
+  // are already saved and re-saving them is idempotent), so callers
+  // must not show success until this resolves.
   window.lcApiSavePatients = async function (list) {
     if (!Array.isArray(list)) throw new Error('Expected an array');
-    if (!list.length) return { ok: true, count: 0 };
-    const res = await window.lcApiFetch('/patients', {
-      method: 'POST',
-      body: JSON.stringify({ patients: list })
-    });
-    if (res && res.renamed && res.renamed.length) applyRenamed(list, res.renamed);
-    return res;
+    if (!list.length) return { ok: true, count: 0, renamed: [] };
+    var renamed = [];
+    var waitingToSync = false;
+    for (var i = 0; i < list.length; i += 100) {
+      const res = await window.lcApiFetch('/patients', {
+        method: 'POST',
+        body: JSON.stringify({ patients: list.slice(i, i + 100) })
+      });
+      if (res && res.waitingToSync) waitingToSync = true;
+      if (res && res.renamed && res.renamed.length) {
+        applyRenamed(list, res.renamed);
+        renamed = renamed.concat(res.renamed);
+      }
+    }
+    var out = { ok: true, count: list.length, renamed: renamed };
+    if (waitingToSync) out.waitingToSync = true;
+    return out;
   };
 
   // The server gives a new number when another computer already used one.

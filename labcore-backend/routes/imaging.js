@@ -2210,8 +2210,14 @@ async function upsertImagingPrice(req, name, modality, code, price) {
     department: modality === 'US' ? 'Sonography' : 'Radiography', needsSorting: false };
   const beforeRow = await db.prepare("SELECT data_json FROM prices WHERE category='imaging' AND key=?").get(name);
   const before = beforeRow ? JSON.parse(beforeRow.data_json) : null;
+  // v8.9.50: stale procedure save carrying the exact deleted amount
+  // must not resurrect it; a different amount is an explicit re-price.
+  const clearCat = require('../utils/clear-catalogue');
+  const tomb = await clearCat.priceTombstone('imaging', name).catch(() => null);
+  if (tomb && tomb.price != null && Number(tomb.price) === Number(price) && !before) return null;
   await db.prepare(`INSERT INTO prices (category, key, data_json) VALUES ('imaging',?,?)
     ON CONFLICT(category,key) DO UPDATE SET data_json=excluded.data_json`).run(name, JSON.stringify(clean));
+  await clearCat.clearPriceTombstone('imaging', name).catch(() => {});
   const dept = modality === 'US' ? 'Sonography' : 'Radiography';
   await writeAudit(req, 'price.changed', {
     entity: 'price', entityId: 'imaging:' + name, department: dept, before, after: clean,
@@ -2376,6 +2382,8 @@ router.delete('/procedures/:id', requireRole('admin'), async (req, res) => {
     if (prow) {
       const d = JSON.parse(prow.data_json); d.archived = true;
       await db.prepare("UPDATE prices SET data_json=? WHERE category='imaging' AND key=?").run(JSON.stringify(d), exam.name);
+      await require('../utils/clear-catalogue').recordPriceTombstones(
+        [{ category: 'imaging', key: exam.name, price: d.price }], req.user).catch(() => {});
     }
   }
   await writeAudit(req, 'imaging.procedure.deactivated', {

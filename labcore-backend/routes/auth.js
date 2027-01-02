@@ -236,7 +236,8 @@ router.post('/login', async (req, res) => {
   const ipState = await throttleState(ipKey);
   if (ipState.lockedUntil > Date.now()) return lockedFail(res, ipState.lockedUntil);
 
-  const staff = await db.prepare('SELECT * FROM staff WHERE LOWER(email) = ?')
+  const staff = await db.prepare(
+    'SELECT * FROM staff WHERE LOWER(email) = ? AND deleted_at IS NULL')
     .get(String(email).trim().toLowerCase());
   if (!staff || staff.status !== 'active' || staff.deleted_at) {
     bcrypt.compareSync(credential, DUMMY_HASH); // equalise timing
@@ -447,31 +448,119 @@ async function requireAuthOrSetup(req, res, next) {
   return requireAuth(req, res, next);
 }
 
+// v8.9.50: enrolment start must never silently disable MFA. The new
+// secret is PENDING (settings, 15-minute expiry) until confirm proves
+// possession; the active secret/enabled flag are untouched. A full
+// session must re-prove the current password (or a step-up within
+// 10 minutes) — a stolen/unattended session alone cannot replace or
+// disable the authenticator. The forced setup-challenge path (the
+// user just proved password/PIN at sign-in, MFA not yet enabled)
+// still works without a second password prompt.
+function isSetupChallenge(req) {
+  const { token } = extractToken(req);
+  try {
+    return Boolean(token &&
+      jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }).setup);
+  } catch (e) { return false; }
+}
+async function setPendingMfaSecret(staffId, secretEnc) {
+  const value = JSON.stringify({
+    secretEnc, expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+  });
+  await db.prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ' +
+    'ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  ).run('mfa_pending:' + staffId, value);
+}
+async function getPendingMfaSecret(staffId) {
+  const row = await db.prepare('SELECT value FROM settings WHERE key = ?')
+    .get('mfa_pending:' + staffId).catch(() => null);
+  if (!row || !row.value) return null;
+  try {
+    const pending = JSON.parse(row.value);
+    if (!pending.secretEnc || Date.parse(pending.expiresAt) <= Date.now()) return null;
+    return pending.secretEnc;
+  } catch (e) { return null; }
+}
+async function clearPendingMfaSecret(staffId) {
+  await db.prepare('DELETE FROM settings WHERE key = ?')
+    .run('mfa_pending:' + staffId).catch(() => {});
+}
+
 router.post('/mfa/enroll/start', requireAuthOrSetup, async (req, res) => {
+  const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
+  if (!staff) return res.status(401).json({ error: 'Account inactive' });
+  const challenge = isSetupChallenge(req);
+  if (challenge && staff.mfa_enabled) {
+    return res.status(403).json({
+      error: 'mfa_already_enabled',
+      message: 'The authenticator is already enabled on this account. ' +
+        'Sign in with your password and authenticator code; to replace it, ' +
+        'use Account Security after signing in.'
+    });
+  }
+  if (!challenge) {
+    const stepUpAt = req.sessionStepUpAt ? Date.parse(req.sessionStepUpAt) : 0;
+    const steppedUp = stepUpAt && Date.now() - stepUpAt <= 10 * 60 * 1000;
+    const password = String((req.body || {}).password ||
+      (req.body || {}).currentPassword || '');
+    if (!steppedUp) {
+      if (!password) {
+        return res.status(401).json({
+          error: 'mfa_password_required',
+          message: 'Enter your current password to set up or replace the authenticator.'
+        });
+      }
+      const key = 'mfa-enroll:' + staff.id;
+      const state = await throttleState(key);
+      if (state.lockedUntil > Date.now()) return lockedFail(res, state.lockedUntil);
+      if (!staff.password_hash || !bcrypt.compareSync(password, staff.password_hash)) {
+        await throttleFail(key, 5, LOCKOUT_MS);
+        await writeAudit(req, 'security.mfa_enroll_start_failed',
+          { entity: 'staff', entityId: staff.id,
+            note: 'Wrong current password while starting authenticator enrolment; existing MFA unchanged' });
+        return res.status(401).json({
+          error: 'invalid_credentials', message: 'Current password is incorrect.'
+        });
+      }
+      await throttleClear(key);
+    }
+  }
   const secret = totp.generateSecret();
-  await db.prepare('UPDATE staff SET mfa_secret_enc = ?, mfa_enabled = 0 WHERE id = ?')
-    .run(totp.encryptSecret(secret), req.user.id);
-  const label = encodeURIComponent('LabCore:' + (req.user.email || req.user.name));
+  await setPendingMfaSecret(staff.id, totp.encryptSecret(secret));
+  await writeAudit({ user: staff, ip: clientIp(req) }, 'security.mfa_enroll_started',
+    { entity: 'staff', entityId: staff.id,
+      note: staff.mfa_enabled
+        ? 'Authenticator replacement started with password confirmation; existing MFA stays on until the new code is confirmed'
+        : 'Authenticator enrolment started; MFA stays off until the code is confirmed' });
+  const label = encodeURIComponent('LabCore:' + (staff.email || staff.name));
   res.json({
     ok: true,
     secret,
+    mfaEnabled: Boolean(staff.mfa_enabled),
     otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=LabCore&digits=6&period=30`
   });
 });
 
 router.post('/mfa/enroll/confirm', requireAuthOrSetup, async (req, res) => {
   const staff = await db.prepare('SELECT * FROM staff WHERE id = ?').get(req.user.id);
-  if (!staff.mfa_secret_enc) return res.status(400).json({ error: 'mfa_enrolment_not_started' });
+  // Pending secret first; legacy in-flight enrolment (pre-v8.9.50,
+  // secret already in mfa_secret_enc with MFA off) still confirms.
+  const pendingEnc = await getPendingMfaSecret(staff.id);
+  const secretEnc = pendingEnc ||
+    (!staff.mfa_enabled ? staff.mfa_secret_enc : null);
+  if (!secretEnc) return res.status(400).json({ error: 'mfa_enrolment_not_started' });
   let secret;
-  try { secret = totp.decryptSecret(staff.mfa_secret_enc); }
+  try { secret = totp.decryptSecret(secretEnc); }
   catch (e) { return res.status(500).json({ error: 'mfa_secret_unreadable', message: 'MFA secret cannot be decrypted (JWT_SECRET changed?). Restart enrolment.' }); }
   const step = totp.verifyCode(secret, String((req.body || {}).code || ''));
   if (step == null) return res.status(401).json({ error: 'invalid_mfa_code', message: 'That code is incorrect.' });
   const recoveryCodes = Array.from({ length: 8 }, () =>
     crypto.randomBytes(5).toString('hex').toUpperCase().replace(/(.{5})/, '$1-'));
   await db.prepare(
-    'UPDATE staff SET mfa_enabled = 1, mfa_last_step = ?, mfa_recovery_hashes = ? WHERE id = ?'
-  ).run(step, JSON.stringify(recoveryCodes.map(c => bcrypt.hashSync(c, 10))), staff.id);
+    'UPDATE staff SET mfa_secret_enc = ?, mfa_enabled = 1, mfa_last_step = ?, mfa_recovery_hashes = ? WHERE id = ?'
+  ).run(secretEnc, step, JSON.stringify(recoveryCodes.map(c => bcrypt.hashSync(c, 10))), staff.id);
+  await clearPendingMfaSecret(staff.id);
   await writeAudit({ user: staff, ip: clientIp(req) }, 'security.mfa_enabled',
     { entity: 'staff', entityId: staff.id, note: 'TOTP MFA enabled' });
   const fresh = await db.prepare('SELECT * FROM staff WHERE id = ?').get(staff.id);
@@ -516,6 +605,7 @@ router.post('/mfa/disable', requireAuth, async (req, res) => {
   await db.prepare(
     'UPDATE staff SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_recovery_hashes = NULL, mfa_last_step = NULL WHERE id = ?'
   ).run(req.user.id);
+  await clearPendingMfaSecret(req.user.id);
   await writeAudit(req, 'security.mfa_disabled',
     { entity: 'staff', entityId: req.user.id, note: 'Authenticator (TOTP MFA) disabled with password confirmation' });
   res.json({ ok: true, mfaEnabled: false });
@@ -648,7 +738,7 @@ router.post('/change-email', requireAuth, async (req, res) => {
   }
   await throttleClear(key);
   const clash = await db.prepare(
-    'SELECT id, name FROM staff WHERE lower(email) = ? AND id != ?'
+    'SELECT id, name FROM staff WHERE lower(email) = ? AND id != ? AND deleted_at IS NULL'
   ).get(newEmail, req.user.id);
   if (clash) {
     return res.status(409).json({ error: 'email_taken',

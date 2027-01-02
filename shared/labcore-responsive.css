@@ -194,7 +194,7 @@ input:not([type=checkbox]):not([type=radio]),select{height:auto;max-height:48px;
 .tools>*,.filters>*,.filter-row>*{align-self:center}
 @media(max-width:820px){.seg{display:flex!important;flex-direction:row!important;flex-wrap:wrap;width:100%;height:auto!important}
 .seg button{flex:1 1 auto;white-space:nowrap;min-height:42px}}
-@media(min-width:1025px) and (max-width:1280px){html{--lc-sidebar-w:232px}}
+@media(min-width:1025px) and (max-width:1280px){html{--lc-sidebar-w:232px}/* sidebar=232-16=216 via nav.css calc */}
 .lc-notif-bell--float .lc-drag-grip{display:none}
 #lcConnectivityPill{width:auto!important;min-height:36px!important;padding:7px 12px!important}
 @media(max-width:640px){.tile,.stat-card{padding:12px}.tile b{font-size:24px}}
@@ -287,7 +287,7 @@ body:has(>main>.lc-breadcrumb-bar) .top-header .breadcrumb,
 
 @media(min-width:1025px){
   body .main,body main.content,body>main,body>.app,body>.wrap{
-    margin-left:var(--lc-sidebar-w,244px)!important;width:auto!important;max-width:none;
+    margin-left:var(--lc-sidebar-w,260px)!important;width:auto!important;max-width:none;
   }
   /* .app that only wraps sidebar+main (Sonographer/Pharmacy/Test
      Panels): the inner main carries the offset, not the wrapper. */

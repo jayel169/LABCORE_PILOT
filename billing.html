@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="shared/labcore-theme-boot.js?v=8.9.49"></script>
-<script src="shared/labcore-messages.js?v=8.9.49"></script>
+<script src="shared/labcore-theme-boot.js?v=8.9.50"></script>
+<script src="shared/labcore-messages.js?v=8.9.50"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Billing & Receipts | LabCore</title>
-<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.49">
-<script src="shared/labcore-storage-guard.js?v=8.9.49"></script>
-<script src="shared/vendor/xlsx.full.min.js?v=8.9.49"></script>
+<link rel="stylesheet" href="shared/labcore-nav.css?v=8.9.50">
+<script src="shared/labcore-storage-guard.js?v=8.9.50"></script>
+<script src="shared/vendor/xlsx.full.min.js?v=8.9.50"></script>
 <style>
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +83,7 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
   .stats { grid-template-columns: 1fr; }
 }
 </style>
-<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.49">
+<link rel="stylesheet" href="shared/labcore-polish.css?v=8.9.50">
 </head>
 <body>
 <aside class="sidebar"></aside>
@@ -232,25 +232,25 @@ tr.lc-row-highlight { outline: 2px solid #E8A33D; outline-offset: -2px; }
     </div>
   </div>
 </div>
-<script src="shared/labcore-pricing.js?v=8.9.49"></script>
-<script src="shared/labcore-api.js?v=8.9.49"></script>
-<script src="shared/labcore-utils.js?v=8.9.49"></script>
-<script src="shared/labcore-icons.js?v=8.9.49"></script>
-<script src="shared/labcore-receipts.js?v=8.9.49"></script>
-<script src="shared/labcore-ward.js?v=8.9.49"></script>
+<script src="shared/labcore-pricing.js?v=8.9.50"></script>
+<script src="shared/labcore-api.js?v=8.9.50"></script>
+<script src="shared/labcore-utils.js?v=8.9.50"></script>
+<script src="shared/labcore-icons.js?v=8.9.50"></script>
+<script src="shared/labcore-receipts.js?v=8.9.50"></script>
+<script src="shared/labcore-ward.js?v=8.9.50"></script>
 
-<script src="shared/labcore-auth.js?v=8.9.49"></script>
-<script src="shared/labcore-staff.js?v=8.9.49"></script>   <!-- NEW -->
-<script src="shared/labcore-audit.js?v=8.9.49"></script>
-<script src="shared/labcore-ui.js?v=8.9.49"></script>
-<script src="shared/labcore-export.js?v=8.9.49"></script><script src="shared/labcore-cancel-refund.js?v=8.9.49"></script>
-<script src="shared/labcore-nav.js?v=8.9.49"></script>
+<script src="shared/labcore-auth.js?v=8.9.50"></script>
+<script src="shared/labcore-staff.js?v=8.9.50"></script>   <!-- NEW -->
+<script src="shared/labcore-audit.js?v=8.9.50"></script>
+<script src="shared/labcore-ui.js?v=8.9.50"></script>
+<script src="shared/labcore-export.js?v=8.9.50"></script><script src="shared/labcore-cancel-refund.js?v=8.9.50"></script>
+<script src="shared/labcore-nav.js?v=8.9.50"></script>
 
-<script src="shared/labcore-search.js?v=8.9.49"></script>
-<script src="shared/labcore-notifications.js?v=8.9.49"></script>
-<script src="shared/labcore-settings.js?v=8.9.49"></script>
-<script src="shared/labcore-print.js?v=8.9.49"></script>
-<script src="shared/labcore-timeline.js?v=8.9.49"></script>
+<script src="shared/labcore-search.js?v=8.9.50"></script>
+<script src="shared/labcore-notifications.js?v=8.9.50"></script>
+<script src="shared/labcore-settings.js?v=8.9.50"></script>
+<script src="shared/labcore-print.js?v=8.9.50"></script>
+<script src="shared/labcore-timeline.js?v=8.9.50"></script>
 <script>
 (function () {
   const user = window.lcRequireAuth ? window.lcRequireAuth() : null;
@@ -758,7 +758,10 @@ async function applyPayment(amount, method, full) {
             b.needsPricing = false;
           }
         });
-        if (window.lcApiSavePatients) await window.lcApiSavePatients(billingPatients);
+        // v8.9.50: save ONLY this patient — billingPatients can hold
+        // 200 records and the server accepts max 100 per save, so the
+        // whole-list save was rejected and prices never persisted.
+        if (window.lcApiSavePatients) await window.lcApiSavePatients([patient]);
         try { window.lcMemSetPatients(billingPatients); } catch (e) {}
         var unresolved = enc.billing.filter(function (b) {
           return b.needsPricing || !Number.isFinite(Number(b.amount)) || Number(b.amount) < 0;
@@ -774,7 +777,12 @@ async function applyPayment(amount, method, full) {
         }
       }
     }
-  } catch (e) { console.warn('price persist failed', e); }
+  } catch (e) {
+    // Never record money against prices the server did not accept.
+    console.warn('price persist failed', e);
+    if (window.lcToast) window.lcToast('Payment NOT recorded: the bill could not be saved on the server (' + e.message + '). Try again.', 'error');
+    return;
+  }
 
   var current = currentBill;
   var paymentResult;
@@ -898,7 +906,7 @@ function reprintReceipt(no) {
   // with a top-layer toast and nothing prints.
   var opts = billingPaperOpts(true);
   if (!opts) return;
-  if (window.lcRecordReceiptReprint) window.lcRecordReceiptReprint(no);
+  // Audited by the receipt engine when the print dialog opens.
   window.lcPrintReceipt(Object.assign({}, r, { isReprint: true }), opts);
 }
 var modalPaper = null;
@@ -1354,11 +1362,11 @@ async function handleBillingDeepLink() {
 loadBilling().then(handlePaystackReturn).then(handleBillingDeepLink);
 setInterval(loadBilling, 30000);
 </script>
-<script src="shared/labcore-connectivity.js?v=8.9.49"></script>
-<script src="shared/labcore-scan.js?v=8.9.49"></script>
-<script src="shared/labcore-lively.js?v=8.9.49"></script>
-<script src="shared/labcore-animations.js?v=8.9.49"></script>
-<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.49">
+<script src="shared/labcore-connectivity.js?v=8.9.50"></script>
+<script src="shared/labcore-scan.js?v=8.9.50"></script>
+<script src="shared/labcore-lively.js?v=8.9.50"></script>
+<script src="shared/labcore-animations.js?v=8.9.50"></script>
+<link rel="stylesheet" href="shared/labcore-responsive.css?v=8.9.50">
 </body>
 
 </html>

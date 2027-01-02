@@ -212,7 +212,7 @@ router.post('/', requireRole(...TRACKING_ROLES), async (req, res) => {
     specimenIds: specimens.map(x => x.specimenId) });
 });
 
-router.get('/:id/events', async (req, res) => {
+router.get('/:id/events', requireRole('admin', 'scientist', 'lab_manager', 'nurse', 'doctor'), async (req, res) => {
   const exists = await db.prepare('SELECT specimen_id FROM specimens WHERE specimen_id=?').get(req.params.id);
   if (!exists) return res.status(404).json({ error: 'specimen_not_found' });
   const events = await db.prepare(`
@@ -282,7 +282,7 @@ router.post('/:id/events', requireRole(...TRACKING_ROLES), async (req, res) => {
   res.status(201).json({ status, at, by: req.user.name, note });
 });
 
-router.post('/:id/mark-printed', async (req, res) => {
+router.post('/:id/mark-printed', requireRole('admin', 'scientist', 'lab_manager', 'receptionist', 'nurse'), async (req, res) => {
   const result = await db.prepare(
     'UPDATE specimens SET label_printed=1, label_printed_at=?, label_printed_by=? WHERE specimen_id=?'
   ).run(new Date().toISOString(), req.user.name, req.params.id);

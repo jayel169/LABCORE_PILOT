@@ -10,6 +10,7 @@
 const bcrypt = require('bcryptjs');
 const { v4: uuid } = require('uuid');
 const db = require('./db');
+const employeeIds = require('./utils/employee-ids');
 
 async function main() {
   await db.ready;
@@ -36,6 +37,8 @@ async function main() {
   }
 
   const id = uuid();
+  // v8.9.50: fresh install — first employee is plain 1.
+  const firstEmployee = await employeeIds.allocateFirstEmployeeId(id);
   const now = new Date().toISOString();
   const pinHash = bcrypt.hashSync(pin, 12);
 
@@ -44,12 +47,12 @@ async function main() {
       (id, employee_id, name, role, department, email, pin_hash, pin_expires_at,
        status, created_at, created_by, is_owner, is_builder_admin)
     VALUES (?, ?, ?, 'admin', 'Administration', ?, ?, ?, 'active', ?, 'bootstrap', 1, 1)
-  `).run(id, 'EMP-00001', name, email, pinHash,
+  `).run(id, firstEmployee.id, name, email, pinHash,
     new Date(Date.now() + 72 * 3600 * 1000).toISOString(), now);
 
   console.log('✅ Bootstrap admin created:');
   console.log('   Staff ID     :', id);
-  console.log('   Employee ID  : EMP-00001');
+  console.log('   Employee ID  :', firstEmployee.id);
   console.log('   Email        :', email);
   console.log('   Role         : admin');
   console.log('');

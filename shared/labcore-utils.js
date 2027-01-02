@@ -228,7 +228,7 @@
         }
     });
 
-    window.lcToast = function(message, type = 'info', duration = 4000) {
+    window.lcToast = function(message, type = 'info', duration) {
         // v8.9.13: the global message layer (labcore-messages.js) owns
         // toasts so they always render above modal windows.
         if (window.lcMessage) return window.lcMessage(message, type, duration);
@@ -243,7 +243,7 @@
         setTimeout(() => {
             toast.classList.add('lc-toast-hide');
             setTimeout(() => toast.remove(), 400);
-        }, duration);
+        }, typeof duration === 'number' ? duration : 4500);
     };
 
     // ---------- LOAD SHARED DATA ----------
